@@ -12,42 +12,90 @@ import { mountStarfield, type StarfieldController } from './starfield.js';
 import { mountThemeStudio } from './theme-studio.js';
 import { mountCascadeVisualizer } from './visualizer.js';
 
-interface SiteMood {
+export interface SiteMood {
   id: string;
   label: string;
   swatch: string;
-  dark: { primary: string; accent: string; secondary: string };
-  light: { primary: string; accent: string; secondary: string };
+  dark: { primary: string; brand: string; onBrand: string; accent: string; secondary: string };
+  light: { primary: string; brand: string; onBrand: string; accent: string; secondary: string };
 }
 
-const SITE_MOODS: SiteMood[] = [
+export const SITE_MOODS: SiteMood[] = [
   {
     id: 'indigo',
     label: 'Cosmic Indigo',
-    swatch: '#818cf8',
-    dark: { primary: '#818cf8', accent: '#22d3ee', secondary: '#c084fc' },
-    light: { primary: '#4338ca', accent: '#0e6f8c', secondary: '#6d28d9' },
+    swatch: '#8f98fb',
+    dark: {
+      primary: '#8f98fb',
+      brand: '#3f36b8',
+      onBrand: '#eef2ff',
+      accent: '#2ad6ee',
+      secondary: '#c084fc',
+    },
+    light: {
+      primary: '#3f34c2',
+      brand: '#3f34c2',
+      onBrand: '#eef2ff',
+      accent: '#0c637d',
+      secondary: '#6624cc',
+    },
   },
   {
     id: 'emerald',
     label: 'Emerald Aurora',
     swatch: '#34d399',
-    dark: { primary: '#34d399', accent: '#38bdf8', secondary: '#818cf8' },
-    light: { primary: '#047857', accent: '#0369a1', secondary: '#4338ca' },
+    dark: {
+      primary: '#34d399',
+      brand: '#06664b',
+      onBrand: '#ecfdf5',
+      accent: '#38bdf8',
+      secondary: '#8f98fb',
+    },
+    light: {
+      primary: '#066a4e',
+      brand: '#06664b',
+      onBrand: '#ecfdf5',
+      accent: '#036094',
+      secondary: '#3f34c2',
+    },
   },
   {
     id: 'sakura',
     label: 'Cyber Sakura',
     swatch: '#f472b6',
-    dark: { primary: '#f472b6', accent: '#c084fc', secondary: '#22d3ee' },
-    light: { primary: '#be185d', accent: '#7e22ce', secondary: '#0e6f8c' },
+    dark: {
+      primary: '#f472b6',
+      brand: '#a31b5a',
+      onBrand: '#fdf2f8',
+      accent: '#c084fc',
+      secondary: '#2ad6ee',
+    },
+    light: {
+      primary: '#ad1657',
+      brand: '#a31b5a',
+      onBrand: '#fdf2f8',
+      accent: '#6f1eb8',
+      secondary: '#0c637d',
+    },
   },
   {
     id: 'solar',
     label: 'Solar Gold',
     swatch: '#fbbf24',
-    dark: { primary: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
-    light: { primary: '#b45309', accent: '#be123c', secondary: '#c2410c' },
+    dark: {
+      primary: '#fbbf24',
+      brand: '#8c4d05',
+      onBrand: '#fffbeb',
+      accent: '#fb7185',
+      secondary: '#f97316',
+    },
+    light: {
+      primary: '#944305',
+      brand: '#8c4d05',
+      onBrand: '#fffbeb',
+      accent: '#ab1036',
+      secondary: '#a83808',
+    },
   },
 ];
 
@@ -119,6 +167,8 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     const isLight = htmlEl.getAttribute('data-theme') === 'light';
     const palette = isLight ? activeMood.light : activeMood.dark;
     htmlEl.style.setProperty('--sf-color-primary', palette.primary);
+    htmlEl.style.setProperty('--sf-color-brand', palette.brand);
+    htmlEl.style.setProperty('--sf-color-on-brand', palette.onBrand);
     htmlEl.style.setProperty('--sf-color-accent', palette.accent);
     htmlEl.style.setProperty('--sf-color-secondary', palette.secondary);
   };

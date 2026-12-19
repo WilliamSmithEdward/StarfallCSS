@@ -78,7 +78,7 @@ export function mountRefactorizer(
           </div>
 
           <div data-sf="glass-panel | gap:3">
-            <div data-sf="row between center gap:2">
+            <div data-sf="row wrap between center gap:2">
               <span data-sf="text:xs bold uppercase tracking:wider text:muted">
                 Live Compiled Starfall Preview
               </span>

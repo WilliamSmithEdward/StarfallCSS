@@ -42,12 +42,12 @@ const STUDIO_TEMPLATES = `
   @apply inline-row middle gap:2 px:4 py:2 text:sm font:semibold transition select:none;
   cursor: pointer;
   border-radius: calc(var(--studio-radius, 0.75rem) * 0.75);
-  background: $color.primary | darken(28%);
-  color: #e8eeff;
+  background: $color.primary | darken(42%);
+  color: #eef2ff;
   border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
-    background: $color.primary | darken(20%);
+    background: $color.primary | darken(34%);
     transform: translateY(-1px);
   }
 
@@ -57,9 +57,32 @@ const STUDIO_TEMPLATES = `
   }
 
   @variant soft {
-    background: $color.primary | alpha(16%);
-    color: $color.primary;
+    background: $color.primary | alpha(15%);
+    color: $color.primary | darken(38%);
     border-color: $color.primary | alpha(38%);
+
+    @dark {
+      color: $color.primary | lighten(14%);
+    }
+  }
+}
+
+@template studio-pill-primary {
+  @apply px:2.5 py:0.5 pill text:xs font:semibold;
+  background: $color.primary | alpha(15%);
+  color: $color.primary | darken(38%);
+
+  @dark {
+    color: $color.primary | lighten(14%);
+  }
+}
+
+@template studio-accent-code {
+  @apply text:xs font:mono font:semibold;
+  color: $color.accent | darken(38%);
+
+  @dark {
+    color: $color.accent | lighten(10%);
   }
 }
 
@@ -223,7 +246,7 @@ export function mountThemeStudio(
         <div data-sf="studio-card">
           <header>
             <span data-sf="text:sm font:bold">Zero-JS ARIA States</span>
-            <span data-sf="px:2.5 py:0.5 pill text:xs font:semibold bg:primary/15 text:primary">aria-busy</span>
+            <span data-sf="studio-pill-primary">aria-busy</span>
           </header>
           <p data-sf="m:0 text:xs text:muted leading:relaxed">
             Click below to toggle native <code>aria-busy="true"</code>. No class concatenation needed.
@@ -242,7 +265,7 @@ export function mountThemeStudio(
         <div data-sf="studio-card">
           <header>
             <span data-sf="text:sm font:bold">Single-Attribute Reactivity</span>
-            <code id="ts-pct-badge" data-sf="text:xs font:mono text:accent">w:72%</code>
+            <code id="ts-pct-badge" data-sf="studio-accent-code">w:72%</code>
           </header>
           <p data-sf="m:0 text:xs text:muted leading:relaxed">
             Drag the slider: the micro-runtime compiles dynamic <code>w:\${pct}%</code> inside <code>data-sf</code> on the fly!

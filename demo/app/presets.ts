@@ -169,12 +169,12 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
 @template action-btn {
   @apply inline-row middle gap:2 px:5 py:3 radius:xl font:semibold text:sm transition;
   cursor: pointer;
-  background: $color.primary | darken(28%);
-  color: #e8eeff;
+  background: $color.brand;
+  color: $color.on-brand;
   border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
-    background: $color.primary | darken(20%);
+    background: $color.brand | lighten(8%);
     transform: translateY(-2px);
   }
 }`,
@@ -244,8 +244,8 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
 
   @variant tone {
     primary {
-      background: $color.primary | darken(28%);
-      color: #e8eeff;
+      background: $color.brand;
+      color: $color.on-brand;
       border-color: $color.primary | alpha(55%);
     }
     danger {
@@ -367,10 +367,14 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     tagline: '@macro + @include + chained oklab color-mix pipes',
     sfSource: `@macro tinted-pill(hue: $color.primary) {
   @apply inline-row center gap:2 px:3.5 py:1.5 pill text:xs font:semibold;
-  background: $hue | alpha(16%);
-  color: $hue | lighten(12%);
+  background: $hue | alpha(15%);
+  color: $hue | darken(16%);
   border: 1px solid $hue | alpha(38%);
   box-shadow: 0 0 20px ($hue | alpha(22%));
+
+  @dark {
+    color: $hue | lighten(18%);
+  }
 }
 
 @template badge-primary {

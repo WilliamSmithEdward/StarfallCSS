@@ -17,15 +17,21 @@ export interface TailwindConversionResult {
   outputCount: number;
 }
 
-function mapTailwindColor(rawColor: string): string {
+function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg'): string {
   const slashIdx = rawColor.indexOf('/');
   const base = slashIdx > 0 ? rawColor.slice(0, slashIdx) : rawColor;
   const alpha = slashIdx > 0 ? rawColor.slice(slashIdx) : '';
 
+  if (role === 'text' && (base === 'white' || /^(slate|gray|zinc|neutral)-(50|100)$/.test(base))) {
+    return `on-brand${alpha}`;
+  }
   if (base === 'white' || base === 'black' || base === 'transparent' || base === 'current') {
     return `${base}${alpha}`;
   }
-  if (/^(indigo|violet|blue)-[567]00$/.test(base) || base === 'primary') {
+  if (role === 'bg' && !alpha && /^(indigo|violet|blue)-[67]00$/.test(base)) {
+    return 'brand';
+  }
+  if (/^(indigo|violet|blue)-[4567]00$/.test(base) || base === 'primary') {
     return `primary${alpha}`;
   }
   if (/^(cyan|sky|teal)-[456]00$/.test(base) || base === 'accent') {
@@ -202,7 +208,7 @@ function convertCoreTailwindToken(
     if (['left', 'center', 'right', 'justify'].includes(rest)) {
       return { token: `text:${rest}`, bucket: 'typography' };
     }
-    return { token: `text:${mapTailwindColor(rest)}`, bucket: 'typography' };
+    return { token: `text:${mapTailwindColor(rest, 'text')}`, bucket: 'typography' };
   }
 
   // Backgrounds & Borders
@@ -211,17 +217,17 @@ function convertCoreTailwindToken(
     if (rest.startsWith('gradient-to-')) {
       return { token: 'bg-gradient:brand', bucket: 'surface' };
     }
-    return { token: `bg:${mapTailwindColor(rest)}`, bucket: 'surface' };
+    return { token: `bg:${mapTailwindColor(rest, 'bg')}`, bucket: 'surface' };
   }
   if (core.startsWith('border-')) {
     const rest = core.slice('border-'.length);
     if (/^\d+$/.test(rest)) return { token: `border-w:${rest}`, bucket: 'surface' };
-    return { token: `border:${mapTailwindColor(rest)}`, bucket: 'surface' };
+    return { token: `border:${mapTailwindColor(rest, 'border')}`, bucket: 'surface' };
   }
   if (core.startsWith('ring-')) {
     const rest = core.slice('ring-'.length);
     if (!/^\d+$/.test(rest) && !rest.startsWith('offset')) {
-      return { token: `ring:${mapTailwindColor(rest)}`, bucket: 'surface' };
+      return { token: `ring:${mapTailwindColor(rest, 'border')}`, bucket: 'surface' };
     }
     return null;
   }

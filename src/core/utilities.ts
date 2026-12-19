@@ -74,6 +74,8 @@ export const KNOWN_UTILITY_EXAMPLES: string[] = [
 
 const NAMED_COLORS = new Set([
   'primary',
+  'brand',
+  'on-brand',
   'accent',
   'secondary',
   'success',

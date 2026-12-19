@@ -7,14 +7,16 @@ export const DEFAULT_BREAKPOINTS: Record<string, string> = {
 };
 
 export const DEFAULT_THEME_LIGHT: Record<string, string> = {
-  // Brand & Semantic Palette (WCAG AA >= 4.5:1 on light surfaces)
-  'color.primary': '#4338ca',
-  'color.accent': '#0e6f8c',
-  'color.secondary': '#6d28d9',
-  'color.success': '#047857',
-  'color.warning': '#b45309',
-  'color.danger': '#dc2626',
-  'color.info': '#1d4ed8',
+  // Brand & Semantic Palette (WCAG AA >= 4.5:1 across bg, surface, and surface-2)
+  'color.primary': '#3f34c2',
+  'color.brand': '#3f34c2',
+  'color.on-brand': '#eef2ff',
+  'color.accent': '#0c637d',
+  'color.secondary': '#6624cc',
+  'color.success': '#066a4e',
+  'color.warning': '#9a4406',
+  'color.danger': '#b91c1c',
+  'color.info': '#1e40af',
   'color.white': '#ffffff',
   'color.black': '#000000',
 
@@ -24,8 +26,8 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   'color.surface-2': '#edf2f9',
   'color.surface-3': '#dfe7f3',
   'color.fg': '#111827',
-  'color.muted': '#475569',
-  'color.subtle': '#52627a',
+  'color.muted': '#43526a',
+  'color.subtle': '#4e5e76',
   'color.border': '#e2e8f0',
   'color.border-strong': '#cbd5e1',
 
@@ -90,9 +92,11 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
 };
 
 export const DEFAULT_THEME_DARK: Record<string, string> = {
-  'color.primary': '#818cf8',
-  'color.accent': '#22d3ee',
-  'color.secondary': '#a78bfa',
+  'color.primary': '#8f98fb',
+  'color.brand': '#3f36b8',
+  'color.on-brand': '#eef2ff',
+  'color.accent': '#2ad6ee',
+  'color.secondary': '#b494fb',
   'color.success': '#34d399',
   'color.warning': '#fbbf24',
   'color.danger': '#f87171',
@@ -103,8 +107,8 @@ export const DEFAULT_THEME_DARK: Record<string, string> = {
   'color.surface-2': '#141e36',
   'color.surface-3': '#1d2a49',
   'color.fg': '#dce4f2',
-  'color.muted': '#93a4bf',
-  'color.subtle': '#7f92b2',
+  'color.muted': '#94a6c2',
+  'color.subtle': '#8295b5',
   'color.border': '#1e293b',
   'color.border-strong': '#334155',
 

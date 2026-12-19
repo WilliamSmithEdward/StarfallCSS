@@ -2,26 +2,30 @@
 // Dogfooded 100% with real StarfallCSS templates, blocks, inheritance, @vars, and pipe filters!
 
 @theme {
-  $color.primary: #4338ca;
-  $color.accent: #0e6f8c;
-  $color.secondary: #6d28d9;
-  $color.success: #047857;
-  $color.warning: #b45309;
-  $color.danger: #dc2626;
+  $color.primary: #3f34c2;
+  $color.brand: #3f34c2;
+  $color.on-brand: #eef2ff;
+  $color.accent: #0c637d;
+  $color.secondary: #6624cc;
+  $color.success: #066a4e;
+  $color.warning: #9a4406;
+  $color.danger: #b91c1c;
   $color.bg: #eef2fa;
   $color.surface: #f9fbff;
   $color.surface-2: #e9effa;
   $color.surface-3: #dce5f4;
   $color.fg: #131b2e;
-  $color.muted: #465670;
-  $color.subtle: #52627a;
+  $color.muted: #425169;
+  $color.subtle: #4e5e76;
   $color.border: #d5dfef;
   $color.border-strong: #bccae2;
 }
 
 @theme dark {
-  $color.primary: #818cf8;
-  $color.accent: #22d3ee;
+  $color.primary: #8f98fb;
+  $color.brand: #3f36b8;
+  $color.on-brand: #eef2ff;
+  $color.accent: #2ad6ee;
   $color.secondary: #c084fc;
   $color.success: #34d399;
   $color.warning: #fbbf24;
@@ -31,8 +35,8 @@
   $color.surface-2: #131d36;
   $color.surface-3: #1b2848;
   $color.fg: #d5dfef;
-  $color.muted: #93a5c2;
-  $color.subtle: #7f92b2;
+  $color.muted: #94a6c2;
+  $color.subtle: #8295b5;
   $color.border: #1c2844;
   $color.border-strong: #2b3c63;
 }
@@ -104,23 +108,15 @@
     cursor: progress;
   }
 
-  // Deepened jewel-tone fill guarantees 6:1+ WCAG contrast with soft pearl ink across all moods
+  // Deepened jewel-tone brand fill guarantees 5.8:1 to 7.9:1 WCAG contrast across all moods
   @variant primary {
-    background: linear-gradient(
-      135deg,
-      ($color.primary | darken(32%)),
-      ($color.primary | mix($color.secondary, 42%) | darken(36%))
-    );
-    color: #e8eeff;
+    background: linear-gradient(135deg, $color.brand, ($color.brand | darken(16%)));
+    color: $color.on-brand;
     border-color: $color.primary | alpha(52%);
     @include starlight-glow($color.primary, 26px);
 
     &:hover {
-      background: linear-gradient(
-        135deg,
-        ($color.primary | darken(24%)),
-        ($color.primary | mix($color.secondary, 42%) | darken(28%))
-      );
+      background: linear-gradient(135deg, ($color.brand | lighten(7%)), ($color.brand | darken(8%)));
       border-color: $color.primary | alpha(72%);
     }
   }
@@ -182,13 +178,8 @@
 
 @template morph-aurora extends btn {
   @block surface {
-    background: linear-gradient(
-      135deg,
-      ($color.primary | darken(30%)),
-      ($color.accent | darken(36%)) 52%,
-      ($color.secondary | darken(32%))
-    );
-    color: #eaf0ff;
+    background: linear-gradient(135deg, $color.brand, ($color.brand | mix(#0b556b, 50%)));
+    color: $color.on-brand;
     border: 1px solid $color.accent | alpha(48%);
     box-shadow: 0 12px 32px -8px ($color.accent | alpha(42%));
   }
@@ -197,9 +188,9 @@
 @template morph-cyber extends btn {
   @block surface {
     background: #070c1b;
-    color: $color.accent;
-    border: 1.5px solid $color.accent | alpha(80%);
-    box-shadow: 3px 3px 0px ($color.primary | darken(18%));
+    color: #38d9f0;
+    border: 1.5px solid #38d9f0;
+    box-shadow: 3px 3px 0px $color.brand;
   }
 }
 
@@ -573,9 +564,9 @@ input[type="color"]::-webkit-color-swatch {
   cursor: pointer;
 }
 
-// IDE Syntax Highlighting Palette (balanced, non-glaring dark-room contrast)
+// IDE Syntax Highlighting Palette (>= 5.3:1 WCAG AA contrast on #070b17)
 .hl-comment {
-  color: #6b7d99;
+  color: #7b8fad;
   font-style: italic;
 }
 .hl-at {

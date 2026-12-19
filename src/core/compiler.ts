@@ -177,6 +177,7 @@ function buildResetCss(): string {
     '}',
     'button {',
     '  background-color: transparent;',
+    '  border: 0;',
     '}',
     '::-webkit-scrollbar {',
     '  width: 8px;',

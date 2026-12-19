@@ -50,8 +50,8 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @variant primary {
-    background: linear-gradient(135deg, ($color.primary | darken(30%)), ($color.secondary | darken(34%)));
-    color: #e8eeff;
+    background: linear-gradient(135deg, $color.brand, ($color.brand | darken(14%)));
+    color: $color.on-brand;
     border-color: $color.primary | alpha(52%);
   }
 
