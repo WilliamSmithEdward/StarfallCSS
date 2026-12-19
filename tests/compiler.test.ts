@@ -202,6 +202,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         );
       }
       modal.setAttribute('data-sf', 'fixed inset:0 backdrop:md');
+      const tplHtml = \`<button data-sf="row \${isActive ? 'bg:primary/18 border:primary/45' : 'bg:transparent'}">Go</button>\`;
     `;
 
     const tokens = extractTokensFromContent(sampleTsx);
@@ -220,6 +221,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(tokens.has('fixed')).toBe(true);
     expect(tokens.has('inset:0')).toBe(true);
     expect(tokens.has('backdrop:md')).toBe(true);
+    expect(tokens.has('bg:primary/18')).toBe(true);
+    expect(tokens.has('border:primary/45')).toBe(true);
+    expect(tokens.has('bg:transparent')).toBe(true);
     expect(tokens.has("gap:3',")).toBe(false);
     expect(tokens.has('|')).toBe(false);
   });

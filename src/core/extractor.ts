@@ -225,7 +225,9 @@ export function extractTokensFromContent(
   const tokens = new Set<string>();
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  // 1a. Plain HTML / Twig / Svelte / JSX string attributes: data-sf="btn primary | pad:6"
+  // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
+  //     Handles both static `data-sf="btn primary"` and interpolated
+  //     HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
   const plainAttrRegex = new RegExp(
     `(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
     'g'
@@ -233,8 +235,29 @@ export function extractTokensFromContent(
   let match: RegExpExecArray | null;
   while ((match = plainAttrRegex.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
-    for (const tok of tokenizeAttributeValue(raw)) {
-      tokens.add(tok);
+    if (raw.includes('${')) {
+      let staticBuf = '';
+      let idx = 0;
+      while (idx < raw.length) {
+        if (raw[idx] === '$' && raw[idx + 1] === '{') {
+          staticBuf += ' ';
+          const interp = readBalancedSlice(raw, idx + 1, '{', '}');
+          if (interp) {
+            extractFromJsExpression(interp.content, tokens);
+            idx = interp.endIndex;
+            continue;
+          }
+        }
+        staticBuf += raw[idx];
+        idx++;
+      }
+      for (const tok of tokenizeAttributeValue(staticBuf)) {
+        tokens.add(tok);
+      }
+    } else {
+      for (const tok of tokenizeAttributeValue(raw)) {
+        tokens.add(tok);
+      }
     }
   }
 

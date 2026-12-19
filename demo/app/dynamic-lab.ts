@@ -237,7 +237,7 @@ pass.addEventListener('pointerleave', () => spring.to({ $rx: 0, $ry: 0, $gx: 160
         </div>
 
         <div data-sf="col gap:1 my:3">
-          <strong data-sf="text:2xl font:extrabold tracking:tight">Christmas Morning DX</strong>
+          <strong data-sf="text:2xl font:extrabold tracking:tight">Reactive Surface Engine</strong>
           <span data-sf="text:xs text:muted">Flick pointer off card to watch real spring oscillation.</span>
         </div>
 

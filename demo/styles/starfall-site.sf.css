@@ -2,16 +2,19 @@
 // Dogfooded 100% with real StarfallCSS templates, blocks, inheritance, @vars, and pipe filters!
 
 @theme {
-  $color.primary: #4f46e5;
-  $color.accent: #0891b2;
-  $color.secondary: #7c3aed;
+  $color.primary: #4338ca;
+  $color.accent: #0e6f8c;
+  $color.secondary: #6d28d9;
+  $color.success: #047857;
+  $color.warning: #b45309;
+  $color.danger: #dc2626;
   $color.bg: #eef2fa;
   $color.surface: #f9fbff;
   $color.surface-2: #e9effa;
   $color.surface-3: #dce5f4;
   $color.fg: #131b2e;
-  $color.muted: #4a5a75;
-  $color.subtle: #64748b;
+  $color.muted: #465670;
+  $color.subtle: #52627a;
   $color.border: #d5dfef;
   $color.border-strong: #bccae2;
 }
@@ -20,13 +23,16 @@
   $color.primary: #818cf8;
   $color.accent: #22d3ee;
   $color.secondary: #c084fc;
+  $color.success: #34d399;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
   $color.bg: #060a16;
   $color.surface: #0c1326;
   $color.surface-2: #131d36;
   $color.surface-3: #1b2848;
   $color.fg: #d5dfef;
-  $color.muted: #8fa1bd;
-  $color.subtle: #697b99;
+  $color.muted: #93a5c2;
+  $color.subtle: #7f92b2;
   $color.border: #1c2844;
   $color.border-strong: #2b3c63;
 }
@@ -120,12 +126,16 @@
   }
 
   @variant accent {
-    background: $color.accent | alpha(14%);
-    color: $color.accent;
+    background: $color.accent | alpha(13%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(38%);
 
+    @dark {
+      color: $color.accent | lighten(16%);
+    }
+
     &:hover {
-      background: $color.accent | alpha(22%);
+      background: $color.accent | alpha(21%);
     }
   }
 
@@ -200,27 +210,43 @@
   border: 1px solid $color.border;
 
   @variant primary {
-    background: $color.primary | alpha(15%);
-    color: $color.primary;
+    background: $color.primary | alpha(14%);
+    color: $color.primary | darken(18%);
     border-color: $color.primary | alpha(35%);
+
+    @dark {
+      color: $color.primary | lighten(22%);
+    }
   }
 
   @variant accent {
-    background: $color.accent | alpha(14%);
-    color: $color.accent;
+    background: $color.accent | alpha(13%);
+    color: $color.accent | darken(18%);
     border-color: $color.accent | alpha(35%);
+
+    @dark {
+      color: $color.accent | lighten(18%);
+    }
   }
 
   @variant success {
-    background: $color.success | alpha(14%);
-    color: $color.success;
+    background: $color.success | alpha(13%);
+    color: $color.success | darken(18%);
     border-color: $color.success | alpha(35%);
+
+    @dark {
+      color: $color.success | lighten(18%);
+    }
   }
 
   @variant warning {
-    background: $color.warning | alpha(15%);
-    color: $color.warning;
+    background: $color.warning | alpha(14%);
+    color: $color.warning | darken(18%);
     border-color: $color.warning | alpha(35%);
+
+    @dark {
+      color: $color.warning | lighten(16%);
+    }
   }
 }
 
@@ -340,6 +366,18 @@
 }
 
 @template code-window {
+  // Always dark IDE chrome, so pin dark-theme foreground/control tokens even when page is in Light Mode
+  --sf-color-fg: #d5dfef;
+  --sf-color-muted: #93a5c2;
+  --sf-color-subtle: #8497b8;
+  --sf-color-primary: #939dfa;
+  --sf-color-accent: #38d9f0;
+  --sf-color-surface: #0c1326;
+  --sf-color-surface-2: #131d36;
+  --sf-color-surface-3: #1b2848;
+  --sf-color-border: #1c2844;
+  --sf-color-border-strong: #2b3c63;
+
   @apply col overflow:hidden radius:xl;
   background: #070b17;
   color: #c7d3e6;
@@ -349,7 +387,7 @@
   @slot header {
     @apply row between center px:4 py:2.5 text:xs font:mono;
     background: #0c1326;
-    color: #8fa1bd;
+    color: #93a5c2;
     border-bottom: 1px solid #1b2742;
   }
 }

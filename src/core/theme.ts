@@ -7,14 +7,14 @@ export const DEFAULT_BREAKPOINTS: Record<string, string> = {
 };
 
 export const DEFAULT_THEME_LIGHT: Record<string, string> = {
-  // Brand & Semantic Palette
-  'color.primary': '#6366f1',
-  'color.accent': '#06b6d4',
-  'color.secondary': '#8b5cf6',
-  'color.success': '#10b981',
-  'color.warning': '#f59e0b',
-  'color.danger': '#ef4444',
-  'color.info': '#3b82f6',
+  // Brand & Semantic Palette (WCAG AA >= 4.5:1 on light surfaces)
+  'color.primary': '#4338ca',
+  'color.accent': '#0e6f8c',
+  'color.secondary': '#6d28d9',
+  'color.success': '#047857',
+  'color.warning': '#b45309',
+  'color.danger': '#dc2626',
+  'color.info': '#1d4ed8',
   'color.white': '#ffffff',
   'color.black': '#000000',
 
@@ -25,7 +25,7 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   'color.surface-3': '#dfe7f3',
   'color.fg': '#111827',
   'color.muted': '#475569',
-  'color.subtle': '#94a3b8',
+  'color.subtle': '#52627a',
   'color.border': '#e2e8f0',
   'color.border-strong': '#cbd5e1',
 
@@ -104,7 +104,7 @@ export const DEFAULT_THEME_DARK: Record<string, string> = {
   'color.surface-3': '#1d2a49',
   'color.fg': '#dce4f2',
   'color.muted': '#93a4bf',
-  'color.subtle': '#64748b',
+  'color.subtle': '#7f92b2',
   'color.border': '#1e293b',
   'color.border-strong': '#334155',
 

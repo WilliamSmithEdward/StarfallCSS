@@ -29,8 +29,8 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   backdrop.setAttribute('aria-label', 'StarfallCSS Command Palette');
 
   backdrop.innerHTML = `
-    <div id="sf-cmd-modal" data-sf="glass-panel | !p:0 !bg:surface/96 shadow:xl w:full max-w:xl overflow:hidden animate:pop">
-      <div data-sf="row center gap:3 px:4 py:3 border-b bg:surface-2/65">
+    <div id="sf-cmd-modal" data-sf="panel | !p:0 !bg:surface shadow:xl w:full max-w:xl overflow:hidden animate:pop">
+      <div data-sf="row center gap:3 px:4 py:3.5 border-b bg:surface-2">
         <span data-sf="mono text:xs bold text:accent">&gt;_</span>
         <input
           id="sf-cmd-input"
@@ -40,12 +40,12 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
           style="outline: none;"
           autocomplete="off"
         />
-        <kbd data-sf="px:2 py:0.5 radius:sm bg:surface-3 mono text:xs text:muted">ESC</kbd>
+        <kbd data-sf="px:2 py:0.5 radius:sm bg:surface-3 border mono text:xs text:muted">ESC</kbd>
       </div>
 
       <div id="sf-cmd-list" data-sf="col gap:1 p:2 overflow-y:auto [max-height:340px]"></div>
 
-      <div data-sf="row between center px:4 py:2 border-t bg:surface-2/45 text:xs text:subtle">
+      <div data-sf="row between center px:4 py:2.5 border-t bg:surface-2 text:xs text:muted">
         <span>Arrow keys to navigate, Enter to run</span>
         <span data-sf="mono">Starfall Studio v0.3</span>
       </div>
@@ -91,15 +91,17 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
         <button
           type="button"
           data-cmd-idx="${idx}"
-          data-sf="row between center gap:3 w:full px:3.5 py:2.5 radius:lg align:left pointer border:0 transition ${
-            idx === activeIndex ? 'bg:primary/18 text:fg' : 'bg:transparent text:muted'
+          data-sf="row between center gap:3 w:full px:3.5 py:2.5 radius:lg align:left pointer border transition ${
+            idx === activeIndex
+              ? 'bg:primary/18 border:primary/45 text:fg'
+              : 'bg:transparent border:transparent text:fg'
           }"
         >
           <div data-sf="col gap:0.5 overflow:hidden">
             <span data-sf="text:xs semibold text:fg truncate">${escapeHtml(cmd.title)}</span>
-            <span data-sf="text:xs text:subtle mono truncate">${escapeHtml(cmd.subtitle)}</span>
+            <span data-sf="text:xs text:muted mono truncate">${escapeHtml(cmd.subtitle)}</span>
           </div>
-          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : 'primary'} | shrink:0 !px:2 !py:0.5">
+          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : 'primary'} | shrink:0 !px:2.5 !py:0.5">
             ${escapeHtml(cmd.badge)}
           </span>
         </button>

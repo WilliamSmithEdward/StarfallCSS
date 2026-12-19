@@ -25,28 +25,28 @@ const SITE_MOODS: SiteMood[] = [
     label: 'Cosmic Indigo',
     swatch: '#818cf8',
     dark: { primary: '#818cf8', accent: '#22d3ee', secondary: '#c084fc' },
-    light: { primary: '#4f46e5', accent: '#0891b2', secondary: '#7c3aed' },
+    light: { primary: '#4338ca', accent: '#0e6f8c', secondary: '#6d28d9' },
   },
   {
     id: 'emerald',
     label: 'Emerald Aurora',
     swatch: '#34d399',
     dark: { primary: '#34d399', accent: '#38bdf8', secondary: '#818cf8' },
-    light: { primary: '#059669', accent: '#0284c7', secondary: '#4f46e5' },
+    light: { primary: '#047857', accent: '#0369a1', secondary: '#4338ca' },
   },
   {
     id: 'sakura',
     label: 'Cyber Sakura',
     swatch: '#f472b6',
     dark: { primary: '#f472b6', accent: '#c084fc', secondary: '#22d3ee' },
-    light: { primary: '#db2777', accent: '#9333ea', secondary: '#0891b2' },
+    light: { primary: '#be185d', accent: '#7e22ce', secondary: '#0e6f8c' },
   },
   {
     id: 'solar',
     label: 'Solar Gold',
     swatch: '#fbbf24',
     dark: { primary: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
-    light: { primary: '#d97706', accent: '#e11d48', secondary: '#ea580c' },
+    light: { primary: '#b45309', accent: '#be123c', secondary: '#c2410c' },
   },
 ];
 
@@ -523,10 +523,10 @@ function bootstrap(): void {
     {
       id: 'nav-dyn',
       group: 'Navigate',
-      title: 'Jump to Dynamic Joy Lab (sf.spring & sf.state)',
-      subtitle: '#dynamic-joy (3D spring pass, proxy, container queries)',
+      title: 'Jump to Dynamic Lab (sf.spring & sf.state)',
+      subtitle: '#dynamic-lab (3D spring pass, proxy, container queries)',
       badge: 'Jump',
-      run: () => jumpTo('#dynamic-joy'),
+      run: () => jumpTo('#dynamic-lab'),
     },
     {
       id: 'nav-inh',

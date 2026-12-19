@@ -56,9 +56,13 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @variant accent {
-    background: $color.accent | alpha(15%);
-    color: $color.accent;
+    background: $color.accent | alpha(14%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(42%);
+
+    @dark {
+      color: $color.accent | lighten(16%);
+    }
   }
 
   @variant ghost {
@@ -133,27 +137,43 @@ export const STARFALL_UI_STDLIB = `
   border: 1px solid $color.border;
 
   @variant primary {
-    background: $color.primary | alpha(15%);
-    color: $color.primary;
+    background: $color.primary | alpha(14%);
+    color: $color.primary | darken(18%);
     border-color: $color.primary | alpha(36%);
+
+    @dark {
+      color: $color.primary | lighten(22%);
+    }
   }
 
   @variant accent {
-    background: $color.accent | alpha(15%);
-    color: $color.accent;
+    background: $color.accent | alpha(14%);
+    color: $color.accent | darken(18%);
     border-color: $color.accent | alpha(36%);
+
+    @dark {
+      color: $color.accent | lighten(18%);
+    }
   }
 
   @variant success {
-    background: $color.success | alpha(15%);
-    color: $color.success;
+    background: $color.success | alpha(14%);
+    color: $color.success | darken(18%);
     border-color: $color.success | alpha(36%);
+
+    @dark {
+      color: $color.success | lighten(18%);
+    }
   }
 
   @variant warning {
-    background: $color.warning | alpha(16%);
-    color: $color.warning;
+    background: $color.warning | alpha(15%);
+    color: $color.warning | darken(18%);
     border-color: $color.warning | alpha(36%);
+
+    @dark {
+      color: $color.warning | lighten(16%);
+    }
   }
 }
 

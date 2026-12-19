@@ -27,7 +27,7 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 - **Dual-mode delivery:**
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
-- **Dynamic joy without friction:**
+- **Zero-friction dynamic reactivity:**
   - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-btn`, `ui-badge`, `ui-input`, `ui-prose`, and `ui-skeleton` templates out of the box and override any `@block` with Twig inheritance.
   - **Zero-dependency `sf.spring()` & `sf.state()`:** Drive `$vars` with velocity-preserving Hooke's-law spring physics (`sf.spring()`) or bind a reactive JS Proxy (`const ui = sf.state(el, ...)`) directly to `data-sf`.
   - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
