@@ -42,12 +42,12 @@ const STUDIO_TEMPLATES = `
   @apply inline-row middle gap:2 px:4 py:2 text:sm font:semibold transition select:none;
   cursor: pointer;
   border-radius: calc(var(--studio-radius, 0.75rem) * 0.75);
-  background: $color.primary;
-  color: #ffffff;
-  border: 1px solid $color.primary | lighten(15%);
+  background: $color.primary | darken(28%);
+  color: #e8eeff;
+  border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
-    background: $color.primary | lighten(10%);
+    background: $color.primary | darken(20%);
     transform: translateY(-1px);
   }
 
@@ -77,14 +77,22 @@ const STUDIO_TEMPLATES = `
 }
 
 @template swatch-chip {
-  @apply col between p:3 text:xs font:mono border;
+  @apply col between p:2.5 text:xs font:mono border;
   border-radius: calc(var(--studio-radius, 0.75rem) * 0.75);
-  min-height: 74px;
+  min-height: 76px;
+
+  @slot span {
+    padding: 2px 6px;
+    border-radius: 5px;
+    width: fit-content;
+    background: rgb(6 10 22 / 0.62);
+    color: #dce4f2;
+    backdrop-filter: blur(4px);
+  }
 }
 
 @template sw-base {
   background: $color.primary;
-  color: #ffffff;
 }
 @template sw-alpha15 {
   background: $color.primary | alpha(15%);
@@ -96,15 +104,12 @@ const STUDIO_TEMPLATES = `
 }
 @template sw-lighten {
   background: $color.primary | lighten(20%);
-  color: #0b1120;
 }
 @template sw-darken {
   background: $color.primary | darken(24%);
-  color: #ffffff;
 }
 @template sw-mix {
   background: $color.primary | mix($color.accent, 50%);
-  color: #ffffff;
 }
 `;
 

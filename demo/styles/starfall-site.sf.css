@@ -5,34 +5,34 @@
   $color.primary: #4f46e5;
   $color.accent: #0891b2;
   $color.secondary: #7c3aed;
-  $color.bg: #f5f7fc;
-  $color.surface: #ffffff;
-  $color.surface-2: #edf2fa;
-  $color.surface-3: #e0e8f5;
-  $color.fg: #0b1120;
-  $color.muted: #475569;
+  $color.bg: #eef2fa;
+  $color.surface: #f9fbff;
+  $color.surface-2: #e9effa;
+  $color.surface-3: #dce5f4;
+  $color.fg: #131b2e;
+  $color.muted: #4a5a75;
   $color.subtle: #64748b;
-  $color.border: #d8e1f0;
-  $color.border-strong: #c3d0e6;
+  $color.border: #d5dfef;
+  $color.border-strong: #bccae2;
 }
 
 @theme dark {
   $color.primary: #818cf8;
   $color.accent: #22d3ee;
   $color.secondary: #c084fc;
-  $color.bg: #040712;
-  $color.surface: #0b1122;
-  $color.surface-2: #121b34;
-  $color.surface-3: #1b2749;
-  $color.fg: #f1f5f9;
-  $color.muted: #94a3b8;
-  $color.subtle: #64748b;
-  $color.border: #1d2842;
-  $color.border-strong: #2d3e66;
+  $color.bg: #060a16;
+  $color.surface: #0c1326;
+  $color.surface-2: #131d36;
+  $color.surface-3: #1b2848;
+  $color.fg: #d5dfef;
+  $color.muted: #8fa1bd;
+  $color.subtle: #697b99;
+  $color.border: #1c2844;
+  $color.border-strong: #2b3c63;
 }
 
 @macro starlight-glow(color: $color.primary, blur: 28px) {
-  box-shadow: 0 0 $blur ($color | alpha(34%));
+  box-shadow: 0 0 $blur ($color | alpha(28%));
 }
 
 @template focus-ring {
@@ -44,7 +44,7 @@
 
 @template site-header {
   @apply sticky top:0 z:50 w:full;
-  background: $color.bg | alpha(74%);
+  background: $color.bg | alpha(78%);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid $color.border | alpha(85%);
@@ -98,24 +98,34 @@
     cursor: progress;
   }
 
+  // Deepened jewel-tone fill guarantees 6:1+ WCAG contrast with soft pearl ink across all moods
   @variant primary {
-    background: linear-gradient(135deg, $color.primary, ($color.primary | mix($color.secondary, 40%)));
-    color: #ffffff;
-    border-color: $color.primary | lighten(16%);
-    @include starlight-glow($color.primary, 28px);
+    background: linear-gradient(
+      135deg,
+      ($color.primary | darken(32%)),
+      ($color.primary | mix($color.secondary, 42%) | darken(36%))
+    );
+    color: #e8eeff;
+    border-color: $color.primary | alpha(52%);
+    @include starlight-glow($color.primary, 26px);
 
     &:hover {
-      background: linear-gradient(135deg, ($color.primary | lighten(8%)), ($color.secondary | lighten(8%)));
+      background: linear-gradient(
+        135deg,
+        ($color.primary | darken(24%)),
+        ($color.primary | mix($color.secondary, 42%) | darken(28%))
+      );
+      border-color: $color.primary | alpha(72%);
     }
   }
 
   @variant accent {
-    background: $color.accent | alpha(16%);
+    background: $color.accent | alpha(14%);
     color: $color.accent;
-    border-color: $color.accent | alpha(42%);
+    border-color: $color.accent | alpha(38%);
 
     &:hover {
-      background: $color.accent | alpha(25%);
+      background: $color.accent | alpha(22%);
     }
   }
 
@@ -131,9 +141,9 @@
   }
 
   @variant danger {
-    background: $color.danger;
-    color: #ffffff;
-    border-color: $color.danger | darken(10%);
+    background: $color.danger | darken(24%);
+    color: #f8e8ea;
+    border-color: $color.danger | alpha(55%);
   }
 
   @variant xs {
@@ -152,29 +162,34 @@
 // Morph presets for Hero Single-Element Instant Morph Machine
 @template morph-glass extends btn {
   @block surface {
-    background: $color.accent | alpha(16%);
+    background: $color.accent | alpha(14%);
     color: $color.accent;
-    border: 1px solid $color.accent | alpha(55%);
+    border: 1px solid $color.accent | alpha(50%);
     backdrop-filter: blur(16px);
-    @include starlight-glow($color.accent, 30px);
+    @include starlight-glow($color.accent, 26px);
   }
 }
 
 @template morph-aurora extends btn {
   @block surface {
-    background: linear-gradient(135deg, $color.primary, $color.accent 55%, $color.secondary);
-    color: #ffffff;
-    border: 1px solid #ffffff | alpha(35%);
-    box-shadow: 0 14px 36px -8px ($color.accent | alpha(55%));
+    background: linear-gradient(
+      135deg,
+      ($color.primary | darken(30%)),
+      ($color.accent | darken(36%)) 52%,
+      ($color.secondary | darken(32%))
+    );
+    color: #eaf0ff;
+    border: 1px solid $color.accent | alpha(48%);
+    box-shadow: 0 12px 32px -8px ($color.accent | alpha(42%));
   }
 }
 
 @template morph-cyber extends btn {
   @block surface {
-    background: #050814;
+    background: #070c1b;
     color: $color.accent;
-    border: 2px solid $color.accent;
-    box-shadow: 4px 4px 0px $color.primary;
+    border: 1.5px solid $color.accent | alpha(80%);
+    box-shadow: 3px 3px 0px ($color.primary | darken(18%));
   }
 }
 
@@ -185,27 +200,27 @@
   border: 1px solid $color.border;
 
   @variant primary {
-    background: $color.primary | alpha(16%);
+    background: $color.primary | alpha(15%);
     color: $color.primary;
-    border-color: $color.primary | alpha(38%);
+    border-color: $color.primary | alpha(35%);
   }
 
   @variant accent {
-    background: $color.accent | alpha(16%);
+    background: $color.accent | alpha(14%);
     color: $color.accent;
-    border-color: $color.accent | alpha(38%);
+    border-color: $color.accent | alpha(35%);
   }
 
   @variant success {
-    background: $color.success | alpha(16%);
+    background: $color.success | alpha(14%);
     color: $color.success;
-    border-color: $color.success | alpha(38%);
+    border-color: $color.success | alpha(35%);
   }
 
   @variant warning {
-    background: $color.warning | alpha(16%);
+    background: $color.warning | alpha(15%);
     color: $color.warning;
-    border-color: $color.warning | alpha(38%);
+    border-color: $color.warning | alpha(35%);
   }
 }
 
@@ -240,12 +255,12 @@
 @template glass-panel extends panel {
   @block surface {
     @parent;
-    background: $color.surface | alpha(74%);
+    background: $color.surface | alpha(78%);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    border-color: $color.border-strong | alpha(65%);
+    border-color: $color.border-strong | alpha(62%);
     box-shadow:
-      inset 0 1px 0 0 ($color.white | alpha(8%)),
+      inset 0 1px 0 0 ($color.fg | alpha(6%)),
       $shadow.md;
   }
 }
@@ -259,25 +274,25 @@
   @block surface {
     @parent;
     background:
-      radial-gradient(280px circle at $mx $my, ($color.accent | alpha(24%)), transparent 70%),
-      radial-gradient(360px circle at $mx $my, ($color.primary | alpha(18%)), transparent 80%),
-      ($color.surface | alpha(78%));
-    border-color: $color.primary | alpha(45%);
+      radial-gradient(280px circle at $mx $my, ($color.accent | alpha(20%)), transparent 70%),
+      radial-gradient(360px circle at $mx $my, ($color.primary | alpha(15%)), transparent 80%),
+      ($color.surface | alpha(82%));
+    border-color: $color.primary | alpha(42%);
   }
 }
 
 @template feature-card extends glass-panel {
   @state hover {
     transform: translateY(-4px);
-    border-color: $color.primary | alpha(58%);
+    border-color: $color.primary | alpha(55%);
     box-shadow:
-      inset 0 1px 0 0 ($color.white | alpha(14%)),
+      inset 0 1px 0 0 ($color.fg | alpha(10%)),
       $shadow.lg;
   }
 
   @variant highlighted {
-    border-color: $color.primary | alpha(65%);
-    @include starlight-glow($color.primary, 32px);
+    border-color: $color.primary | alpha(60%);
+    @include starlight-glow($color.primary, 28px);
   }
 }
 
@@ -285,22 +300,22 @@
   @use focus-ring;
   @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none transition;
   cursor: pointer;
-  background: $color.surface | alpha(75%);
+  background: $color.surface | alpha(78%);
   color: $color.muted;
   border: 1px solid $color.border;
   backdrop-filter: blur(10px);
 
   @state hover {
     color: $color.fg;
-    border-color: $color.primary | alpha(50%);
+    border-color: $color.primary | alpha(48%);
     transform: translateY(-1px);
   }
 
   @state selected {
-    background: $color.primary | alpha(18%);
+    background: $color.primary | alpha(16%);
     color: $color.fg;
-    border-color: $color.primary | alpha(65%);
-    @include starlight-glow($color.primary, 20px);
+    border-color: $color.primary | alpha(58%);
+    @include starlight-glow($color.primary, 18px);
   }
 }
 
@@ -318,32 +333,32 @@
   }
 
   @state selected {
-    background: $color.primary | alpha(16%);
+    background: $color.primary | alpha(15%);
     color: $color.primary;
-    border-color: $color.primary | alpha(42%);
+    border-color: $color.primary | alpha(40%);
   }
 }
 
 @template code-window {
   @apply col overflow:hidden radius:xl;
-  background: #060a15;
-  color: #e2e8f0;
-  border: 1px solid #1d2842;
+  background: #070b17;
+  color: #c7d3e6;
+  border: 1px solid #1b2742;
   box-shadow: $shadow.md;
 
   @slot header {
     @apply row between center px:4 py:2.5 text:xs font:mono;
-    background: #0b1122;
-    color: #94a3b8;
-    border-bottom: 1px solid #1d2842;
+    background: #0c1326;
+    color: #8fa1bd;
+    border-bottom: 1px solid #1b2742;
   }
 }
 
 @template code-editor {
   @use focus-ring;
   @apply w:full p:4 font:mono text:xs leading:relaxed;
-  background: #060a15;
-  color: #e2e8f0;
+  background: #070b17;
+  color: #c7d3e6;
   border: none;
   resize: vertical;
   min-height: 250px;
@@ -363,7 +378,98 @@
   }
 }
 
-// Ambient aurora mesh, Starfall canvas layer, custom switches/sliders, and syntax highlighting
+// Gentle inline code pills inside prose (eliminates harsh unstyled inline code jumps)
+p code,
+li code,
+span code {
+  font-family: var(--sf-font-mono);
+  font-size: 0.88em;
+  padding: 0.1rem 0.36rem;
+  border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--sf-color-primary) 10%, var(--sf-color-surface-2));
+  color: var(--sf-color-fg);
+}
+
+// Heading hierarchy: soft celestial pearl instead of stark pure white
+h1, h2, h3, strong {
+  color: color-mix(in oklab, var(--sf-color-fg) 92%, var(--sf-color-primary) 8%);
+}
+
+// Custom floating pill scrollbars (avoids setting scrollbar-width on Blink/WebKit so ::-webkit-scrollbar stays active without Windows arrow buttons!)
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: color-mix(in oklab, var(--sf-color-bg) 65%, transparent);
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--sf-color-border-strong) 85%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--sf-color-primary) 55%, var(--sf-color-border-strong));
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner,
+::-webkit-resizer {
+  background: transparent;
+}
+
+[data-sf~="code-window"] ::-webkit-scrollbar-track,
+[data-sf~="code-editor"]::-webkit-scrollbar-track {
+  background: #070b17;
+}
+
+[data-sf~="code-window"] ::-webkit-scrollbar-thumb,
+[data-sf~="code-editor"]::-webkit-scrollbar-thumb {
+  background: #233252;
+  border: 2px solid #070b17;
+  background-clip: padding-box;
+}
+
+[data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
+[data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--sf-color-primary) 58%, #233252);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--sf-color-border-strong) 85%, transparent) transparent;
+  }
+}
+
+// Clean custom color swatch input (removes bright white Windows bevel border)
+input[type="color"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 30px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--sf-color-border-strong);
+  background: var(--sf-color-surface-3);
+  cursor: pointer;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
+
+// Ambient aurora mesh & Starfall canvas layer
 #sf-starfield {
   position: fixed;
   inset: 0;
@@ -378,9 +484,9 @@
 
 .sf-hero-backdrop {
   background-image:
-    radial-gradient(ellipse 75% 52% at 50% -8%, color-mix(in oklab, var(--sf-color-primary) 26%, transparent), transparent 72%),
-    radial-gradient(ellipse 45% 38% at 85% 14%, color-mix(in oklab, var(--sf-color-accent) 18%, transparent), transparent 66%),
-    radial-gradient(ellipse 40% 32% at 14% 22%, color-mix(in oklab, var(--sf-color-secondary) 14%, transparent), transparent 68%);
+    radial-gradient(ellipse 75% 50% at 50% -10%, color-mix(in oklab, var(--sf-color-primary) 20%, transparent), transparent 72%),
+    radial-gradient(ellipse 45% 36% at 85% 14%, color-mix(in oklab, var(--sf-color-accent) 14%, transparent), transparent 66%),
+    radial-gradient(ellipse 40% 30% at 14% 22%, color-mix(in oklab, var(--sf-color-secondary) 11%, transparent), transparent 68%);
   transition: background-color 260ms ease;
 }
 
@@ -407,18 +513,19 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  background: #dce4f4;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.38);
   transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .sf-switch:checked {
-  background: var(--sf-color-primary);
+  background: color-mix(in oklab, var(--sf-color-primary), black 22%);
   border-color: var(--sf-color-primary);
 }
 
 .sf-switch:checked::after {
   transform: translateX(16px);
+  background: #eef2ff;
 }
 
 .sf-range {
@@ -426,27 +533,27 @@
   cursor: pointer;
 }
 
-// IDE Syntax Highlighting Palette
+// IDE Syntax Highlighting Palette (balanced, non-glaring dark-room contrast)
 .hl-comment {
-  color: #64748b;
+  color: #6b7d99;
   font-style: italic;
 }
 .hl-at {
-  color: #c084fc;
+  color: #c490fa;
   font-weight: 600;
 }
 .hl-var {
-  color: #22d3ee;
+  color: #38cde4;
 }
 .hl-pipe {
-  color: #fbbf24;
+  color: #eab344;
   font-weight: 600;
 }
 .hl-str {
-  color: #34d399;
+  color: #46c99a;
 }
 .hl-sf {
-  color: #818cf8;
+  color: #8c97fa;
   font-weight: 700;
 }
 
@@ -470,9 +577,9 @@ html[data-xray="on"] [data-sf]:hover::after {
   max-width: 440px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: #050814;
-  color: #22d3ee;
-  border: 1px solid #22d3ee;
+  background: #060a16;
+  color: #38cde4;
+  border: 1px solid #38cde4;
   font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 500;

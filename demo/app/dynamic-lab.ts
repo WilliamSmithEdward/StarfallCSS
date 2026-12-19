@@ -97,7 +97,7 @@ export function mountDynamicLab(
             <span>6-line pointer handler</span>
             <button id="dl-copy-holo" type="button" data-sf="btn xs ghost">Copy</button>
           </header>
-          <pre id="dl-holo-code" data-sf="m:0 p:3.5 font:mono text:xs leading:relaxed overflow:auto text:#e2e8f0"></pre>
+          <pre id="dl-holo-code" data-sf="m:0 p:3.5 font:mono text:xs leading:relaxed overflow:auto text:#c7d3e6"></pre>
         </div>
       </div>
 
@@ -138,7 +138,7 @@ export function mountDynamicLab(
             <header>
               <span>Live JS Expression &amp; Resulting HTML Attribute</span>
             </header>
-            <pre id="dl-builder-code" data-sf="m:0 p:3.5 font:mono text:xs leading:relaxed overflow:auto text:#e2e8f0"></pre>
+            <pre id="dl-builder-code" data-sf="m:0 p:3.5 font:mono text:xs leading:relaxed overflow:auto text:#c7d3e6"></pre>
           </div>
         </div>
 
@@ -338,7 +338,7 @@ export function mountDynamicLab(
             <span data-sf="text:xs text:muted">Uses <code>@cq-md:row</code> instead of viewport media queries</span>
           </div>
         </div>
-        <button type="button" data-sf="px:4 py:2 radius:lg bg:primary text:#fff text:xs font:semibold border:0">
+        <button type="button" data-sf="px:4 py:2 radius:lg bg:primary/20 text:primary border border:primary/45 text:xs font:semibold">
           Inspect Slot
         </button>
       </div>

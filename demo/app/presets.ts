@@ -169,12 +169,12 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
 @template action-btn {
   @apply inline-row middle gap:2 px:5 py:3 radius:xl font:semibold text:sm transition;
   cursor: pointer;
-  background: $color.primary;
-  color: #ffffff;
-  border: 1px solid $color.primary | lighten(15%);
+  background: $color.primary | darken(28%);
+  color: #e8eeff;
+  border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
-    background: $color.primary | lighten(10%);
+    background: $color.primary | darken(20%);
     transform: translateY(-2px);
   }
 }`,
@@ -244,9 +244,9 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
 
   @variant tone {
     primary {
-      background: $color.primary;
-      color: #ffffff;
-      border-color: $color.primary | lighten(12%);
+      background: $color.primary | darken(28%);
+      color: #e8eeff;
+      border-color: $color.primary | alpha(55%);
     }
     danger {
       background: $color.danger | alpha(16%);

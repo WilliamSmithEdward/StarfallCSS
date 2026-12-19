@@ -199,7 +199,7 @@ export function mountFrameworkHub(
             <span id="fw-filename"></span>
             <button id="fw-copy" type="button" data-sf="btn xs accent">Copy Snippet</button>
           </header>
-          <pre id="fw-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto text:#e2e8f0"></pre>
+          <pre id="fw-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto text:#c7d3e6"></pre>
         </div>
       </div>
     </div>

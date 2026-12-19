@@ -275,7 +275,7 @@ function mountShowdown(container: HTMLElement): void {
             <span id="sd-lang"></span>
             <button id="sd-copy" type="button" data-sf="btn xs ghost">Copy</button>
           </header>
-          <pre id="sd-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [min-height:290px] text:#e2e8f0"></pre>
+          <pre id="sd-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [min-height:290px] text:#c7d3e6"></pre>
         </div>
       </div>
     </div>
