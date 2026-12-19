@@ -160,7 +160,7 @@ function buildResetCss(): string {
     '  font-family: var(--sf-font-sans);',
     '  color: var(--sf-color-fg);',
     '}',
-    'html, :host {',
+    'html {',
     '  background-color: var(--sf-color-bg);',
     '  -webkit-text-size-adjust: 100%;',
     '}',
@@ -232,7 +232,7 @@ function buildThemeTokensCss(ast: StarfallAST, options: CompileOptions): string 
   const darkVarsNested = formatVars(darkTokens, '    ');
 
   return [
-    ':root, :host, [data-theme="light"], :host([data-theme="light"]), .light {',
+    ':root, [data-theme="light"], :host([data-theme="light"]), .light {',
     '  color-scheme: light;',
     lightVars,
     '}',
@@ -511,6 +511,14 @@ function emitStatementsForSelector(
           !util.groupHover
         ) {
           for (const [p, v] of util.declarations) {
+            // Preserve inline-flex / inline-grid when combining `@apply inline-row middle`
+            if (
+              p === 'display' &&
+              v === 'flex' &&
+              decls.some((d) => d.startsWith('display: inline-'))
+            ) {
+              continue;
+            }
             decls.push(`${p}: ${v};`);
           }
           if (util.extraHoverDeclarations) {
@@ -679,6 +687,16 @@ function emitUtilityRule(attribute: string, rawToken: string): {
 
   const indent = wrapperQuery ? '  ' : '';
   const blocks: string[] = [];
+
+  // Special zero-specificity display fallback for standalone `middle` so `inline-row middle` or `grid middle` never lose their display mode
+  if (
+    rawToken === 'middle' &&
+    !util.pseudoSuffix &&
+    !util.groupHover &&
+    !util.themeScope
+  ) {
+    blocks.push(`${indent}:where(${baseSel}) {\n${indent}  display: flex;\n${indent}}`);
+  }
 
   if (util.declarations.length > 0) {
     const lines = util.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');

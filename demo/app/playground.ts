@@ -42,6 +42,10 @@ export function mountPlayground(
               spellcheck="false"
               aria-label="Starfall template editor"
             ></textarea>
+            <div
+              id="pg-diag-banner"
+              data-sf="hidden px:4 py:2 text:xs mono border-t bg:warning/12 text:warning"
+            ></div>
           </div>
 
           <div data-sf="code-window">
@@ -117,6 +121,7 @@ export function mountPlayground(
   const utilCountEl = container.querySelector<HTMLElement>('#pg-util-count')!;
   const byteSizeEl = container.querySelector<HTMLElement>('#pg-byte-size')!;
   const diagBadgeEl = container.querySelector<HTMLElement>('#pg-diag-badge')!;
+  const diagBannerEl = container.querySelector<HTMLElement>('#pg-diag-banner')!;
   const themeBtn = container.querySelector<HTMLButtonElement>('#pg-theme-btn')!;
   const resetBtn = container.querySelector<HTMLButtonElement>('#pg-reset')!;
   const copyCssBtn = container.querySelector<HTMLButtonElement>('#pg-copy-css')!;
@@ -221,10 +226,18 @@ export function mountPlayground(
     if (result.diagnostics.length === 0) {
       diagBadgeEl.setAttribute('data-sf', 'badge success | !py:0.5 !px:2');
       diagBadgeEl.textContent = '0 warnings';
+      diagBannerEl.setAttribute('data-sf', 'hidden');
+      diagBannerEl.textContent = '';
     } else {
       diagBadgeEl.setAttribute('data-sf', 'badge warning | !py:0.5 !px:2');
       diagBadgeEl.textContent = `${result.diagnostics.length} hint${result.diagnostics.length > 1 ? 's' : ''}`;
-      diagBadgeEl.title = result.diagnostics.map((d) => d.message).join('\n');
+      const msg = result.diagnostics.map((d) => d.message).join(' | ');
+      diagBadgeEl.title = msg;
+      diagBannerEl.setAttribute(
+        'data-sf',
+        'px:4 py:2 text:xs mono border-t bg:warning/14 text:warning'
+      );
+      diagBannerEl.textContent = msg;
     }
   };
 

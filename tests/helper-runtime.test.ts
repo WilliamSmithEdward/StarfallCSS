@@ -50,6 +50,48 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(store.get('data-sf')).not.toContain('ring:accent');
   });
 
+  it('drives reactive Proxy state via sf.state() and Hooke spring physics via sf.spring()', () => {
+    const store = new Map<string, string>([['data-sf', 'ui-card']]);
+    const mockEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    } as unknown as Element;
+
+    const ui = sf.state(mockEl, { glass: true, interactive: false, $pct: '25%' });
+    expect(store.get('data-sf')).toBe('ui-card glass $pct:25%');
+
+    ui.interactive = true;
+    ui.$pct = '80%';
+    expect(store.get('data-sf')).toBe('ui-card glass $pct:80% interactive');
+
+    ui.glass = false;
+    expect(store.get('data-sf')).toBe('ui-card $pct:80% interactive');
+
+    // Spring physics simulation
+    const springStore = new Map<string, string>([['data-sf', 'holo-pass']]);
+    const springEl = {
+      getAttribute: (k: string) => springStore.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        springStore.set(k, v);
+      },
+    } as unknown as Element;
+
+    const spring = sf.spring(
+      springEl,
+      { $rx: 0 },
+      { stiffness: 220, damping: 22, units: { $rx: 'deg' } }
+    );
+    expect(springStore.get('data-sf')).toBe('holo-pass $rx:0deg');
+
+    // Manually set a target and step physics frames
+    // (In Node without rAF, .to() snaps, so test .step() after partial snap/velocity check or verify .to() SSR fallback)
+    spring.to({ $rx: 12 });
+    expect(springStore.get('data-sf')).toBe('holo-pass $rx:12deg');
+    spring.destroy();
+  });
+
   it('operates safely in SSR / Node environments without a DOM', () => {
     const runtime = initStarfallRuntime({
       templates: `@template tag { @apply px:2 py:1 radius:md; }`,

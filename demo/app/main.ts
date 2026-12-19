@@ -1,6 +1,7 @@
 import { sf } from '../../src/helper/sf.js';
 import '../styles/starfall-site.sf.css';
 import { mountCheatSheet } from './cheatsheet.js';
+import { mountCommandPalette, type PaletteCommand } from './command-palette.js';
 import { mountDynamicLab } from './dynamic-lab.js';
 import { mountFrameworkHub } from './frameworks.js';
 import { highlightStarfallCode } from './highlight.js';
@@ -49,11 +50,27 @@ const SITE_MOODS: SiteMood[] = [
   },
 ];
 
-const HERO_MORPH_RECIPES: Array<{ label: string; attr: string }> = [
-  { label: 'Starlight CTA', attr: 'btn primary lg | hover:lift' },
-  { label: 'Frosted Glass Pill', attr: 'morph-glass lg | pill px:8 hover:lift' },
-  { label: 'Aurora Gradient', attr: 'morph-aurora lg | radius:2xl px:8 hover:lift' },
-  { label: 'Cyber Brutalist', attr: 'morph-cyber lg | !radius:none uppercase tracking:wider' },
+const HERO_MORPH_RECIPES: Array<{ label: string; attr: string; layers: string }> = [
+  {
+    label: 'Starlight CTA',
+    attr: 'btn primary lg | hover:lift animate:pop',
+    layers: 'sf.templates -> sf.variants -> sf.states',
+  },
+  {
+    label: 'Frosted Glass Pill',
+    attr: 'morph-glass lg | pill px:8 hover:lift animate:pop',
+    layers: 'extends btn -> sf.utilities (pill px:8)',
+  },
+  {
+    label: 'Aurora Gradient',
+    attr: 'morph-aurora lg | radius:2xl px:8 hover:lift animate:pop',
+    layers: 'extends btn -> oklab 3-stop gradient',
+  },
+  {
+    label: 'Cyber Brutalist',
+    attr: 'morph-cyber lg | !radius:none uppercase tracking:wider animate:pop',
+    layers: 'extends btn -> sf.overrides (!radius:none)',
+  },
 ];
 
 function showCopyToast(label: string): void {
@@ -90,6 +107,7 @@ async function copyToClipboard(text: string, label: string): Promise<void> {
 
 function mountHeroInteractions(starfield: StarfieldController | null): {
   applyMoodForTheme(): void;
+  setMoodById(id: string): void;
 } {
   const htmlEl = document.documentElement;
   let activeMood = SITE_MOODS[0];
@@ -102,6 +120,16 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     htmlEl.style.setProperty('--sf-color-primary', palette.primary);
     htmlEl.style.setProperty('--sf-color-accent', palette.accent);
     htmlEl.style.setProperty('--sf-color-secondary', palette.secondary);
+  };
+
+  const setMoodById = (id: string) => {
+    const found = SITE_MOODS.find((m) => m.id === id);
+    if (found) {
+      activeMood = found;
+      applyMoodTokens();
+      renderMoodButtons();
+      starfield?.triggerShower(5);
+    }
   };
 
   const renderMoodButtons = () => {
@@ -124,47 +152,65 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
 
     moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const found = SITE_MOODS.find((m) => m.id === btn.dataset.mood);
-        if (found) {
-          activeMood = found;
-          applyMoodTokens();
-          renderMoodButtons();
-          starfield?.triggerShower(5);
-        }
+        if (btn.dataset.mood) setMoodById(btn.dataset.mood);
       });
     });
   };
 
   renderMoodButtons();
 
-  // 2. Hero 120fps Cursor-Tracking Aurora Spotlight Card
+  // 2. Hero Spring-Physics Cursor-Tracking Aurora Spotlight Card
   const spotlightCard = document.getElementById('hero-spotlight-card');
   const spotlightAttr = document.getElementById('hero-spotlight-attr');
   if (spotlightCard && spotlightAttr) {
+    const spotlightSpring = sf.spring(
+      spotlightCard,
+      { $mx: 280, $my: 120 },
+      {
+        stiffness: 155,
+        damping: 18,
+        units: { $mx: 'px', $my: 'px' },
+        onUpdate(vals) {
+          spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${vals.$mx} $my:${vals.$my}"`;
+        },
+      }
+    );
+
     spotlightCard.addEventListener('pointermove', (e: PointerEvent) => {
       const rect = spotlightCard.getBoundingClientRect();
-      const mx = `${Math.round(e.clientX - rect.left)}px`;
-      const my = `${Math.round(e.clientY - rect.top)}px`;
-      sf.set(spotlightCard, { $mx: mx, $my: my });
-      spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${mx} $my:${my}"`;
+      spotlightSpring.to({
+        $mx: Math.round(e.clientX - rect.left),
+        $my: Math.round(e.clientY - rect.top),
+      });
     });
 
     spotlightCard.addEventListener('pointerleave', () => {
-      sf.set(spotlightCard, { $mx: '50%', $my: '50%' });
-      spotlightAttr.textContent = 'data-sf="spotlight-card | $mx:50% $my:50%"';
+      const rect = spotlightCard.getBoundingClientRect();
+      spotlightSpring.to({
+        $mx: Math.round(rect.width * 0.5),
+        $my: Math.round(rect.height * 0.45),
+      });
     });
   }
 
   // 3. Hero Single-Element Instant Morph Machine
   const morphTarget = document.getElementById('hero-morph-target');
   const morphRecipesEl = document.getElementById('hero-morph-recipes');
+  const morphLayersEl = document.getElementById('hero-morph-layers');
   let activeRecipeIdx = 0;
   let userTouchedMorph = false;
 
   const renderMorphRecipes = () => {
     if (!morphRecipesEl || !morphTarget) return;
     const recipe = HERO_MORPH_RECIPES[activeRecipeIdx];
+    // Retrigger subtle pop animation cleanly
+    morphTarget.style.animation = 'none';
+    void morphTarget.offsetWidth;
+    morphTarget.style.animation = '';
     morphTarget.setAttribute('data-sf', recipe.attr);
+    if (morphLayersEl) {
+      morphLayersEl.textContent = recipe.layers;
+    }
 
     morphRecipesEl.innerHTML = HERO_MORPH_RECIPES.map(
       (r, idx) => `
@@ -174,7 +220,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
           data-sf="tab-pill | w:full justify:between font:mono !text:xs"
           aria-selected="${idx === activeRecipeIdx}"
         >
-          <span data-sf="truncate">data-sf="${r.attr}"</span>
+          <span data-sf="truncate">data-sf="${r.attr.replace(' animate:pop', '')}"</span>
           <span data-sf="font:sans text:subtle shrink:0">${r.label}</span>
         </button>
       `
@@ -193,13 +239,12 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
 
   renderMorphRecipes();
 
-  // Gentle auto-cycle until user clicks a morph recipe
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     window.setInterval(() => {
       if (userTouchedMorph) return;
       activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
       renderMorphRecipes();
-    }, 3200);
+    }, 3400);
   }
 
   morphTarget?.addEventListener('click', () => {
@@ -209,7 +254,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     starfield?.triggerShower(4);
   });
 
-  return { applyMoodForTheme: applyMoodTokens };
+  return { applyMoodForTheme: applyMoodTokens, setMoodById };
 }
 
 function mountShowdown(container: HTMLElement): void {
@@ -352,6 +397,32 @@ function mountShowdown(container: HTMLElement): void {
   render();
 }
 
+function mountScrollReveal(): void {
+  const htmlEl = document.documentElement;
+  if (
+    typeof IntersectionObserver === 'undefined' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
+
+  htmlEl.classList.add('sf-motion-ready');
+  const targets = document.querySelectorAll<HTMLElement>('[data-reveal]');
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.setAttribute('data-reveal', 'shown');
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.06, rootMargin: '0px 0px -30px 0px' }
+  );
+
+  targets.forEach((el) => observer.observe(el));
+}
+
 function bootstrap(): void {
   const htmlEl = document.documentElement;
 
@@ -410,26 +481,145 @@ function bootstrap(): void {
     studioCtrl?.syncTheme(nextTheme);
   };
 
-  themeToggleBtn?.addEventListener('click', () => {
+  const flipTheme = () => {
     const current = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     updateSiteTheme(current === 'dark' ? 'light' : 'dark');
-  });
+  };
+  themeToggleBtn?.addEventListener('click', flipTheme);
 
   // X-Ray data-sf Inspector Toggle
   const xrayBtn = document.getElementById('site-xray-toggle');
-  xrayBtn?.addEventListener('click', () => {
+  const flipXray = () => {
     const isOn = htmlEl.getAttribute('data-xray') === 'on';
     const next = isOn ? 'off' : 'on';
     htmlEl.setAttribute('data-xray', next);
-    xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn sm accent' : 'btn sm ghost');
-    xrayBtn.textContent = next === 'on' ? 'X-Ray: ON (Hover UI)' : 'X-Ray data-sf';
-  });
+    if (xrayBtn) {
+      xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
+      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray';
+    }
+  };
+  xrayBtn?.addEventListener('click', flipXray);
 
   // Hero install snippet copy
   const heroCopyBtn = document.getElementById('hero-copy-install');
   heroCopyBtn?.addEventListener('click', () => {
     void copyToClipboard('npm install starfallcss', 'install command');
   });
+
+  // Mount Ctrl+K Command & Syntax Palette
+  const jumpTo = (hash: string) => {
+    document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const commands: PaletteCommand[] = [
+    {
+      id: 'nav-pg',
+      group: 'Navigate',
+      title: 'Jump to Live Starfall Studio Playground',
+      subtitle: '#playground (7 presets + Shadow-DOM compiler)',
+      badge: 'Jump',
+      run: () => jumpTo('#playground'),
+    },
+    {
+      id: 'nav-dyn',
+      group: 'Navigate',
+      title: 'Jump to Dynamic Joy Lab (sf.spring & sf.state)',
+      subtitle: '#dynamic-joy (3D spring pass, proxy, container queries)',
+      badge: 'Jump',
+      run: () => jumpTo('#dynamic-joy'),
+    },
+    {
+      id: 'nav-inh',
+      group: 'Navigate',
+      title: 'Jump to Twig Inheritance & @layer Lab',
+      subtitle: '#inheritance-lab (@parent and cascade ownership)',
+      badge: 'Jump',
+      run: () => jumpTo('#inheritance-lab'),
+    },
+    {
+      id: 'nav-ts',
+      group: 'Navigate',
+      title: 'Jump to Theme & Pipe-Filter Studio',
+      subtitle: '#theme-studio (live oklab color-mix swatches)',
+      badge: 'Jump',
+      run: () => jumpTo('#theme-studio'),
+    },
+    {
+      id: 'tool-theme',
+      group: 'Theme & Tools',
+      title: 'Toggle Dark / Light Mode',
+      subtitle: 'Switch site and sandbox color-scheme',
+      badge: 'Theme',
+      run: flipTheme,
+    },
+    {
+      id: 'tool-xray',
+      group: 'Theme & Tools',
+      title: 'Toggle X-Ray data-sf Inspector Overlay',
+      subtitle: 'Outline every element styled with data-sf on hover',
+      badge: 'Tool',
+      run: flipXray,
+    },
+    ...SITE_MOODS.map(
+      (m): PaletteCommand => ({
+        id: `mood-${m.id}`,
+        group: 'Theme & Tools',
+        title: `Switch Site Mood: ${m.label}`,
+        subtitle: `Primary ${m.dark.primary} / Accent ${m.dark.accent}`,
+        badge: 'Mood',
+        run: () => heroCtrl.setMoodById(m.id),
+      })
+    ),
+    {
+      id: 'copy-ui',
+      group: 'Copy Syntax',
+      title: 'Copy Built-In UI Kit Import',
+      subtitle: '@import "starfall:ui";',
+      badge: 'Copy',
+      run: () => void copyToClipboard('@import "starfall:ui";', 'starfall:ui import'),
+    },
+    {
+      id: 'copy-spring',
+      group: 'Copy Syntax',
+      title: 'Copy sf.spring() Physics Snippet',
+      subtitle: "sf.spring(el, { $rx: 0 }, { stiffness: 180, damping: 14, units: { $rx: 'deg' } })",
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          "const spring = sf.spring(el, { $rx: 0 }, { stiffness: 180, damping: 14, units: { $rx: 'deg' } });",
+          'sf.spring() snippet'
+        ),
+    },
+    {
+      id: 'copy-state',
+      group: 'Copy Syntax',
+      title: 'Copy sf.state() Reactive Proxy Snippet',
+      subtitle: 'const ui = sf.state(el, { glass: true, $pct: "75%" });',
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          'const ui = sf.state(el, { glass: true, $pct: "75%" });',
+          'sf.state() snippet'
+        ),
+    },
+    {
+      id: 'copy-pipe',
+      group: 'Copy Syntax',
+      title: 'Copy Oklab Pipe-Filter Expression',
+      subtitle: 'background: $color.primary | alpha(16%);',
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          'background: $color.primary | alpha(16%);',
+          'pipe-filter expression'
+        ),
+    },
+  ];
+
+  const palette = mountCommandPalette(commands);
+  document.getElementById('site-cmd-btn')?.addEventListener('click', () => palette.open());
+
+  mountScrollReveal();
 }
 
 bootstrap();

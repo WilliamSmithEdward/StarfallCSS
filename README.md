@@ -28,9 +28,10 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
 - **Dynamic joy without friction:**
-  - **Reactive `@vars`:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` inside a template, pipe them through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set(el, { $mx: '180px' })` or `$hue:#22d3ee`.
-  - **Inline parameterized calls:** Invoke templates with custom arguments straight in HTML (`data-sf="card(pad: 8, radius: 2xl)"`).
-  - **Zero-config polish:** Tree-shaken `animate:rise|float|pop|pulse|spin`, `gradient-text`, `glow`, `group` + `group-hover:`, and `container` + `@cq-md:` container queries built right in.
+  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-btn`, `ui-badge`, `ui-input`, `ui-prose`, and `ui-skeleton` templates out of the box and override any `@block` with Twig inheritance.
+  - **Zero-dependency `sf.spring()` & `sf.state()`:** Drive `$vars` with velocity-preserving Hooke's-law spring physics (`sf.spring()`) or bind a reactive JS Proxy (`const ui = sf.state(el, ...)`) directly to `data-sf`.
+  - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
+  - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
 
 ---
 

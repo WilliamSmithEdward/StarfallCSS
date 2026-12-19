@@ -1,0 +1,195 @@
+export interface PaletteCommand {
+  id: string;
+  group: 'Navigate' | 'Theme & Tools' | 'Copy Syntax';
+  title: string;
+  subtitle: string;
+  badge: string;
+  run(): void;
+}
+
+export interface CommandPaletteController {
+  open(): void;
+  close(): void;
+}
+
+export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteController {
+  let isOpen = false;
+  let query = '';
+  let activeIndex = 0;
+  let filtered: PaletteCommand[] = [...commands];
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'sf-cmd-backdrop';
+  backdrop.setAttribute(
+    'data-sf',
+    'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md'
+  );
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', 'StarfallCSS Command Palette');
+
+  backdrop.innerHTML = `
+    <div id="sf-cmd-modal" data-sf="glass-panel | !p:0 !bg:surface/96 shadow:xl w:full max-w:xl overflow:hidden animate:pop">
+      <div data-sf="row center gap:3 px:4 py:3 border-b bg:surface-2/65">
+        <span data-sf="mono text:xs bold text:accent">&gt;_</span>
+        <input
+          id="sf-cmd-input"
+          type="text"
+          placeholder="Jump to lab, switch mood, or search syntax (@vars, spring, starfall:ui)..."
+          data-sf="w:full bg:transparent border:0 text:sm text:fg"
+          style="outline: none;"
+          autocomplete="off"
+        />
+        <kbd data-sf="px:2 py:0.5 radius:sm bg:surface-3 mono text:xs text:muted">ESC</kbd>
+      </div>
+
+      <div id="sf-cmd-list" data-sf="col gap:1 p:2 overflow-y:auto [max-height:340px]"></div>
+
+      <div data-sf="row between center px:4 py:2 border-t bg:surface-2/45 text:xs text:subtle">
+        <span>Arrow keys to navigate, Enter to run</span>
+        <span data-sf="mono">Starfall Studio v0.3</span>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(backdrop);
+
+  const inputEl = backdrop.querySelector<HTMLInputElement>('#sf-cmd-input')!;
+  const listEl = backdrop.querySelector<HTMLElement>('#sf-cmd-list')!;
+  const modalEl = backdrop.querySelector<HTMLElement>('#sf-cmd-modal')!;
+
+  const escapeHtml = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const renderList = () => {
+    const q = query.trim().toLowerCase();
+    filtered = q
+      ? commands.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.subtitle.toLowerCase().includes(q) ||
+            c.group.toLowerCase().includes(q)
+        )
+      : [...commands];
+
+    if (activeIndex >= filtered.length) {
+      activeIndex = Math.max(0, filtered.length - 1);
+    }
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div data-sf="middle py:8 text:xs text:muted">
+          No commands or syntax matched "${escapeHtml(query)}".
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(
+        (cmd, idx) => `
+        <button
+          type="button"
+          data-cmd-idx="${idx}"
+          data-sf="row between center gap:3 w:full px:3.5 py:2.5 radius:lg align:left pointer border:0 transition ${
+            idx === activeIndex ? 'bg:primary/18 text:fg' : 'bg:transparent text:muted'
+          }"
+        >
+          <div data-sf="col gap:0.5 overflow:hidden">
+            <span data-sf="text:xs semibold text:fg truncate">${escapeHtml(cmd.title)}</span>
+            <span data-sf="text:xs text:subtle mono truncate">${escapeHtml(cmd.subtitle)}</span>
+          </div>
+          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : 'primary'} | shrink:0 !px:2 !py:0.5">
+            ${escapeHtml(cmd.badge)}
+          </span>
+        </button>
+      `
+      )
+      .join('');
+
+    listEl.querySelectorAll<HTMLButtonElement>('button[data-cmd-idx]').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => {
+        activeIndex = Number(btn.dataset.cmdIdx);
+        renderList();
+      });
+      btn.addEventListener('click', () => {
+        const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
+        if (targetCmd) {
+          close();
+          targetCmd.run();
+        }
+      });
+    });
+  };
+
+  const open = () => {
+    isOpen = true;
+    query = '';
+    activeIndex = 0;
+    inputEl.value = '';
+    backdrop.setAttribute(
+      'data-sf',
+      'fixed inset:0 z:50 middle p:4 bg:black/60 backdrop:md'
+    );
+    renderList();
+    window.setTimeout(() => inputEl.focus(), 15);
+  };
+
+  const close = () => {
+    if (!isOpen) return;
+    isOpen = false;
+    backdrop.setAttribute(
+      'data-sf',
+      'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md'
+    );
+  };
+
+  backdrop.addEventListener('click', (e) => {
+    if (!modalEl.contains(e.target as Node)) {
+      close();
+    }
+  });
+
+  inputEl.addEventListener('input', () => {
+    query = inputEl.value;
+    activeIndex = 0;
+    renderList();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (isOpen) close();
+      else open();
+      return;
+    }
+
+    if (!isOpen) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (filtered.length > 0) {
+        activeIndex = (activeIndex + 1) % filtered.length;
+        renderList();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (filtered.length > 0) {
+        activeIndex = (activeIndex - 1 + filtered.length) % filtered.length;
+        renderList();
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const chosen = filtered[activeIndex];
+      if (chosen) {
+        close();
+        chosen.run();
+      }
+    }
+  });
+
+  return { open, close };
+}

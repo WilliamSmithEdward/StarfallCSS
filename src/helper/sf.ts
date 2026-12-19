@@ -8,6 +8,34 @@ export type SfInput =
   | SfDictionary
   | SfInput[];
 
+export interface SfSpringOptions {
+  /** Hooke's law spring stiffness. Defaults to 190. */
+  stiffness?: number;
+  /** Velocity damping factor. Defaults to 20. */
+  damping?: number;
+  /** Settlement threshold. Defaults to 0.05. */
+  precision?: number;
+  /** Optional unit suffixes per key, e.g. `{ $rx: 'deg', $mx: 'px' }`. */
+  units?: Record<string, string>;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+  /** Optional callback invoked after each spring frame updates the element. */
+  onUpdate?: (formatted: Record<string, string>, attrValue: string) => void;
+}
+
+export interface SfSpringController<K extends string = string> {
+  /** Animates smoothly toward new numeric target values using velocity-preserving spring physics. */
+  to(targets: Partial<Record<K, number>>): void;
+  /** Immediately snaps current position and target to the given values with zero velocity. */
+  snap(values: Partial<Record<K, number>>): void;
+  /** Updates stiffness or damping live on the fly. */
+  setConfig(config: Pick<SfSpringOptions, 'stiffness' | 'damping'>): void;
+  /** Advances the physics simulation manually by `dtSeconds` (useful in tests). */
+  step(dtSeconds: number): boolean;
+  /** Cancels any active animation frame loop. */
+  destroy(): void;
+}
+
 function formatSfPair(key: string, val: string | number): string {
   return `${key}:${String(val).trim().replace(/\s+/g, '_')}`;
 }
@@ -161,15 +189,184 @@ function sfToggle(
   return shouldHave;
 }
 
+export type WidenSfState<T> = {
+  [K in keyof T]: T[K] extends boolean
+    ? boolean
+    : T[K] extends number
+      ? number
+      : T[K] extends string
+        ? string
+        : T[K];
+};
+
+/**
+ * Creates a reactive JS Proxy bound to an element's `data-sf` attribute.
+ * Mutating any property (`ui.loading = true`, `ui.$pct = '85%'`) updates the DOM automatically.
+ */
+function sfState<T extends SfDictionary>(
+  el: Element,
+  initial: T,
+  attribute: string = 'data-sf'
+): WidenSfState<T> {
+  const store: SfDictionary = { ...initial };
+  sfSet(el, store, attribute);
+
+  return new Proxy(store as WidenSfState<T>, {
+    set(target, prop, value) {
+      if (typeof prop === 'string') {
+        (target as SfDictionary)[prop] = value;
+        sfSet(el, { [prop]: value }, attribute);
+      }
+      return true;
+    },
+    deleteProperty(target, prop) {
+      if (typeof prop === 'string') {
+        delete (target as SfDictionary)[prop];
+        sfSet(el, { [prop]: null }, attribute);
+      }
+      return true;
+    },
+  });
+}
+
+/**
+ * Zero-dependency velocity-preserving Hooke's-law spring physics controller
+ * that drives numeric `$vars` or tokens directly on an element's `data-sf` attribute.
+ */
+function sfSpring<T extends Record<string, number>>(
+  el: Element,
+  initial: T,
+  options: SfSpringOptions = {}
+): SfSpringController<Extract<keyof T, string>> {
+  type K = Extract<keyof T, string>;
+  let stiffness = options.stiffness ?? 190;
+  let damping = options.damping ?? 20;
+  const precision = options.precision ?? 0.05;
+  const units = options.units ?? {};
+  const attribute = options.attribute ?? 'data-sf';
+
+  const keys = Object.keys(initial) as K[];
+  const current: Record<string, number> = { ...initial };
+  const target: Record<string, number> = { ...initial };
+  const velocity: Record<string, number> = {};
+  for (const k of keys) velocity[k] = 0;
+
+  let rafId = 0;
+  let running = false;
+  let lastTime = 0;
+
+  const commitToDom = () => {
+    const formatted: Record<string, string> = {};
+    for (const k of keys) {
+      const rounded = Math.round(current[k] * 10) / 10;
+      formatted[k] = `${rounded}${units[k] ?? ''}`;
+    }
+    const nextAttr = sfSet(el, formatted, attribute);
+    options.onUpdate?.(formatted, nextAttr);
+  };
+
+  const step = (dtSeconds: number): boolean => {
+    const dt = Math.min(0.032, Math.max(0.001, dtSeconds));
+    let stillMoving = false;
+
+    for (const k of keys) {
+      const disp = target[k] - current[k];
+      const force = stiffness * disp - damping * velocity[k];
+      velocity[k] += force * dt;
+      current[k] += velocity[k] * dt;
+
+      if (Math.abs(velocity[k]) > precision || Math.abs(target[k] - current[k]) > precision) {
+        stillMoving = true;
+      } else {
+        current[k] = target[k];
+        velocity[k] = 0;
+      }
+    }
+
+    commitToDom();
+    return stillMoving;
+  };
+
+  const tick = (now: number) => {
+    const dt = lastTime > 0 ? (now - lastTime) / 1000 : 1 / 60;
+    lastTime = now;
+    const moving = step(dt);
+    if (moving) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      running = false;
+      lastTime = 0;
+    }
+  };
+
+  commitToDom();
+
+  return {
+    to(nextTargets) {
+      for (const [k, v] of Object.entries(nextTargets)) {
+        if (typeof v === 'number' && !Number.isNaN(v)) {
+          if (!(k in current)) {
+            keys.push(k as K);
+            current[k] = v;
+            velocity[k] = 0;
+          }
+          target[k] = v;
+        }
+      }
+
+      if (typeof requestAnimationFrame === 'undefined') {
+        for (const k of keys) {
+          current[k] = target[k];
+          velocity[k] = 0;
+        }
+        commitToDom();
+        return;
+      }
+
+      if (!running) {
+        running = true;
+        lastTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+    },
+    snap(values) {
+      for (const [k, v] of Object.entries(values)) {
+        if (typeof v === 'number' && !Number.isNaN(v)) {
+          if (!(k in current)) keys.push(k as K);
+          current[k] = v;
+          target[k] = v;
+          velocity[k] = 0;
+        }
+      }
+      commitToDom();
+    },
+    setConfig(cfg) {
+      if (cfg.stiffness !== undefined) stiffness = cfg.stiffness;
+      if (cfg.damping !== undefined) damping = cfg.damping;
+    },
+    step,
+    destroy() {
+      if (running && typeof cancelAnimationFrame !== 'undefined') {
+        cancelAnimationFrame(rafId);
+      }
+      running = false;
+    },
+  };
+}
+
 export interface SfHelper {
   (...inputs: SfInput[]): string;
   vars: typeof sfVars;
   set: typeof sfSet;
   toggle: typeof sfToggle;
+  state: typeof sfState;
+  spring: typeof sfSpring;
 }
 
 export const sf: SfHelper = Object.assign(sfJoin, {
   vars: sfVars,
   set: sfSet,
   toggle: sfToggle,
+  state: sfState,
+  spring: sfSpring,
 });

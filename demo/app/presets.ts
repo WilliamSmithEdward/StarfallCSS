@@ -467,4 +467,51 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
   </div>
 </div>`,
   },
+  {
+    id: 'stdlib-ui-kit',
+    title: '7. Built-In starfall:ui Kit',
+    tagline: '@import "starfall:ui" + ui-prose + ui-card + ui-skeleton',
+    sfSource: `// One import gives you extendable ui-card, ui-btn, ui-badge, ui-input, ui-prose & ui-skeleton!
+@import "starfall:ui";
+
+@template docs-card extends ui-card {
+  @block surface {
+    @parent;
+    border-color: $color.primary | alpha(40%);
+  }
+
+  @dark {
+    box-shadow: $shadow.lg;
+  }
+}`,
+    htmlSource: `<div data-sf="col gap:4 p:4 max-w:lg mx:auto">
+  <article data-sf="docs-card glass">
+    <header>
+      <span data-sf="ui-badge accent">starfall:ui</span>
+      <span data-sf="mono text:xs text:muted">Zero CSS setup</span>
+    </header>
+
+    <!-- ui-prose styles semantic Markdown HTML from one parent attribute -->
+    <div data-sf="ui-prose">
+      <h2>Instant Typography &amp; Primitives</h2>
+      <p>
+        Import <code>starfall:ui</code> to get accessible cards, buttons, prose, and shimmer skeletons, then customize any <code>@block</code> with Twig inheritance.
+      </p>
+      <blockquote>
+        Override <code>@block surface</code> without touching layout or focus rings.
+      </blockquote>
+    </div>
+
+    <div data-sf="col gap:2 pt:1">
+      <span data-sf="text:xs text:subtle">Built-in ui-skeleton shimmer:</span>
+      <div data-sf="ui-skeleton | h:3 w:2/3"></div>
+    </div>
+
+    <footer>
+      <button data-sf="ui-btn ghost sm">Read Spec</button>
+      <button data-sf="ui-btn primary sm">Extend Template</button>
+    </footer>
+  </article>
+</div>`,
+  },
 ];

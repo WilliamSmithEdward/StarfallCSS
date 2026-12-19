@@ -23,22 +23,22 @@
     <div class="sf-site-shell">
       <!-- Sticky Top Navigation (100% styled via Starfall data-sf!) -->
       <header data-sf="site-header">
-        <div data-sf="row wrap between center gap:3 max-w:7xl mx:auto px:5 py:3">
+        <div data-sf="row nowrap between center gap:2 max-w:7xl mx:auto px:4 @md:px:5 py:3">
           <a
             id="site-logo-trigger"
             href="#"
-            data-sf="row center gap:2.5 no-underline text:fg group"
+            data-sf="row center gap:2 no-underline text:fg shrink:0 group"
             title="Click for a Starfall meteor shower!"
           >
             <img
               src="./favicon.svg"
               alt="StarfallCSS emblem"
-              width="32"
-              height="32"
+              width="30"
+              height="30"
               data-sf="transition group-hover:rotate:12"
             />
             <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
-            <span data-sf="badge primary | !px:2 !py:0.5">v0.2</span>
+            <span data-sf="badge primary | !px:2 !py:0.5">v0.3</span>
           </a>
 
           <nav data-sf="hidden @lg:row center gap:0.5" aria-label="Primary sections">
@@ -51,22 +51,31 @@
             <a href="#cheatsheet" data-sf="nav-link">Cheat Sheet</a>
           </nav>
 
-          <div data-sf="row center gap:2">
+          <div data-sf="row center gap:1.5 shrink:0">
+            <button
+              id="site-cmd-btn"
+              type="button"
+              data-sf="btn xs ghost | border border:border"
+              title="Open Command & Syntax Palette (Ctrl+K / Cmd+K)"
+            >
+              <span>Search</span>
+              <kbd data-sf="px:1.5 py:0.5 radius:xs bg:surface-3 mono text:xs text:muted">Ctrl K</kbd>
+            </button>
             <button
               id="site-xray-toggle"
               type="button"
-              data-sf="btn sm ghost"
+              data-sf="btn xs ghost"
               title="Outline every element on this page styled with data-sf"
             >
-              X-Ray data-sf
+              X-Ray
             </button>
             <button
               id="site-theme-toggle"
               type="button"
-              data-sf="btn sm"
+              data-sf="btn xs"
               title="Switch between Dark and Light mode"
             >
-              Theme: <span id="site-theme-label">Dark</span>
+              <span id="site-theme-label">Dark</span>
             </button>
           </div>
         </div>
@@ -77,8 +86,8 @@
         <section data-sf="col center text:center gap:6 pt:2 @md:pt:6">
           <div data-sf="row wrap middle gap:2 animate:rise">
             <span data-sf="badge accent">Twig Mental Model for Modern CSS</span>
-            <span data-sf="badge">W3C HTML5 data-sf</span>
-            <span data-sf="badge success">0 KB Static / 120fps Reactive @vars</span>
+            <span data-sf="badge">@import "starfall:ui" Kit</span>
+            <span data-sf="badge success">0 KB Static / sf.spring() Physics</span>
           </div>
 
           <h1
@@ -137,24 +146,23 @@
                     Interactive: Move Your Cursor Here
                   </span>
                 </div>
-                <span data-sf="badge primary | font:mono">120fps @vars + sf.set()</span>
+                <span data-sf="badge primary | mono">sf.spring() + @vars</span>
               </div>
 
               <div data-sf="col gap:2 my:2">
                 <h2 data-sf="m:0 text:xl @md:text:2xl font:extrabold tracking:tight">
-                  Dynamic cursor aurora in a single attribute
+                  Spring-physics cursor aurora in one attribute
                 </h2>
                 <p data-sf="m:0 text:sm text:muted leading:relaxed max-w:xl">
-                  This card's multi-layer oklab radial beam is driven purely by reactive
-                  <code>@vars { $mx; $my; }</code> inside <code>starfall-site.sf.css</code>,
-                  updated live via <code>sf.set()</code>.
+                  This card's multi-layer oklab radial beam glides with real Hooke's-law momentum via
+                  <code>sf.spring()</code> driving reactive <code>@vars { $mx; $my; }</code>.
                 </p>
               </div>
 
               <div data-sf="row wrap between center gap:2 p:3 radius:xl bg:bg/65 border">
-                <span data-sf="text:xs font:semibold text:muted">Live DOM Attribute:</span>
+                <span data-sf="text:xs font:semibold text:muted">Live Spring DOM Attribute:</span>
                 <code id="hero-spotlight-attr" data-sf="font:mono text:xs text:accent">
-                  data-sf="spotlight-card | $mx:50% $my:50%"
+                  data-sf="spotlight-card | $mx:280px $my:120px"
                 </code>
               </div>
             </div>
@@ -165,7 +173,7 @@
                 <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
                   One Element, 4 Personalities
                 </span>
-                <span data-sf="badge">Click a Recipe</span>
+                <code id="hero-morph-layers" data-sf="badge accent | mono !text:xs">sf.templates + sf.variants</code>
               </div>
 
               <div data-sf="middle py:5 px:3 radius:xl bg:bg/60 border min-h:28">
@@ -222,10 +230,32 @@
               </p>
             </a>
           </div>
+
+          <!-- Frosted Glass Telemetry Ribbon -->
+          <div
+            data-sf="grid cols:2 @md:cols:4 gap:3 w:full p:3.5 radius:2xl glass align:left"
+          >
+            <div data-sf="row center gap:3 px:2">
+              <strong data-sf="text:xl font:extrabold text:primary mono">0</strong>
+              <span data-sf="text:xs text:muted leading:tight">Runtime NPM<br />Dependencies</span>
+            </div>
+            <div data-sf="row center gap:3 px:2">
+              <strong data-sf="text:xl font:extrabold text:accent mono">8</strong>
+              <span data-sf="text:xs text:muted leading:tight">Deterministic<br />@layer Tiers</span>
+            </div>
+            <div data-sf="row center gap:3 px:2">
+              <strong data-sf="text:xl font:extrabold text:primary mono">120fps</strong>
+              <span data-sf="text:xs text:muted leading:tight">Built-In Spring<br />&amp; Proxy Helpers</span>
+            </div>
+            <div data-sf="row center gap:3 px:2">
+              <strong data-sf="text:xl font:extrabold text:accent mono">1-Line</strong>
+              <span data-sf="text:xs text:muted leading:tight">@import "starfall:ui"<br />Starter Kit</span>
+            </div>
+          </div>
         </section>
 
         <!-- Section 1: 4-Way Architecture Showdown -->
-        <section id="showdown" data-sf="col gap:5">
+        <section id="showdown" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:2 max-w:2xl">
             <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
               Side-by-Side Architecture Showdown
@@ -243,7 +273,7 @@
         </section>
 
         <!-- Section 2: Full Live Compiler Playground -->
-        <section id="playground" data-sf="col gap:5">
+        <section id="playground" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="row wrap between end gap:4">
             <div data-sf="col gap:2 max-w:2xl">
               <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
@@ -257,14 +287,14 @@
                 Includes typo hints ("Did you mean?") and an isolated Shadow-DOM preview.
               </p>
             </div>
-            <span data-sf="badge primary">6 Curated Recipes + Live @layer Inspector</span>
+            <span data-sf="badge primary">7 Curated Recipes + Live @layer Inspector</span>
           </div>
 
           <div id="playground-root"></div>
         </section>
 
         <!-- Section 3: NEW Dynamic Joy Lab -->
-        <section id="dynamic-joy" data-sf="col gap:5">
+        <section id="dynamic-joy" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="row wrap between end gap:4">
             <div data-sf="col gap:2 max-w:2xl">
               <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
@@ -286,7 +316,7 @@
         </section>
 
         <!-- Section 4: Interactive Twig Inheritance & @layer Lab -->
-        <section id="inheritance-lab" data-sf="col gap:5">
+        <section id="inheritance-lab" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:2 max-w:2xl">
             <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
               Visualizing Twig Blocks &amp; Cascade Layers
@@ -304,7 +334,7 @@
         </section>
 
         <!-- Section 5: Live Theme & Pipe-Filter Studio -->
-        <section id="theme-studio" data-sf="col gap:5">
+        <section id="theme-studio" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:2 max-w:2xl">
             <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
               Dynamic Design Tokens &amp; Micro-Runtime
@@ -323,7 +353,7 @@
         </section>
 
         <!-- Section 6: Framework Integration Hub -->
-        <section id="frameworks" data-sf="col gap:5">
+        <section id="frameworks" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:2 max-w:2xl">
             <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
               Broad Framework &amp; HTML5 Compatibility
@@ -341,7 +371,7 @@
         </section>
 
         <!-- Section 7: Searchable Cheat Sheet -->
-        <section id="cheatsheet" data-sf="col gap:5">
+        <section id="cheatsheet" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:2 max-w:2xl">
             <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
               Instant Syntax Reference

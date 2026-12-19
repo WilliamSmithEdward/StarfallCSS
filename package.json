@@ -1,6 +1,6 @@
 {
   "name": "starfallcss",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Twig-inspired declarative CSS engine: template inheritance, blocks, pipe filters, and zero-friction single-attribute styling.",
   "type": "module",
   "license": "MIT",

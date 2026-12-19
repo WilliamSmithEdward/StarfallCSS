@@ -9,6 +9,12 @@ const CHEAT_ITEMS: CheatItem[] = [
   // Templates & Blocks
   {
     category: 'Templates & Blocks',
+    syntax: '@import "starfall:ui";',
+    output: 'Loads extendable ui-card, ui-btn, ui-badge, ui-input, ui-prose, ui-skeleton',
+    note: 'Start with zero CSS setup and override any @block via extends.',
+  },
+  {
+    category: 'Templates & Blocks',
     syntax: '@template card(pad: 6) { ... }',
     output: '@layer sf.templates { [data-sf~="card"] { ... } }',
     note: 'Defines a reusable style template with optional parameter defaults.',
@@ -54,6 +60,12 @@ const CHEAT_ITEMS: CheatItem[] = [
     syntax: 'data-sf="card(pad: 8, radius: 2xl)"',
     output: 'Inline parameterized template invocation',
     note: 'Applies the template with custom argument overrides right in HTML.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@dark { ... } / @container md { ... }',
+    output: 'Scoped dark-mode and container-query blocks inside @template',
+    note: 'Zero dark-mode selector boilerplate inside templates.',
   },
   {
     category: 'Templates & Blocks',
@@ -169,6 +181,24 @@ const CHEAT_ITEMS: CheatItem[] = [
     syntax: 'group + group-hover:x:4px',
     output: ':where([data-sf~="group"]:hover) [data-sf~="group-hover:x:4px"]',
     note: 'Animate child icons or labels when hovering a parent card.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'sf.spring(el, { $rx: 0 }, { stiffness: 180 })',
+    output: 'Zero-dependency Hooke spring physics driving data-sf',
+    note: 'Velocity-preserving .to({ $rx: 12 }) animation with automatic sleep.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'const ui = sf.state(el, { glass: true })',
+    output: 'Reactive JS Proxy bound directly to data-sf',
+    note: 'Mutating ui.glass = false updates the DOM attribute automatically.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'bold / semibold / mono / pointer / skeleton',
+    output: 'One-word telepathic aliases + animated loading shimmer',
+    note: 'Works alongside font:bold, font:mono, and cursor:pointer.',
   },
   {
     category: 'Surface & States',

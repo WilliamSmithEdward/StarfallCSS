@@ -104,6 +104,48 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     );
   });
 
+  it('supports @import "starfall:ui", @dark/@container blocks, telepathic shorthands, and safe Shadow-DOM :host inheritance', () => {
+    const result = compileStarfall(
+      `
+      @import "starfall:ui";
+
+      @template custom-card extends ui-card {
+        @block surface {
+          @parent;
+          border-color: $color.accent | alpha(45%);
+        }
+        @dark {
+          box-shadow: $shadow.lg;
+        }
+        @container md {
+          flex-direction: row;
+        }
+      }
+      `,
+      {
+        content: [
+          `<div data-sf="custom-card | bold mono pointer round:xl backdrop:md middle"></div>`,
+        ],
+      }
+    );
+
+    expect(result.diagnostics).toHaveLength(0);
+    expect(result.templates).toContain('ui-card');
+    expect(result.templates).toContain('ui-prose');
+    expect(result.templates).toContain('custom-card');
+    expect(result.layers.templates).toContain(':where([data-theme="dark"], :host([data-theme="dark"]), .dark) [data-sf~="custom-card"]');
+    expect(result.layers.templates).toContain('@container (min-width: 480px)');
+    // ui-btn preserves inline-flex when combining @apply inline-row middle
+    const uiBtnIdx = result.layers.templates.indexOf('[data-sf~="ui-btn"]');
+    const uiBtnBlock = result.layers.templates.slice(uiBtnIdx, uiBtnIdx + 220);
+    expect(uiBtnBlock).toContain('display: inline-flex;');
+    expect(uiBtnBlock).not.toContain('display: flex;');
+    // Standalone middle emits :where([data-sf~="middle"]) { display: flex; }
+    expect(result.layers.utilities).toContain(':where([data-sf~="middle"])');
+    // Unconditional :host is NOT on the light-theme token block so Shadow Hosts inherit dark mode cleanly
+    expect(result.layers.tokens).toContain(':root, [data-theme="light"], :host([data-theme="light"]), .light');
+  });
+
   it('compiles donut-scoped @slot rules and scoped variants', () => {
     const source = `
       @template panel {
@@ -159,6 +201,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
           </section>
         );
       }
+      modal.setAttribute('data-sf', 'fixed inset:0 backdrop:md');
     `;
 
     const tokens = extractTokensFromContent(sampleTsx);
@@ -174,6 +217,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(tokens.has('row')).toBe(true);
     expect(tokens.has('gap:3')).toBe(true);
     expect(tokens.has('highlighted')).toBe(true);
+    expect(tokens.has('fixed')).toBe(true);
+    expect(tokens.has('inset:0')).toBe(true);
+    expect(tokens.has('backdrop:md')).toBe(true);
     expect(tokens.has("gap:3',")).toBe(false);
     expect(tokens.has('|')).toBe(false);
   });

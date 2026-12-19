@@ -268,5 +268,23 @@ export function extractTokensFromContent(
     }
   }
 
+  // 4. Vanilla DOM `.setAttribute('data-sf', ...)` calls
+  const setAttrPrefix = new RegExp(
+    `\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`,
+    'g'
+  );
+  while ((match = setAttrPrefix.exec(content)) !== null) {
+    const openParenIdx = content.indexOf('(', match.index);
+    if (openParenIdx >= 0) {
+      const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+      if (slice) {
+        const commaIdx = slice.content.indexOf(',');
+        if (commaIdx >= 0) {
+          extractFromJsExpression(slice.content.slice(commaIdx + 1), tokens);
+        }
+      }
+    }
+  }
+
   return tokens;
 }

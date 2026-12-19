@@ -445,6 +445,56 @@ export function resolveCoreUtility(
           ['-webkit-text-fill-color', 'transparent'],
         ],
       };
+    // Telepathic one-word aliases so developers never get tripped up by prefixes
+    case 'bold':
+      return { declarations: [['font-weight', '700']] };
+    case 'semibold':
+      return { declarations: [['font-weight', '600']] };
+    case 'medium':
+      return { declarations: [['font-weight', '500']] };
+    case 'mono':
+      return { declarations: [['font-family', 'var(--sf-font-mono)']] };
+    case 'sans':
+      return { declarations: [['font-family', 'var(--sf-font-sans)']] };
+    case 'pointer':
+      return { declarations: [['cursor', 'pointer']] };
+    case 'no-select':
+      return { declarations: [['user-select', 'none']] };
+    case 'divider':
+      return {
+        declarations: [
+          ['width', '100%'],
+          ['height', '1px'],
+          ['background', 'var(--sf-color-border)'],
+          ['border', 'none'],
+        ],
+      };
+    case 'skeleton':
+      return {
+        declarations: [
+          [
+            'background-image',
+            'linear-gradient(90deg, var(--sf-color-surface-2) 0%, var(--sf-color-surface-3) 50%, var(--sf-color-surface-2) 100%)',
+          ],
+          ['background-size', '200% 100%'],
+          ['animation', 'sf-shimmer 2.2s linear infinite'],
+        ],
+        keyframeName: 'sf-shimmer',
+      };
+    case 'sr-only':
+      return {
+        declarations: [
+          ['position', 'absolute'],
+          ['width', '1px'],
+          ['height', '1px'],
+          ['padding', '0'],
+          ['margin', '-1px'],
+          ['overflow', 'hidden'],
+          ['clip', 'rect(0, 0, 0, 0)'],
+          ['white-space', 'nowrap'],
+          ['border-width', '0'],
+        ],
+      };
   }
 
   // 4. Key:Value utilities (also accept unambiguous hyphen form like pad-4, gap-3, rounded-lg)
@@ -626,6 +676,7 @@ export function resolveCoreUtility(
       return { declarations: [['border-width', isRawCssUnit(val) ? val : `${val}px`]] };
     case 'radius':
     case 'rounded':
+    case 'round':
       return { declarations: [['border-radius', resolveRadiusValue(val)]] };
     case 'shadow':
       if (val === 'none') return { declarations: [['box-shadow', 'none']] };
@@ -680,7 +731,8 @@ export function resolveCoreUtility(
     }
     case 'blur':
       return { declarations: [['filter', `blur(${BLUR_SIZES[val] ?? val})`]] };
-    case 'backdrop-blur': {
+    case 'backdrop-blur':
+    case 'backdrop': {
       const b = `blur(${BLUR_SIZES[val] ?? val})`;
       return {
         declarations: [
@@ -689,6 +741,16 @@ export function resolveCoreUtility(
         ],
       };
     }
+    case 'view-transition':
+      return { declarations: [['view-transition-name', val]] };
+    case 'scrollbar':
+      if (val === 'none') {
+        return { declarations: [['scrollbar-width', 'none']] };
+      }
+      if (val === 'thin') {
+        return { declarations: [['scrollbar-width', 'thin']] };
+      }
+      return null;
     case 'scale': {
       const num = Number(val);
       const sc = !Number.isNaN(num) && num > 4 ? String(num / 100) : val;

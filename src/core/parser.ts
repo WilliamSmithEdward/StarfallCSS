@@ -1,5 +1,7 @@
 import { splitTopLevel } from './filters.js';
+import { STARFALL_UI_STDLIB } from './stdlib.js';
 import { DEFAULT_BREAKPOINTS } from './theme.js';
+import { DEFAULT_CONTAINERS } from './utilities.js';
 import type {
   MacroNode,
   RuleStatement,
@@ -192,11 +194,26 @@ function parseParamList(rawParams: string | undefined): TemplateParam[] {
   return params;
 }
 
-function expandMediaHeader(header: string): string {
+function expandBlockNestedHeader(header: string): string {
   // Support shorthand `@media md` -> `@media (min-width: 768px)`
-  const match = header.match(/^@media\s+([a-zA-Z0-9]+)$/);
-  if (match && DEFAULT_BREAKPOINTS[match[1]]) {
-    return `@media (min-width: ${DEFAULT_BREAKPOINTS[match[1]]})`;
+  const mediaMatch = header.match(/^@media\s+([a-zA-Z0-9]+)$/);
+  if (mediaMatch && DEFAULT_BREAKPOINTS[mediaMatch[1]]) {
+    return `@media (min-width: ${DEFAULT_BREAKPOINTS[mediaMatch[1]]})`;
+  }
+  // Support shorthand `@container cq-md` or `@container md`
+  const cqMatch = header.match(/^@container\s+([a-zA-Z0-9_-]+)$/);
+  if (cqMatch) {
+    const key = cqMatch[1].startsWith('cq-') ? cqMatch[1] : `cq-${cqMatch[1]}`;
+    if (DEFAULT_CONTAINERS[key]) {
+      return `@container (min-width: ${DEFAULT_CONTAINERS[key]})`;
+    }
+  }
+  // Support shorthand `@dark { ... }` and `@light { ... }` inside templates
+  if (header === '@dark') {
+    return ':where([data-theme="dark"], :host([data-theme="dark"]), .dark) &';
+  }
+  if (header === '@light') {
+    return ':where([data-theme="light"], :host([data-theme="light"]), .light) &';
   }
   return header;
 }
@@ -257,10 +274,8 @@ function parseRuleStatements(body: string, diagnostics: StarfallDiagnostic[]): R
       continue;
     }
 
-    // Nested block item (e.g. `&:hover { ... }`, `@media md { ... }`)
-    const nestedHeader = item.header.startsWith('@media')
-      ? expandMediaHeader(item.header)
-      : item.header;
+    // Nested block item (e.g. `&:hover { ... }`, `@media md { ... }`, `@dark { ... }`)
+    const nestedHeader = expandBlockNestedHeader(item.header);
     statements.push({
       kind: 'nested',
       selector: nestedHeader,
@@ -465,10 +480,8 @@ function parseTemplateNode(
       continue;
     }
 
-    // Standard nested selector or @media inside template root
-    const nestedSelector = blkHeader.startsWith('@media')
-      ? expandMediaHeader(blkHeader)
-      : blkHeader;
+    // Standard nested selector, @media, @container, or @dark/@light inside template root
+    const nestedSelector = expandBlockNestedHeader(blkHeader);
     node.baseStatements.push({
       kind: 'nested',
       selector: nestedSelector,
@@ -506,8 +519,15 @@ function parseMacroNode(
  */
 export function parseStarfall(source: string): StarfallAST {
   const diagnostics: StarfallDiagnostic[] = [];
-  const clean = stripComments(source);
-  const topItems = splitBlockItems(clean);
+  let expandedSource = stripComments(source);
+  if (/^\s*@(?:import|use)\s+["']?starfall:ui["']?\s*;/m.test(expandedSource)) {
+    expandedSource = expandedSource.replace(
+      /^\s*@(?:import|use)\s+["']?starfall:ui["']?\s*;/gm,
+      ''
+    );
+    expandedSource = `${stripComments(STARFALL_UI_STDLIB)}\n\n${expandedSource}`;
+  }
+  const topItems = splitBlockItems(expandedSource);
 
   const ast: StarfallAST = {
     themes: [],

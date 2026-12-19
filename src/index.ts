@@ -2,6 +2,7 @@ export { compileStarfall, emitUtilityRule } from './core/compiler.js';
 export { extractTokensFromContent, tokenizeAttributeValue } from './core/extractor.js';
 export { evaluateValueExpression, splitTopLevel, type ParamScope } from './core/filters.js';
 export { parseStarfall, stripComments } from './core/parser.js';
+export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   DEFAULT_BREAKPOINTS,
   DEFAULT_THEME_DARK,
@@ -36,4 +37,12 @@ export {
   resolveUtilityToken,
   type ResolvedUtility,
 } from './core/utilities.js';
-export { sf, type SfDictionary, type SfHelper, type SfInput } from './helper/sf.js';
+export {
+  sf,
+  type SfDictionary,
+  type SfHelper,
+  type SfInput,
+  type SfSpringController,
+  type SfSpringOptions,
+  type WidenSfState,
+} from './helper/sf.js';

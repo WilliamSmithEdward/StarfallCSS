@@ -52,7 +52,7 @@
 
 @template nav-link {
   @use focus-ring;
-  @apply inline-row center px:3 py:1.5 radius:lg text:xs font:semibold no-underline transition;
+  @apply inline-row center px:2.5 py:1.5 radius:lg text:xs font:semibold no-underline nowrap-text transition;
   color: $color.muted;
 
   @state hover {
@@ -555,6 +555,20 @@ input[type="color"]::-webkit-color-swatch {
 .hl-sf {
   color: #8c97fa;
   font-weight: 700;
+}
+
+// Scroll-reveal section choreography (progressive & prefers-reduced-motion safe)
+@media (prefers-reduced-motion: no-preference) {
+  html.sf-motion-ready [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
+  }
+  html.sf-motion-ready [data-reveal="shown"] {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
+  }
 }
 
 // X-Ray Inspector Overlay
