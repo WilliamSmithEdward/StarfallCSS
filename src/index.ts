@@ -1,4 +1,9 @@
 export { compileStarfall, emitUtilityRule } from './core/compiler.js';
+export {
+  fromTailwind,
+  tailwindToTemplate,
+  type TailwindConversionResult,
+} from './core/converter.js';
 export { extractTokensFromContent, tokenizeAttributeValue } from './core/extractor.js';
 export { evaluateValueExpression, splitTopLevel, type ParamScope } from './core/filters.js';
 export { parseStarfall, stripComments } from './core/parser.js';
@@ -42,6 +47,10 @@ export {
   type SfDictionary,
   type SfHelper,
   type SfInput,
+  type SfPointerController,
+  type SfPointerOptions,
+  type SfScrollController,
+  type SfScrollOptions,
   type SfSpringController,
   type SfSpringOptions,
   type WidenSfState,

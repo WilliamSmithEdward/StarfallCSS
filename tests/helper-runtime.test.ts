@@ -92,6 +92,40 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     spring.destroy();
   });
 
+  it('supports one-line sf.pointer(), sf.scroll(), and sf.morph() helpers safely', async () => {
+    const store = new Map<string, string>([['data-sf', 'ui-spotlight']]);
+    const listeners = new Map<string, (e: unknown) => void>();
+    const mockEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+      addEventListener: (ev: string, fn: (e: unknown) => void) => {
+        listeners.set(ev, fn);
+      },
+      removeEventListener: (ev: string) => {
+        listeners.delete(ev);
+      },
+    } as unknown as Element;
+
+    const ptr = sf.pointer(mockEl, { tilt: 10 });
+    expect(store.get('data-sf')).toContain('$mx:100px');
+    expect(store.get('data-sf')).toContain('$my:50px');
+
+    listeners.get('pointermove')?.({ clientX: 200, clientY: 0 });
+    expect(store.get('data-sf')).toContain('$mx:200px');
+    expect(store.get('data-sf')).toContain('$ry:10deg');
+    ptr.destroy();
+
+    await sf.morph(mockEl, { featured: true, pad: 8 });
+    expect(store.get('data-sf')).toContain('featured');
+    expect(store.get('data-sf')).toContain('pad:8');
+
+    const scr = sf.scroll(mockEl, { mode: 'page' });
+    scr.destroy();
+  });
+
   it('operates safely in SSR / Node environments without a DOM', () => {
     const runtime = initStarfallRuntime({
       templates: `@template tag { @apply px:2 py:1 radius:md; }`,

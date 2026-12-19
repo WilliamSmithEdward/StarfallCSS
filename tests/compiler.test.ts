@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
+import { fromTailwind, tailwindToTemplate } from '../src/core/converter.js';
 import { extractTokensFromContent } from '../src/core/extractor.js';
 
 describe('Starfall Compiler & Inheritance Engine', () => {
@@ -144,6 +145,33 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(result.layers.utilities).toContain(':where([data-sf~="middle"])');
     // Unconditional :host is NOT on the light-theme token block so Shadow Hosts inherit dark mode cleanly
     expect(result.layers.tokens).toContain(':root, [data-theme="light"], :host([data-theme="light"]), .light');
+  });
+
+  it('converts Tailwind utility strings into pipe-grouped attributes and Twig @template blocks that compile cleanly', () => {
+    const tw =
+      'flex items-center justify-between gap-4 px-6 py-4 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-slate-700 text-sm font-semibold hover:-translate-y-1 md:grid-cols-3 data-[state=open]:border-indigo-500 line-clamp-2';
+
+    const conv = fromTailwind(tw);
+    expect(conv.attribute).toContain('|');
+    expect(conv.layout).toContain('row');
+    expect(conv.layout).toContain('between');
+    expect(conv.surface).toContain('glass');
+    expect(conv.typography).toContain('line-clamp:2');
+    expect(conv.states).toContain('hover:lift');
+    expect(conv.states).toContain('@md:cols:3');
+    expect(conv.states).toContain('open:border:primary');
+    expect(conv.outputCount).toBeLessThan(conv.inputCount);
+
+    const refactored = tailwindToTemplate('saas-header', tw);
+    expect(refactored.templateCss).toContain('@template saas-header');
+    expect(refactored.templateCss).toContain('@block layout');
+    expect(refactored.templateCss).toContain('@block surface');
+
+    const compiled = compileStarfall(refactored.templateCss);
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('[data-sf~="saas-header"]');
+    expect(compiled.layers.templates).toContain('[data-state="open"]');
+    expect(compiled.layers.templates).toContain('-webkit-line-clamp: 2;');
   });
 
   it('compiles donut-scoped @slot rules and scoped variants', () => {

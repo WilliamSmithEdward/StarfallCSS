@@ -150,11 +150,14 @@ const PSEUDO_MAP: Record<string, string> = {
   focus: ':focus-visible',
   'focus-within': ':focus-within',
   active: ':active',
-  disabled: ':is(:disabled, [aria-disabled="true"])',
+  disabled: ':is(:disabled, [aria-disabled="true"], [data-disabled])',
   busy: '[aria-busy="true"]',
-  selected: ':is([aria-selected="true"], [data-selected="true"])',
-  open: ':is([open], [aria-expanded="true"])',
-  invalid: ':is(:invalid, [aria-invalid="true"])',
+  selected: ':is([aria-selected="true"], [data-selected="true"], [data-state="active"])',
+  open: ':is([open], [aria-expanded="true"], [data-state="open"], [data-open="true"])',
+  closed: ':is([aria-expanded="false"], [data-state="closed"])',
+  checked: ':is(:checked, [aria-checked="true"], [data-state="checked"])',
+  current: ':is([aria-current="page"], [aria-current="true"], [data-active="true"])',
+  invalid: ':is(:invalid, [aria-invalid="true"], [data-invalid])',
 };
 
 function isRawCssUnit(val: string): boolean {
@@ -316,11 +319,14 @@ export function resolveCoreUtility(
   // 3. Standalone single-word utilities
   switch (coreToken) {
     case 'row':
+    case 'flex':
       return { declarations: [['display', 'flex'], ['flex-direction', 'row']] };
     case 'inline-row':
+    case 'inline-flex':
       return { declarations: [['display', 'inline-flex'], ['flex-direction', 'row']] };
     case 'col':
     case 'stack':
+    case 'flex-col':
       return { declarations: [['display', 'flex'], ['flex-direction', 'column']] };
     case 'inline-col':
       return { declarations: [['display', 'inline-flex'], ['flex-direction', 'column']] };
@@ -339,10 +345,12 @@ export function resolveCoreUtility(
     case 'hidden':
       return { declarations: [['display', 'none']] };
     case 'center':
+    case 'items-center':
       return { declarations: [['align-items', 'center']] };
     case 'middle':
       return { declarations: [['align-items', 'center'], ['justify-content', 'center']] };
     case 'between':
+    case 'justify-between':
       return { declarations: [['justify-content', 'space-between']] };
     case 'around':
       return { declarations: [['justify-content', 'space-around']] };
@@ -495,6 +503,8 @@ export function resolveCoreUtility(
           ['border-width', '0'],
         ],
       };
+    case 'scroll-smooth':
+      return { declarations: [['scroll-behavior', 'smooth']] };
   }
 
   // 4. Key:Value utilities (also accept unambiguous hyphen form like pad-4, gap-3, rounded-lg)
@@ -722,6 +732,25 @@ export function resolveCoreUtility(
     }
     case 'align':
       return { declarations: [['text-align', val]] };
+    case 'line-clamp':
+      if (val === 'none') {
+        return {
+          declarations: [
+            ['overflow', 'visible'],
+            ['display', 'block'],
+            ['-webkit-box-orient', 'horizontal'],
+            ['-webkit-line-clamp', 'unset'],
+          ],
+        };
+      }
+      return {
+        declarations: [
+          ['overflow', 'hidden'],
+          ['display', '-webkit-box'],
+          ['-webkit-box-orient', 'vertical'],
+          ['-webkit-line-clamp', val],
+        ],
+      };
 
     // Effects, Positioning & Misc
     case 'opacity': {

@@ -69,14 +69,16 @@ export function mountPlayground(
         <div data-sf="col gap:4">
           <div data-sf="glass-panel | !p:0 overflow:hidden">
             <div data-sf="row wrap between center gap:2 px:4 py:2.5 border-b bg:surface-2/60">
-              <div data-sf="row center gap:2">
-                <span data-sf="size:2 pill bg:success"></span>
-                <span data-sf="text:xs font:semibold">Live Shadow-DOM Sandbox</span>
+              <div data-sf="row center gap:2 shrink:0">
+                <span data-sf="size:2 pill bg:success shrink:0"></span>
+                <span data-sf="text:xs font:semibold nowrap-text">Live Shadow-DOM Sandbox</span>
               </div>
-              <div data-sf="row center gap:1.5">
-                <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1" aria-selected="true">Full</button>
-                <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1" aria-selected="false">Tablet</button>
-                <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1" aria-selected="false">Mobile</button>
+              <div data-sf="row center gap:1.5 shrink:0">
+                <div data-sf="row center gap:0.5 p:0.5 radius:lg bg:surface-3/65 border">
+                  <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="true">Full</button>
+                  <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Tablet</button>
+                  <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Mobile</button>
+                </div>
                 <button id="pg-theme-btn" type="button" data-sf="btn xs ghost" title="Toggle sandbox light/dark">
                   Sandbox: Dark
                 </button>
@@ -88,23 +90,34 @@ export function mountPlayground(
             </div>
           </div>
 
-          <!-- Compiled @layer CSS Output Inspector -->
-          <div data-sf="code-window">
+          <!-- Compiled @layer CSS Output Inspector (Clean two-tier header + single-row layer filter bar!) -->
+          <div data-sf="code-window" data-theme="dark">
             <header>
-              <div data-sf="row wrap center gap:1.5" id="pg-layer-tabs">
-                <button type="button" data-layer="all" data-sf="tab-pill | !px:2 !py:1" aria-selected="true">All CSS</button>
-                <button type="button" data-layer="templates" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">sf.templates</button>
-                <button type="button" data-layer="slots" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">sf.slots</button>
-                <button type="button" data-layer="variants" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">sf.variants</button>
-                <button type="button" data-layer="utilities" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">sf.utilities</button>
-                <button type="button" data-layer="states" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">sf.states</button>
-              </div>
               <div data-sf="row center gap:2">
-                <span id="pg-diag-badge" data-sf="badge success | !py:0.5 !px:2">Clean</span>
-                <span id="pg-byte-size" data-sf="text:xs text:subtle">0 B</span>
+                <span data-sf="size:2.5 pill bg:secondary shrink:0"></span>
+                <span data-sf="nowrap-text">compiled-output.css</span>
+              </div>
+              <div data-sf="row center gap:2.5 shrink:0">
+                <span id="pg-diag-badge" data-sf="badge success | !py:0.5 !px:2.5">0 warnings</span>
+                <span id="pg-byte-size" data-sf="text:xs text:subtle nowrap-text">0 B</span>
                 <button id="pg-copy-css" type="button" data-sf="btn xs accent">Copy CSS</button>
               </div>
             </header>
+            <div
+              id="pg-layer-tabs"
+              role="tablist"
+              aria-label="Filter compiled cascade layers"
+              data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f"
+            >
+              <span data-sf="text:xs mono text:subtle pr:1 nowrap-text">@layer:</span>
+              <button type="button" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
+              <button type="button" data-layer="templates" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">templates</button>
+              <button type="button" data-layer="slots" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">slots</button>
+              <button type="button" data-layer="variants" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">variants</button>
+              <button type="button" data-layer="utilities" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">utilities</button>
+              <button type="button" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
+              <button type="button" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
+            </div>
             <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [max-height:240px] text:#cbd5e1"></pre>
           </div>
         </div>
@@ -224,12 +237,12 @@ export function mountPlayground(
     byteSizeEl.textContent = formatBytes(new TextEncoder().encode(displayedCss).length);
 
     if (result.diagnostics.length === 0) {
-      diagBadgeEl.setAttribute('data-sf', 'badge success | !py:0.5 !px:2');
+      diagBadgeEl.setAttribute('data-sf', 'badge success | !py:0.5 !px:2.5');
       diagBadgeEl.textContent = '0 warnings';
       diagBannerEl.setAttribute('data-sf', 'hidden');
       diagBannerEl.textContent = '';
     } else {
-      diagBadgeEl.setAttribute('data-sf', 'badge warning | !py:0.5 !px:2');
+      diagBadgeEl.setAttribute('data-sf', 'badge warning | !py:0.5 !px:2.5');
       diagBadgeEl.textContent = `${result.diagnostics.length} hint${result.diagnostics.length > 1 ? 's' : ''}`;
       const msg = result.diagnostics.map((d) => d.message).join(' | ');
       diagBadgeEl.title = msg;

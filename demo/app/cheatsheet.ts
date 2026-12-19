@@ -184,6 +184,24 @@ const CHEAT_ITEMS: CheatItem[] = [
   },
   {
     category: 'Surface & States',
+    syntax: 'sf.pointer(el, { tilt: 15 }) / sf.scroll(el) / sf.morph(fn)',
+    output: '1-line spring pointer tracking, scroll progress, and View Transitions',
+    note: 'Replaces 30+ lines of getBoundingClientRect and FLIP boilerplate.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'open:... / closed:... / checked:... / current:...',
+    output: 'Matches native HTML5, ARIA, and Radix/Headless-UI data-state attributes',
+    note: 'Zero selector config for data-state="open" or aria-expanded="true".',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: "fromTailwind('flex p-6 ...') / tailwindToTemplate('card', ...)",
+    output: 'Converts Tailwind classes into piped data-sf or @template blocks',
+    note: 'Built directly into starfallcss core for instant migration.',
+  },
+  {
+    category: 'Surface & States',
     syntax: 'sf.spring(el, { $rx: 0 }, { stiffness: 180 })',
     output: 'Zero-dependency Hooke spring physics driving data-sf',
     note: 'Velocity-preserving .to({ $rx: 12 }) animation with automatic sleep.',

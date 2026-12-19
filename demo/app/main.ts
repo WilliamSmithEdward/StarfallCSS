@@ -7,6 +7,7 @@ import { mountFrameworkHub } from './frameworks.js';
 import { highlightStarfallCode } from './highlight.js';
 import { mountPlayground } from './playground.js';
 import { SHOWDOWN_APPROACHES } from './presets.js';
+import { mountRefactorizer } from './refactorizer.js';
 import { mountStarfield, type StarfieldController } from './starfield.js';
 import { mountThemeStudio } from './theme-studio.js';
 import { mountCascadeVisualizer } from './visualizer.js';
@@ -159,37 +160,16 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
 
   renderMoodButtons();
 
-  // 2. Hero Spring-Physics Cursor-Tracking Aurora Spotlight Card
+  // 2. Hero 1-Line Spring-Physics Cursor-Tracking Aurora Spotlight Card
   const spotlightCard = document.getElementById('hero-spotlight-card');
   const spotlightAttr = document.getElementById('hero-spotlight-attr');
   if (spotlightCard && spotlightAttr) {
-    const spotlightSpring = sf.spring(
-      spotlightCard,
-      { $mx: 280, $my: 120 },
-      {
-        stiffness: 155,
-        damping: 18,
-        units: { $mx: 'px', $my: 'px' },
-        onUpdate(vals) {
-          spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${vals.$mx} $my:${vals.$my}"`;
-        },
-      }
-    );
-
-    spotlightCard.addEventListener('pointermove', (e: PointerEvent) => {
-      const rect = spotlightCard.getBoundingClientRect();
-      spotlightSpring.to({
-        $mx: Math.round(e.clientX - rect.left),
-        $my: Math.round(e.clientY - rect.top),
-      });
-    });
-
-    spotlightCard.addEventListener('pointerleave', () => {
-      const rect = spotlightCard.getBoundingClientRect();
-      spotlightSpring.to({
-        $mx: Math.round(rect.width * 0.5),
-        $my: Math.round(rect.height * 0.45),
-      });
+    sf.pointer(spotlightCard, {
+      stiffness: 155,
+      damping: 18,
+      onUpdate(vals) {
+        spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${vals.$mx} $my:${vals.$my}"`;
+      },
     });
   }
 
@@ -232,7 +212,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
         btn.addEventListener('click', () => {
           userTouchedMorph = true;
           activeRecipeIdx = Number(btn.dataset.morphIdx);
-          renderMorphRecipes();
+          void sf.morph(renderMorphRecipes);
         });
       });
   };
@@ -442,6 +422,11 @@ function bootstrap(): void {
   const showdownRoot = document.getElementById('showdown-root');
   if (showdownRoot) mountShowdown(showdownRoot);
 
+  const refactorRoot = document.getElementById('refactor-root');
+  const refactorCtrl = refactorRoot
+    ? mountRefactorizer(refactorRoot, (t, l) => void copyToClipboard(t, l))
+    : null;
+
   const playgroundRoot = document.getElementById('playground-root');
   const pgCtrl = playgroundRoot
     ? mountPlayground(playgroundRoot, (t, l) => void copyToClipboard(t, l))
@@ -466,6 +451,11 @@ function bootstrap(): void {
   const csRoot = document.getElementById('cheatsheet-root');
   if (csRoot) mountCheatSheet(csRoot, (t, l) => void copyToClipboard(t, l));
 
+  const scrollBarEl = document.getElementById('site-scroll-bar');
+  if (scrollBarEl) {
+    sf.scroll(scrollBarEl, { mode: 'page', bindWidth: true });
+  }
+
   // Theme Toggle (Dark / Light)
   const themeToggleBtn = document.getElementById('site-theme-toggle');
   const themeLabel = document.getElementById('site-theme-label');
@@ -475,6 +465,7 @@ function bootstrap(): void {
       themeLabel.textContent = nextTheme === 'dark' ? 'Dark' : 'Light';
     }
     heroCtrl.applyMoodForTheme();
+    refactorCtrl?.syncTheme(nextTheme);
     pgCtrl?.syncTheme(nextTheme);
     dynCtrl?.syncTheme(nextTheme);
     vizCtrl?.syncTheme(nextTheme);
@@ -512,6 +503,14 @@ function bootstrap(): void {
   };
 
   const commands: PaletteCommand[] = [
+    {
+      id: 'nav-rf',
+      group: 'Navigate',
+      title: 'Jump to Tailwind-to-Starfall Refactorizer',
+      subtitle: '#refactor (convert class="..." to piped data-sf & @template)',
+      badge: 'Jump',
+      run: () => jumpTo('#refactor'),
+    },
     {
       id: 'nav-pg',
       group: 'Navigate',
@@ -577,6 +576,27 @@ function bootstrap(): void {
       subtitle: '@import "starfall:ui";',
       badge: 'Copy',
       run: () => void copyToClipboard('@import "starfall:ui";', 'starfall:ui import'),
+    },
+    {
+      id: 'copy-pointer',
+      group: 'Copy Syntax',
+      title: 'Copy 1-Line sf.pointer() Spotlight & 3D Tilt',
+      subtitle: 'sf.pointer(cardEl, { tilt: 15 });',
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard('sf.pointer(cardEl, { tilt: 15 });', 'sf.pointer() 1-liner'),
+    },
+    {
+      id: 'copy-tw',
+      group: 'Copy Syntax',
+      title: 'Copy Tailwind-to-Starfall Converter Call',
+      subtitle: "tailwindToTemplate('my-card', 'flex items-center p-6 ...')",
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          "import { tailwindToTemplate } from 'starfallcss';\nconst { templateCss } = tailwindToTemplate('my-card', 'flex items-center p-6 rounded-2xl');",
+          'tailwindToTemplate() snippet'
+        ),
     },
     {
       id: 'copy-spring',

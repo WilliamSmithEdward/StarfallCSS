@@ -30,11 +30,14 @@ const STATE_SELECTOR_MAP: Record<string, string> = {
   focus: '&:focus-visible',
   'focus-within': '&:focus-within',
   active: '&:active',
-  disabled: '&:is(:disabled, [aria-disabled="true"])',
+  disabled: '&:is(:disabled, [aria-disabled="true"], [data-disabled])',
   busy: '&[aria-busy="true"]',
-  selected: '&:is([aria-selected="true"], [data-selected="true"])',
-  open: '&:is([open], [aria-expanded="true"])',
-  invalid: '&:is(:invalid, [aria-invalid="true"])',
+  selected: '&:is([aria-selected="true"], [data-selected="true"], [data-state="active"])',
+  open: '&:is([open], [aria-expanded="true"], [data-state="open"], [data-open="true"])',
+  closed: '&:is([aria-expanded="false"], [data-state="closed"])',
+  checked: '&:is(:checked, [aria-checked="true"], [data-state="checked"])',
+  current: '&:is([aria-current="page"], [aria-current="true"], [data-active="true"])',
+  invalid: '&:is(:invalid, [aria-invalid="true"], [data-invalid])',
 };
 
 const STANDARD_HTML_TAGS = new Set([

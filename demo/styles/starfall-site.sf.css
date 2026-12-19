@@ -71,7 +71,7 @@
   @use focus-ring;
 
   @block layout {
-    @apply inline-row middle gap:2 px:4 py:2.5 radius:lg text:sm font:semibold select:none no-underline;
+    @apply inline-row middle gap:2 px:4 py:2.5 radius:lg text:sm font:semibold select:none no-underline nowrap-text shrink:0;
     cursor: pointer;
     line-height: 1.2;
   }
@@ -204,7 +204,7 @@
 }
 
 @template badge {
-  @apply inline-row center gap:1.5 px:3 py:1 radius:full text:xs font:semibold;
+  @apply inline-row center gap:1.5 px:3 py:1 radius:full text:xs font:semibold nowrap-text shrink:0;
   background: $color.surface-2 | alpha(90%);
   color: $color.muted;
   border: 1px solid $color.border;
@@ -324,7 +324,7 @@
 
 @template mood-pill {
   @use focus-ring;
-  @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none transition;
+  @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none nowrap-text shrink:0 transition;
   cursor: pointer;
   background: $color.surface | alpha(78%);
   color: $color.muted;
@@ -347,7 +347,7 @@
 
 @template tab-pill {
   @use focus-ring;
-  @apply inline-row center gap:2 px:3.5 py:2 radius:lg text:xs font:semibold select:none transition;
+  @apply inline-row center gap:2 px:3 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text shrink:0 transition;
   cursor: pointer;
   background: transparent;
   color: $color.muted;
@@ -372,6 +372,8 @@
   --sf-color-subtle: #8497b8;
   --sf-color-primary: #939dfa;
   --sf-color-accent: #38d9f0;
+  --sf-color-success: #4ade80;
+  --sf-color-warning: #fbbf24;
   --sf-color-surface: #0c1326;
   --sf-color-surface-2: #131d36;
   --sf-color-surface-3: #1b2848;

@@ -28,10 +28,12 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
 - **Zero-friction dynamic reactivity:**
-  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-btn`, `ui-badge`, `ui-input`, `ui-prose`, and `ui-skeleton` templates out of the box and override any `@block` with Twig inheritance.
-  - **Zero-dependency `sf.spring()` & `sf.state()`:** Drive `$vars` with velocity-preserving Hooke's-law spring physics (`sf.spring()`) or bind a reactive JS Proxy (`const ui = sf.state(el, ...)`) directly to `data-sf`.
+  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box and override any `@block` with Twig inheritance.
+  - **One-line `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Wire 3D tilt & cursor aurora (`sf.pointer(el, { tilt: 15 })`), viewport scroll progress (`sf.scroll(el)`), W3C View Transitions (`sf.morph(...)`), Hooke spring physics, and reactive JS Proxies directly to `data-sf`.
+  - **Instant Tailwind Converter (`fromTailwind` / `tailwindToTemplate`):** Migrate existing Tailwind `class="..."` strings into readable piped `data-sf` attributes or structured `@template` blocks programmatically.
+  - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, and `current:` match native HTML5, ARIA, and Radix/Headless-UI `data-state="..."` attributes automatically.
   - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
-  - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
+  - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `line-clamp:2`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
 
 ---
 

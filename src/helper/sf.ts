@@ -36,6 +36,43 @@ export interface SfSpringController<K extends string = string> {
   destroy(): void;
 }
 
+export interface SfPointerOptions {
+  /** Optional max 3D tilt angle in degrees (binds `$rx` and `$ry` when > 0). */
+  tilt?: number;
+  /** Spring stiffness. Defaults to 165. */
+  stiffness?: number;
+  /** Spring damping. Defaults to 18. */
+  damping?: number;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+  /** Callback fired on each spring frame. */
+  onUpdate?: (formatted: Record<string, string>, attrValue: string) => void;
+}
+
+export interface SfPointerController {
+  spring: SfSpringController<string>;
+  setConfig(config: Pick<SfSpringOptions, 'stiffness' | 'damping'>): void;
+  destroy(): void;
+}
+
+export interface SfScrollOptions {
+  /** Track whole-page scroll progress ('page') or element viewport traversal ('element'). Defaults to 'element'. */
+  mode?: 'page' | 'element';
+  /** Token/variable key written onto data-sf. Defaults to '$progress'. */
+  varName?: string;
+  /** Also sync `el.style.width` to `${pct}%` for zero-rule 120fps reading progress bars. */
+  bindWidth?: boolean;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+  /** Callback fired when scroll progress updates (0..1). */
+  onUpdate?: (progress: number, attrValue: string) => void;
+}
+
+export interface SfScrollController {
+  refresh(): void;
+  destroy(): void;
+}
+
 function formatSfPair(key: string, val: string | number): string {
   return `${key}:${String(val).trim().replace(/\s+/g, '_')}`;
 }
@@ -354,6 +391,189 @@ function sfSpring<T extends Record<string, number>>(
   };
 }
 
+/**
+ * One-line spring-physics pointer & optional 3D tilt tracker.
+ * Binds `$mx` (`px`), `$my` (`px`), and (when `tilt` > 0) `$rx` (`deg`) & `$ry` (`deg`) onto `data-sf`.
+ */
+function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerController {
+  const tilt = options.tilt ?? 0;
+  const attribute = options.attribute ?? 'data-sf';
+  const rectInit =
+    typeof el.getBoundingClientRect === 'function'
+      ? el.getBoundingClientRect()
+      : { width: 320, height: 200 };
+  const cx = Math.round((rectInit.width || 320) * 0.5);
+  const cy = Math.round((rectInit.height || 200) * 0.5);
+
+  const initial: Record<string, number> =
+    tilt > 0 ? { $rx: 0, $ry: 0, $mx: cx, $my: cy } : { $mx: cx, $my: cy };
+  const units: Record<string, string> =
+    tilt > 0
+      ? { $rx: 'deg', $ry: 'deg', $mx: 'px', $my: 'px' }
+      : { $mx: 'px', $my: 'px' };
+
+  const spring = sfSpring(el, initial, {
+    stiffness: options.stiffness ?? 165,
+    damping: options.damping ?? 18,
+    units,
+    attribute,
+    onUpdate: options.onUpdate,
+  });
+
+  const onMove = (ev: Event) => {
+    const e = ev as PointerEvent;
+    const r = el.getBoundingClientRect();
+    const lx = e.clientX - r.left;
+    const ly = e.clientY - r.top;
+    const next: Record<string, number> = {
+      $mx: Math.round(lx),
+      $my: Math.round(ly),
+    };
+    if (tilt > 0) {
+      const nx = lx / Math.max(1, r.width);
+      const ny = ly / Math.max(1, r.height);
+      next.$rx = (ny - 0.5) * -2 * tilt;
+      next.$ry = (nx - 0.5) * 2 * tilt;
+    }
+    spring.to(next);
+  };
+
+  const onLeave = () => {
+    const r = el.getBoundingClientRect();
+    const next: Record<string, number> = {
+      $mx: Math.round(r.width * 0.5),
+      $my: Math.round(r.height * 0.5),
+    };
+    if (tilt > 0) {
+      next.$rx = 0;
+      next.$ry = 0;
+    }
+    spring.to(next);
+  };
+
+  if (typeof el.addEventListener === 'function') {
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+  }
+
+  return {
+    spring,
+    setConfig: (cfg) => spring.setConfig(cfg),
+    destroy() {
+      if (typeof el.removeEventListener === 'function') {
+        el.removeEventListener('pointermove', onMove);
+        el.removeEventListener('pointerleave', onLeave);
+      }
+      spring.destroy();
+    },
+  };
+}
+
+/**
+ * One-line passive rAF-throttled scroll progress binder (`0%..100%`).
+ */
+function sfScroll(el: Element, options: SfScrollOptions = {}): SfScrollController {
+  const mode = options.mode ?? 'element';
+  const varName = options.varName ?? '$progress';
+  const attribute = options.attribute ?? 'data-sf';
+  let rafId = 0;
+  let scheduled = false;
+
+  const computeAndApply = () => {
+    scheduled = false;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    let ratio = 0;
+    if (mode === 'page') {
+      const docEl = document.documentElement;
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+      ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    } else if (typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect();
+      const total = window.innerHeight + r.height;
+      ratio = Math.min(1, Math.max(0, (window.innerHeight - r.top) / Math.max(1, total)));
+    }
+
+    const pct = `${Math.round(ratio * 1000) / 10}%`;
+    const nextAttr = sfSet(el, { [varName]: pct }, attribute);
+    if (options.bindWidth && typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) {
+      el.style.width = pct;
+    }
+    options.onUpdate?.(ratio, nextAttr);
+  };
+
+  const onScroll = () => {
+    if (!scheduled && typeof window !== 'undefined') {
+      scheduled = true;
+      rafId = window.requestAnimationFrame(computeAndApply);
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    computeAndApply();
+  }
+
+  return {
+    refresh: computeAndApply,
+    destroy() {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onScroll);
+        if (scheduled) window.cancelAnimationFrame(rafId);
+      }
+    },
+  };
+}
+
+/**
+ * Wraps a `data-sf` mutation or DOM layout callback inside the native W3C View Transitions API
+ * (`document.startViewTransition`) with automatic reduced-motion and legacy browser fallback.
+ */
+function sfMorph(
+  elOrMutator: Element | (() => void),
+  updates?: string | SfDictionary,
+  attribute: string = 'data-sf'
+): Promise<void> {
+  const applyMutation = () => {
+    if (typeof elOrMutator === 'function') {
+      elOrMutator();
+      return;
+    }
+    if (typeof updates === 'string') {
+      elOrMutator.setAttribute(attribute, updates);
+    } else if (updates && typeof updates === 'object') {
+      sfSet(elOrMutator, updates, attribute);
+    }
+  };
+
+  const docWithVT =
+    typeof document !== 'undefined'
+      ? (document as Document & {
+          startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+        })
+      : null;
+
+  const reduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (docWithVT && typeof docWithVT.startViewTransition === 'function' && !reduced) {
+    try {
+      const vt = docWithVT.startViewTransition(applyMutation);
+      return vt.finished.catch(() => {});
+    } catch {
+      applyMutation();
+      return Promise.resolve();
+    }
+  }
+
+  applyMutation();
+  return Promise.resolve();
+}
+
 export interface SfHelper {
   (...inputs: SfInput[]): string;
   vars: typeof sfVars;
@@ -361,6 +581,9 @@ export interface SfHelper {
   toggle: typeof sfToggle;
   state: typeof sfState;
   spring: typeof sfSpring;
+  pointer: typeof sfPointer;
+  scroll: typeof sfScroll;
+  morph: typeof sfMorph;
 }
 
 export const sf: SfHelper = Object.assign(sfJoin, {
@@ -369,4 +592,7 @@ export const sf: SfHelper = Object.assign(sfJoin, {
   toggle: sfToggle,
   state: sfState,
   spring: sfSpring,
+  pointer: sfPointer,
+  scroll: sfScroll,
+  morph: sfMorph,
 });

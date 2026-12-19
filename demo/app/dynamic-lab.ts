@@ -9,14 +9,14 @@ const DYNAMIC_LAB_TEMPLATES = `
   @vars {
     $rx: 0deg;
     $ry: 0deg;
-    $gx: 50%;
-    $gy: 50%;
+    $mx: 50%;
+    $my: 50%;
   }
 
   @apply relative col between p:6 radius:2xl overflow:hidden select:none;
   min-height: 225px;
   background:
-    radial-gradient(240px circle at $gx $gy, ($color.accent | alpha(28%)), transparent 70%),
+    radial-gradient(240px circle at $mx $my, ($color.accent | alpha(28%)), transparent 70%),
     linear-gradient(135deg, ($color.surface-2 | alpha(94%)), ($color.surface | alpha(97%)));
   border: 1px solid $color.primary | alpha(48%);
   box-shadow:
@@ -94,13 +94,13 @@ export function mountDynamicLab(
           <div data-sf="col gap:1.5 p:3 radius:xl bg:surface-2 border">
             <span data-sf="text:xs semibold text:muted">Live Spring-Driven HTML Attribute:</span>
             <code id="dl-holo-attr" data-sf="mono text:xs text:accent truncate">
-              data-sf="holo-pass $rx:0deg $ry:0deg $gx:160px $gy:110px"
+              data-sf="holo-pass $rx:0deg $ry:0deg $mx:160px $my:110px"
             </code>
           </div>
 
           <div data-sf="code-window">
             <header>
-              <span>Zero-dependency sf.spring() setup</span>
+              <span>1-line sf.pointer() setup</span>
               <button id="dl-copy-holo" type="button" data-sf="btn xs ghost">Copy</button>
             </header>
             <pre id="dl-holo-code" data-sf="m:0 p:3.5 mono text:xs leading:relaxed overflow:auto text:#c7d3e6"></pre>
@@ -216,14 +216,14 @@ export function mountDynamicLab(
   const copyHoloBtn = container.querySelector<HTMLButtonElement>('#dl-copy-holo')!;
   const springModeBtn = container.querySelector<HTMLButtonElement>('#dl-spring-mode')!;
 
-  const holoSnippet = `const spring = sf.spring(pass, { $rx: 0, $ry: 0, $gx: 160, $gy: 110 }, {
-  stiffness: 175, damping: 9,
-  units: { $rx: 'deg', $ry: 'deg', $gx: 'px', $gy: 'px' },
-});
-pass.addEventListener('pointermove', (e) => spring.to({ $rx: tiltX, $ry: tiltY, $gx: e.offsetX, $gy: e.offsetY }));
-pass.addEventListener('pointerleave', () => spring.to({ $rx: 0, $ry: 0, $gx: 160, $gy: 110 }));`;
+  const holoSnippet = `// One line wires pointermove, pointerleave, 3D tilt math, and Hooke spring physics!
+const tracker = sf.pointer(pass, {
+  tilt: 17,
+  stiffness: 175,
+  damping: 9,
+});`;
   holoCodeEl.innerHTML = highlightStarfallCode(holoSnippet);
-  copyHoloBtn.addEventListener('click', () => onCopy(holoSnippet, 'sf.spring() 3D Holo Pass'));
+  copyHoloBtn.addEventListener('click', () => onCopy(holoSnippet, 'sf.pointer() 3D Holo Pass'));
 
   const holoShadow = holoHost.attachShadow({ mode: 'open' });
   holoShadow.innerHTML = `
@@ -253,43 +253,23 @@ pass.addEventListener('pointerleave', () => spring.to({ $rx: 0, $ry: 0, $gx: 160
   const holoWrap = holoShadow.querySelector<HTMLElement>('#holo-wrap')!;
   const holoCard = holoShadow.querySelector<HTMLElement>('#holo-card')!;
 
-  const holoSpring = sf.spring(
-    holoCard,
-    { $rx: 0, $ry: 0, $gx: 160, $gy: 110 },
-    {
-      stiffness: 175,
-      damping: 9,
-      units: { $rx: 'deg', $ry: 'deg', $gx: 'px', $gy: 'px' },
-      onUpdate(_vals, nextAttr) {
-        holoAttrEl.textContent = `data-sf="${nextAttr}"`;
-      },
-    }
-  );
+  const holoPointer = sf.pointer(holoCard, {
+    tilt: 17,
+    stiffness: 175,
+    damping: 9,
+    onUpdate(_vals, nextAttr) {
+      holoAttrEl.textContent = `data-sf="${nextAttr}"`;
+    },
+  });
 
   springModeBtn.addEventListener('click', () => {
     bouncySpring = !bouncySpring;
-    holoSpring.setConfig(
+    holoPointer.setConfig(
       bouncySpring
         ? { stiffness: 175, damping: 9 }
         : { stiffness: 250, damping: 24 }
     );
     springModeBtn.textContent = bouncySpring ? 'Feel: Bouncy Spring' : 'Feel: Crisp Damped';
-  });
-
-  holoCard.addEventListener('pointermove', (e: PointerEvent) => {
-    const rect = holoCard.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
-    holoSpring.to({
-      $rx: (ny - 0.5) * -17,
-      $ry: (nx - 0.5) * 17,
-      $gx: Math.round(e.clientX - rect.left),
-      $gy: Math.round(e.clientY - rect.top),
-    });
-  });
-
-  holoCard.addEventListener('pointerleave', () => {
-    holoSpring.to({ $rx: 0, $ry: 0, $gx: 160, $gy: 110 });
   });
 
   // 4. Setup Reactive sf.state() Proxy + Skeleton Shimmer station

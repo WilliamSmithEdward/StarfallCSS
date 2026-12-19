@@ -15,7 +15,7 @@ export const STARFALL_UI_STDLIB = `
   @use ui-focus;
 
   @block layout {
-    @apply inline-row middle gap:2 px:4 py:2.5 radius:lg text:sm font:semibold select:none no-underline;
+    @apply inline-row middle gap:2 px:4 py:2.5 radius:lg text:sm font:semibold select:none no-underline nowrap-text shrink:0;
     cursor: pointer;
     line-height: 1.2;
   }
@@ -131,7 +131,7 @@ export const STARFALL_UI_STDLIB = `
 }
 
 @template ui-badge {
-  @apply inline-row center gap:1.5 px:2.5 py:0.5 pill text:xs font:semibold;
+  @apply inline-row center gap:1.5 px:2.5 py:0.5 pill text:xs font:semibold nowrap-text shrink:0;
   background: $color.surface-2;
   color: $color.muted;
   border: 1px solid $color.border;
@@ -199,6 +199,30 @@ export const STARFALL_UI_STDLIB = `
     $color.surface-2 100%
   );
   background-size: 200% 100%;
+}
+
+@template ui-spotlight extends ui-card {
+  @vars {
+    $mx: 50%;
+    $my: 50%;
+  }
+
+  @block surface {
+    @parent;
+    background:
+      radial-gradient(260px circle at $mx $my, ($color.accent | alpha(20%)), transparent 70%),
+      radial-gradient(340px circle at $mx $my, ($color.primary | alpha(15%)), transparent 80%),
+      ($color.surface | alpha(84%));
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+}
+
+@template ui-kbd {
+  @apply inline-row middle px:1.5 py:0.5 radius:xs mono text:xs;
+  background: $color.surface-3;
+  color: $color.muted;
+  border: 1px solid $color.border-strong;
 }
 
 @template ui-prose {
