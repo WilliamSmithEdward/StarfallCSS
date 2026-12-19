@@ -1,0 +1,136 @@
+export const DEFAULT_BREAKPOINTS: Record<string, string> = {
+  sm: '640px',
+  md: '768px',
+  lg: '1024px',
+  xl: '1280px',
+  '2xl': '1536px',
+};
+
+export const DEFAULT_THEME_LIGHT: Record<string, string> = {
+  // Brand & Semantic Palette
+  'color.primary': '#6366f1',
+  'color.accent': '#06b6d4',
+  'color.secondary': '#8b5cf6',
+  'color.success': '#10b981',
+  'color.warning': '#f59e0b',
+  'color.danger': '#ef4444',
+  'color.info': '#3b82f6',
+  'color.white': '#ffffff',
+  'color.black': '#000000',
+
+  // Surfaces & Typography (Light)
+  'color.bg': '#f8fafc',
+  'color.surface': '#ffffff',
+  'color.surface-2': '#f1f5f9',
+  'color.surface-3': '#e2e8f0',
+  'color.fg': '#0f172a',
+  'color.muted': '#475569',
+  'color.subtle': '#94a3b8',
+  'color.border': '#e2e8f0',
+  'color.border-strong': '#cbd5e1',
+
+  // Spacing scale
+  'space.0': '0px',
+  'space.0.5': '0.125rem',
+  'space.1': '0.25rem',
+  'space.1.5': '0.375rem',
+  'space.2': '0.5rem',
+  'space.2.5': '0.625rem',
+  'space.3': '0.75rem',
+  'space.3.5': '0.875rem',
+  'space.4': '1rem',
+  'space.5': '1.25rem',
+  'space.6': '1.5rem',
+  'space.7': '1.75rem',
+  'space.8': '2rem',
+  'space.10': '2.5rem',
+  'space.12': '3rem',
+  'space.14': '3.5rem',
+  'space.16': '4rem',
+  'space.20': '5rem',
+  'space.24': '6rem',
+
+  // Radii
+  'radius.none': '0px',
+  'radius.xs': '0.25rem',
+  'radius.sm': '0.375rem',
+  'radius.md': '0.5rem',
+  'radius.lg': '0.75rem',
+  'radius.xl': '1rem',
+  'radius.2xl': '1.5rem',
+  'radius.3xl': '2rem',
+  'radius.full': '9999px',
+
+  // Shadows
+  'shadow.xs': '0 1px 2px 0 rgb(15 23 42 / 0.05)',
+  'shadow.sm': '0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.06)',
+  'shadow.md': '0 4px 12px -2px rgb(15 23 42 / 0.10), 0 2px 6px -2px rgb(15 23 42 / 0.06)',
+  'shadow.lg': '0 12px 28px -6px rgb(15 23 42 / 0.14), 0 4px 12px -4px rgb(15 23 42 / 0.08)',
+  'shadow.xl': '0 24px 48px -12px rgb(15 23 42 / 0.20)',
+  'shadow.glow': '0 0 28px -4px color-mix(in oklab, var(--sf-color-primary) 45%, transparent)',
+
+  // Typography
+  'font.sans': "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  'font.mono': "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  'text.xs': '0.75rem',
+  'text.sm': '0.875rem',
+  'text.base': '1rem',
+  'text.lg': '1.125rem',
+  'text.xl': '1.25rem',
+  'text.2xl': '1.5rem',
+  'text.3xl': '1.875rem',
+  'text.4xl': '2.25rem',
+  'text.5xl': '3rem',
+  'text.6xl': '3.75rem',
+
+  // Motion
+  'ease.out': 'cubic-bezier(0.16, 1, 0.3, 1)',
+  'ease.in-out': 'cubic-bezier(0.4, 0, 0.2, 1)',
+  'ease.spring': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+};
+
+export const DEFAULT_THEME_DARK: Record<string, string> = {
+  'color.primary': '#818cf8',
+  'color.accent': '#22d3ee',
+  'color.secondary': '#a78bfa',
+  'color.success': '#34d399',
+  'color.warning': '#fbbf24',
+  'color.danger': '#f87171',
+  'color.info': '#60a5fa',
+
+  'color.bg': '#070a14',
+  'color.surface': '#0f1629',
+  'color.surface-2': '#172036',
+  'color.surface-3': '#23304d',
+  'color.fg': '#f1f5f9',
+  'color.muted': '#94a3b8',
+  'color.subtle': '#64748b',
+  'color.border': '#1e293b',
+  'color.border-strong': '#334155',
+
+  'shadow.xs': '0 1px 2px 0 rgb(0 0 0 / 0.35)',
+  'shadow.sm': '0 2px 6px -1px rgb(0 0 0 / 0.45)',
+  'shadow.md': '0 8px 20px -4px rgb(0 0 0 / 0.55)',
+  'shadow.lg': '0 16px 36px -8px rgb(0 0 0 / 0.65)',
+  'shadow.xl': '0 28px 60px -12px rgb(0 0 0 / 0.75)',
+  'shadow.glow': '0 0 32px -4px color-mix(in oklab, var(--sf-color-primary) 50%, transparent)',
+};
+
+/**
+ * Converts a Starfall token path like `color.primary` or `$space.2.5`
+ * into its CSS custom property name `--sf-color-primary` or `--sf-space-2_5`.
+ */
+export function tokenToCssVarName(rawKey: string): string {
+  const clean = rawKey.trim().replace(/^\$/, '');
+  // Replace dots between numeric decimals (e.g. 2.5 -> 2_5) and path dots with hyphens
+  const normalized = clean
+    .replace(/(\d)\.(\d)/g, '$1_$2')
+    .replace(/\./g, '-')
+    .replace(/[^a-zA-Z0-9_-]/g, '-');
+  return `--sf-${normalized}`;
+}
+
+export function tokenToCssVar(rawKey: string, fallback?: string): string {
+  const varName = tokenToCssVarName(rawKey);
+  return fallback ? `var(${varName}, ${fallback})` : `var(${varName})`;
+}

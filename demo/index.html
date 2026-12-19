@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StarfallCSS | Twig-Inspired Declarative CSS in One Attribute</title>
+    <meta
+      name="description"
+      content="Twig for CSS: block inheritance, @parent, oklab pipe filters, and deterministic @layer overrides through a single standards-compliant HTML attribute."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body class="sf-hero-backdrop" data-sf="min-h:screen bg:bg text:fg font:sans">
+    <!-- Sticky Top Navigation (100% styled via Starfall data-sf!) -->
+    <header data-sf="site-header">
+      <div data-sf="row wrap between center gap:3 max-w:7xl mx:auto px:5 py:3">
+        <a href="#" data-sf="row center gap:2.5 no-underline text:fg">
+          <img src="./favicon.svg" alt="StarfallCSS emblem" width="32" height="32" />
+          <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
+          <span data-sf="badge primary | !px:2 !py:0.5">v0.1</span>
+        </a>
+
+        <nav data-sf="hidden @md:row center gap:1" aria-label="Primary sections">
+          <a href="#showdown" data-sf="nav-link">Why Starfall</a>
+          <a href="#playground" data-sf="nav-link">Live Playground</a>
+          <a href="#inheritance-lab" data-sf="nav-link">Inheritance Lab</a>
+          <a href="#theme-studio" data-sf="nav-link">Theme Studio</a>
+          <a href="#frameworks" data-sf="nav-link">Frameworks</a>
+          <a href="#cheatsheet" data-sf="nav-link">Cheat Sheet</a>
+        </nav>
+
+        <div data-sf="row center gap:2">
+          <button
+            id="site-xray-toggle"
+            type="button"
+            data-sf="btn sm ghost"
+            title="Outline every element on this page styled with data-sf"
+          >
+            X-Ray data-sf
+          </button>
+          <button
+            id="site-theme-toggle"
+            type="button"
+            data-sf="btn sm"
+            title="Switch between Dark and Light mode"
+          >
+            Theme: <span id="site-theme-label">Dark</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main data-sf="col gap:20 max-w:7xl mx:auto px:5 pt:12 pb:24">
+      <!-- Hero Section -->
+      <section data-sf="col center text:center gap:6 pt:4 @md:pt:8 max-w:4xl mx:auto">
+        <div data-sf="row wrap middle gap:2">
+          <span data-sf="badge accent">Twig Mental Model for Modern CSS</span>
+          <span data-sf="badge">W3C HTML5 data-sf</span>
+          <span data-sf="badge success">0 KB Static / 2 KB Runtime</span>
+        </div>
+
+        <h1 data-sf="m:0 text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight">
+          Extendable CSS templates.
+          <span data-sf="block text:primary">One effortless HTML attribute.</span>
+        </h1>
+
+        <p data-sf="m:0 text:base @md:text:xl text:muted max-w:2xl leading:relaxed">
+          StarfallCSS brings Twig's block inheritance, <code>@parent</code>, macros, and pipe filters to native CSS Cascade Layers. Style any element across React, Vue, Svelte, Astro, Twig, or plain HTML in one declarative attribute that always overrides cleanly.
+        </p>
+
+        <div data-sf="row wrap middle gap:3 pt:2">
+          <a href="#playground" data-sf="btn primary lg | hover:lift">
+            Open Live Playground
+          </a>
+          <button
+            id="hero-copy-install"
+            type="button"
+            data-sf="btn lg | font:mono !text:sm hover:border:primary/50"
+            title="Click to copy install command"
+          >
+            <span data-sf="text:accent">$</span> npm install starfallcss
+          </button>
+        </div>
+
+        <!-- 3-Card Quick Value Pillars -->
+        <div data-sf="grid cols:1 @md:cols:3 gap:4 w:full pt:6 align:left">
+          <article data-sf="feature-card">
+            <div data-sf="row between center">
+              <span data-sf="badge primary">1. Twig Inheritance</span>
+              <code data-sf="text:xs font:mono text:muted">extends + @block</code>
+            </div>
+            <h2 data-sf="m:0 text:base font:bold">Override one block, keep the rest</h2>
+            <p data-sf="m:0 text:xs text:muted leading:relaxed">
+              Extend a base card or button and rewrite only <code>@block surface</code> (or call <code>@parent;</code>) without touching layout or focus accessibility.
+            </p>
+          </article>
+
+          <article data-sf="feature-card">
+            <div data-sf="row between center">
+              <span data-sf="badge accent">2. Single Attribute</span>
+              <code data-sf="text:xs font:mono text:muted">data-sf="..."</code>
+            </div>
+            <h2 data-sf="m:0 text:base font:bold">Readable pipes instead of class soup</h2>
+            <p data-sf="m:0 text:xs text:muted leading:relaxed">
+              Group <code>template variants | layout tweaks | states</code> cleanly inside one valid HTML5 attribute that works identically in JSX, Vue, Svelte, and Twig.
+            </p>
+          </article>
+
+          <article data-sf="feature-card">
+            <div data-sf="row between center">
+              <span data-sf="badge success">3. Native @layer</span>
+              <code data-sf="text:xs font:mono text:muted">No tailwind-merge</code>
+            </div>
+            <h2 data-sf="m:0 text:base font:bold">Inline tweaks win in pure CSS</h2>
+            <p data-sf="m:0 text:xs text:muted leading:relaxed">
+              Deterministic Cascade Layers (<code>sf.templates &lt; sf.variants &lt; sf.utilities &lt; sf.states &lt; sf.overrides</code>) end specificity wars forever.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Section 1: 4-Way Architecture Showdown -->
+      <section id="showdown" data-sf="col gap:5">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
+            Side-by-Side Architecture Showdown
+          </span>
+          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+            Less cognitive noise. Zero runtime class-mergers.
+          </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Compare how the exact same customizable, state-aware action button looks across today's CSS approaches.
+          </p>
+        </div>
+
+        <div id="showdown-root"></div>
+      </section>
+
+      <!-- Section 2: Full Live Compiler Playground -->
+      <section id="playground" data-sf="col gap:5">
+        <div data-sf="row wrap between end gap:4">
+          <div data-sf="col gap:2 max-w:2xl">
+            <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
+              Interactive Browser Compiler
+            </span>
+            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+              Live Starfall Studio Playground
+            </h2>
+            <p data-sf="m:0 text:sm text:muted leading:relaxed">
+              Edit <code>.sf.css</code> templates and <code>data-sf</code> HTML side by side. Every keystroke compiles through the real StarfallCSS engine into an isolated Shadow-DOM sandbox.
+            </p>
+          </div>
+          <span data-sf="badge primary">Real-Time AST + @layer Output</span>
+        </div>
+
+        <div id="playground-root"></div>
+      </section>
+
+      <!-- Section 3: Interactive Twig Inheritance & @layer Lab -->
+      <section id="inheritance-lab" data-sf="col gap:5">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
+            Visualizing Twig Blocks & Cascade Layers
+          </span>
+          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+            Interactive Inheritance &amp; @layer Lab
+          </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Flip switches to see how <code>@parent;</code>, scoped variants, inline utilities, and <code>!</code> top-layer overrides interact in real time.
+          </p>
+        </div>
+
+        <div id="visualizer-root"></div>
+      </section>
+
+      <!-- Section 4: Live Theme & Pipe-Filter Studio -->
+      <section id="theme-studio" data-sf="col gap:5">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
+            Dynamic Design Tokens &amp; Micro-Runtime
+          </span>
+          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+            Live Theme &amp; Pipe-Filter Studio
+          </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Pick brand colors and corner scales to watch Twig pipe filters (<code>| alpha()</code>, <code>| lighten()</code>, <code>| mix()</code>) recalculate live via native CSS <code>color-mix(in oklab, ...)</code>.
+          </p>
+        </div>
+
+        <div id="theme-studio-root"></div>
+      </section>
+
+      <!-- Section 5: Framework Integration Hub -->
+      <section id="frameworks" data-sf="col gap:5">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
+            Broad Framework &amp; HTML5 Compatibility
+          </span>
+          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+            Drop into any stack in under a minute
+          </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Whether you ship React Server Components, Vue, Svelte, Symfony Twig, HTMX, or a single static HTML file, your style templates stay 100% portable.
+          </p>
+        </div>
+
+        <div id="frameworks-root"></div>
+      </section>
+
+      <!-- Section 6: Searchable Cheat Sheet -->
+      <section id="cheatsheet" data-sf="col gap:5">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
+            Instant Syntax Reference
+          </span>
+          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+            Interactive Starfall Cheat Sheet
+          </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Search directives, pipe filters, and inline shorthands. Click any card to copy its syntax.
+          </p>
+        </div>
+
+        <div id="cheatsheet-root"></div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer data-sf="border-t bg:surface/50">
+      <div data-sf="row wrap between center gap:4 max-w:7xl mx:auto px:5 py:8 text:xs text:muted">
+        <div data-sf="row center gap:2.5">
+          <img src="./favicon.svg" alt="" width="22" height="22" />
+          <strong data-sf="text:fg">StarfallCSS</strong>
+          <span>Twig-inspired declarative CSS.</span>
+        </div>
+        <div data-sf="row wrap gap:4">
+          <span>100% dogfooded with <code>data-sf</code> (try clicking <strong>X-Ray data-sf</strong> in the top bar!)</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Copy Confirmation Toast -->
+    <div
+      id="sf-toast"
+      role="status"
+      aria-live="polite"
+      style="opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity 180ms ease, transform 180ms ease;"
+      data-sf="fixed bottom:5 right:5 z:50 row center gap:2 px:4 py:2.5 radius:xl bg:surface border border:accent/50 shadow:lg text:xs font:semibold"
+    >
+      <span data-sf="size:2 pill bg:accent"></span>
+      <span id="sf-toast-text">Copied to clipboard</span>
+    </div>
+
+    <script type="module" src="./app/main.ts"></script>
+  </body>
+</html>

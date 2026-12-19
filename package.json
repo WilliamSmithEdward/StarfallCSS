@@ -1,0 +1,60 @@
+{
+  "name": "starfallcss",
+  "version": "0.1.0",
+  "description": "Twig-inspired declarative CSS engine: template inheritance, blocks, pipe filters, and zero-friction single-attribute styling.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "css",
+    "twig",
+    "declarative-css",
+    "cascade-layers",
+    "design-system",
+    "templates",
+    "vite",
+    "postcss"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist-lib/index.d.ts",
+      "import": "./dist-lib/index.js"
+    },
+    "./helper": {
+      "types": "./dist-lib/helper/sf.d.ts",
+      "import": "./dist-lib/helper/sf.js"
+    },
+    "./runtime": {
+      "types": "./dist-lib/runtime/index.d.ts",
+      "import": "./dist-lib/runtime/index.js"
+    },
+    "./vite": {
+      "types": "./dist-lib/integrations/vite.d.ts",
+      "import": "./dist-lib/integrations/vite.js"
+    },
+    "./postcss": {
+      "types": "./dist-lib/integrations/postcss.d.ts",
+      "import": "./dist-lib/integrations/postcss.js"
+    }
+  },
+  "bin": {
+    "starfall": "./dist-lib/integrations/cli.js"
+  },
+  "files": [
+    "dist-lib"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:lib && npm run build:demo",
+    "build:lib": "tsc -p tsconfig.lib.json",
+    "build:demo": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  }
+}
