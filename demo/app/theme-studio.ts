@@ -245,7 +245,7 @@ export function mountThemeStudio(
           <div data-sf="w:full h:3 pill bg:surface-2 overflow:hidden">
             <div id="ts-bar" data-sf="h:full pill bg:primary transition w:72%"></div>
           </div>
-          <input id="ts-slider" type="range" min="5" max="100" value="72" />
+          <input id="ts-slider" class="sf-range" type="range" min="5" max="100" value="72" />
         </div>
 
         <!-- Card 3: ARIA Invalid Form State & @slot Footer -->

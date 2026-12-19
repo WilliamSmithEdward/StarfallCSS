@@ -1,20 +1,46 @@
 /**
  * Splits a raw `data-sf` attribute string into clean Starfall tokens,
- * ignoring visual pipe dividers (`|`) and JS falsy string leaks.
+ * keeping parenthesized template calls like `card(pad: 8, radius: 2xl)` intact
+ * while ignoring visual pipe dividers (`|`) and JS falsy string leaks.
  */
 export function tokenizeAttributeValue(value: string): string[] {
-  return value
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter(
-      (t) =>
-        t.length > 0 &&
-        t !== '|' &&
-        t !== 'false' &&
-        t !== 'null' &&
-        t !== 'undefined' &&
-        !t.includes('${')
-    );
+  const rawTokens: string[] = [];
+  let current = '';
+  let parenDepth = 0;
+
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === '(' || ch === '[') {
+      parenDepth++;
+      current += ch;
+      continue;
+    }
+    if (ch === ')' || ch === ']') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      current += ch;
+      continue;
+    }
+    if (parenDepth === 0 && /\s/.test(ch)) {
+      const trimmed = current.trim();
+      if (trimmed) rawTokens.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+
+  const trailing = current.trim();
+  if (trailing) rawTokens.push(trailing);
+
+  return rawTokens.filter(
+    (t) =>
+      t.length > 0 &&
+      t !== '|' &&
+      t !== 'false' &&
+      t !== 'null' &&
+      t !== 'undefined' &&
+      !t.includes('${')
+  );
 }
 
 /**

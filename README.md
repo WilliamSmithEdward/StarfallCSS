@@ -26,7 +26,11 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 - **Donut-scoped `@slot` children:** Style semantic child elements (`<header>`, `<footer>`, `<th>`, `<td>`) from a single parent attribute using native `@scope` without bleeding into nested components.
 - **Dual-mode delivery:**
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
-  - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or live arbitrary runtime values.
+  - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
+- **Dynamic joy without friction:**
+  - **Reactive `@vars`:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` inside a template, pipe them through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set(el, { $mx: '180px' })` or `$hue:#22d3ee`.
+  - **Inline parameterized calls:** Invoke templates with custom arguments straight in HTML (`data-sf="card(pad: 8, radius: 2xl)"`).
+  - **Zero-config polish:** Tree-shaken `animate:rise|float|pop|pulse|spin`, `gradient-text`, `glow`, `group` + `group-hover:`, and `container` + `@cq-md:` container queries built right in.
 
 ---
 
@@ -90,20 +94,26 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 </article>
 ```
 
-### 3. Optional `sf()` Helper for React, Vue, and Svelte
+### 3. Ergonomic `sf()`, `sf.vars()`, `sf.set()`, and `sf.toggle()` Helpers
 
 ```tsx
 import { sf } from 'starfallcss/helper';
 
-export function MeterCard({ isPinned, percent }: { isPinned: boolean; percent: number }) {
+export function MeterCard({ isPinned, percent, hue }: { isPinned: boolean; percent: number; hue: string }) {
   return (
-    <div data-sf={sf('glass-card | pad:6', { featured: isPinned })}>
+    <div data-sf={sf('glass-card | pad:6', { featured: isPinned }, sf.vars({ hue }))}>
       <div data-sf="w:full h:2 pill bg:surface-2 overflow:hidden">
         <div data-sf={sf('h:full pill bg:primary transition', { w: `${percent}%` })} />
       </div>
     </div>
   );
 }
+
+// Vanilla JS / HTMX / Web Components 120fps in-place updates:
+cardEl.addEventListener('pointermove', (e) => {
+  sf.set(cardEl, { $mx: `${e.offsetX}px`, $my: `${e.offsetY}px` });
+});
+sf.toggle(cardEl, 'featured');
 ```
 
 ---
@@ -163,4 +173,6 @@ npm run build
 npm run preview
 ```
 
-The static demo build outputs to `dist/` with relative asset paths (`base: './'`), `.nojekyll`, and a pre-configured GitHub Pages workflow at `.github/workflows/deploy-pages.yml` ready for whenever you choose to publish to GitHub.
+The static demo build outputs to `dist/` with relative asset paths (`base: './'`), `.nojekyll`, and a GitHub Pages workflow at `.github/workflows/deploy-pages.yml`.
+
+Live demo: https://williamsmithedward.github.io/StarfallCSS/

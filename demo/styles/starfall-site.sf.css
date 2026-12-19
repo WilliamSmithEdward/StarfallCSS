@@ -1,38 +1,38 @@
 // StarfallCSS Demo Site Design System
-// Dogfooded 100% with real StarfallCSS templates, blocks, inheritance, and pipe filters!
+// Dogfooded 100% with real StarfallCSS templates, blocks, inheritance, @vars, and pipe filters!
 
 @theme {
   $color.primary: #4f46e5;
   $color.accent: #0891b2;
   $color.secondary: #7c3aed;
-  $color.bg: #f6f8fc;
+  $color.bg: #f5f7fc;
   $color.surface: #ffffff;
-  $color.surface-2: #eef2f9;
-  $color.surface-3: #e2e8f3;
+  $color.surface-2: #edf2fa;
+  $color.surface-3: #e0e8f5;
   $color.fg: #0b1120;
   $color.muted: #475569;
   $color.subtle: #64748b;
-  $color.border: #dbe3f0;
-  $color.border-strong: #cbd5e1;
+  $color.border: #d8e1f0;
+  $color.border-strong: #c3d0e6;
 }
 
 @theme dark {
   $color.primary: #818cf8;
   $color.accent: #22d3ee;
   $color.secondary: #c084fc;
-  $color.bg: #050814;
-  $color.surface: #0c1224;
-  $color.surface-2: #131c36;
-  $color.surface-3: #1c284a;
+  $color.bg: #040712;
+  $color.surface: #0b1122;
+  $color.surface-2: #121b34;
+  $color.surface-3: #1b2749;
   $color.fg: #f1f5f9;
   $color.muted: #94a3b8;
   $color.subtle: #64748b;
-  $color.border: #1e2942;
-  $color.border-strong: #2e3d63;
+  $color.border: #1d2842;
+  $color.border-strong: #2d3e66;
 }
 
 @macro starlight-glow(color: $color.primary, blur: 28px) {
-  box-shadow: 0 0 $blur ($color | alpha(32%));
+  box-shadow: 0 0 $blur ($color | alpha(34%));
 }
 
 @template focus-ring {
@@ -44,15 +44,15 @@
 
 @template site-header {
   @apply sticky top:0 z:50 w:full;
-  background: $color.bg | alpha(78%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: $color.bg | alpha(74%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid $color.border | alpha(85%);
 }
 
 @template nav-link {
   @use focus-ring;
-  @apply inline-row center px:3 py:1.5 radius:lg text:sm font:medium no-underline transition;
+  @apply inline-row center px:3 py:1.5 radius:lg text:xs font:semibold no-underline transition;
   color: $color.muted;
 
   @state hover {
@@ -77,7 +77,7 @@
   }
 
   @block motion {
-    transition: transform 160ms $ease.out, box-shadow 160ms $ease.out, background 160ms $ease.out, border-color 160ms $ease.out;
+    transition: all 180ms $ease.out;
   }
 
   @state hover {
@@ -99,10 +99,10 @@
   }
 
   @variant primary {
-    background: linear-gradient(135deg, $color.primary, ($color.primary | mix($color.secondary, 35%)));
+    background: linear-gradient(135deg, $color.primary, ($color.primary | mix($color.secondary, 40%)));
     color: #ffffff;
-    border-color: $color.primary | lighten(12%);
-    @include starlight-glow($color.primary, 24px);
+    border-color: $color.primary | lighten(16%);
+    @include starlight-glow($color.primary, 28px);
 
     &:hover {
       background: linear-gradient(135deg, ($color.primary | lighten(8%)), ($color.secondary | lighten(8%)));
@@ -112,10 +112,10 @@
   @variant accent {
     background: $color.accent | alpha(16%);
     color: $color.accent;
-    border-color: $color.accent | alpha(40%);
+    border-color: $color.accent | alpha(42%);
 
     &:hover {
-      background: $color.accent | alpha(24%);
+      background: $color.accent | alpha(25%);
     }
   }
 
@@ -149,34 +149,63 @@
   }
 }
 
+// Morph presets for Hero Single-Element Instant Morph Machine
+@template morph-glass extends btn {
+  @block surface {
+    background: $color.accent | alpha(16%);
+    color: $color.accent;
+    border: 1px solid $color.accent | alpha(55%);
+    backdrop-filter: blur(16px);
+    @include starlight-glow($color.accent, 30px);
+  }
+}
+
+@template morph-aurora extends btn {
+  @block surface {
+    background: linear-gradient(135deg, $color.primary, $color.accent 55%, $color.secondary);
+    color: #ffffff;
+    border: 1px solid #ffffff | alpha(35%);
+    box-shadow: 0 14px 36px -8px ($color.accent | alpha(55%));
+  }
+}
+
+@template morph-cyber extends btn {
+  @block surface {
+    background: #050814;
+    color: $color.accent;
+    border: 2px solid $color.accent;
+    box-shadow: 4px 4px 0px $color.primary;
+  }
+}
+
 @template badge {
   @apply inline-row center gap:1.5 px:3 py:1 radius:full text:xs font:semibold;
-  background: $color.surface-2;
+  background: $color.surface-2 | alpha(90%);
   color: $color.muted;
   border: 1px solid $color.border;
 
   @variant primary {
-    background: $color.primary | alpha(15%);
+    background: $color.primary | alpha(16%);
     color: $color.primary;
-    border-color: $color.primary | alpha(35%);
+    border-color: $color.primary | alpha(38%);
   }
 
   @variant accent {
-    background: $color.accent | alpha(15%);
+    background: $color.accent | alpha(16%);
     color: $color.accent;
-    border-color: $color.accent | alpha(35%);
+    border-color: $color.accent | alpha(38%);
   }
 
   @variant success {
-    background: $color.success | alpha(15%);
+    background: $color.success | alpha(16%);
     color: $color.success;
-    border-color: $color.success | alpha(35%);
+    border-color: $color.success | alpha(38%);
   }
 
   @variant warning {
     background: $color.warning | alpha(16%);
     color: $color.warning;
-    border-color: $color.warning | alpha(36%);
+    border-color: $color.warning | alpha(38%);
   }
 }
 
@@ -194,7 +223,7 @@
   }
 
   @block motion {
-    transition: transform 200ms $ease.out, border-color 200ms $ease.out, box-shadow 200ms $ease.out;
+    transition: transform 220ms $ease.out, border-color 220ms $ease.out, box-shadow 220ms $ease.out;
   }
 
   @slot header {
@@ -211,23 +240,67 @@
 @template glass-panel extends panel {
   @block surface {
     @parent;
-    background: $color.surface | alpha(72%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: $color.surface | alpha(74%);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     border-color: $color.border-strong | alpha(65%);
+    box-shadow:
+      inset 0 1px 0 0 ($color.white | alpha(8%)),
+      $shadow.md;
+  }
+}
+
+@template spotlight-card extends glass-panel {
+  @vars {
+    $mx: 50%;
+    $my: 50%;
+  }
+
+  @block surface {
+    @parent;
+    background:
+      radial-gradient(280px circle at $mx $my, ($color.accent | alpha(24%)), transparent 70%),
+      radial-gradient(360px circle at $mx $my, ($color.primary | alpha(18%)), transparent 80%),
+      ($color.surface | alpha(78%));
+    border-color: $color.primary | alpha(45%);
   }
 }
 
 @template feature-card extends glass-panel {
   @state hover {
-    transform: translateY(-3px);
-    border-color: $color.primary | alpha(55%);
-    box-shadow: $shadow.lg;
+    transform: translateY(-4px);
+    border-color: $color.primary | alpha(58%);
+    box-shadow:
+      inset 0 1px 0 0 ($color.white | alpha(14%)),
+      $shadow.lg;
   }
 
   @variant highlighted {
     border-color: $color.primary | alpha(65%);
     @include starlight-glow($color.primary, 32px);
+  }
+}
+
+@template mood-pill {
+  @use focus-ring;
+  @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none transition;
+  cursor: pointer;
+  background: $color.surface | alpha(75%);
+  color: $color.muted;
+  border: 1px solid $color.border;
+  backdrop-filter: blur(10px);
+
+  @state hover {
+    color: $color.fg;
+    border-color: $color.primary | alpha(50%);
+    transform: translateY(-1px);
+  }
+
+  @state selected {
+    background: $color.primary | alpha(18%);
+    color: $color.fg;
+    border-color: $color.primary | alpha(65%);
+    @include starlight-glow($color.primary, 20px);
   }
 }
 
@@ -247,29 +320,29 @@
   @state selected {
     background: $color.primary | alpha(16%);
     color: $color.primary;
-    border-color: $color.primary | alpha(40%);
+    border-color: $color.primary | alpha(42%);
   }
 }
 
 @template code-window {
   @apply col overflow:hidden radius:xl;
-  background: #070b17;
+  background: #060a15;
   color: #e2e8f0;
-  border: 1px solid #1e2942;
+  border: 1px solid #1d2842;
   box-shadow: $shadow.md;
 
   @slot header {
     @apply row between center px:4 py:2.5 text:xs font:mono;
-    background: #0c1224;
+    background: #0b1122;
     color: #94a3b8;
-    border-bottom: 1px solid #1e2942;
+    border-bottom: 1px solid #1d2842;
   }
 }
 
 @template code-editor {
   @use focus-ring;
   @apply w:full p:4 font:mono text:xs leading:relaxed;
-  background: #070b17;
+  background: #060a15;
   color: #e2e8f0;
   border: none;
   resize: vertical;
@@ -290,13 +363,94 @@
   }
 }
 
-// Subtle celestial background aura & X-Ray inspector overlay
-.sf-hero-backdrop {
-  background-image:
-    radial-gradient(ellipse 70% 50% at 50% -10%, color-mix(in oklab, var(--sf-color-primary) 24%, transparent), transparent 70%),
-    radial-gradient(ellipse 45% 35% at 85% 15%, color-mix(in oklab, var(--sf-color-accent) 16%, transparent), transparent 65%);
+// Ambient aurora mesh, Starfall canvas layer, custom switches/sliders, and syntax highlighting
+#sf-starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
 }
 
+.sf-site-shell {
+  position: relative;
+  z-index: 1;
+}
+
+.sf-hero-backdrop {
+  background-image:
+    radial-gradient(ellipse 75% 52% at 50% -8%, color-mix(in oklab, var(--sf-color-primary) 26%, transparent), transparent 72%),
+    radial-gradient(ellipse 45% 38% at 85% 14%, color-mix(in oklab, var(--sf-color-accent) 18%, transparent), transparent 66%),
+    radial-gradient(ellipse 40% 32% at 14% 22%, color-mix(in oklab, var(--sf-color-secondary) 14%, transparent), transparent 68%);
+  transition: background-color 260ms ease;
+}
+
+// Studio-grade toggle switch & range slider
+.sf-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--sf-color-surface-3);
+  border: 1px solid var(--sf-color-border-strong);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.sf-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sf-switch:checked {
+  background: var(--sf-color-primary);
+  border-color: var(--sf-color-primary);
+}
+
+.sf-switch:checked::after {
+  transform: translateX(16px);
+}
+
+.sf-range {
+  accent-color: var(--sf-color-primary);
+  cursor: pointer;
+}
+
+// IDE Syntax Highlighting Palette
+.hl-comment {
+  color: #64748b;
+  font-style: italic;
+}
+.hl-at {
+  color: #c084fc;
+  font-weight: 600;
+}
+.hl-var {
+  color: #22d3ee;
+}
+.hl-pipe {
+  color: #fbbf24;
+  font-weight: 600;
+}
+.hl-str {
+  color: #34d399;
+}
+.hl-sf {
+  color: #818cf8;
+  font-weight: 700;
+}
+
+// X-Ray Inspector Overlay
 html[data-xray="on"] [data-sf] {
   outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 55%, transparent);
   outline-offset: 2px;
@@ -313,7 +467,7 @@ html[data-xray="on"] [data-sf]:hover::after {
   left: 0;
   bottom: calc(100% + 4px);
   z-index: 9999;
-  max-width: 420px;
+  max-width: 440px;
   padding: 4px 8px;
   border-radius: 6px;
   background: #050814;

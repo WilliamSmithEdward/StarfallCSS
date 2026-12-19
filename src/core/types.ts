@@ -38,6 +38,7 @@ export interface TemplateNode {
   name: string;
   extends?: string;
   params: TemplateParam[];
+  vars: Record<string, string>;
   uses: string[];
   baseStatements: RuleStatement[];
   blockOrder: string[];

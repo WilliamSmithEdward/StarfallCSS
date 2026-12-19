@@ -1,4 +1,5 @@
 import { compileStarfall, type CompiledLayers } from '../../src/index.js';
+import { highlightStarfallCode } from './highlight.js';
 import { PLAYGROUND_PRESETS } from './presets.js';
 
 type LayerFilter = 'all' | keyof CompiledLayers;
@@ -123,6 +124,7 @@ export function mountPlayground(
 
   const shadow = previewHost.attachShadow({ mode: 'open' });
   let latestCss = '';
+  let latestDisplayedCss = '';
 
   const enableTabKey = (textarea: HTMLTextAreaElement) => {
     textarea.addEventListener('keydown', (e) => {
@@ -212,7 +214,8 @@ export function mountPlayground(
           ? `@layer sf.${activeLayer} {\n${result.layers[activeLayer]}\n}`
           : `/* @layer sf.${activeLayer} is empty for this snippet */`;
 
-    cssOutputEl.textContent = displayedCss;
+    latestDisplayedCss = displayedCss;
+    cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
     byteSizeEl.textContent = formatBytes(new TextEncoder().encode(displayedCss).length);
 
     if (result.diagnostics.length === 0) {
@@ -265,7 +268,7 @@ export function mountPlayground(
   });
 
   copyCssBtn.addEventListener('click', () => {
-    const textToCopy = cssOutputEl.textContent || latestCss;
+    const textToCopy = latestDisplayedCss || latestCss;
     onCopy(textToCopy, 'Compiled Starfall CSS');
   });
 

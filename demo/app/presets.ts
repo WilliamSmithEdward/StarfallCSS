@@ -408,23 +408,61 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     sfSource: `// Look ma, zero templates!
 // You can start 100% inline in HTML and promote to @template only when you want reuse.`,
     htmlSource: `<div data-sf="grid cols:1 @sm:cols:2 gap:4 p:4">
-  <div data-sf="col gap:2 p:5 radius:2xl glass lift">
+  <div data-sf="col gap:2 p:5 radius:2xl glass lift animate:rise">
     <span data-sf="text:xs font:semibold uppercase tracking:wider text:muted">
       Bundle Footprint
     </span>
-    <span data-sf="text:3xl font:extrabold text:primary">0.0 KB</span>
+    <span data-sf="text:3xl font:extrabold gradient-text:brand">0.0 KB</span>
     <span data-sf="text:xs text:muted">
       Static build mode emits pure CSS with zero client JS.
     </span>
   </div>
 
-  <div data-sf="col gap:2 p:5 radius:2xl bg:primary/12 border border:primary/35 lift">
+  <div data-sf="col gap:2 p:5 radius:2xl bg:primary/12 border border:primary/35 lift animate:rise delay:100">
     <span data-sf="text:xs font:semibold uppercase tracking:wider text:accent">
       Override Guarantee
     </span>
     <span data-sf="text:3xl font:extrabold text:fg">100%</span>
     <span data-sf="text:xs text:muted">
       Native @layer hierarchy replaces tailwind-merge.
+    </span>
+  </div>
+</div>`,
+  },
+  {
+    id: 'reactive-vars-calls',
+    title: '6. Reactive @vars & Template Calls',
+    tagline: 'card(pad: 8) + @vars + group-hover + animations',
+    sfSource: `@template metric-box(pad: 5, radius: xl) {
+  @vars {
+    $tint: $color.primary;
+  }
+
+  @apply col gap:2 transition;
+  padding: $space(pad);
+  border-radius: $radius(radius);
+  background: $tint | alpha(12%);
+  border: 1px solid $tint | alpha(38%);
+
+  @state hover {
+    border-color: $tint | alpha(75%);
+    box-shadow: 0 10px 28px -8px ($tint | alpha(40%));
+  }
+}`,
+    htmlSource: `<div data-sf="col gap:4 p:4">
+  <!-- Pass arguments straight to the template OR override reactive $vars inline! -->
+  <div data-sf="metric-box(pad: 7, radius: 2xl) group | animate:rise">
+    <div data-sf="row between center">
+      <strong data-sf="text:base font:bold">Parameterized Call: metric-box(pad: 7)</strong>
+      <span data-sf="text:accent font:bold transition group-hover:x:4px">-&gt;</span>
+    </div>
+    <span data-sf="text:xs text:muted">Hover the card to see group-hover:x:4px glide!</span>
+  </div>
+
+  <div data-sf="metric-box | $tint:#10b981 animate:rise delay:100">
+    <strong data-sf="text:base font:bold">Live $tint:#10b981 Override</strong>
+    <span data-sf="text:xs text:muted">
+      Every oklab pipe filter inside metric-box updates from one $tint token.
     </span>
   </div>
 </div>`,

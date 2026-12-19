@@ -26,6 +26,9 @@ export type {
   VariantNode,
 } from './core/types.js';
 export {
+  DEFAULT_CONTAINERS,
+  KEYFRAME_DEFINITIONS,
+  KNOWN_UTILITY_EXAMPLES,
   resolveColorValue,
   resolveCoreUtility,
   resolveSizeValue,
@@ -33,4 +36,4 @@ export {
   resolveUtilityToken,
   type ResolvedUtility,
 } from './core/utilities.js';
-export { sf, type SfInput } from './helper/sf.js';
+export { sf, type SfDictionary, type SfHelper, type SfInput } from './helper/sf.js';

@@ -1,4 +1,5 @@
 import { compileStarfall } from '../../src/index.js';
+import { highlightStarfallCode } from './highlight.js';
 
 export function mountCascadeVisualizer(container: HTMLElement): {
   syncTheme(mode: 'dark' | 'light'): void;
@@ -28,7 +29,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">@parent; in @block surface</span>
               <span data-sf="text:xs text:muted">Keep parent's border & radius when extending</span>
             </div>
-            <input id="viz-parent" type="checkbox" checked />
+            <input id="viz-parent" class="sf-switch" type="checkbox" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -36,7 +37,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">@variant spotlight (sf.variants)</span>
               <span data-sf="text:xs text:muted">Adds cyan accent border & glow</span>
             </div>
-            <input id="viz-variant" type="checkbox" checked />
+            <input id="viz-variant" class="sf-switch" type="checkbox" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -44,7 +45,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">pad:10 (sf.utilities)</span>
               <span data-sf="text:xs text:muted">Inline utility beats template pad:5 cleanly</span>
             </div>
-            <input id="viz-pad" type="checkbox" checked />
+            <input id="viz-pad" class="sf-switch" type="checkbox" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -52,7 +53,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">!radius:none (sf.overrides)</span>
               <span data-sf="text:xs text:muted">Top override layer beats every lower layer</span>
             </div>
-            <input id="viz-override" type="checkbox" />
+            <input id="viz-override" class="sf-switch" type="checkbox" />
           </label>
         </div>
 
@@ -137,7 +138,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
         : attrParts.join(' ');
 
     attrCodeEl.textContent = `data-sf="${fullAttr}"`;
-    sfCodeEl.textContent = sfSource;
+    sfCodeEl.innerHTML = highlightStarfallCode(sfSource);
 
     const html = `
       <div style="padding: 1.5rem; background: var(--sf-color-bg);">

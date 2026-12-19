@@ -8,8 +8,69 @@ export interface ResolvedUtility {
   extraHoverDeclarations?: Array<[string, string]>;
   extraActiveDeclarations?: Array<[string, string]>;
   mediaQuery?: string;
+  containerQuery?: string;
   themeScope?: 'dark' | 'light';
+  groupHover?: boolean;
+  keyframeName?: string;
 }
+
+export const DEFAULT_CONTAINERS: Record<string, string> = {
+  'cq-xs': '240px',
+  'cq-sm': '340px',
+  'cq-md': '480px',
+  'cq-lg': '640px',
+  'cq-xl': '800px',
+};
+
+export const KEYFRAME_DEFINITIONS: Record<string, string> = {
+  'sf-rise': `@keyframes sf-rise {\n  from { opacity: 0; transform: translateY(14px); }\n  to { opacity: 1; transform: translateY(0); }\n}`,
+  'sf-fade': `@keyframes sf-fade {\n  from { opacity: 0; }\n  to { opacity: 1; }\n}`,
+  'sf-pop': `@keyframes sf-pop {\n  0% { opacity: 0; transform: scale(0.92); }\n  100% { opacity: 1; transform: scale(1); }\n}`,
+  'sf-float': `@keyframes sf-float {\n  0%, 100% { transform: translateY(0); }\n  50% { transform: translateY(-6px); }\n}`,
+  'sf-pulse': `@keyframes sf-pulse {\n  0%, 100% { opacity: 1; }\n  50% { opacity: 0.52; }\n}`,
+  'sf-spin': `@keyframes sf-spin {\n  to { transform: rotate(360deg); }\n}`,
+  'sf-shimmer': `@keyframes sf-shimmer {\n  0% { background-position: 200% 0; }\n  100% { background-position: -200% 0; }\n}`,
+};
+
+export const KNOWN_UTILITY_EXAMPLES: string[] = [
+  'row',
+  'inline-row',
+  'col',
+  'stack',
+  'grid',
+  'cols:3',
+  'gap:4',
+  'center',
+  'middle',
+  'between',
+  'pad:4',
+  'px:4',
+  'py:2',
+  'm:0',
+  'mx:auto',
+  'w:full',
+  'h:full',
+  'max-w:md',
+  'bg:surface',
+  'bg:primary/15',
+  'text:sm',
+  'text:muted',
+  'font:bold',
+  'font:mono',
+  'border',
+  'radius:xl',
+  'pill',
+  'glass',
+  'glow',
+  'gradient-text',
+  'shadow:lg',
+  'lift',
+  'press',
+  'transition',
+  'animate:rise',
+  'animate:float',
+  'container',
+];
 
 const NAMED_COLORS = new Set([
   'primary',
@@ -221,6 +282,7 @@ export function resolveCoreUtility(
   declarations: Array<[string, string]>;
   extraHoverDeclarations?: Array<[string, string]>;
   extraActiveDeclarations?: Array<[string, string]>;
+  keyframeName?: string;
 } | null {
   // 1. Arbitrary CSS escape hatch: [grid-template-columns:1fr_2fr]
   if (coreToken.startsWith('[') && coreToken.endsWith(']')) {
@@ -361,6 +423,27 @@ export function resolveCoreUtility(
     case 'press':
       return {
         declarations: [['transform', 'scale(0.98)']],
+      };
+    case 'container':
+      return {
+        declarations: [['container-type', 'inline-size']],
+      };
+    case 'glow':
+      return {
+        declarations: [['box-shadow', 'var(--sf-shadow-glow)']],
+      };
+    case 'gradient-text':
+      return {
+        declarations: [
+          [
+            'background-image',
+            'linear-gradient(135deg, var(--sf-color-fg) 15%, var(--sf-color-primary) 58%, var(--sf-color-accent) 100%)',
+          ],
+          ['-webkit-background-clip', 'text'],
+          ['background-clip', 'text'],
+          ['color', 'transparent'],
+          ['-webkit-text-fill-color', 'transparent'],
+        ],
       };
   }
 
@@ -612,7 +695,90 @@ export function resolveCoreUtility(
       return { declarations: [['transform', `scale(${sc})`]] };
     }
     case 'translate-y':
+    case 'y':
       return { declarations: [['transform', `translateY(${resolveSpaceValue(val)})`]] };
+    case 'translate-x':
+    case 'x':
+      return { declarations: [['transform', `translateX(${resolveSpaceValue(val)})`]] };
+    case 'rotate': {
+      const deg = /^-?\d+(\.\d+)?$/.test(val) ? `${val}deg` : val;
+      return { declarations: [['transform', `rotate(${deg})`]] };
+    }
+    case 'glow': {
+      const c = resolveColorValue(val) ?? 'var(--sf-color-primary)';
+      return {
+        declarations: [
+          ['box-shadow', `0 0 28px -4px color-mix(in oklab, ${c} 48%, transparent)`],
+        ],
+      };
+    }
+    case 'gradient-text': {
+      if (val === 'brand' || val === 'aurora') {
+        return {
+          declarations: [
+            [
+              'background-image',
+              'linear-gradient(135deg, var(--sf-color-primary) 0%, var(--sf-color-accent) 52%, var(--sf-color-secondary) 100%)',
+            ],
+            ['-webkit-background-clip', 'text'],
+            ['background-clip', 'text'],
+            ['color', 'transparent'],
+            ['-webkit-text-fill-color', 'transparent'],
+          ],
+        };
+      }
+      return null;
+    }
+    case 'bg-gradient': {
+      const gradients: Record<string, string> = {
+        brand:
+          'linear-gradient(135deg, var(--sf-color-primary), var(--sf-color-secondary))',
+        aurora:
+          'linear-gradient(135deg, color-mix(in oklab, var(--sf-color-primary) 85%, transparent), color-mix(in oklab, var(--sf-color-accent) 85%, transparent))',
+        sunset: 'linear-gradient(135deg, #f43f5e, #f59e0b)',
+        ocean: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
+      };
+      if (gradients[val]) {
+        return { declarations: [['background-image', gradients[val]]] };
+      }
+      return null;
+    }
+    case 'animate': {
+      const anims: Record<string, [string, string]> = {
+        rise: ['sf-rise 520ms var(--sf-ease-out) both', 'sf-rise'],
+        fade: ['sf-fade 420ms var(--sf-ease-out) both', 'sf-fade'],
+        pop: ['sf-pop 380ms var(--sf-ease-spring) both', 'sf-pop'],
+        float: ['sf-float 4.2s ease-in-out infinite', 'sf-float'],
+        pulse: ['sf-pulse 2.2s ease-in-out infinite', 'sf-pulse'],
+        spin: ['sf-spin 1s linear infinite', 'sf-spin'],
+        shimmer: ['sf-shimmer 2.8s linear infinite', 'sf-shimmer'],
+      };
+      if (anims[val]) {
+        return {
+          declarations: [['animation', anims[val][0]]],
+          keyframeName: anims[val][1],
+        };
+      }
+      return null;
+    }
+    case 'delay': {
+      const ms = /^\d+$/.test(val) ? `${val}ms` : val;
+      return {
+        declarations: [
+          ['animation-delay', ms],
+          ['transition-delay', ms],
+        ],
+      };
+    }
+    case 'duration': {
+      const ms = /^\d+$/.test(val) ? `${val}ms` : val;
+      return {
+        declarations: [
+          ['transition-duration', ms],
+          ['animation-duration', ms],
+        ],
+      };
+    }
     case 'cursor':
       return { declarations: [['cursor', val]] };
     case 'select':
@@ -664,12 +830,21 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
 
   const pseudos: string[] = [];
   let mediaQuery: string | undefined;
+  let containerQuery: string | undefined;
   let themeScope: 'dark' | 'light' | undefined;
+  let groupHover = false;
 
-  // Peel off modifier prefixes (`@md:`, `@dark:`, `hover:`, etc.)
+  // Peel off modifier prefixes (`@md:`, `@cq-md:`, `@dark:`, `group-hover:`, `hover:`, etc.)
   let changed = true;
   while (changed) {
     changed = false;
+    if (token.startsWith('group-hover:')) {
+      groupHover = true;
+      token = token.slice('group-hover:'.length);
+      changed = true;
+      continue;
+    }
+
     if (token.startsWith('@')) {
       const colonIdx = token.indexOf(':');
       if (colonIdx > 1) {
@@ -682,6 +857,12 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
         }
         if (DEFAULT_BREAKPOINTS[mod]) {
           mediaQuery = `(min-width: ${DEFAULT_BREAKPOINTS[mod]})`;
+          token = token.slice(colonIdx + 1);
+          changed = true;
+          continue;
+        }
+        if (DEFAULT_CONTAINERS[mod]) {
+          containerQuery = `(min-width: ${DEFAULT_CONTAINERS[mod]})`;
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
@@ -730,7 +911,9 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
   const core = resolveCoreUtility(token);
   if (!core) return null;
 
-  const hasConditional = Boolean(pseudos.length > 0 || mediaQuery || themeScope);
+  const hasConditional = Boolean(
+    pseudos.length > 0 || mediaQuery || containerQuery || themeScope || groupHover
+  );
   const layer: ResolvedUtility['layer'] = isOverride
     ? 'overrides'
     : hasConditional
@@ -745,6 +928,9 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
     extraHoverDeclarations: core.extraHoverDeclarations,
     extraActiveDeclarations: core.extraActiveDeclarations,
     mediaQuery,
+    containerQuery,
     themeScope,
+    groupHover,
+    keyframeName: core.keyframeName,
   };
 }

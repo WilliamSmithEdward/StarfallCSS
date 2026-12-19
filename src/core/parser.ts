@@ -352,6 +352,7 @@ function parseTemplateNode(
     name: parsedHeader.name,
     extends: parsedHeader.extendsName,
     params: parsedHeader.params,
+    vars: {},
     uses: [],
     baseStatements: [],
     blockOrder: [],
@@ -381,6 +382,21 @@ function parseTemplateNode(
 
     const blkHeader = item.header;
     const blkBody = item.body ?? '';
+
+    if (blkHeader === '@vars' || blkHeader.startsWith('@vars ')) {
+      const varItems = splitBlockItems(blkBody);
+      for (const vItem of varItems) {
+        if (vItem.type === 'statement') {
+          const colonIdx = vItem.header.indexOf(':');
+          if (colonIdx > 0) {
+            const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
+            const varVal = vItem.header.slice(colonIdx + 1).trim();
+            node.vars[varKey] = varVal;
+          }
+        }
+      }
+      continue;
+    }
 
     if (blkHeader.startsWith('@block ')) {
       const blockName = blkHeader.slice('@block '.length).trim();

@@ -1,3 +1,5 @@
+import { highlightStarfallCode } from './highlight.js';
+
 export interface FrameworkGuide {
   id: string;
   name: string;
@@ -240,7 +242,7 @@ export function mountFrameworkHub(
     titleEl.textContent = active.name;
     summaryEl.textContent = active.summary;
     fileEl.textContent = active.filename;
-    codeEl.textContent = active.code;
+    codeEl.innerHTML = highlightStarfallCode(active.code);
   };
 
   copyBtn.addEventListener('click', () => {

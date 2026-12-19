@@ -1,10 +1,60 @@
+import { sf } from '../../src/helper/sf.js';
 import '../styles/starfall-site.sf.css';
 import { mountCheatSheet } from './cheatsheet.js';
+import { mountDynamicLab } from './dynamic-lab.js';
 import { mountFrameworkHub } from './frameworks.js';
+import { highlightStarfallCode } from './highlight.js';
 import { mountPlayground } from './playground.js';
 import { SHOWDOWN_APPROACHES } from './presets.js';
+import { mountStarfield, type StarfieldController } from './starfield.js';
 import { mountThemeStudio } from './theme-studio.js';
 import { mountCascadeVisualizer } from './visualizer.js';
+
+interface SiteMood {
+  id: string;
+  label: string;
+  swatch: string;
+  dark: { primary: string; accent: string; secondary: string };
+  light: { primary: string; accent: string; secondary: string };
+}
+
+const SITE_MOODS: SiteMood[] = [
+  {
+    id: 'indigo',
+    label: 'Cosmic Indigo',
+    swatch: '#818cf8',
+    dark: { primary: '#818cf8', accent: '#22d3ee', secondary: '#c084fc' },
+    light: { primary: '#4f46e5', accent: '#0891b2', secondary: '#7c3aed' },
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald Aurora',
+    swatch: '#34d399',
+    dark: { primary: '#34d399', accent: '#38bdf8', secondary: '#818cf8' },
+    light: { primary: '#059669', accent: '#0284c7', secondary: '#4f46e5' },
+  },
+  {
+    id: 'sakura',
+    label: 'Cyber Sakura',
+    swatch: '#f472b6',
+    dark: { primary: '#f472b6', accent: '#c084fc', secondary: '#22d3ee' },
+    light: { primary: '#db2777', accent: '#9333ea', secondary: '#0891b2' },
+  },
+  {
+    id: 'solar',
+    label: 'Solar Gold',
+    swatch: '#fbbf24',
+    dark: { primary: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
+    light: { primary: '#d97706', accent: '#e11d48', secondary: '#ea580c' },
+  },
+];
+
+const HERO_MORPH_RECIPES: Array<{ label: string; attr: string }> = [
+  { label: 'Starlight CTA', attr: 'btn primary lg | hover:lift' },
+  { label: 'Frosted Glass Pill', attr: 'morph-glass lg | pill px:8 hover:lift' },
+  { label: 'Aurora Gradient', attr: 'morph-aurora lg | radius:2xl px:8 hover:lift' },
+  { label: 'Cyber Brutalist', attr: 'morph-cyber lg | !radius:none uppercase tracking:wider' },
+];
 
 function showCopyToast(label: string): void {
   const toast = document.getElementById('sf-toast');
@@ -36,6 +86,130 @@ async function copyToClipboard(text: string, label: string): Promise<void> {
     ta.remove();
   }
   showCopyToast(label);
+}
+
+function mountHeroInteractions(starfield: StarfieldController | null): {
+  applyMoodForTheme(): void;
+} {
+  const htmlEl = document.documentElement;
+  let activeMood = SITE_MOODS[0];
+
+  // 1. Site Mood Switcher
+  const moodStrip = document.getElementById('hero-mood-strip');
+  const applyMoodTokens = () => {
+    const isLight = htmlEl.getAttribute('data-theme') === 'light';
+    const palette = isLight ? activeMood.light : activeMood.dark;
+    htmlEl.style.setProperty('--sf-color-primary', palette.primary);
+    htmlEl.style.setProperty('--sf-color-accent', palette.accent);
+    htmlEl.style.setProperty('--sf-color-secondary', palette.secondary);
+  };
+
+  const renderMoodButtons = () => {
+    if (!moodStrip) return;
+    moodStrip.innerHTML = SITE_MOODS.map(
+      (m) => `
+        <button
+          type="button"
+          role="radio"
+          data-mood="${m.id}"
+          data-sf="mood-pill"
+          aria-checked="${m.id === activeMood.id}"
+          aria-selected="${m.id === activeMood.id}"
+        >
+          <span style="width:9px;height:9px;border-radius:99px;background:${m.swatch};display:inline-block;box-shadow:0 0 10px ${m.swatch};"></span>
+          ${m.label}
+        </button>
+      `
+    ).join('');
+
+    moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = SITE_MOODS.find((m) => m.id === btn.dataset.mood);
+        if (found) {
+          activeMood = found;
+          applyMoodTokens();
+          renderMoodButtons();
+          starfield?.triggerShower(5);
+        }
+      });
+    });
+  };
+
+  renderMoodButtons();
+
+  // 2. Hero 120fps Cursor-Tracking Aurora Spotlight Card
+  const spotlightCard = document.getElementById('hero-spotlight-card');
+  const spotlightAttr = document.getElementById('hero-spotlight-attr');
+  if (spotlightCard && spotlightAttr) {
+    spotlightCard.addEventListener('pointermove', (e: PointerEvent) => {
+      const rect = spotlightCard.getBoundingClientRect();
+      const mx = `${Math.round(e.clientX - rect.left)}px`;
+      const my = `${Math.round(e.clientY - rect.top)}px`;
+      sf.set(spotlightCard, { $mx: mx, $my: my });
+      spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${mx} $my:${my}"`;
+    });
+
+    spotlightCard.addEventListener('pointerleave', () => {
+      sf.set(spotlightCard, { $mx: '50%', $my: '50%' });
+      spotlightAttr.textContent = 'data-sf="spotlight-card | $mx:50% $my:50%"';
+    });
+  }
+
+  // 3. Hero Single-Element Instant Morph Machine
+  const morphTarget = document.getElementById('hero-morph-target');
+  const morphRecipesEl = document.getElementById('hero-morph-recipes');
+  let activeRecipeIdx = 0;
+  let userTouchedMorph = false;
+
+  const renderMorphRecipes = () => {
+    if (!morphRecipesEl || !morphTarget) return;
+    const recipe = HERO_MORPH_RECIPES[activeRecipeIdx];
+    morphTarget.setAttribute('data-sf', recipe.attr);
+
+    morphRecipesEl.innerHTML = HERO_MORPH_RECIPES.map(
+      (r, idx) => `
+        <button
+          type="button"
+          data-morph-idx="${idx}"
+          data-sf="tab-pill | w:full justify:between font:mono !text:xs"
+          aria-selected="${idx === activeRecipeIdx}"
+        >
+          <span data-sf="truncate">data-sf="${r.attr}"</span>
+          <span data-sf="font:sans text:subtle shrink:0">${r.label}</span>
+        </button>
+      `
+    ).join('');
+
+    morphRecipesEl
+      .querySelectorAll<HTMLButtonElement>('button[data-morph-idx]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          userTouchedMorph = true;
+          activeRecipeIdx = Number(btn.dataset.morphIdx);
+          renderMorphRecipes();
+        });
+      });
+  };
+
+  renderMorphRecipes();
+
+  // Gentle auto-cycle until user clicks a morph recipe
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    window.setInterval(() => {
+      if (userTouchedMorph) return;
+      activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
+      renderMorphRecipes();
+    }, 3200);
+  }
+
+  morphTarget?.addEventListener('click', () => {
+    userTouchedMorph = true;
+    activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
+    renderMorphRecipes();
+    starfield?.triggerShower(4);
+  });
+
+  return { applyMoodForTheme: applyMoodTokens };
 }
 
 function mountShowdown(container: HTMLElement): void {
@@ -159,7 +333,7 @@ function mountShowdown(container: HTMLElement): void {
     overrideEl.textContent = active.overrideSafety;
     portEl.textContent = active.portability;
     langEl.textContent = active.codeLang;
-    codeEl.textContent = active.code;
+    codeEl.innerHTML = highlightStarfallCode(active.code);
   };
 
   togglePxBtn.addEventListener('click', () => {
@@ -181,13 +355,30 @@ function mountShowdown(container: HTMLElement): void {
 function bootstrap(): void {
   const htmlEl = document.documentElement;
 
-  // Mount all interactive sections
+  const canvasEl = document.getElementById('sf-starfield') as HTMLCanvasElement | null;
+  const starfield = canvasEl ? mountStarfield(canvasEl) : null;
+
+  const logoTrigger = document.getElementById('site-logo-trigger');
+  logoTrigger?.addEventListener('click', (e) => {
+    if (window.scrollY < 40) {
+      e.preventDefault();
+    }
+    starfield?.triggerShower(7);
+  });
+
+  const heroCtrl = mountHeroInteractions(starfield);
+
   const showdownRoot = document.getElementById('showdown-root');
   if (showdownRoot) mountShowdown(showdownRoot);
 
   const playgroundRoot = document.getElementById('playground-root');
   const pgCtrl = playgroundRoot
     ? mountPlayground(playgroundRoot, (t, l) => void copyToClipboard(t, l))
+    : null;
+
+  const dynamicLabRoot = document.getElementById('dynamic-lab-root');
+  const dynCtrl = dynamicLabRoot
+    ? mountDynamicLab(dynamicLabRoot, (t, l) => void copyToClipboard(t, l))
     : null;
 
   const vizRoot = document.getElementById('visualizer-root');
@@ -212,7 +403,9 @@ function bootstrap(): void {
     if (themeLabel) {
       themeLabel.textContent = nextTheme === 'dark' ? 'Dark' : 'Light';
     }
+    heroCtrl.applyMoodForTheme();
     pgCtrl?.syncTheme(nextTheme);
+    dynCtrl?.syncTheme(nextTheme);
     vizCtrl?.syncTheme(nextTheme);
     studioCtrl?.syncTheme(nextTheme);
   };

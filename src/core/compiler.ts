@@ -1,5 +1,5 @@
 import { extractTokensFromContent } from './extractor.js';
-import { evaluateValueExpression, type ParamScope } from './filters.js';
+import { evaluateValueExpression, splitTopLevel, type ParamScope } from './filters.js';
 import { parseStarfall } from './parser.js';
 import {
   DEFAULT_THEME_DARK,
@@ -19,7 +19,11 @@ import type {
   TemplateNode,
   VariantNode,
 } from './types.js';
-import { resolveUtilityToken } from './utilities.js';
+import {
+  KEYFRAME_DEFINITIONS,
+  KNOWN_UTILITY_EXAMPLES,
+  resolveUtilityToken,
+} from './utilities.js';
 
 const STATE_SELECTOR_MAP: Record<string, string> = {
   hover: '&:hover',
@@ -92,11 +96,48 @@ const STANDARD_HTML_TAGS = new Set([
 
 interface ResolvedTemplate {
   name: string;
+  paramOrder: string[];
   params: ParamScope;
+  vars: Record<string, string>;
   statements: RuleStatement[];
   variants: VariantNode[];
   states: StateNode[];
   slots: SlotNode[];
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
+}
+
+function suggestClosest(target: string, candidates: Iterable<string>, maxDist = 3): string | null {
+  let best: string | null = null;
+  let bestDist = maxDist + 1;
+  for (const cand of candidates) {
+    // Compare prefix key if target uses key:val
+    const targetBase = target.includes(':') ? `${target.split(':')[0]}:` : target;
+    const candBase = cand.includes(':') ? `${cand.split(':')[0]}:` : cand;
+    const d = Math.min(levenshtein(target, cand), levenshtein(targetBase, candBase));
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return bestDist <= maxDist ? best : null;
 }
 
 function escapeCssString(val: string): string {
@@ -104,6 +145,9 @@ function escapeCssString(val: string): string {
 }
 
 function attrTokenSelector(attribute: string, token: string): string {
+  if (/\s/.test(token)) {
+    return `[${attribute}*="${escapeCssString(token)}"]`;
+  }
   return `[${attribute}~="${escapeCssString(token)}"]`;
 }
 
@@ -229,7 +273,9 @@ function resolveTemplateGraph(
 
   visiting.add(name);
 
+  const paramOrder: string[] = [];
   const params: ParamScope = {};
+  const vars: Record<string, string> = {};
   const baseStatements: RuleStatement[] = [];
   const blockOrder: string[] = [];
   const resolvedBlocks: Record<string, RuleStatement[]> = {};
@@ -239,12 +285,15 @@ function resolveTemplateGraph(
 
   const mergeFromNode = (sourceNode: TemplateNode) => {
     for (const p of sourceNode.params) {
+      if (!paramOrder.includes(p.name)) paramOrder.push(p.name);
       if (p.defaultValue !== '') {
         params[p.name] = p.defaultValue;
       } else if (!(p.name in params)) {
         params[p.name] = '';
       }
     }
+
+    Object.assign(vars, sourceNode.vars);
 
     baseStatements.push(...sourceNode.baseStatements);
 
@@ -307,9 +356,10 @@ function resolveTemplateGraph(
       }
       const parentNode: TemplateNode | undefined = ast.templates[current.extends];
       if (!parentNode) {
+        const hint = suggestClosest(current.extends, ast.templateOrder);
         diagnostics.push({
           level: 'error',
-          message: `Template "${current.name}" extends unknown template "${current.extends}".`,
+          message: `Template "${current.name}" extends unknown template "${current.extends}".${hint ? ` Did you mean "${hint}"?` : ''}`,
         });
         break;
       }
@@ -330,7 +380,11 @@ function resolveTemplateGraph(
         diagnostics
       );
       if (traitResolved) {
+        for (const pName of traitResolved.paramOrder) {
+          if (!paramOrder.includes(pName)) paramOrder.push(pName);
+        }
         Object.assign(params, traitResolved.params);
+        Object.assign(vars, traitResolved.vars);
         baseStatements.push(...traitResolved.statements);
         variants.push(...traitResolved.variants);
         states.push(...traitResolved.states);
@@ -347,7 +401,9 @@ function resolveTemplateGraph(
 
   const resolved: ResolvedTemplate = {
     name,
+    paramOrder,
     params,
+    vars,
     statements: [...baseStatements, ...orderedBlockStatements],
     variants,
     states,
@@ -388,9 +444,11 @@ function emitStatementsForSelector(
   params: ParamScope,
   ast: StarfallAST,
   diagnostics: StarfallDiagnostic[],
-  indent: string = ''
+  usedKeyframes: Set<string>,
+  indent: string = '',
+  initialDecls: string[] = []
 ): string[] {
-  const decls: string[] = [];
+  const decls: string[] = [...initialDecls];
   const subRules: string[] = [];
 
   for (const stmt of statements) {
@@ -404,16 +462,28 @@ function emitStatementsForSelector(
 
     if (stmt.kind === 'apply') {
       for (const tok of stmt.tokens) {
+        if (tok === 'group') continue;
         const util = resolveUtilityToken(tok);
         if (!util) {
+          const hint = suggestClosest(tok, KNOWN_UTILITY_EXAMPLES);
           diagnostics.push({
             level: 'warning',
-            message: `Unknown utility token "${tok}" in @apply.`,
+            message: `Unknown utility token "${tok}" in @apply.${hint ? ` Did you mean "${hint}"?` : ''}`,
           });
           continue;
         }
 
-        if (!util.pseudoSuffix && !util.mediaQuery && !util.themeScope) {
+        if (util.keyframeName) {
+          usedKeyframes.add(util.keyframeName);
+        }
+
+        if (
+          !util.pseudoSuffix &&
+          !util.mediaQuery &&
+          !util.containerQuery &&
+          !util.themeScope &&
+          !util.groupHover
+        ) {
           for (const [p, v] of util.declarations) {
             decls.push(`${p}: ${v};`);
           }
@@ -427,17 +497,25 @@ function emitStatementsForSelector(
           }
         } else {
           const targetSel = util.pseudoSuffix ? `${selector}${util.pseudoSuffix}` : selector;
-          const scopedSel =
+          let scopedSel =
             util.themeScope === 'dark'
               ? `:where([data-theme="dark"], .dark) ${targetSel}`
               : util.themeScope === 'light'
                 ? `:where([data-theme="light"], .light) ${targetSel}`
                 : targetSel;
-          const innerIndent = util.mediaQuery ? `${indent}  ` : indent;
+          if (util.groupHover) {
+            scopedSel = `:where([data-sf~="group"]:hover) ${scopedSel}`;
+          }
+          const wrapperQuery = util.containerQuery
+            ? `@container ${util.containerQuery}`
+            : util.mediaQuery
+              ? `@media ${util.mediaQuery}`
+              : null;
+          const innerIndent = wrapperQuery ? `${indent}  ` : indent;
           const dLines = util.declarations.map(([p, v]) => `${innerIndent}  ${p}: ${v};`);
           const ruleBlock = `${innerIndent}${scopedSel} {\n${dLines.join('\n')}\n${innerIndent}}`;
-          if (util.mediaQuery) {
-            subRules.push(`${indent}@media ${util.mediaQuery} {\n${ruleBlock}\n${indent}}`);
+          if (wrapperQuery) {
+            subRules.push(`${indent}${wrapperQuery} {\n${ruleBlock}\n${indent}}`);
           } else {
             subRules.push(ruleBlock);
           }
@@ -449,9 +527,10 @@ function emitStatementsForSelector(
     if (stmt.kind === 'include') {
       const macro = ast.macros[stmt.name];
       if (!macro) {
+        const hint = suggestClosest(stmt.name, Object.keys(ast.macros));
         diagnostics.push({
           level: 'warning',
-          message: `Included macro "${stmt.name}" is not defined.`,
+          message: `Included macro "${stmt.name}" is not defined.${hint ? ` Did you mean "${hint}"?` : ''}`,
         });
         continue;
       }
@@ -462,6 +541,7 @@ function emitStatementsForSelector(
         macroScope,
         ast,
         diagnostics,
+        usedKeyframes,
         indent
       );
       subRules.push(...expanded);
@@ -481,6 +561,7 @@ function emitStatementsForSelector(
           params,
           ast,
           diagnostics,
+          usedKeyframes,
           `${indent}  `
         );
         if (inner.length > 0) {
@@ -499,6 +580,7 @@ function emitStatementsForSelector(
           params,
           ast,
           diagnostics,
+          usedKeyframes,
           indent
         );
         subRules.push(...inner);
@@ -544,20 +626,32 @@ function expandSlotSelector(rawTarget: string): string {
 function emitUtilityRule(attribute: string, rawToken: string): {
   layer: 'utilities' | 'states' | 'overrides';
   css: string;
+  keyframeName?: string;
 } | null {
+  if (rawToken === 'group') return null;
   const util = resolveUtilityToken(rawToken);
   if (!util) return null;
 
   const baseSel = attrTokenSelector(attribute, rawToken);
   const pseudoSel = util.pseudoSuffix ? `${baseSel}${util.pseudoSuffix}` : baseSel;
-  const fullSel =
+  let fullSel =
     util.themeScope === 'dark'
       ? `:where([data-theme="dark"], .dark) ${pseudoSel}`
       : util.themeScope === 'light'
         ? `:where([data-theme="light"], .light) ${pseudoSel}`
         : pseudoSel;
 
-  const indent = util.mediaQuery ? '  ' : '';
+  if (util.groupHover) {
+    fullSel = `:where([${attribute}~="group"]:hover) ${fullSel}`;
+  }
+
+  const wrapperQuery = util.containerQuery
+    ? `@container ${util.containerQuery}`
+    : util.mediaQuery
+      ? `@media ${util.mediaQuery}`
+      : null;
+
+  const indent = wrapperQuery ? '  ' : '';
   const blocks: string[] = [];
 
   if (util.declarations.length > 0) {
@@ -576,9 +670,9 @@ function emitUtilityRule(attribute: string, rawToken: string): {
   }
 
   const combined = blocks.join('\n');
-  const css = util.mediaQuery ? `@media ${util.mediaQuery} {\n${combined}\n}` : combined;
+  const css = wrapperQuery ? `${wrapperQuery} {\n${combined}\n}` : combined;
 
-  return { layer: util.layer, css };
+  return { layer: util.layer, css, keyframeName: util.keyframeName };
 }
 
 function wrapLayer(layerName: string, content: string): string {
@@ -624,47 +718,55 @@ export function compileStarfall(
 
   // Resolve templates, variants, states, and donut-scoped slots
   const resolvedCache = new Map<string, ResolvedTemplate>();
+  const usedKeyframes = new Set<string>();
   const templateChunks: string[] = [];
   const slotChunks: string[] = [];
   const variantChunks: string[] = [];
 
-  for (const tplName of ast.templateOrder) {
-    const resolved = resolveTemplateGraph(
-      tplName,
-      ast,
-      resolvedCache,
-      new Set(),
-      diagnostics
-    );
-    if (!resolved) continue;
+  const emitResolvedTemplateForSelector = (
+    resolved: ResolvedTemplate,
+    baseSelector: string,
+    paramOverrides?: ParamScope,
+    varOverrides?: Record<string, string>
+  ) => {
+    const effectiveParams = paramOverrides
+      ? { ...resolved.params, ...paramOverrides }
+      : resolved.params;
+    const effectiveVars = varOverrides
+      ? { ...resolved.vars, ...varOverrides }
+      : resolved.vars;
 
-    const baseSelector = attrTokenSelector(attribute, resolved.name);
+    const varDecls = Object.entries(effectiveVars).map(([k, v]) => {
+      const cssVar = tokenToCssVarName(k);
+      return `${cssVar}: ${evaluateValueExpression(v, effectiveParams)};`;
+    });
 
-    // Base + blocks
     const baseRules = emitStatementsForSelector(
       baseSelector,
       resolved.statements,
-      resolved.params,
+      effectiveParams,
       ast,
-      diagnostics
+      diagnostics,
+      usedKeyframes,
+      '',
+      varDecls
     );
     templateChunks.push(...baseRules);
 
-    // @state blocks on the template
     for (const st of resolved.states) {
       const mapped = STATE_SELECTOR_MAP[st.name] ?? `&:${st.name}`;
       const stateSelector = mapped.replace(/&/g, baseSelector);
       const stRules = emitStatementsForSelector(
         stateSelector,
         st.statements,
-        resolved.params,
+        effectiveParams,
         ast,
-        diagnostics
+        diagnostics,
+        usedKeyframes
       );
       templateChunks.push(...stRules);
     }
 
-    // Donut-scoped @slot blocks (`@scope ([data-sf~="card"]) to ([data-sf~="card"])`)
     if (resolved.slots.length > 0) {
       const innerSlotBlocks: string[] = [];
       for (const slot of resolved.slots) {
@@ -672,9 +774,10 @@ export function compileStarfall(
         const slotRules = emitStatementsForSelector(
           slotSel,
           slot.statements,
-          resolved.params,
+          effectiveParams,
           ast,
           diagnostics,
+          usedKeyframes,
           '  '
         );
         innerSlotBlocks.push(...slotRules);
@@ -686,7 +789,6 @@ export function compileStarfall(
       }
     }
 
-    // @variant blocks (support both `btn primary` and `btn tone:primary`)
     for (const variant of resolved.variants) {
       const vShort = attrTokenSelector(attribute, variant.name);
       const variantSelector = variant.group
@@ -696,30 +798,86 @@ export function compileStarfall(
       const varRules = emitStatementsForSelector(
         variantSelector,
         variant.statements,
-        resolved.params,
+        effectiveParams,
         ast,
-        diagnostics
+        diagnostics,
+        usedKeyframes
       );
       variantChunks.push(...varRules);
     }
+  };
+
+  for (const tplName of ast.templateOrder) {
+    const resolved = resolveTemplateGraph(
+      tplName,
+      ast,
+      resolvedCache,
+      new Set(),
+      diagnostics
+    );
+    if (!resolved) continue;
+    emitResolvedTemplateForSelector(resolved, attrTokenSelector(attribute, resolved.name));
   }
 
-  // Resolve inline utility, state, and override tokens
+  // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
   const utilityChunks: string[] = [];
   const stateChunks: string[] = [];
   const overrideChunks: string[] = [];
   const matchedUtilities: string[] = [];
 
   for (const tok of candidateTokens) {
+    // Check for inline parameterized template call: `card(8)` or `card(pad: 8, radius: 2xl)`
+    const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/);
+    if (callMatch && resolvedCache.has(callMatch[1])) {
+      const baseTpl = resolvedCache.get(callMatch[1])!;
+      const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
+      const paramOverrides: ParamScope = {};
+      const varOverrides: Record<string, string> = {};
+
+      rawArgs.forEach((arg, idx) => {
+        const kv = arg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)\s*(?::|=)\s*(.+)$/);
+        if (kv) {
+          const key = kv[1].replace(/^\$/, '').trim();
+          const val = kv[2].trim();
+          if (key in baseTpl.vars && !(key in baseTpl.params)) {
+            varOverrides[key] = val;
+          } else {
+            paramOverrides[key] = val;
+            if (key in baseTpl.vars) varOverrides[key] = val;
+          }
+        } else if (baseTpl.paramOrder[idx]) {
+          paramOverrides[baseTpl.paramOrder[idx]] = arg.trim();
+        }
+      });
+
+      emitResolvedTemplateForSelector(
+        baseTpl,
+        attrTokenSelector(attribute, tok),
+        paramOverrides,
+        varOverrides
+      );
+      continue;
+    }
+
     const emitted = emitUtilityRule(attribute, tok);
     if (!emitted) continue;
     matchedUtilities.push(tok);
+    if (emitted.keyframeName) {
+      usedKeyframes.add(emitted.keyframeName);
+    }
     if (emitted.layer === 'utilities') {
       utilityChunks.push(emitted.css);
     } else if (emitted.layer === 'states') {
       stateChunks.push(emitted.css);
     } else {
       overrideChunks.push(emitted.css);
+    }
+  }
+
+  const keyframeChunks: string[] = [];
+  for (const kf of usedKeyframes) {
+    if (KEYFRAME_DEFINITIONS[kf]) {
+      keyframeChunks.push(KEYFRAME_DEFINITIONS[kf]);
     }
   }
 
@@ -747,6 +905,7 @@ export function compileStarfall(
     wrapLayer('sf.utilities', layers.utilities),
     wrapLayer('sf.states', layers.states),
     wrapLayer('sf.overrides', layers.overrides),
+    ...keyframeChunks,
     ...ast.rawCss,
   ].filter(Boolean);
 

@@ -53,6 +53,57 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(result.layers.overrides).toContain('[data-sf~="!radius:full"]');
   });
 
+  it('compiles reactive @vars, inline parameterized template calls, animations, container queries, and group-hover', () => {
+    const source = `
+      @template spotlight(pad: 5) {
+        @vars {
+          $mx: 50%;
+          $my: 50%;
+          $hue: $color.primary;
+        }
+        padding: $space(pad);
+        background: radial-gradient(240px circle at $mx $my, ($hue | alpha(20%)), transparent);
+      }
+    `;
+
+    const markup = `
+      <div data-sf="spotlight(pad: 10) container group | animate:rise delay:150">
+        <div data-sf="col @cq-md:row group-hover:x:4px gradient-text">Title</div>
+      </div>
+    `;
+
+    const result = compileStarfall(source, { content: [markup] });
+    expect(result.diagnostics).toHaveLength(0);
+    expect(result.layers.templates).toContain('--sf-mx: 50%;');
+    expect(result.layers.templates).toContain('--sf-hue: var(--sf-color-primary);');
+    // Inline parameterized call with human whitespace uses substring selector and pad: 10
+    expect(result.layers.templates).toContain('[data-sf*="spotlight(pad: 10)"]');
+    expect(result.layers.templates).toContain('padding: var(--sf-space-10);');
+    // Container query & group-hover
+    expect(result.layers.utilities).toContain('container-type: inline-size;');
+    expect(result.layers.states).toContain('@container (min-width: 480px)');
+    expect(result.layers.states).toContain(':where([data-sf~="group"]:hover) [data-sf~="group-hover:x:4px"]');
+    // Tree-shaken keyframe emitted only for sf-rise (not sf-spin)
+    expect(result.css).toContain('@keyframes sf-rise');
+    expect(result.css).not.toContain('@keyframes sf-spin');
+  });
+
+  it('provides helpful "Did you mean?" suggestions for typos in @apply and extends', () => {
+    const result = compileStarfall(`
+      @template base-card { @apply pad:4; }
+      @template child-card extends base-crd {
+        @apply padd:6;
+      }
+    `);
+
+    expect(result.diagnostics.some((d) => d.message.includes('Did you mean "base-card"?'))).toBe(
+      true
+    );
+    expect(result.diagnostics.some((d) => d.message.includes('Did you mean "pad:4"?'))).toBe(
+      true
+    );
+  });
+
   it('compiles donut-scoped @slot rules and scoped variants', () => {
     const source = `
       @template panel {

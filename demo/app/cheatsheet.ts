@@ -45,6 +45,18 @@ const CHEAT_ITEMS: CheatItem[] = [
   },
   {
     category: 'Templates & Blocks',
+    syntax: '@vars { $mx: 50%; $hue: $color.primary; }',
+    output: 'Reactive CSS custom properties with pipe-filter support',
+    note: 'Override live inline via $mx:180px or sf.set(el, { $mx: "180px" }).',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'data-sf="card(pad: 8, radius: 2xl)"',
+    output: 'Inline parameterized template invocation',
+    note: 'Applies the template with custom argument overrides right in HTML.',
+  },
+  {
+    category: 'Templates & Blocks',
     syntax: '@macro glow(c: $color.primary) { ... }',
     output: 'Invoked via @include glow($color.accent);',
     note: 'Parameterized rule factory for zero-duplication patterns.',
@@ -108,6 +120,13 @@ const CHEAT_ITEMS: CheatItem[] = [
     note: 'Accepts both pad:4 and p:4 (or p-4) plus raw units like pad:18px.',
   },
 
+  {
+    category: 'Layout & Spacing',
+    syntax: 'container + @cq-md:row',
+    output: 'container-type: inline-size + @container (min-width: 480px)',
+    note: 'True component-level responsive design independent of viewport width.',
+  },
+
   // Surface, Typography & States
   {
     category: 'Surface & States',
@@ -132,6 +151,30 @@ const CHEAT_ITEMS: CheatItem[] = [
     syntax: '@sm:... / @md:... / @lg:... / @dark:...',
     output: 'Responsive breakpoint and theme modifiers',
     note: 'Stackable with state prefixes, e.g. @md:hover:bg:primary.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'animate:rise / animate:float / delay:150',
+    output: 'Tree-shaken @keyframes emitted only when used',
+    note: 'Also includes animate:fade, pop, pulse, spin, and shimmer.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'gradient-text / glow:accent',
+    output: 'Multi-stop oklab gradient text clip and ambient glow',
+    note: 'Zero-config display polish in one word.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'group + group-hover:x:4px',
+    output: ':where([data-sf~="group"]:hover) [data-sf~="group-hover:x:4px"]',
+    note: 'Animate child icons or labels when hovering a parent card.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'sf.set(el, { $mx: "180px", active: true })',
+    output: '120fps in-place dynamic data-sf updater + sf.toggle()',
+    note: 'Mutates dynamic tokens and CSS variables cleanly without clobbering.',
   },
   {
     category: 'Surface & States',
