@@ -95,27 +95,27 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
     planets = [
       {
-        x: width * 0.12,
-        y: Math.min(540, height * 0.62),
-        vx: 0.09,
-        vy: -0.015,
-        r: Math.min(19, Math.max(14, width * 0.013)),
+        x: width * 0.13,
+        y: Math.min(620, height * 0.68),
+        vx: 0.11,
+        vy: -0.018,
+        r: Math.min(23, Math.max(16, width * 0.016)),
         tilt: 0.26,
-        parallax: 0.15,
+        parallax: 0.18,
         moonPhase: 1.1,
-        moonSpeed: 0.007,
+        moonSpeed: 0.008,
         tone: 'accent',
       },
       {
-        x: width * 0.88,
-        y: Math.min(760, height * 0.82),
-        vx: -0.07,
-        vy: 0.012,
-        r: Math.min(14, Math.max(10, width * 0.01)),
-        tilt: -0.22,
-        parallax: 0.1,
-        moonPhase: 3.4,
-        moonSpeed: 0.005,
+        x: width * 0.86,
+        y: Math.min(340, height * 0.36),
+        vx: -0.075,
+        vy: 0.014,
+        r: Math.min(16, Math.max(12, width * 0.011)),
+        tilt: -0.24,
+        parallax: 0.11,
+        moonPhase: 3.6,
+        moonSpeed: 0.006,
         tone: 'primary',
       },
     ];
@@ -191,10 +191,10 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     const py = wrapCoord(p.y - scrollY * p.parallax, height, 120);
     const mainRgb = palette[p.tone];
     const rimRgb = p.tone === 'primary' ? palette.accent : palette.primary;
-    const vis = palette.isDark ? 0.85 : 0.45;
+    const vis = palette.isDark ? 1 : 0.52;
 
-    const moonOrbitRx = p.r * 2.1;
-    const moonOrbitRy = p.r * 0.56;
+    const moonOrbitRx = p.r * 2.15;
+    const moonOrbitRy = p.r * 0.58;
     const mx = Math.cos(p.moonPhase) * moonOrbitRx;
     const my = Math.sin(p.moonPhase) * moonOrbitRy;
     const moonBehind = Math.sin(p.moonPhase) < 0;
@@ -207,13 +207,13 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       ctx.rotate(p.tilt);
       ctx.beginPath();
       ctx.ellipse(0, 0, moonOrbitRx, moonOrbitRy, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(rimRgb, 0.05 * vis);
-      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = rgba(rimRgb, 0.06 * vis);
+      ctx.lineWidth = 0.8;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(mx, my, 2, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(rimRgb, 0.36 * vis);
+      ctx.arc(mx, my, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(rimRgb, 0.42 * vis);
       ctx.fill();
       ctx.restore();
     };
@@ -221,12 +221,12 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     if (moonBehind) drawMoonlet();
 
     // Soft outer atmospheric halo
-    const halo = ctx.createRadialGradient(-p.r * 0.35, -p.r * 0.35, p.r * 0.65, 0, 0, p.r * 1.4);
-    halo.addColorStop(0, rgba(rimRgb, 0.12 * vis));
+    const halo = ctx.createRadialGradient(-p.r * 0.35, -p.r * 0.35, p.r * 0.65, 0, 0, p.r * 1.45);
+    halo.addColorStop(0, rgba(rimRgb, 0.14 * vis));
     halo.addColorStop(1, rgba(rimRgb, 0));
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, p.r * 1.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, p.r * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
     // Dark planet sphere body
@@ -247,11 +247,11 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       p.r * 0.08,
       -p.r * 0.18,
       -p.r * 0.18,
-      p.r * 1.35
+      p.r * 1.38
     );
-    litGrad.addColorStop(0, rgba(rimRgb, 0.3 * vis));
-    litGrad.addColorStop(0.45, rgba(mainRgb, 0.16 * vis));
-    litGrad.addColorStop(0.82, rgba(mainRgb, 0.03 * vis));
+    litGrad.addColorStop(0, rgba(rimRgb, 0.34 * vis));
+    litGrad.addColorStop(0.45, rgba(mainRgb, 0.2 * vis));
+    litGrad.addColorStop(0.82, rgba(mainRgb, 0.04 * vis));
     litGrad.addColorStop(1, rgba(mainRgb, 0));
     ctx.fillStyle = litGrad;
     ctx.fillRect(-p.r, -p.r, p.r * 2, p.r * 2);
@@ -260,8 +260,8 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     // Thin crescent limb highlight
     ctx.beginPath();
     ctx.arc(0, 0, p.r, Math.PI * 0.78, Math.PI * 1.68);
-    ctx.strokeStyle = rgba(rimRgb, 0.34 * vis);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = rgba(rimRgb, 0.38 * vis);
+    ctx.lineWidth = 1.25;
     ctx.stroke();
 
     if (!moonBehind) drawMoonlet();
