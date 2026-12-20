@@ -1294,13 +1294,15 @@ export function compileStarfall(
       );
       if (!baseTpl) continue;
       const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
-      const paramOverrides: ParamScope = {};
-      const varOverrides: Record<string, string> = {};
+      const paramOverrides: ParamScope = Object.create(null);
+      const varOverrides: Record<string, string> = Object.create(null);
 
       rawArgs.forEach((arg, idx) => {
-        const kv = arg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)\s*(?::|=)\s*(.+)$/);
+        const trimmedArg = arg.trim();
+        const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
         if (kv) {
           const key = kv[1].replace(/^\$/, '').trim();
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
           const val = kv[2].trim();
           if (key in baseTpl.vars && !(key in baseTpl.params)) {
             varOverrides[key] = val;
@@ -1309,7 +1311,10 @@ export function compileStarfall(
             if (key in baseTpl.vars) varOverrides[key] = val;
           }
         } else if (baseTpl.paramOrder[idx]) {
-          paramOverrides[baseTpl.paramOrder[idx]] = arg.trim();
+          const paramKey = baseTpl.paramOrder[idx];
+          if (paramKey !== '__proto__' && paramKey !== 'constructor' && paramKey !== 'prototype') {
+            paramOverrides[paramKey] = trimmedArg;
+          }
         }
       });
 

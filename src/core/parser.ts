@@ -242,11 +242,14 @@ function parseSlotBody(
   const items = splitBlockItems(body);
   const statements: RuleStatement[] = [];
   const blockOrder: string[] = [];
-  const blocks: Record<string, BlockNode> = {};
+  const blocks: Record<string, BlockNode> = Object.create(null);
 
   for (const item of items) {
     if (item.type === 'block' && item.header.startsWith('@block ')) {
       const blockName = item.header.slice('@block '.length).trim();
+      if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
+        continue;
+      }
       if (!blocks[blockName]) {
         blockOrder.push(blockName);
       }
@@ -372,7 +375,7 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
   const mode: ThemeBlock['mode'] =
     rest === 'dark' ? 'dark' : rest === 'light' ? 'light' : 'default';
 
-  const tokens: Record<string, string> = {};
+  const tokens: Record<string, string> = Object.create(null);
   const items = splitBlockItems(body);
 
   for (const item of items) {
@@ -380,6 +383,9 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
       const colonIdx = item.header.indexOf(':');
       if (colonIdx > 0) {
         const key = item.header.slice(0, colonIdx).trim().replace(/^\$/, '');
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+          continue;
+        }
         const val = item.header.slice(colonIdx + 1).trim();
         tokens[key] = val;
       }
@@ -388,7 +394,10 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
       const prefix = item.header.replace(/^\$/, '').trim();
       const nested = parseThemeBlock('@theme', item.body ?? '');
       for (const [k, v] of Object.entries(nested.tokens)) {
-        tokens[`${prefix}.${k}`] = v;
+        const fullKey = `${prefix}.${k}`;
+        if (fullKey !== '__proto__' && fullKey !== 'constructor' && fullKey !== 'prototype') {
+          tokens[fullKey] = v;
+        }
       }
     }
   }
@@ -504,11 +513,11 @@ function parseTemplateNode(
     name: parsedHeader.name,
     extends: parsedHeader.extendsName,
     params: parsedHeader.params,
-    vars: {},
+    vars: Object.create(null),
     uses: [...parsedHeader.extraTraits],
     baseStatements: [],
     blockOrder: [],
-    blocks: {},
+    blocks: Object.create(null),
     variants: [],
     states: [],
     slots: [],
@@ -552,12 +561,20 @@ function parseTemplateNode(
           const colonIdx = vItem.header.indexOf(':');
           if (colonIdx > 0) {
             const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
+            if (varKey === '__proto__' || varKey === 'constructor' || varKey === 'prototype') {
+              continue;
+            }
             const varVal = vItem.header.slice(colonIdx + 1).trim();
             node.vars[varKey] = varVal;
           } else {
             // Support bare reactive variable declarations like `@vars { $mx; $my; }`
             const bareKey = vItem.header.trim().replace(/^\$/, '');
-            if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey)) {
+            if (
+              /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) &&
+              bareKey !== '__proto__' &&
+              bareKey !== 'constructor' &&
+              bareKey !== 'prototype'
+            ) {
               node.vars[bareKey] = '';
             }
           }
@@ -568,6 +585,9 @@ function parseTemplateNode(
 
     if (blkHeader.startsWith('@block ')) {
       const blockName = blkHeader.slice('@block '.length).trim();
+      if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
+        continue;
+      }
       if (!node.blocks[blockName]) {
         node.blockOrder.push(blockName);
       }
@@ -762,8 +782,8 @@ export function parseStarfall(
 
   const ast: StarfallAST = {
     themes: [],
-    macros: {},
-    templates: {},
+    macros: Object.create(null),
+    templates: Object.create(null),
     templateOrder: [],
     rawCss: [],
     diagnostics,
@@ -795,7 +815,12 @@ export function parseStarfall(
 
     if (header.startsWith('@macro ')) {
       const macro = parseMacroNode(header, body, diagnostics);
-      if (macro) {
+      if (
+        macro &&
+        macro.name !== '__proto__' &&
+        macro.name !== 'constructor' &&
+        macro.name !== 'prototype'
+      ) {
         ast.macros[macro.name] = macro;
       }
       continue;
@@ -803,7 +828,12 @@ export function parseStarfall(
 
     if (header.startsWith('@template ') || header.startsWith('@blueprint ')) {
       const tpl = parseTemplateNode(header, body, diagnostics);
-      if (tpl) {
+      if (
+        tpl &&
+        tpl.name !== '__proto__' &&
+        tpl.name !== 'constructor' &&
+        tpl.name !== 'prototype'
+      ) {
         if (inStdlib) tpl.isStdlib = true;
         if (!ast.templates[tpl.name]) {
           ast.templateOrder.push(tpl.name);
