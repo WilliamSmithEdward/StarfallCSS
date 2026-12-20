@@ -1182,9 +1182,15 @@ export function resolveCoreUtility(
       const r = resolveRadiusValue(val);
       return { declarations: [['border-top-right-radius', r], ['border-bottom-right-radius', r]] };
     }
-    case 'shadow':
+    case 'shadow': {
       if (val === 'none') return { declarations: [['box-shadow', 'none']] };
-      return { declarations: [['box-shadow', tokenToCssVar(`shadow.${val}`)]] };
+      if (val.startsWith('$')) return { declarations: [['box-shadow', tokenToCssVar(val)]] };
+      const allowedShadows = new Set(['xs', 'sm', 'md', 'lg', 'xl', '2xl', 'glow']);
+      if (allowedShadows.has(val)) {
+        return { declarations: [['box-shadow', tokenToCssVar(`shadow.${val}`)]] };
+      }
+      return null;
+    }
     case 'ring': {
       if (val === '0' || val === 'none') {
         return { declarations: [['box-shadow', 'none']] };
@@ -1241,8 +1247,10 @@ export function resolveCoreUtility(
       };
       return { declarations: [['letter-spacing', map[val] ?? val]] };
     }
-    case 'align':
-      return { declarations: [['text-align', val]] };
+    case 'align': {
+      const allowedAlign = new Set(['left', 'center', 'right', 'justify', 'start', 'end']);
+      return allowedAlign.has(val) ? { declarations: [['text-align', val]] } : null;
+    }
     case 'line-clamp':
     case 'truncate':
       if (val === 'none') {
@@ -1308,7 +1316,8 @@ export function resolveCoreUtility(
       return { declarations: [['transform', `rotate(${deg})`]] };
     }
     case 'glow': {
-      const c = resolveColorValue(val) ?? 'var(--sf-color-primary)';
+      const c = resolveColorValue(val);
+      if (!c) return null;
       return {
         declarations: [
           ['box-shadow', `0 0 28px -4px color-mix(in oklab, ${c} 48%, transparent)`],
@@ -1477,12 +1486,37 @@ export function resolveCoreUtility(
       }
       return null;
     }
-    case 'cursor':
-      return { declarations: [['cursor', val]] };
-    case 'select':
-      return { declarations: [['user-select', val]] };
-    case 'pointer':
-      return { declarations: [['pointer-events', val]] };
+    case 'cursor': {
+      const allowedCursors = new Set([
+        'auto',
+        'default',
+        'pointer',
+        'wait',
+        'text',
+        'move',
+        'help',
+        'not-allowed',
+        'none',
+        'progress',
+        'grab',
+        'grabbing',
+        'col-resize',
+        'row-resize',
+        'ew-resize',
+        'ns-resize',
+        'zoom-in',
+        'zoom-out',
+      ]);
+      return allowedCursors.has(val) ? { declarations: [['cursor', val]] } : null;
+    }
+    case 'select': {
+      const allowedSelect = new Set(['none', 'text', 'all', 'auto']);
+      return allowedSelect.has(val) ? { declarations: [['user-select', val]] } : null;
+    }
+    case 'pointer': {
+      const allowedPointer = new Set(['none', 'auto', 'all']);
+      return allowedPointer.has(val) ? { declarations: [['pointer-events', val]] } : null;
+    }
     case 'outline': {
       if (val === '0' || val === 'none') {
         return { declarations: [['outline', 'none']] };
@@ -1554,11 +1588,11 @@ export function resolveCoreUtility(
       }
       return null;
     case 'overflow':
-      return { declarations: [['overflow', val]] };
     case 'overflow-x':
-      return { declarations: [['overflow-x', val]] };
-    case 'overflow-y':
-      return { declarations: [['overflow-y', val]] };
+    case 'overflow-y': {
+      const allowedOverflow = new Set(['auto', 'hidden', 'clip', 'visible', 'scroll']);
+      return allowedOverflow.has(val) ? { declarations: [[key, val]] } : null;
+    }
     case 'inset':
       return { declarations: [['inset', resolveSpaceValue(val)]] };
     case 'top':
@@ -1798,7 +1832,16 @@ const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   resize: ['none', 'y', 'x', 'both'],
   radius: ['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'],
   rounded: ['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'],
-  shadow: ['none', 'xs', 'sm', 'md', 'lg', 'xl', 'glow'],
+  shadow: ['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', 'glow'],
+  glow: [...NAMED_COLORS],
+  align: ['left', 'center', 'right', 'justify', 'start', 'end'],
+  overflow: ['auto', 'hidden', 'clip', 'visible', 'scroll'],
+  'overflow-x': ['auto', 'hidden', 'clip', 'visible', 'scroll'],
+  'overflow-y': ['auto', 'hidden', 'clip', 'visible', 'scroll'],
+  pointer: ['none', 'auto', 'all'],
+  select: ['none', 'text', 'all', 'auto'],
+  cursor: ['auto', 'default', 'pointer', 'wait', 'text', 'move', 'not-allowed', 'none', 'progress', 'grab', 'grabbing'],
+  whitespace: ['normal', 'nowrap', 'pre', 'pre-line', 'pre-wrap', 'break-spaces'],
   font: ['sans', 'mono', ...Object.keys(FONT_WEIGHTS)],
   animate: ['rise', 'fade', 'pop', 'float', 'pulse', 'spin', 'shimmer'],
   leading: ['none', 'tight', 'snug', 'normal', 'relaxed', 'loose'],

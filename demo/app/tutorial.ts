@@ -603,8 +603,32 @@ export function mountTutorial(
     stepFootEl.textContent = ch.shortLabel;
   };
 
+  interface CachedChapterBuild {
+    sfHighlighted: string;
+    htmlHighlighted: string;
+    css: string;
+    templateCount: number;
+  }
+  const chapterBuildCache = new Map<string, CachedChapterBuild>();
+
+  const getChapterBuild = (ch: TutorialChapter): CachedChapterBuild => {
+    let cached = chapterBuildCache.get(ch.id);
+    if (!cached) {
+      const compiled = compileStarfall(ch.sfSource, { content: [ch.htmlSource] });
+      cached = {
+        sfHighlighted: highlightStarfallCode(ch.sfSource),
+        htmlHighlighted: highlightStarfallCode(ch.htmlSource),
+        css: compiled.css,
+        templateCount: compiled.emittedTemplates.length,
+      };
+      chapterBuildCache.set(ch.id, cached);
+    }
+    return cached;
+  };
+
   const applyChapterContent = () => {
     const ch = TUTORIAL_CHAPTERS[activeIdx];
+    const built = getChapterBuild(ch);
     badgeEl.textContent = ch.badge;
     titleEl.textContent = ch.title;
     summaryEl.textContent = ch.summary;
@@ -622,16 +646,15 @@ export function mountTutorial(
 
     sfCodeEl.scrollTop = 0;
     htmlCodeEl.scrollTop = 0;
-    sfCodeEl.innerHTML = highlightStarfallCode(ch.sfSource);
-    htmlCodeEl.innerHTML = highlightStarfallCode(ch.htmlSource);
+    sfCodeEl.innerHTML = built.sfHighlighted;
+    htmlCodeEl.innerHTML = built.htmlHighlighted;
 
-    const compiled = compileStarfall(ch.sfSource, { content: [ch.htmlSource] });
-    tplMetaEl.textContent = `${compiled.emittedTemplates.length} template(s) / 0 warnings`;
+    tplMetaEl.textContent = `${built.templateCount} template(s) / 0 warnings`;
 
     previewHost.setAttribute('data-theme', mode);
     shadow.innerHTML = `
       <style>
-        ${compiled.css}
+        ${built.css}
         :host {
           display: flex;
           flex-direction: column;
@@ -674,7 +697,7 @@ export function mountTutorial(
         { opacity: 0, transform: `translate3d(${dx}px, 0, 0)` },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
-      { duration: 340, easing: springEasing, fill: 'both' }
+      { duration: 340, easing: springEasing, fill: 'backwards' }
     );
 
     const takeawayItems = takeawaysEl.querySelectorAll<HTMLElement>('.tut-takeaway-item');
@@ -689,7 +712,7 @@ export function mountTutorial(
           duration: 320,
           delay: 35 + i * 42,
           easing: springEasing,
-          fill: 'both',
+          fill: 'backwards',
         }
       );
     });
@@ -702,7 +725,7 @@ export function mountTutorial(
           { opacity: 0, transform: `translate3d(${dir * 20}px, 4px, 0) scale(0.985)` },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
         ],
-        { duration: 370, delay: 15, easing: springEasing, fill: 'both' }
+        { duration: 370, delay: 15, easing: springEasing, fill: 'backwards' }
       );
     }
 
@@ -722,7 +745,7 @@ export function mountTutorial(
         { opacity: 0.12, transform: 'translate3d(0, 8px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
-      { duration: 300, delay: 20, easing: springEasing, fill: 'both' }
+      { duration: 300, delay: 20, easing: springEasing, fill: 'backwards' }
     );
 
     cancelAnims(htmlCodeEl);
@@ -731,7 +754,7 @@ export function mountTutorial(
         { opacity: 0.12, transform: 'translate3d(0, 8px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
-      { duration: 300, delay: 60, easing: springEasing, fill: 'both' }
+      { duration: 300, delay: 60, easing: springEasing, fill: 'backwards' }
     );
   };
 

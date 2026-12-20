@@ -413,5 +413,15 @@ describe('Inline Utility Resolver', () => {
     expect(entranceAndHover.layers.utilities).toContain('sf-rise 520ms var(--sf-ease-out) backwards');
     expect(entranceAndHover.layers.states).toContain(':where([data-sf~="hover:lift"])');
     expect(entranceAndHover.layers.states).toContain('[data-sf~="hover:lift"]:hover');
+
+    // 9. Strict value pools catch & suggest fixes on shadow/glow/overflow/align/pointer/select without false-positive prefix matches
+    expect(suggestUtilityFix('shadow:lgg')).toBe('shadow:lg');
+    expect(suggestUtilityFix('glow:primry')).toBe('glow:primary');
+    expect(suggestUtilityFix('overflow:hiddden')).toBe('overflow:hidden');
+    expect(suggestUtilityFix('align:centr')).toBe('align:center');
+    expect(suggestUtilityFix('pointer:non')).toBe('pointer:none');
+    expect(suggestUtilityFix('select:non')).toBe('select:none');
+    // Unrelated suffix with matching prefix must NOT false-positive match at distance 0
+    expect(suggestUtilityFix('text:zzzzz')).toBeNull();
   });
 });

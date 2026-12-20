@@ -150,59 +150,61 @@ function combineNestedSelector(baseSelector: string, nestedSelector: string): st
   return combined.join(', ');
 }
 
+const RESET_CSS = [
+  '*, *::before, *::after {',
+  '  box-sizing: border-box;',
+  '}',
+  'html, :host, [data-theme] {',
+  '  font-family: var(--sf-font-sans);',
+  '  color: var(--sf-color-fg);',
+  '}',
+  'html {',
+  '  background-color: var(--sf-color-bg);',
+  '  -webkit-text-size-adjust: 100%;',
+  '}',
+  'body {',
+  '  margin: 0;',
+  '  line-height: 1.5;',
+  '}',
+  'button, input, select, textarea {',
+  '  font: inherit;',
+  '  color: inherit;',
+  '}',
+  'button {',
+  '  background-color: transparent;',
+  '  border: 0;',
+  '}',
+  '::-webkit-scrollbar {',
+  '  width: 9px;',
+  '  height: 9px;',
+  '}',
+  '::-webkit-scrollbar-track {',
+  '  background: transparent;',
+  '}',
+  '::-webkit-scrollbar-thumb {',
+  '  background: color-mix(in oklab, var(--sf-color-border-strong) 84%, transparent);',
+  '  border-radius: 9999px;',
+  '  border: 2px solid transparent;',
+  '  background-clip: content-box;',
+  '}',
+  '::-webkit-scrollbar-thumb:hover {',
+  '  background: color-mix(in oklab, var(--sf-color-primary) 52%, var(--sf-color-border-strong));',
+  '  border: 2px solid transparent;',
+  '  background-clip: content-box;',
+  '}',
+  '::-webkit-scrollbar-corner, ::-webkit-resizer {',
+  '  background: transparent;',
+  '}',
+  '@supports not selector(::-webkit-scrollbar) {',
+  '  * {',
+  '    scrollbar-width: thin;',
+  '    scrollbar-color: color-mix(in oklab, var(--sf-color-border-strong) 82%, transparent) transparent;',
+  '  }',
+  '}',
+].join('\n');
+
 function buildResetCss(): string {
-  return [
-    '*, *::before, *::after {',
-    '  box-sizing: border-box;',
-    '}',
-    'html, :host, [data-theme] {',
-    '  font-family: var(--sf-font-sans);',
-    '  color: var(--sf-color-fg);',
-    '}',
-    'html {',
-    '  background-color: var(--sf-color-bg);',
-    '  -webkit-text-size-adjust: 100%;',
-    '}',
-    'body {',
-    '  margin: 0;',
-    '  line-height: 1.5;',
-    '}',
-    'button, input, select, textarea {',
-    '  font: inherit;',
-    '  color: inherit;',
-    '}',
-    'button {',
-    '  background-color: transparent;',
-    '  border: 0;',
-    '}',
-    '::-webkit-scrollbar {',
-    '  width: 9px;',
-    '  height: 9px;',
-    '}',
-    '::-webkit-scrollbar-track {',
-    '  background: transparent;',
-    '}',
-    '::-webkit-scrollbar-thumb {',
-    '  background: color-mix(in oklab, var(--sf-color-border-strong) 84%, transparent);',
-    '  border-radius: 9999px;',
-    '  border: 2px solid transparent;',
-    '  background-clip: content-box;',
-    '}',
-    '::-webkit-scrollbar-thumb:hover {',
-    '  background: color-mix(in oklab, var(--sf-color-primary) 52%, var(--sf-color-border-strong));',
-    '  border: 2px solid transparent;',
-    '  background-clip: content-box;',
-    '}',
-    '::-webkit-scrollbar-corner, ::-webkit-resizer {',
-    '  background: transparent;',
-    '}',
-    '@supports not selector(::-webkit-scrollbar) {',
-    '  * {',
-    '    scrollbar-width: thin;',
-    '    scrollbar-color: color-mix(in oklab, var(--sf-color-border-strong) 82%, transparent) transparent;',
-    '  }',
-    '}',
-  ].join('\n');
+  return RESET_CSS;
 }
 
 const SURFACE_ONLY_TOKENS = new Set([
@@ -959,12 +961,17 @@ function formatSingleResolvedUtility(
   return wrapperQuery ? `${outerIndent}${wrapperQuery} {\n${combined}\n${outerIndent}}` : combined;
 }
 
-function emitUtilityRule(attribute: string, rawToken: string): {
+type EmittedUtilityRule = {
   layer: 'utilities' | 'states' | 'overrides';
   css: string;
   keyframeName?: string;
   keyframeNames?: string[];
-} | null {
+};
+
+const UTILITY_RULE_CACHE = new Map<string, EmittedUtilityRule | null>();
+const MAX_UTILITY_CACHE_SIZE = 2048;
+
+function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUtilityRule | null {
   if (rawToken === 'group' || rawToken === 'peer') return null;
 
   // Support grouped modifier tokens directly in HTML attributes, e.g. `hover:(lift ring:accent)` or `@md:(row between pad:8)`
@@ -1010,6 +1017,22 @@ function emitUtilityRule(attribute: string, rawToken: string): {
     keyframeName: util.keyframeName,
     keyframeNames: util.keyframeName ? [util.keyframeName] : undefined,
   };
+}
+
+function emitUtilityRule(attribute: string, rawToken: string): EmittedUtilityRule | null {
+  const cacheable =
+    attribute === 'data-sf' && !rawToken.startsWith('$') && !rawToken.startsWith('--');
+  if (cacheable && UTILITY_RULE_CACHE.has(rawToken)) {
+    return UTILITY_RULE_CACHE.get(rawToken)!;
+  }
+  const computed = emitUtilityRuleUncached(attribute, rawToken);
+  if (cacheable) {
+    if (UTILITY_RULE_CACHE.size >= MAX_UTILITY_CACHE_SIZE) {
+      UTILITY_RULE_CACHE.clear();
+    }
+    UTILITY_RULE_CACHE.set(rawToken, computed);
+  }
+  return computed;
 }
 
 function wrapLayer(layerName: string, content: string): string {

@@ -84,7 +84,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
             <span>Inheritance Pipeline (.sf.css)</span>
             <span data-sf="text:xs text:accent">base-box -> frosted-box -> hero-box</span>
           </header>
-          <pre id="viz-sf-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [max-height:240px] text:#cbd5e1"></pre>
+          <pre id="viz-sf-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:240px text:#cbd5e1"></pre>
         </div>
       </div>
     </div>

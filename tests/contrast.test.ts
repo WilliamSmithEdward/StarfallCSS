@@ -275,5 +275,38 @@ describe('WCAG 2.1 AA Contrast Audit (>= 4.5:1)', () => {
         }
       }
     }
+
+    // Regression: calling sf.brand(..., { target, mode: 'light' }) while target currently holds dark-mode state
+    // must NOT compute Light Mode contrast against the stale dark surface-2 (#131d36)!
+    const origElement = globalThis.Element;
+    const origGetComputedStyle = globalThis.getComputedStyle;
+    class DummyEl {}
+    try {
+      (globalThis as unknown as { Element: unknown }).Element = DummyEl;
+      (globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle = () => ({
+        getPropertyValue: (k: string) => (k === '--sf-color-surface-2' ? '#131d36' : ''),
+      });
+      const props = new Map<string, string>();
+      const attrs = new Map<string, string>([['data-theme', 'dark']]);
+      const fakeTarget = Object.assign(new DummyEl(), {
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+        style: {
+          getPropertyValue: (k: string) => props.get(k) ?? '',
+          setProperty: (k: string, v: string) => props.set(k, v),
+          removeProperty: (k: string) => props.delete(k),
+        },
+      }) as unknown as HTMLElement;
+
+      const switched = sf.brand('#34d399', '#38bdf8', { target: fakeTarget, mode: 'light' });
+      const lightPrimary = switched.applied['--sf-color-primary'];
+      expect(
+        contrastRatio(parseHex(lightPrimary), parseHex(DEFAULT_THEME_LIGHT['color.surface-2']))
+      ).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      (globalThis as unknown as { Element: unknown }).Element = origElement;
+      (globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle = origGetComputedStyle;
+    }
   });
 });
