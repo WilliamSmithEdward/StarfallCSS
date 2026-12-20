@@ -477,4 +477,16 @@ describe('Inline Utility Resolver', () => {
     expect(res.attribute).toContain('-top:2');
     expect(res.attribute).toContain('-z:10');
   });
+
+  it('combines stacked @media queries with `and` and strictly validates z-index values', () => {
+    const stacked = resolveUtilityToken('@md:@motion-safe:animate:rise');
+    expect(stacked?.mediaQuery).toBe('(min-width: 768px) and (prefers-reduced-motion: no-preference)');
+
+    const printLg = resolveUtilityToken('@print:@lg:hidden');
+    expect(printLg?.mediaQuery).toBe('print and (min-width: 1024px)');
+
+    expect(resolveUtilityToken('z:auto')?.declarations).toEqual([['z-index', 'auto']]);
+    expect(resolveUtilityToken('z:-10')?.declarations).toEqual([['z-index', '-10']]);
+    expect(resolveUtilityToken('z:hello')).toBeNull();
+  });
 });
