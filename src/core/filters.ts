@@ -93,11 +93,17 @@ function parseFilterCall(raw: string): ParsedFilter {
 /**
  * Resolves token references (`$color.primary`, `$space(pad)`, `$size`) inside an atomic CSS fragment.
  */
-function resolveTokensInSegment(segment: string, params: ParamScope): string {
-  // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone)
+function resolveTokensInSegment(
+  segment: string,
+  params: ParamScope,
+  onDiagnostic?: (msg: string) => void,
+  activeParams: Set<string> = new Set()
+): string {
+  // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone) (skipping quoted CSS strings)
   let out = segment.replace(
-    /\$(color|space|radius|shadow|font|text|ease)\(\s*([a-zA-Z0-9_.-]+)\s*\)/g,
-    (_match, group: string, argName: string) => {
+    /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\$(color|space|radius|shadow|font|text|ease)\(\s*([a-zA-Z0-9_.-]+)\s*\)/g,
+    (match, group?: string, argName?: string) => {
+      if (!group || !argName) return match;
       const cleanArg = argName.replace(/^\$/, '');
       const bound = params[cleanArg] ?? cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
@@ -113,25 +119,36 @@ function resolveTokensInSegment(segment: string, params: ParamScope): string {
         return bound;
       }
       if (bound.startsWith('$')) {
-        return resolveTokensInSegment(bound, params);
+        if (activeParams.has(cleanArg)) {
+          return tokenToCssVar(`${group}.${cleanArg}`);
+        }
+        const nextActive = new Set(activeParams);
+        nextActive.add(cleanArg);
+        return resolveTokensInSegment(bound, params, onDiagnostic, nextActive);
       }
       return tokenToCssVar(`${group}.${bound}`);
     }
   );
 
-  // 2. Dotted theme tokens or parameter variables: $color.primary, $space.2.5, $pad
-  out = out.replace(/\$([a-zA-Z_][a-zA-Z0-9_.-]*)/g, (_match, rawPath: string) => {
-    // Clean trailing dot if any
-    const path = rawPath.replace(/\.$/, '');
-    if (Object.prototype.hasOwnProperty.call(params, path)) {
-      const paramVal = params[path];
-      // Prevent self-recursion if paramVal is identical
-      if (paramVal !== `$${path}`) {
-        return evaluateValueExpression(paramVal, params);
+  // 2. Dotted theme tokens or parameter variables: $color.primary, $space.2.5, $pad (skipping quoted CSS strings)
+  out = out.replace(
+    /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\$([a-zA-Z_][a-zA-Z0-9_.-]*)/g,
+    (match, rawPath?: string) => {
+      if (!rawPath) return match;
+      // Clean trailing dot if any
+      const path = rawPath.replace(/\.$/, '');
+      if (Object.prototype.hasOwnProperty.call(params, path) && !activeParams.has(path)) {
+        const paramVal = params[path];
+        // Prevent direct and mutual parameter recursion
+        if (paramVal !== `$${path}`) {
+          const nextActive = new Set(activeParams);
+          nextActive.add(path);
+          return evaluateValueExpression(paramVal, params, onDiagnostic, nextActive);
+        }
       }
+      return tokenToCssVar(path);
     }
-    return tokenToCssVar(path);
-  });
+  );
 
   return out;
 }
@@ -239,9 +256,12 @@ function applyFilter(
   baseValue: string,
   filter: ParsedFilter,
   params: ParamScope,
-  onDiagnostic?: (msg: string) => void
+  onDiagnostic?: (msg: string) => void,
+  activeParams: Set<string> = new Set()
 ): string {
-  const resolvedArgs = filter.args.map((a) => evaluateValueExpression(a, params, onDiagnostic));
+  const resolvedArgs = filter.args.map((a) =>
+    evaluateValueExpression(a, params, onDiagnostic, activeParams)
+  );
 
   switch (filter.name) {
     case 'alpha':
@@ -404,18 +424,19 @@ function applyFilter(
 export function evaluateValueExpression(
   raw: string,
   params: ParamScope = {},
-  onDiagnostic?: (msg: string) => void
+  onDiagnostic?: (msg: string) => void,
+  activeParams: Set<string> = new Set()
 ): string {
   let expr = raw.trim();
   if (!expr) return expr;
 
   // First evaluate parenthesized pipe expressions like `0 0 24px ($color.primary | alpha(35%))`
-  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic);
+  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams);
 
   // Split top-level pipe chain if present
   const pipeSegments = splitTopLevel(expr, '|');
   if (pipeSegments.length === 1) {
-    return resolveTokensInSegment(pipeSegments[0], params);
+    return resolveTokensInSegment(pipeSegments[0], params, onDiagnostic, activeParams);
   }
 
   // Handle compound CSS prefixes like `1px solid $color.primary | alpha(30%)`
@@ -442,14 +463,14 @@ export function evaluateValueExpression(
   let targetAtom = firstSeg;
 
   if (spaceAtoms.length > 1) {
-    prefix = `${resolveTokensInSegment(spaceAtoms.slice(0, -1).join(' '), params)} `;
+    prefix = `${resolveTokensInSegment(spaceAtoms.slice(0, -1).join(' '), params, onDiagnostic, activeParams)} `;
     targetAtom = spaceAtoms[spaceAtoms.length - 1];
   }
 
-  let acc = resolveTokensInSegment(targetAtom, params);
+  let acc = resolveTokensInSegment(targetAtom, params, onDiagnostic, activeParams);
   for (let i = 1; i < pipeSegments.length; i++) {
     const filter = i === 1 ? firstFilter : parseFilterCall(pipeSegments[i]);
-    acc = applyFilter(acc, filter, params, onDiagnostic);
+    acc = applyFilter(acc, filter, params, onDiagnostic, activeParams);
   }
 
   return `${prefix}${acc}`;
@@ -458,14 +479,32 @@ export function evaluateValueExpression(
 function evaluateParenthesizedPipes(
   input: string,
   params: ParamScope,
-  onDiagnostic?: (msg: string) => void
+  onDiagnostic?: (msg: string) => void,
+  activeParams: Set<string> = new Set()
 ): string {
   let result = '';
   let i = 0;
+  let outerQuote: string | null = null;
 
   while (i < input.length) {
+    const cur = input[i];
+    if (outerQuote) {
+      result += cur;
+      if (cur === outerQuote && !isEscapedAt(input, i)) {
+        outerQuote = null;
+      }
+      i++;
+      continue;
+    }
+    if (cur === '"' || cur === "'") {
+      outerQuote = cur;
+      result += cur;
+      i++;
+      continue;
+    }
+
     // Check if an identifier immediately precedes '(' (i.e. CSS function like calc(...), var(...), rgb(...))
-    if (input[i] === '(') {
+    if (cur === '(') {
       const prevChar = i > 0 ? input[i - 1] : '';
       const isFunctionCall = /[a-zA-Z0-9_-]/.test(prevChar);
 
@@ -487,17 +526,17 @@ function evaluateParenthesizedPipes(
         j++;
       }
 
-      const inner = input.slice(i + 1, j - 1);
-      if (!isFunctionCall && splitTopLevel(inner, '|').length > 1) {
-        result += evaluateValueExpression(inner, params, onDiagnostic);
+      const inner = input.slice(i + 1, depth === 0 ? j - 1 : j);
+      if (!isFunctionCall && depth === 0 && splitTopLevel(inner, '|').length > 1) {
+        result += evaluateValueExpression(inner, params, onDiagnostic, activeParams);
       } else {
-        result += `(${evaluateParenthesizedPipes(inner, params, onDiagnostic)})`;
+        result += `(${evaluateParenthesizedPipes(inner, params, onDiagnostic, activeParams)}${depth === 0 ? ')' : ''}`;
       }
       i = j;
       continue;
     }
 
-    result += input[i];
+    result += cur;
     i++;
   }
 

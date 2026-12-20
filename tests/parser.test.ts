@@ -196,4 +196,18 @@ describe('Starfall Parser', () => {
     expect(unk[1].layer).toBe('unknown');
     expect(unk[1].suggestion).toBeUndefined();
   });
+
+  it('preserves unquoted protocol-relative url(//...) in stripComments and retains incomplete unclosed block bodies', () => {
+    const stripped = stripComments(
+      'background: url(//cdn.example.com/bg.png); // trailing comment\ncolor: red;'
+    );
+    expect(stripped).toContain('url(//cdn.example.com/bg.png);');
+    expect(stripped).not.toContain('trailing comment');
+    expect(stripped).toContain('color: red;');
+
+    const incompleteAst = parseStarfall('@template draft { color: red');
+    expect(incompleteAst.templates['draft']?.baseStatements).toEqual([
+      { kind: 'declaration', property: 'color', value: 'red' },
+    ]);
+  });
 });

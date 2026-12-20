@@ -57,8 +57,8 @@ export function stripComments(input: string): string {
       continue;
     }
 
-    // Line comment // ... (avoid matching https://)
-    if (ch === '/' && next === '/' && input[i - 1] !== ':') {
+    // Line comment // ... (avoid matching https:// and unquoted url(//...))
+    if (ch === '/' && next === '/' && input[i - 1] !== ':' && input[i - 1] !== '(') {
       i += 2;
       while (i < input.length && input[i] !== '\n') {
         i++;
@@ -155,7 +155,7 @@ function splitBlockItems(source: string): SegmentItem[] {
         j++;
       }
 
-      const body = source.slice(i + 1, j - 1);
+      const body = source.slice(i + 1, braceDepth === 0 ? j - 1 : j);
       items.push({ type: 'block', header, body });
       i = j;
       continue;
