@@ -256,12 +256,15 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
   const spanMatch = core.match(/^col-span-(full|\d+)$/);
   if (spanMatch) return { token: `span:${spanMatch[1]}`, bucket: 'layout' };
 
-  // Gap, Space-x/y, Padding, Margin, Sizing, Positioning
+  // Gap, Space-x/y, Padding, Margin (including leading-minus negatives), Sizing, Positioning
   const spaceMatch = core.match(
-    /^(gap|gap-x|gap-y|space-x|space-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/
+    /^(-)?(gap|gap-x|gap-y|space-x|space-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/
   );
   if (spaceMatch) {
-    const [, k, rawVal] = spaceMatch;
+    const [, neg, k, rawVal] = spaceMatch;
+    if (neg && !/^(?:m|mx|my|mt|mr|mb|ml|inset|top|right|bottom|left|z)$/.test(k)) {
+      return null;
+    }
     const isBracket = rawVal.startsWith('[') && rawVal.endsWith(']');
     const isValidScale =
       isBracket ||
@@ -271,7 +274,7 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
     if (isValidScale) {
       const cleanVal = isBracket ? rawVal.slice(1, -1) : rawVal;
       const bucket = SPACE_LAYOUT_KEYS.has(k) ? 'layout' : 'surface';
-      return { token: `${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
+      return { token: `${neg ?? ''}${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
     }
   }
 
@@ -407,6 +410,41 @@ function collapseSharedStatePrefixes(rawStates: string[]): string[] {
   });
 }
 
+const TW_AT_PREFIXES = new Set([
+  'sm',
+  'md',
+  'lg',
+  'xl',
+  '2xl',
+  'dark',
+  'light',
+  'print',
+  'motion-safe',
+  'motion-reduce',
+]);
+
+const TW_STATE_PREFIXES = new Set([
+  'hover',
+  'active',
+  'disabled',
+  'open',
+  'checked',
+  'first',
+  'last',
+  'odd',
+  'even',
+  'empty',
+  'placeholder',
+  'invalid',
+  'group-hover',
+  'group-focus',
+  'group-open',
+  'peer-checked',
+  'peer-invalid',
+  'peer-focus',
+  'focus-within',
+]);
+
 /**
  * Converts a Tailwind `class="..."` string into a clean, pipe-grouped Starfall `data-sf` value.
  */
@@ -422,6 +460,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
   const effects: string[] = [];
   const states: string[] = [];
   const unmapped: string[] = [];
+  const hasRingClass = rawClasses.some((c) => c.includes('ring'));
 
   const pushUnique = (arr: string[], val: string) => {
     if (!arr.includes(val)) arr.push(val);
@@ -443,9 +482,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
       if (colonIdx > 0 && !token.startsWith('[')) {
         const p = token.slice(0, colonIdx);
         const rest = token.slice(colonIdx + 1);
-        if (
-          ['sm', 'md', 'lg', 'xl', '2xl', 'dark', 'light', 'print', 'motion-safe', 'motion-reduce'].includes(p)
-        ) {
+        if (TW_AT_PREFIXES.has(p)) {
           prefixes.push(`@${p}`);
           token = rest;
           scanning = true;
@@ -453,29 +490,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
           prefixes.push('focus');
           token = rest;
           scanning = true;
-        } else if (
-          [
-            'hover',
-            'active',
-            'disabled',
-            'open',
-            'checked',
-            'first',
-            'last',
-            'odd',
-            'even',
-            'empty',
-            'placeholder',
-            'invalid',
-            'group-hover',
-            'group-focus',
-            'group-open',
-            'peer-checked',
-            'peer-invalid',
-            'peer-focus',
-            'focus-within',
-          ].includes(p)
-        ) {
+        } else if (TW_STATE_PREFIXES.has(p)) {
           prefixes.push(p);
           token = rest;
           scanning = true;
@@ -503,6 +518,12 @@ export function fromTailwind(classString: string): TailwindConversionResult {
       }
     }
 
+    // Handle Tailwind important modifier placed after prefixes (e.g. `md:!p-8`, `hover:!bg-red-500`)
+    if (token.startsWith('!')) {
+      bang = '!';
+      token = token.slice(1);
+    }
+
     if (token === 'group' || token === 'peer') {
       pushUnique(layout, token);
       continue;
@@ -510,7 +531,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
 
     // Focus helper classes intentionally folded into ring
     if (
-      (token.startsWith('outline-') && (token !== 'outline-none' || rawClasses.some((c) => c.includes('ring')))) ||
+      (token.startsWith('outline-') && (token !== 'outline-none' || hasRingClass)) ||
       token.startsWith('ring-offset')
     ) {
       continue;
