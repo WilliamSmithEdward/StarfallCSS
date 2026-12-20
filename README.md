@@ -1,5 +1,11 @@
 # StarfallCSS
 
+[![CI](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/ci.yml)
+[![Security](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/security.yml)
+[![Malware scan](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/malware-scan.yml/badge.svg?branch=main)](https://github.com/WilliamSmithEdward/StarfallCSS/actions/workflows/malware-scan.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/WilliamSmithEdward/StarfallCSS/badge)](https://scorecard.dev/viewer/?uri=github.com/WilliamSmithEdward/StarfallCSS)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/WilliamSmithEdward/StarfallCSS/blob/main/LICENSE)
+
 **Twig-inspired declarative CSS in one standards-compliant HTML attribute.**
 
 StarfallCSS brings Twig's best ideas (template inheritance via `extends`, named `@block` overrides, `@parent`, parameterized `@macro` rules, and `|` pipe filters) to modern native CSS (`@layer`, `@scope`, CSS Custom Properties, and `color-mix(in oklab, ...)`).
@@ -25,7 +31,8 @@ New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your ve
 | **[5. Multi-Part Compound `@slot`s](./Tutorial.md#chapter-5-multi-part-compound-components-with-donut-scoped-slots)** | Donut `@scope` child slots (`data-sf="@item"`) and parent variant/state slot restyling |
 | **[6. 1-Line WCAG `@theme` & Pipe Filters](./Tutorial.md#chapter-6-1-line-wcag-theme--expressive-pipe-filters-)** | Automatic Light/Dark contrast tokens + `alpha()`, `elevation()`, and `fluid()` `clamp()` pipes |
 | **[7. Reactive `@vars` & `sf.create()`](./Tutorial.md#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)** | Typed variant recipes (`SfVariantProps`), `sf.theme()`, and 120fps `sf.pointer()` / `sf.spring()` |
-| **[8. Production, `.d.ts` Types & Migration](./Tutorial.md#chapter-8-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)** | Multi-file `@import`, IDE `.d.ts` autocomplete, `starfall check`, and `starfall migrate` |
+| **[8. Modals, Toasts & Tooltips](./Tutorial.md#chapter-8-modals-toasts--tooltips-ui-dialog-ui-toast-ui-tooltip)** | Native `ui-dialog` (`drawer`/`sheet`/`glass`/`danger`), `ui-toast` (`sf.toast.promise`), and `ui-tooltip` |
+| **[9. Production, `.d.ts` Types & Migration](./Tutorial.md#chapter-9-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)** | Multi-file `@import`, IDE `.d.ts` autocomplete, `starfall check`, and `starfall migrate` |
 
 ---
 
@@ -50,9 +57,9 @@ New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your ve
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
 - **Zero-friction dynamic reactivity & ergonomics:**
-  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-switch`, `ui-popover`, `ui-dialog`, `ui-accordion` (works on native `<details>` with `0` JS), `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box.
+  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-select`, `ui-textarea`, `ui-checkbox`, `ui-switch`, `ui-popover`, `ui-dialog` (`sm`/`lg`/`xl`/`full`/`drawer`/`sheet`/`glass`/`danger`), `ui-toast-stack`, `ui-toast`, `ui-tooltip` (`bottom`/`left`/`right`/`tip-accent`/`rich`), `ui-accordion` (works on native `<details>` with `0` JS), `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-table`, `ui-progress`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box.
   - **Type-Safe `sf.create()` Component Recipes (`SfVariantProps`):** Define typed `variants`, `defaults`, and `compound` rules without `cva`, `clsx`, or `tailwind-merge`. Caller overrides automatically win via native `@layer`.
-  - **One-line `sf.theme()`, `sf.stagger()`, `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Apply nested design tokens live (`sf.theme({ color: { primary: '#34d399' } })`), choreograph staggered entrances, or wire 3D tilt, scroll progress, View Transitions, Hooke spring physics, and reactive JS Proxies directly to `data-sf`.
+  - **One-line `sf.brand()`, `sf.theme()`, `sf.dialog()`, `sf.toast()`, `sf.tooltip()`, `sf.stagger()`, `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Derive accessible WCAG AA palettes live, drive native `<dialog>` modals, pause-on-hover toast stacks (`sf.toast.promise()`), event-driven tooltips, staggered entrances, 3D tilt, scroll progress, View Transitions, Hooke spring physics, and reactive JS Proxies directly via `data-sf`.
   - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(240px, 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
   - **Instant Tailwind Migration (`npx starfall migrate`, `convertTailwindMarkup`, `fromTailwind`):** Batch-convert entire HTML, React JSX/TSX, Vue, Svelte, or Twig files from Tailwind `class`/`className` to piped `data-sf` attributes while preserving custom class hooks.
   - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, and `current:` match native HTML5, ARIA, and Radix/Headless-UI `data-state="..."` attributes automatically.
