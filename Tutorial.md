@@ -2,7 +2,7 @@
 
 Welcome to **StarfallCSS** ("Twig for CSS").
 
-By the end of this 8-chapter walkthrough (about 10 minutes), you will go from styling your first HTML element with zero CSS files to architecting reusable, multi-part, reactive, type-checked design systems across any framework.
+By the end of this 9-chapter walkthrough (about 10 minutes), you will go from styling your first HTML element with zero CSS files to architecting reusable, multi-part, reactive, type-checked design systems across any framework.
 
 > **Prefer learning interactively?** Try every chapter live in your browser in the **[Interactive Starfall Studio & Tutorial](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**.
 
@@ -17,7 +17,8 @@ By the end of this 8-chapter walkthrough (about 10 minutes), you will go from st
 5. [Chapter 5: Multi-Part Compound Components with Donut-Scoped `@slot`s](#chapter-5-multi-part-compound-components-with-donut-scoped-slots)
 6. [Chapter 6: 1-Line WCAG `@theme` & Expressive Pipe Filters (`|`)](#chapter-6-1-line-wcag-theme--expressive-pipe-filters-)
 7. [Chapter 7: Reactive `@vars`, Typed `sf.create()` Recipes, and 120fps Spring Motion](#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)
-8. [Chapter 8: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)](#chapter-8-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)
+8. [Chapter 8: Native Modals & Popovers (`ui-dialog`, `ui-popover`, `@starting` & `::backdrop`)](#chapter-8-native-modals--popovers-ui-dialog-ui-popover-starting--backdrop)
+9. [Chapter 9: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)](#chapter-9-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)
 
 ---
 
@@ -606,7 +607,70 @@ export function ActionButton({ tone, size, pill, wide }: ButtonProps & { wide?: 
 
 ---
 
-## Chapter 8: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)
+## Chapter 8: Native Modals & Popovers (`ui-dialog`, `ui-popover`, `@starting` & `::backdrop`)
+
+Modern browsers give you top-layer modals (`<dialog>`) and light-dismiss popovers (`popover`) natively, with built-in focus trapping and `ESC`-to-close. `@import "starfall:ui";` styles both with a single `data-sf` attribute.
+
+### 1. Native `<dialog>` Modals with `ui-dialog`
+
+`ui-dialog` provides blurred `::backdrop` styling, smooth `@starting` enter/exit transitions (`allow-discrete`), size variants (`sm`, `lg`, `xl`), a frosted `glass` variant, and donut-scoped `@slot header`, `@slot body`, and `@slot footer` regions:
+
+```html
+<button type="button" data-sf="ui-btn primary" onclick="deployModal.showModal()">
+  Open Modal
+</button>
+
+<dialog id="deployModal" data-sf="ui-dialog lg glass">
+  <header>
+    <strong data-sf="text:base bold">Confirm Deployment</strong>
+    <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
+  </header>
+  <div data-sf="@body">
+    <p data-sf="m:0">Ship this build to all 38 edge regions?</p>
+  </div>
+  <footer>
+    <form method="dialog" data-sf="row gap:2">
+      <button data-sf="ui-btn ghost sm">Cancel</button>
+      <button data-sf="ui-btn primary sm">Deploy</button>
+    </form>
+  </footer>
+</dialog>
+```
+
+> **Tip:** Placing close buttons inside `<form method="dialog">` closes the modal with zero JavaScript. To also close when clicking the blurred backdrop, add `dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); })`.
+
+### 2. Extending `ui-dialog` via Twig Inheritance
+
+Because `ui-dialog` exposes `@block layout`, `@block surface`, and `@block motion`, you can derive branded modal templates without rewriting backdrop or slot rules:
+
+```css
+@import "starfall:ui";
+
+@template danger-modal extends ui-dialog {
+  @block surface {
+    @parent;
+    border-color: $color.danger | alpha(55%);
+  }
+}
+```
+
+### 3. Zero-JS Light-Dismiss Popovers with `ui-popover`
+
+For non-modal menus, tooltips, and quick info cards, pair `popovertarget` with `data-sf="ui-popover"`:
+
+```html
+<button type="button" popovertarget="quick-tip" data-sf="ui-btn outline sm">
+  Show Tip
+</button>
+<div id="quick-tip" popover data-sf="ui-popover">
+  <strong data-sf="text:sm bold">Zero-JS Popover</strong>
+  <p data-sf="m:0 text:xs text:muted">Click outside or press ESC to dismiss.</p>
+</div>
+```
+
+---
+
+## Chapter 9: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)
 
 ### 1. Splitting `.sf.css` Across Multiple Files
 
