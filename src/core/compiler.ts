@@ -703,7 +703,9 @@ function emitStatementsForSelector(
   diagnostics: StarfallDiagnostic[],
   usedKeyframes: Set<string>,
   indent: string = '',
-  initialDecls: string[] = []
+  initialDecls: string[] = [],
+  attribute: string = 'data-sf',
+  activeMacros: Set<string> = new Set()
 ): string[] {
   const decls: string[] = [...initialDecls];
   const subRules: string[] = [];
@@ -770,7 +772,7 @@ function emitStatementsForSelector(
             }
           }
         } else {
-          const formatted = formatSingleResolvedUtility('data-sf', selector, tok, util, indent);
+          const formatted = formatSingleResolvedUtility(attribute, selector, tok, util, indent);
           if (formatted) subRules.push(formatted);
         }
       }
@@ -787,7 +789,15 @@ function emitStatementsForSelector(
         });
         continue;
       }
+      if (activeMacros.has(stmt.name)) {
+        diagnostics.push({
+          level: 'warning',
+          message: `Circular @macro inclusion detected involving "${stmt.name}".`,
+        });
+        continue;
+      }
       const macroScope = bindMacroParams(macro, stmt.args, params);
+      activeMacros.add(stmt.name);
       const expanded = emitStatementsForSelector(
         selector,
         macro.statements,
@@ -795,8 +805,12 @@ function emitStatementsForSelector(
         ast,
         diagnostics,
         usedKeyframes,
-        indent
+        indent,
+        [],
+        attribute,
+        activeMacros
       );
+      activeMacros.delete(stmt.name);
       subRules.push(...expanded);
       continue;
     }
@@ -816,7 +830,10 @@ function emitStatementsForSelector(
           ast,
           diagnostics,
           usedKeyframes,
-          `${indent}  `
+          `${indent}  `,
+          [],
+          attribute,
+          activeMacros
         );
         if (inner.length > 0) {
           subRules.push(`${indent}${nestedSel} {\n${inner.join('\n')}\n${indent}}`);
@@ -830,7 +847,10 @@ function emitStatementsForSelector(
           ast,
           diagnostics,
           usedKeyframes,
-          indent
+          indent,
+          [],
+          attribute,
+          activeMacros
         );
         subRules.push(...inner);
       }
@@ -1141,7 +1161,8 @@ export function compileStarfall(
       diagnostics,
       usedKeyframes,
       '',
-      varDecls
+      varDecls,
+      attribute
     );
     templateChunks.push(...baseRules);
 
@@ -1161,7 +1182,9 @@ export function compileStarfall(
             ast,
             diagnostics,
             usedKeyframes,
-            '  '
+            '  ',
+            [],
+            attribute
           )
         );
       }
@@ -1191,7 +1214,10 @@ export function compileStarfall(
         effectiveParams,
         ast,
         diagnostics,
-        usedKeyframes
+        usedKeyframes,
+        '',
+        [],
+        attribute
       );
       templateChunks.push(...stRules);
 
@@ -1217,7 +1243,10 @@ export function compileStarfall(
         effectiveParams,
         ast,
         diagnostics,
-        usedKeyframes
+        usedKeyframes,
+        '',
+        [],
+        attribute
       );
       variantChunks.push(...varRules);
 
@@ -1231,6 +1260,11 @@ export function compileStarfall(
 
   const emittedTemplateNames: string[] = [];
   for (const tplName of ast.templateOrder) {
+    const tplNode = ast.templates[tplName];
+    if (hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
+      continue;
+    }
+
     const resolved = resolveTemplateGraph(
       tplName,
       ast,
@@ -1239,11 +1273,6 @@ export function compileStarfall(
       diagnostics
     );
     if (!resolved) continue;
-
-    const tplNode = ast.templates[tplName];
-    if (hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
-      continue;
-    }
 
     emittedTemplateNames.push(tplName);
     emitResolvedTemplateForSelector(resolved, attrTokenSelector(attribute, resolved.name));
@@ -1258,8 +1287,15 @@ export function compileStarfall(
   for (const tok of candidateTokens) {
     // Check for inline parameterized template call: `card(8)` or `card(pad: 8, radius: 2xl)`
     const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/);
-    if (callMatch && resolvedCache.has(callMatch[1])) {
-      const baseTpl = resolvedCache.get(callMatch[1])!;
+    if (callMatch && ast.templates[callMatch[1]]) {
+      const baseTpl = resolveTemplateGraph(
+        callMatch[1],
+        ast,
+        resolvedCache,
+        new Set(),
+        diagnostics
+      );
+      if (!baseTpl) continue;
       const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
       const paramOverrides: ParamScope = {};
       const varOverrides: Record<string, string> = {};

@@ -397,15 +397,11 @@ export function mountCompoundLab(
 
   const shadow = shadowHost.attachShadow({ mode: 'open' });
 
-  const buildGridMarkup = () => {
-    const rootTokens = [gridGen, isCompact ? 'density:compact' : ''].filter(Boolean).join(' ');
+  const renderGridRowsHtml = () => {
+    const q = filterQuery.toLowerCase();
     const visibleRows = GRID_ROWS.filter(
-      (r) =>
-        !filterQuery ||
-        r.service.toLowerCase().includes(filterQuery.toLowerCase()) ||
-        r.region.toLowerCase().includes(filterQuery.toLowerCase())
+      (r) => !q || r.service.toLowerCase().includes(q) || r.region.toLowerCase().includes(q)
     );
-
     const rowsHtml =
       visibleRows.length > 0
         ? visibleRows
@@ -430,13 +426,19 @@ export function mountCompoundLab(
             </td>
           </tr>
         `;
+    return { rowsHtml, activeCount: visibleRows.length };
+  };
+
+  const buildGridMarkup = () => {
+    const rootTokens = [gridGen, isCompact ? 'density:compact' : ''].filter(Boolean).join(' ');
+    const { rowsHtml, activeCount } = renderGridRowsHtml();
 
     const html = `<div data-theme="${mode}" data-sf="p:3.5 bg:bg text:fg font:sans">
   <section data-sf="${rootTokens}" aria-busy="${isBusy}">
     <div data-sf="@toolbar">
       <div data-sf="row center gap:2">
         <strong data-sf="text:xs font:extrabold tracking:tight">Edge Fleet Telemetry</strong>
-        <span data-sf="health-pill">${visibleRows.length} active</span>
+        <span id="cl-grid-active-count" data-sf="health-pill">${activeCount} active</span>
       </div>
       <input
         id="cl-grid-search"
@@ -474,7 +476,7 @@ export function mountCompoundLab(
             <th data-sf="@head">Health</th>
           </tr>
         </thead>
-        <tbody>${rowsHtml}</tbody>
+        <tbody id="cl-grid-tbody">${rowsHtml}</tbody>
       </table>
     </div>
 
@@ -582,7 +584,30 @@ export function mountCompoundLab(
   const activeSourceForTab = () =>
     specimenMode === 'grid' ? PRODUCTION_GRID_SF_SOURCE : SIDEBAR_SF_SOURCE;
 
-  const renderSpecimen = (preserveSearchFocus = false) => {
+  let cachedGridCss: string | null = null;
+  let cachedSidebarCss: string | null = null;
+
+  const getGridCss = (sampleHtml: string) => {
+    if (!cachedGridCss) {
+      cachedGridCss = compileStarfall(PRODUCTION_GRID_SF_SOURCE, {
+        content: [sampleHtml, 'align:center'],
+        includeReset: true,
+      }).css;
+    }
+    return cachedGridCss;
+  };
+
+  const getSidebarCss = (sampleHtml: string) => {
+    if (!cachedSidebarCss) {
+      cachedSidebarCss = compileStarfall(SIDEBAR_SF_SOURCE, {
+        content: [sampleHtml, 'bg:primary/18 ring:accent'],
+        includeReset: true,
+      }).css;
+    }
+    return cachedSidebarCss;
+  };
+
+  const renderSpecimen = () => {
     switcherEl.innerHTML = `
       <button
         type="button"
@@ -672,10 +697,7 @@ export function mountCompoundLab(
       });
 
       const { html, rootTokens, slotTokens } = buildGridMarkup();
-      const compiled = compileStarfall(PRODUCTION_GRID_SF_SOURCE, {
-        content: [html],
-        includeReset: true,
-      });
+      const gridCss = getGridCss(html);
 
       const info = GENERATION_NOTES[gridGen];
       lineageNoteEl.innerHTML = `
@@ -688,29 +710,30 @@ export function mountCompoundLab(
 
       rootAttrEl.textContent = rootTokens;
       slotAttrEl.textContent = slotTokens;
-      shadow.innerHTML = `<style>${compiled.css}</style>${html}`;
+      shadow.innerHTML = `<style>${gridCss}</style>${html}`;
 
-      shadow.querySelectorAll<HTMLTableRowElement>('tr[data-row-id]').forEach((tr) => {
-        tr.addEventListener('click', () => {
-          if (tr.dataset.rowId) {
-            selectedRowId = tr.dataset.rowId;
-            renderSpecimen();
-          }
-        });
+      const tbodyEl = shadow.querySelector<HTMLElement>('#cl-grid-tbody');
+      const countBadgeEl = shadow.querySelector<HTMLElement>('#cl-grid-active-count');
+      const syncRowsInPlace = () => {
+        if (!tbodyEl) return;
+        const { rowsHtml, activeCount } = renderGridRowsHtml();
+        tbodyEl.innerHTML = rowsHtml;
+        if (countBadgeEl) countBadgeEl.textContent = `${activeCount} active`;
+      };
+
+      tbodyEl?.addEventListener('click', (e) => {
+        const tr = (e.target as Element | null)?.closest<HTMLTableRowElement>('tr[data-row-id]');
+        if (tr?.dataset.rowId) {
+          selectedRowId = tr.dataset.rowId;
+          syncRowsInPlace();
+        }
       });
 
       const searchInput = shadow.querySelector<HTMLInputElement>('#cl-grid-search');
-      if (searchInput) {
-        if (preserveSearchFocus) {
-          searchInput.focus();
-          const len = searchInput.value.length;
-          searchInput.setSelectionRange(len, len);
-        }
-        searchInput.addEventListener('input', () => {
-          filterQuery = searchInput.value;
-          renderSpecimen(true);
-        });
-      }
+      searchInput?.addEventListener('input', () => {
+        filterQuery = searchInput.value;
+        syncRowsInPlace();
+      });
       return;
     }
 
@@ -758,10 +781,7 @@ export function mountCompoundLab(
     });
 
     const { html, rootTokens, slotTokens } = buildSidebarMarkup();
-    const compiled = compileStarfall(SIDEBAR_SF_SOURCE, {
-      content: [html],
-      includeReset: true,
-    });
+    const sidebarCss = getSidebarCss(html);
 
     lineageNoteEl.innerHTML = `
       <div data-sf="row wrap center gap:2 mb:1">
@@ -773,7 +793,7 @@ export function mountCompoundLab(
 
     rootAttrEl.textContent = rootTokens;
     slotAttrEl.textContent = slotTokens;
-    shadow.innerHTML = `<style>${compiled.css}</style>${html}`;
+    shadow.innerHTML = `<style>${sidebarCss}</style>${html}`;
 
     shadow.querySelectorAll<HTMLButtonElement>('button[data-route]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -935,7 +955,12 @@ export function mountCompoundLab(
       });
     });
 
-    copyBtn.textContent = inspectorTab === 'source' ? 'Copy .sf.css' : 'Copy .d.ts';
+    copyBtn.textContent =
+      inspectorTab === 'source'
+        ? 'Copy .sf.css'
+        : inspectorTab === 'ide'
+          ? 'Copy data-sf'
+          : 'Copy .d.ts';
 
     if (inspectorTab === 'dts') {
       tabBodyEl.innerHTML = `
@@ -1018,10 +1043,12 @@ export function mountCompoundLab(
       renderIdeCompletions(listEl, diagEl);
     });
 
-    tabBodyEl.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach((btn) => {
+    const kindBtns = Array.from(tabBodyEl.querySelectorAll<HTMLButtonElement>('button[data-kind]'));
+    kindBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         kindFilter = btn.dataset.kind as typeof kindFilter;
-        renderInspector();
+        kindBtns.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        renderIdeCompletions(listEl, diagEl);
       });
     });
 
@@ -1031,6 +1058,8 @@ export function mountCompoundLab(
   copyBtn.addEventListener('click', () => {
     if (inspectorTab === 'source') {
       onCopy(activeSourceForTab(), 'compound .sf.css');
+    } else if (inspectorTab === 'ide') {
+      onCopy(`data-sf="${ideInputValue}"`, 'IDE data-sf attribute');
     } else {
       onCopy(typegen.dts, 'generated starfall-env.d.ts');
     }
