@@ -1,3 +1,5 @@
+import { escapeHtml } from './highlight.js';
+
 export interface CheatItem {
   category: string;
   syntax: string;
@@ -474,33 +476,27 @@ export function mountCheatSheet(
   const searchEl = container.querySelector<HTMLInputElement>('#cs-search')!;
   const listEl = container.querySelector<HTMLElement>('#cs-list')!;
 
-  const escapeHtml = (s: string): string =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let currentFiltered: CheatItem[] = [];
 
-  const render = () => {
-    catsEl.innerHTML = CATEGORIES.map(
-      (cat) => `
-        <button
-          type="button"
-          role="tab"
-          data-cat="${cat}"
-          data-sf="tab-pill"
-          aria-selected="${cat === activeCategory}"
-        >
-          ${cat}
-        </button>
-      `
-    ).join('');
+  catsEl.innerHTML = CATEGORIES.map(
+    (cat) => `
+      <button
+        type="button"
+        role="tab"
+        data-cat="${cat}"
+        data-sf="tab-pill"
+        aria-selected="${cat === activeCategory}"
+      >
+        ${cat}
+      </button>
+    `
+  ).join('');
 
-    catsEl.querySelectorAll<HTMLButtonElement>('button[data-cat]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeCategory = btn.dataset.cat ?? 'All';
-        render();
-      });
-    });
+  const catButtons = Array.from(catsEl.querySelectorAll<HTMLButtonElement>('button[data-cat]'));
 
+  const renderList = () => {
     const q = query.trim().toLowerCase();
-    const filtered = CHEAT_ITEMS.filter((item) => {
+    currentFiltered = CHEAT_ITEMS.filter((item) => {
       const catOk = activeCategory === 'All' || item.category === activeCategory;
       if (!catOk) return false;
       if (!q) return true;
@@ -511,7 +507,7 @@ export function mountCheatSheet(
       );
     });
 
-    if (filtered.length === 0) {
+    if (currentFiltered.length === 0) {
       listEl.innerHTML = `
         <div data-sf="glass-panel | span:full middle py:10 text:center">
           <p data-sf="m:0 text:sm text:muted">No entries matched "${escapeHtml(query)}".</p>
@@ -520,7 +516,7 @@ export function mountCheatSheet(
       return;
     }
 
-    listEl.innerHTML = filtered
+    listEl.innerHTML = currentFiltered
       .map(
         (item, idx) => `
         <button
@@ -539,21 +535,29 @@ export function mountCheatSheet(
       `
       )
       .join('');
-
-    listEl.querySelectorAll<HTMLButtonElement>('button[data-cs-idx]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const item = filtered[Number(btn.dataset.csIdx)];
-        if (item) {
-          onCopy(item.syntax, item.syntax);
-        }
-      });
-    });
   };
+
+  catButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeCategory = btn.dataset.cat ?? 'All';
+      catButtons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+      renderList();
+    });
+  });
+
+  listEl.addEventListener('click', (e) => {
+    const btn = (e.target as Element | null)?.closest<HTMLButtonElement>('button[data-cs-idx]');
+    if (!btn) return;
+    const item = currentFiltered[Number(btn.dataset.csIdx)];
+    if (item) {
+      onCopy(item.syntax, item.syntax);
+    }
+  });
 
   searchEl.addEventListener('input', () => {
     query = searchEl.value;
-    render();
+    renderList();
   });
 
-  render();
+  renderList();
 }

@@ -425,6 +425,85 @@ export function resolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): 
   return resolveSpaceValue(val);
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const KNOWN_RADIUS_SCALES = new Set(['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full']);
+const ALLOWED_SHADOWS = new Set(['xs', 'sm', 'md', 'lg', 'xl', '2xl', 'glow']);
+const ALLOWED_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'start', 'end']);
+const ALLOWED_OVERFLOWS = new Set(['auto', 'hidden', 'clip', 'visible', 'scroll']);
+const ALLOWED_POINTERS = new Set(['none', 'auto', 'all']);
+const ALLOWED_SELECTS = new Set(['none', 'text', 'all', 'auto']);
+const ALLOWED_WHITESPACE = new Set(['normal', 'nowrap', 'pre', 'pre-line', 'pre-wrap', 'break-spaces']);
+const ALLOWED_CURSORS = new Set([
+  'auto',
+  'default',
+  'pointer',
+  'wait',
+  'text',
+  'move',
+  'help',
+  'not-allowed',
+  'none',
+  'progress',
+  'grab',
+  'grabbing',
+  'col-resize',
+  'row-resize',
+  'ew-resize',
+  'ns-resize',
+  'zoom-in',
+  'zoom-out',
+]);
+const LEADING_MAP: Record<string, string> = {
+  none: '1',
+  tight: '1.25',
+  snug: '1.375',
+  normal: '1.5',
+  relaxed: '1.65',
+  loose: '2',
+};
+const TRACKING_MAP: Record<string, string> = {
+  tighter: '-0.04em',
+  tight: '-0.02em',
+  normal: '0em',
+  wide: '0.03em',
+  wider: '0.06em',
+  widest: '0.1em',
+};
+const RESIZE_MAP: Record<string, string> = {
+  none: 'none',
+  y: 'vertical',
+  vertical: 'vertical',
+  x: 'horizontal',
+  horizontal: 'horizontal',
+  both: 'both',
+};
+const ANIMATE_MAP: Record<string, [string, string]> = {
+  rise: ['sf-rise 520ms var(--sf-ease-out) backwards', 'sf-rise'],
+  fade: ['sf-fade 420ms var(--sf-ease-out) backwards', 'sf-fade'],
+  pop: ['sf-pop 380ms var(--sf-ease-spring) backwards', 'sf-pop'],
+  float: ['sf-float 4.2s ease-in-out infinite', 'sf-float'],
+  pulse: ['sf-pulse 2.2s ease-in-out infinite', 'sf-pulse'],
+  spin: ['sf-spin 1s linear infinite', 'sf-spin'],
+  shimmer: ['sf-shimmer 2.8s linear infinite', 'sf-shimmer'],
+};
+const GRADIENT_PRESETS: Record<string, string> = {
+  brand: 'linear-gradient(135deg, var(--sf-color-primary), var(--sf-color-secondary))',
+  aurora:
+    'linear-gradient(135deg, color-mix(in oklab, var(--sf-color-primary) 85%, transparent), color-mix(in oklab, var(--sf-color-accent) 85%, transparent))',
+  sunset: 'linear-gradient(135deg, #f43f5e, #f59e0b)',
+  ocean: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
+};
+const GRADIENT_DIR_MAP: Record<string, string> = {
+  'to-r': 'to right',
+  'to-l': 'to left',
+  'to-t': 'to top',
+  'to-b': 'to bottom',
+  'to-tr': 'to top right',
+  'to-tl': 'to top left',
+  'to-br': 'to bottom right',
+  'to-bl': 'to bottom left',
+};
+
 export function resolveColorValue(raw: string): string | null {
   if (!raw) return null;
 
@@ -448,10 +527,14 @@ export function resolveColorValue(raw: string): string | null {
     return tokenToCssVar(raw);
   }
   if (
-    raw.startsWith('#') ||
+    HEX_COLOR_RE.test(raw) ||
     raw.startsWith('rgb(') ||
+    raw.startsWith('rgba(') ||
     raw.startsWith('hsl(') ||
+    raw.startsWith('hsla(') ||
     raw.startsWith('oklch(') ||
+    raw.startsWith('oklab(') ||
+    raw.startsWith('color-mix(') ||
     raw.startsWith('var(')
   ) {
     return raw;
@@ -459,11 +542,14 @@ export function resolveColorValue(raw: string): string | null {
   return null;
 }
 
-function resolveRadiusValue(val: string): string {
-  if (['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'].includes(val)) {
+function resolveRadiusValue(val: string): string | null {
+  if (KNOWN_RADIUS_SCALES.has(val)) {
     return tokenToCssVar(`radius.${val}`);
   }
-  return isRawCssUnit(val) ? val : tokenToCssVar(`radius.${val}`);
+  if (val.startsWith('$')) {
+    return tokenToCssVar(val);
+  }
+  return isRawCssUnit(val) ? val : null;
 }
 
 function resolveBorderDeclarations(
@@ -1164,29 +1250,30 @@ export function resolveCoreUtility(
       return { declarations: [['border-width', isRawCssUnit(val) ? val : `${val}px`]] };
     case 'radius':
     case 'rounded':
-    case 'round':
-      return { declarations: [['border-radius', resolveRadiusValue(val)]] };
+    case 'round': {
+      const r = resolveRadiusValue(val);
+      return r ? { declarations: [['border-radius', r]] } : null;
+    }
     case 'radius-t': {
       const r = resolveRadiusValue(val);
-      return { declarations: [['border-top-left-radius', r], ['border-top-right-radius', r]] };
+      return r ? { declarations: [['border-top-left-radius', r], ['border-top-right-radius', r]] } : null;
     }
     case 'radius-b': {
       const r = resolveRadiusValue(val);
-      return { declarations: [['border-bottom-left-radius', r], ['border-bottom-right-radius', r]] };
+      return r ? { declarations: [['border-bottom-left-radius', r], ['border-bottom-right-radius', r]] } : null;
     }
     case 'radius-l': {
       const r = resolveRadiusValue(val);
-      return { declarations: [['border-top-left-radius', r], ['border-bottom-left-radius', r]] };
+      return r ? { declarations: [['border-top-left-radius', r], ['border-bottom-left-radius', r]] } : null;
     }
     case 'radius-r': {
       const r = resolveRadiusValue(val);
-      return { declarations: [['border-top-right-radius', r], ['border-bottom-right-radius', r]] };
+      return r ? { declarations: [['border-top-right-radius', r], ['border-bottom-right-radius', r]] } : null;
     }
     case 'shadow': {
       if (val === 'none') return { declarations: [['box-shadow', 'none']] };
       if (val.startsWith('$')) return { declarations: [['box-shadow', tokenToCssVar(val)]] };
-      const allowedShadows = new Set(['xs', 'sm', 'md', 'lg', 'xl', '2xl', 'glow']);
-      if (allowedShadows.has(val)) {
+      if (ALLOWED_SHADOWS.has(val)) {
         return { declarations: [['box-shadow', tokenToCssVar(`shadow.${val}`)]] };
       }
       return null;
@@ -1225,32 +1312,12 @@ export function resolveCoreUtility(
         return { declarations: [['font-weight', val]] };
       }
       return null;
-    case 'leading': {
-      const map: Record<string, string> = {
-        none: '1',
-        tight: '1.25',
-        snug: '1.375',
-        normal: '1.5',
-        relaxed: '1.65',
-        loose: '2',
-      };
-      return { declarations: [['line-height', map[val] ?? val]] };
-    }
-    case 'tracking': {
-      const map: Record<string, string> = {
-        tighter: '-0.04em',
-        tight: '-0.02em',
-        normal: '0em',
-        wide: '0.03em',
-        wider: '0.06em',
-        widest: '0.1em',
-      };
-      return { declarations: [['letter-spacing', map[val] ?? val]] };
-    }
-    case 'align': {
-      const allowedAlign = new Set(['left', 'center', 'right', 'justify', 'start', 'end']);
-      return allowedAlign.has(val) ? { declarations: [['text-align', val]] } : null;
-    }
+    case 'leading':
+      return { declarations: [['line-height', LEADING_MAP[val] ?? val]] };
+    case 'tracking':
+      return { declarations: [['letter-spacing', TRACKING_MAP[val] ?? val]] };
+    case 'align':
+      return ALLOWED_ALIGNS.has(val) ? { declarations: [['text-align', val]] } : null;
     case 'line-clamp':
     case 'truncate':
       if (val === 'none') {
@@ -1343,16 +1410,8 @@ export function resolveCoreUtility(
     }
     case 'bg-gradient':
     case 'gradient': {
-      const gradients: Record<string, string> = {
-        brand:
-          'linear-gradient(135deg, var(--sf-color-primary), var(--sf-color-secondary))',
-        aurora:
-          'linear-gradient(135deg, color-mix(in oklab, var(--sf-color-primary) 85%, transparent), color-mix(in oklab, var(--sf-color-accent) 85%, transparent))',
-        sunset: 'linear-gradient(135deg, #f43f5e, #f59e0b)',
-        ocean: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
-      };
-      if (gradients[val]) {
-        return { declarations: [['background-image', gradients[val]]] };
+      if (GRADIENT_PRESETS[val]) {
+        return { declarations: [['background-image', GRADIENT_PRESETS[val]]] };
       }
       if (val === 'none') {
         return { declarations: [['background-image', 'none']] };
@@ -1367,17 +1426,7 @@ export function resolveCoreUtility(
           ],
         };
       }
-      const dirMap: Record<string, string> = {
-        'to-r': 'to right',
-        'to-l': 'to left',
-        'to-t': 'to top',
-        'to-b': 'to bottom',
-        'to-tr': 'to top right',
-        'to-tl': 'to top left',
-        'to-br': 'to bottom right',
-        'to-bl': 'to bottom left',
-      };
-      const dir = dirMap[val] ?? (/^-?\d+(\.\d+)?deg$/.test(val) ? val : null);
+      const dir = GRADIENT_DIR_MAP[val] ?? (/^-?\d+(\.\d+)?deg$/.test(val) ? val : null);
       if (dir) {
         return {
           declarations: [
@@ -1421,19 +1470,10 @@ export function resolveCoreUtility(
       return c ? { declarations: [['--sf-grad-to', c]] } : null;
     }
     case 'animate': {
-      const anims: Record<string, [string, string]> = {
-        rise: ['sf-rise 520ms var(--sf-ease-out) backwards', 'sf-rise'],
-        fade: ['sf-fade 420ms var(--sf-ease-out) backwards', 'sf-fade'],
-        pop: ['sf-pop 380ms var(--sf-ease-spring) backwards', 'sf-pop'],
-        float: ['sf-float 4.2s ease-in-out infinite', 'sf-float'],
-        pulse: ['sf-pulse 2.2s ease-in-out infinite', 'sf-pulse'],
-        spin: ['sf-spin 1s linear infinite', 'sf-spin'],
-        shimmer: ['sf-shimmer 2.8s linear infinite', 'sf-shimmer'],
-      };
-      if (anims[val]) {
+      if (ANIMATE_MAP[val]) {
         return {
-          declarations: [['animation', anims[val][0]]],
-          keyframeName: anims[val][1],
+          declarations: [['animation', ANIMATE_MAP[val][0]]],
+          keyframeName: ANIMATE_MAP[val][1],
         };
       }
       return null;
@@ -1486,37 +1526,12 @@ export function resolveCoreUtility(
       }
       return null;
     }
-    case 'cursor': {
-      const allowedCursors = new Set([
-        'auto',
-        'default',
-        'pointer',
-        'wait',
-        'text',
-        'move',
-        'help',
-        'not-allowed',
-        'none',
-        'progress',
-        'grab',
-        'grabbing',
-        'col-resize',
-        'row-resize',
-        'ew-resize',
-        'ns-resize',
-        'zoom-in',
-        'zoom-out',
-      ]);
-      return allowedCursors.has(val) ? { declarations: [['cursor', val]] } : null;
-    }
-    case 'select': {
-      const allowedSelect = new Set(['none', 'text', 'all', 'auto']);
-      return allowedSelect.has(val) ? { declarations: [['user-select', val]] } : null;
-    }
-    case 'pointer': {
-      const allowedPointer = new Set(['none', 'auto', 'all']);
-      return allowedPointer.has(val) ? { declarations: [['pointer-events', val]] } : null;
-    }
+    case 'cursor':
+      return ALLOWED_CURSORS.has(val) ? { declarations: [['cursor', val]] } : null;
+    case 'select':
+      return ALLOWED_SELECTS.has(val) ? { declarations: [['user-select', val]] } : null;
+    case 'pointer':
+      return ALLOWED_POINTERS.has(val) ? { declarations: [['pointer-events', val]] } : null;
     case 'outline': {
       if (val === '0' || val === 'none') {
         return { declarations: [['outline', 'none']] };
@@ -1546,24 +1561,13 @@ export function resolveCoreUtility(
       const c = resolveColorValue(val);
       return c ? { declarations: [['caret-color', c]] } : null;
     }
-    case 'resize': {
-      const map: Record<string, string> = {
-        none: 'none',
-        y: 'vertical',
-        vertical: 'vertical',
-        x: 'horizontal',
-        horizontal: 'horizontal',
-        both: 'both',
-      };
-      return map[val] ? { declarations: [['resize', map[val]]] } : null;
-    }
+    case 'resize':
+      return RESIZE_MAP[val] ? { declarations: [['resize', RESIZE_MAP[val]]] } : null;
     case 'isolation':
       return { declarations: [['isolation', val]] };
     case 'whitespace':
-    case 'white-space': {
-      const allowed = new Set(['normal', 'nowrap', 'pre', 'pre-line', 'pre-wrap', 'break-spaces']);
-      return allowed.has(val) ? { declarations: [['white-space', val]] } : null;
-    }
+    case 'white-space':
+      return ALLOWED_WHITESPACE.has(val) ? { declarations: [['white-space', val]] } : null;
     case 'appearance':
       if (val === 'none' || val === 'auto') {
         return {
@@ -1589,10 +1593,8 @@ export function resolveCoreUtility(
       return null;
     case 'overflow':
     case 'overflow-x':
-    case 'overflow-y': {
-      const allowedOverflow = new Set(['auto', 'hidden', 'clip', 'visible', 'scroll']);
-      return allowedOverflow.has(val) ? { declarations: [[key, val]] } : null;
-    }
+    case 'overflow-y':
+      return ALLOWED_OVERFLOWS.has(val) ? { declarations: [[key, val]] } : null;
     case 'inset':
       return { declarations: [['inset', resolveSpaceValue(val)]] };
     case 'top':

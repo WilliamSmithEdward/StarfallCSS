@@ -423,5 +423,26 @@ describe('Inline Utility Resolver', () => {
     expect(suggestUtilityFix('select:non')).toBe('select:none');
     // Unrelated suffix with matching prefix must NOT false-positive match at distance 0
     expect(suggestUtilityFix('text:zzzzz')).toBeNull();
+
+    // 10. Strict radius validation, modern CSS colors / hex validation, and Tailwind arbitrary bracket unwrapping
+    expect(resolveUtilityToken('radius:2xll')).toBeNull();
+    expect(suggestUtilityFix('radius:2xll')).toBe('radius:2xl');
+    expect(resolveUtilityToken('radius:14px')?.declarations).toEqual([['border-radius', '14px']]);
+    expect(resolveUtilityToken('bg:#zzzzzz')).toBeNull();
+    expect(resolveUtilityToken('bg:oklab(0.7_0.1_-0.1)')).not.toBeNull();
+    expect(resolveUtilityToken('bg:rgba(0,0,0,0.5)')).not.toBeNull();
+
+    const twArbitrary = fromTailwind(
+      'rounded-[14px] backdrop-blur-[12px] opacity-[0.85] duration-[350ms] shadow-2xs first:mt-0 peer-checked:text-cyan-400 print:hidden'
+    );
+    expect(twArbitrary.unmapped).toEqual([]);
+    expect(twArbitrary.attribute).toContain('radius:14px');
+    expect(twArbitrary.attribute).toContain('backdrop:12px');
+    expect(twArbitrary.attribute).toContain('opacity:0.85');
+    expect(twArbitrary.attribute).toContain('duration:350ms');
+    expect(twArbitrary.attribute).toContain('shadow:xs');
+    expect(twArbitrary.attribute).toContain('first:mt:0');
+    expect(twArbitrary.attribute).toContain('peer-checked:text:accent');
+    expect(twArbitrary.attribute).toContain('@print:hidden');
   });
 });
