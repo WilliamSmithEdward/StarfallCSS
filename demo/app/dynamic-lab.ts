@@ -373,30 +373,31 @@ const tracker = sf.pointer(pass, {
   const bTile = builderShadow.querySelector<HTMLElement>('#b-tile')!;
   let latestSfSnippet = '';
 
-  const renderBuilder = () => {
-    chipsEl.innerHTML = Object.entries(builderFlags)
-      .map(
-        ([flag, on]) => `
-        <button
-          type="button"
-          data-flag="${flag}"
-          data-sf="tab-pill"
-          aria-selected="${on}"
-        >
-          ${on ? '✓' : '+'} ${flag}
-        </button>
-      `
-      )
-      .join('');
+  chipsEl.innerHTML = Object.entries(builderFlags)
+    .map(
+      ([flag, on]) => `
+      <button
+        type="button"
+        data-flag="${flag}"
+        data-sf="tab-pill"
+        aria-selected="${on}"
+      >
+        ${on ? '✓' : '+'} ${flag}
+      </button>
+    `
+    )
+    .join('');
 
+  const syncFlagChips = () => {
     chipsEl.querySelectorAll<HTMLButtonElement>('button[data-flag]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const f = btn.dataset.flag!;
-        builderFlags[f] = !builderFlags[f];
-        renderBuilder();
-      });
+      const f = btn.dataset.flag!;
+      const on = builderFlags[f];
+      btn.setAttribute('aria-selected', String(on));
+      btn.textContent = `${on ? '✓' : '+'} ${f}`;
     });
+  };
 
+  const renderBuilder = () => {
     const computedAttr = sf(
       'reactive-tile',
       builderFlags,
@@ -416,13 +417,31 @@ const tracker = sf.pointer(pass, {
     builderCodeEl.innerHTML = highlightStarfallCode(latestSfSnippet);
   };
 
+  chipsEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-flag]');
+    if (!btn) return;
+    const f = btn.dataset.flag!;
+    builderFlags[f] = !builderFlags[f];
+    syncFlagChips();
+    renderBuilder();
+  });
+
+  let builderRafId = 0;
+  const scheduleBuilderRender = () => {
+    if (builderRafId) return;
+    builderRafId = window.requestAnimationFrame(() => {
+      builderRafId = 0;
+      renderBuilder();
+    });
+  };
+
   padSlider.addEventListener('input', () => {
     builderPad = Number(padSlider.value);
-    renderBuilder();
+    scheduleBuilderRender();
   });
   huePicker.addEventListener('input', () => {
     builderHue = huePicker.value;
-    renderBuilder();
+    scheduleBuilderRender();
   });
   copySfBtn.addEventListener('click', () => onCopy(latestSfSnippet, 'sf() reactive expression'));
 
@@ -501,6 +520,21 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
 // -> "${buttonRecipe({ tone: rTone, size: rSize, pill: rPill }, rGroupedHover && 'hover:(lift ring:accent)')}"`;
   };
 
+  const recipeTones: Array<'primary' | 'accent' | 'danger'> = ['primary', 'accent', 'danger'];
+  recipeControlsEl.innerHTML = [
+    ...recipeTones.map(
+      (t) =>
+        `<button type="button" data-rtone="${t}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rTone === t}">tone:${t}</button>`
+    ),
+    `<button type="button" id="dl-rsize" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rSize === 'lg'}">size:${rSize}</button>`,
+    `<button type="button" id="dl-rpill" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rPill}">pill:${rPill}</button>`,
+    `<button type="button" id="dl-rgroup" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rGroupedHover}">hover:(...)</button>`,
+  ].join('');
+
+  const recipeSizeBtn = recipeControlsEl.querySelector<HTMLButtonElement>('#dl-rsize')!;
+  const recipePillBtn = recipeControlsEl.querySelector<HTMLButtonElement>('#dl-rpill')!;
+  const recipeGroupBtn = recipeControlsEl.querySelector<HTMLButtonElement>('#dl-rgroup')!;
+
   const renderRecipeStation = () => {
     const nextAttr = buttonRecipe(
       { tone: rTone, size: rSize, pill: rPill },
@@ -509,36 +543,32 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
     recipeBtnEl.setAttribute('data-sf', nextAttr);
     recipeCodeEl.innerHTML = highlightStarfallCode(buildRecipeSnippet());
 
-    const tones: Array<typeof rTone> = ['primary', 'accent', 'danger'];
-    recipeControlsEl.innerHTML = [
-      ...tones.map(
-        (t) =>
-          `<button type="button" data-rtone="${t}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rTone === t}">tone:${t}</button>`
-      ),
-      `<button type="button" id="dl-rsize" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rSize === 'lg'}">size:${rSize}</button>`,
-      `<button type="button" id="dl-rpill" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rPill}">pill:${rPill}</button>`,
-      `<button type="button" id="dl-rgroup" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rGroupedHover}">hover:(...)</button>`,
-    ].join('');
-
     recipeControlsEl.querySelectorAll<HTMLButtonElement>('button[data-rtone]').forEach((b) => {
-      b.addEventListener('click', () => {
-        rTone = b.dataset.rtone as typeof rTone;
-        renderRecipeStation();
-      });
+      b.setAttribute('aria-selected', String(b.dataset.rtone === rTone));
     });
-    recipeControlsEl.querySelector('#dl-rsize')?.addEventListener('click', () => {
-      rSize = rSize === 'lg' ? 'sm' : 'lg';
-      renderRecipeStation();
-    });
-    recipeControlsEl.querySelector('#dl-rpill')?.addEventListener('click', () => {
-      rPill = !rPill;
-      renderRecipeStation();
-    });
-    recipeControlsEl.querySelector('#dl-rgroup')?.addEventListener('click', () => {
-      rGroupedHover = !rGroupedHover;
-      renderRecipeStation();
-    });
+    recipeSizeBtn.setAttribute('aria-selected', String(rSize === 'lg'));
+    recipeSizeBtn.textContent = `size:${rSize}`;
+    recipePillBtn.setAttribute('aria-selected', String(rPill));
+    recipePillBtn.textContent = `pill:${rPill}`;
+    recipeGroupBtn.setAttribute('aria-selected', String(rGroupedHover));
   };
+
+  recipeControlsEl.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
+    if (!target) return;
+    if (target.dataset.rtone) {
+      rTone = target.dataset.rtone as typeof rTone;
+    } else if (target.id === 'dl-rsize') {
+      rSize = rSize === 'lg' ? 'sm' : 'lg';
+    } else if (target.id === 'dl-rpill') {
+      rPill = !rPill;
+    } else if (target.id === 'dl-rgroup') {
+      rGroupedHover = !rGroupedHover;
+    } else {
+      return;
+    }
+    renderRecipeStation();
+  });
 
   copyRecipeBtn.addEventListener('click', () => {
     onCopy(buildRecipeSnippet(), 'sf.create() recipe');

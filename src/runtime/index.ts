@@ -1,5 +1,6 @@
 import { compileStarfall, emitUtilityRule } from '../core/compiler.js';
 import { tokenizeAttributeValue } from '../core/extractor.js';
+import { stripComments } from '../core/parser.js';
 import { tokenToCssVarName } from '../core/theme.js';
 import type { CompileOptions } from '../core/types.js';
 import { KEYFRAME_DEFINITIONS } from '../core/utilities.js';
@@ -70,7 +71,7 @@ export function initStarfallRuntime(
   ): Promise<string> => {
     if (visited.has(url)) return '';
     visited.add(url);
-    const raw = await defaultFetcher(url);
+    const raw = stripComments(await defaultFetcher(url));
     const importRegex = /^\s*@(?:import|use)\s+['"]([^'"]+)['"]\s*;/gm;
     const matches = [...raw.matchAll(importRegex)];
     if (matches.length === 0) return raw;
@@ -81,27 +82,31 @@ export function initStarfallRuntime(
       if (spec === 'starfall:ui' || spec.startsWith('url(')) continue;
       const childUrl = resolveRelativeUrl(spec, url);
       const childSrc = await fetchWithNestedImports(childUrl, visited);
-      expanded = expanded.replace(m[0], childSrc);
+      expanded = expanded.replace(m[0], () => childSrc);
     }
     return expanded;
   };
 
   if (!doc) {
-    let fallbackCss = compileStarfall(options.templates ?? '', options).css;
+    const fallbackSources: string[] = Array.isArray(options.templates)
+      ? [...options.templates]
+      : options.templates
+        ? [options.templates]
+        : [];
+    let fallbackCss = compileStarfall(fallbackSources, options).css;
     return {
-      refresh() {},
+      refresh() {
+        fallbackCss = compileStarfall(fallbackSources, options).css;
+      },
       addTemplates(src: string) {
-        fallbackCss = compileStarfall(src, options).css;
+        fallbackSources.push(src);
+        fallbackCss = compileStarfall(fallbackSources, options).css;
       },
       async load(urls: string | string[]) {
         const list = Array.isArray(urls) ? urls : [urls];
         const fetched = await Promise.all(list.map((u) => fetchWithNestedImports(u)));
-        const initial = Array.isArray(options.templates)
-          ? options.templates
-          : options.templates
-            ? [options.templates]
-            : [];
-        fallbackCss = compileStarfall([...initial, ...fetched], options).css;
+        fallbackSources.push(...fetched);
+        fallbackCss = compileStarfall(fallbackSources, options).css;
       },
       ensureTokens() {},
       getCss: () => fallbackCss,
@@ -161,7 +166,9 @@ export function initStarfallRuntime(
             const rawKey = tok.slice(0, colonIdx);
             const rawVal = tok.slice(colonIdx + 1).replace(/_/g, ' ');
             const cssVar = rawKey.startsWith('--') ? rawKey : tokenToCssVarName(rawKey);
-            el.style.setProperty(cssVar, rawVal);
+            if (el.style.getPropertyValue(cssVar) !== rawVal) {
+              el.style.setProperty(cssVar, rawVal);
+            }
             activeVars.add(cssVar);
           }
         }
