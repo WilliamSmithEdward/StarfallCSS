@@ -915,4 +915,18 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('hoists external CSS @import rules to the very top before @layer declarations', () => {
+    const res = compileStarfall(`
+      @import "https://fonts.googleapis.com/css2?family=Inter";
+      @template hero { padding: 12px; }
+      body { margin: 0; }
+    `);
+    const importIdx = res.css.indexOf('@import "https://fonts.googleapis.com/css2?family=Inter";');
+    const layerIdx = res.css.indexOf('@layer sf.reset');
+    const bodyIdx = res.css.indexOf('body {');
+    expect(importIdx).toBe(0);
+    expect(layerIdx).toBeGreaterThan(importIdx);
+    expect(bodyIdx).toBeGreaterThan(layerIdx);
+  });
 });
