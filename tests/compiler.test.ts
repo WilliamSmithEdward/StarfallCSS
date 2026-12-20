@@ -824,4 +824,41 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(fixed.replacements).toHaveLength(4);
     expect(fixed.unresolved).toHaveLength(0);
   });
+
+  it('guards against circular @include macro recursion without overflowing the stack', () => {
+    const sfSrc = `
+      @macro a {
+        color: red;
+        @include b;
+      }
+      @macro b {
+        @include a;
+      }
+      @template loop-box {
+        @include a;
+      }
+    `;
+    const res = compileStarfall(sfSrc);
+    expect(res.layers.templates).toContain('color: red;');
+    expect(res.diagnostics.some((d) => d.message.includes('Circular @macro inclusion detected'))).toBe(true);
+  });
+
+  it('respects custom attribute names inside conditional @apply rules in @template', () => {
+    const sfSrc = `
+      @template row-action {
+        @apply group-hover:x:4px;
+      }
+    `;
+    const res = compileStarfall(sfSrc, { attribute: 'sf' });
+    expect(res.layers.templates).toContain(':where([sf~="group"]:hover) [sf~="row-action"]');
+    expect(res.layers.templates).not.toContain('data-sf');
+  });
+
+  it('lazily resolves parameterized starfall:ui template calls during content tree-shaking', () => {
+    const res = compileStarfall('@import "starfall:ui";', {
+      content: ['<div data-sf="ui-card(pad: 8)"></div>'],
+    });
+    expect(res.layers.templates).toContain('[data-sf*="ui-card(pad: 8)"]');
+    expect(res.layers.templates).not.toContain('[data-sf~="ui-card"] {');
+  });
 });
