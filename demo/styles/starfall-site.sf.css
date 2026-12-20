@@ -47,11 +47,12 @@
 }
 
 @template site-header {
-  @apply sticky top:0 z:50 w:full;
+  @apply fixed top:0 left:0 right:0 z:50 w:full;
   background: $color.bg | alpha(78%);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid $color.border | alpha(85%);
+  transform: translateZ(0);
 }
 
 @template nav-link extends ui-focus {
@@ -341,9 +342,16 @@ input[type="color"]::-webkit-color-swatch {
   border-radius: 4px;
 }
 
-// Global horizontal overflow & CSS Grid track-blowout protection (preserves sticky header)
-html, body {
+// Global horizontal overflow, scroll-anchor offset, and CSS Grid track-blowout protection
+html {
   overflow-x: clip;
+  overscroll-behavior-x: none;
+  scroll-padding-top: 72px;
+}
+
+body {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 
 [data-sf*="grid"] > * {
@@ -366,6 +374,7 @@ html, body {
 .sf-site-shell {
   position: relative;
   z-index: 1;
+  padding-top: 58px;
 }
 
 .sf-hero-backdrop {
