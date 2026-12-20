@@ -340,37 +340,39 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
   {
     num: 8,
     id: 'ch8-modals-overlays',
-    shortLabel: '8. Modals & Overlays',
-    title: 'Native Modals & Popovers with ui-dialog, @starting & ::backdrop',
+    shortLabel: '8. Modals, Toasts & Tips',
+    title: 'Modals, Toasts & Tooltips: ui-dialog, ui-toast & ui-tooltip',
     badge: 'Chapter 8 of 9',
     summary:
-      'Build accessible top-layer modals and popovers using native HTML5 <dialog> and popover attributes with zero third-party modal libraries. ui-dialog includes blurred ::backdrop styling, @starting enter/exit motion, sm/lg/xl/glass variants, and donut-scoped @slot header, @body, and footer regions.',
+      'Ship complete overlay UX with zero third-party UI libraries: ui-dialog (sm/lg/xl/full/drawer/sheet/glass/danger + sf.dialog()), ui-toast (sf.toast() & sf.toast.promise() with pause-on-hover and Undo actions), and ui-tooltip (0 KB hover/focus tooltips plus sf.tooltip() event popups).',
     takeaways: [
-      'Use data-sf="ui-dialog" (plus sm, lg, xl, or glass) on native <dialog> for automatic focus trapping and ESC-to-close.',
-      'Style child regions cleanly with <header>, data-sf="@body", and <footer> without class soup, and close via <form method="dialog">.',
-      'Extend ui-dialog with @template confirm-modal extends ui-dialog { @block surface { ... } } to customize backdrop or surfaces.',
+      'ui-dialog supports scrollable @body, pinned header/footer, drawer/sheet/danger variants, and sf.dialog() Promise + busy/lock guards.',
+      'sf.toast({ title, tone, action }) and sf.toast.promise(...) manage stacked toasts with pause-on-hover timers automatically.',
+      'Add data-tooltip="..." + ui-tooltip (top/bottom/left/right/accent) for 0 KB hover/focus tips, or sf.tooltip(el, "Copied!") on any event.',
     ],
     sfSource: `@import "starfall:ui";
 
-// Customize any built-in modal via Twig block inheritance!
+// Customize any built-in modal via Twig block inheritance:
 @template confirm-modal extends ui-dialog {
   @block surface {
     @parent;
     border-color: $color.primary | alpha(55%);
   }
-}`,
-    htmlSource: `<div data-sf="col gap:3.5 p:4">
+}
+
+// 1-line helpers in starfallcss/helper:
+// const modal = sf.dialog(el); await modal.open();
+// sf.toast.promise(save(), { loading: 'Saving...', success: 'Saved!', error: 'Failed' });
+// sf.tooltip(btn, 'Copied!', { duration: 1600, accent: true });`,
+    htmlSource: `<div data-sf="col gap:3 p:4">
   <div data-sf="ui-card glass | !p:4 gap:3">
     <div data-sf="hstack between">
-      <strong data-sf="text:sm bold">Native Top-Layer Modal &amp; Popover</strong>
-      <span data-sf="ui-badge primary">0 KB modal lib</span>
+      <strong data-sf="text:sm bold">Modals, Drawers, Toasts &amp; Tooltips</strong>
+      <span data-sf="ui-badge primary">0 KB UI libs</span>
     </div>
-    <p data-sf="m:0 text:xs text:muted leading:relaxed">
-      Click either button below to launch a real native <code>&lt;dialog&gt;</code> modal or W3C <code>popover</code> inside this preview.
-    </p>
     <div data-sf="row wrap gap:2">
       <button type="button" data-sf="ui-btn primary sm" onclick="this.nextElementSibling.showModal()">
-        Open ui-dialog Modal
+        Open Modal
       </button>
       <dialog data-sf="confirm-modal glass">
         <header>
@@ -379,8 +381,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
         </header>
         <div data-sf="@body">
           <p data-sf="m:0 leading:relaxed">
-            Styled with <code>data-sf="confirm-modal glass"</code>. Inherits <code>::backdrop</code> blur,
-            <code>@starting</code> motion, and <code>@slot</code> layout from <code>ui-dialog</code>.
+            Styled with <code>data-sf="confirm-modal glass"</code>. Scrollable <code>@body</code>, pinned header/footer, and blurred <code>::backdrop</code>.
           </p>
         </div>
         <footer>
@@ -391,15 +392,35 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
         </footer>
       </dialog>
 
-      <button type="button" popovertarget="tut-ch8-pop" data-sf="ui-btn outline sm">
-        Open ui-popover
+      <button type="button" data-sf="ui-btn outline sm" onclick="this.nextElementSibling.showModal()">
+        Open Drawer
       </button>
-      <div id="tut-ch8-pop" popover data-sf="ui-popover">
-        <div data-sf="col gap:1.5">
-          <strong data-sf="text:sm bold text:fg">Zero-JS Popover</strong>
-          <p data-sf="m:0 text:xs text:muted">Uses native <code>popovertarget</code> + <code>@starting</code> motion.</p>
+      <dialog data-sf="ui-dialog drawer glass">
+        <header>
+          <strong data-sf="text:sm bold text:fg">Slide-Over Drawer</strong>
+          <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
+        </header>
+        <div data-sf="@body">
+          <p data-sf="m:0">Exact same <code>&lt;dialog&gt;</code> markup with <code>data-sf="ui-dialog drawer glass"</code>.</p>
         </div>
+        <footer>
+          <form method="dialog"><button data-sf="ui-btn primary sm">Done</button></form>
+        </footer>
+      </dialog>
+
+      <button type="button" data-tooltip="Pure CSS hover & focus tooltip!" data-sf="ui-btn accent sm | ui-tooltip">
+        Hover Tooltip
+      </button>
+    </div>
+
+    <!-- Built-in ui-toast card preview -->
+    <div data-sf="ui-toast success glass">
+      <span data-sf="@icon">OK</span>
+      <div data-sf="col gap:0.5 grow">
+        <strong data-sf="@title">Edge Release Live</strong>
+        <p data-sf="@body">Trigger stacked toasts via sf.toast() or sf.toast.promise().</p>
       </div>
+      <button type="button" data-sf="@action">Undo</button>
     </div>
   </div>
 </div>`,

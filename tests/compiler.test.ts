@@ -862,17 +862,22 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).not.toContain('[data-sf~="ui-card"] {');
   });
 
-  it('compiles ui-dialog with sm/lg/xl/glass variants, blurred ::backdrop, @starting-style, and donut-scoped slots', () => {
+  it('compiles ui-dialog (drawer/sheet/danger/glass), ui-toast, and ui-tooltip with slots and variants', () => {
     const res = compileStarfall('@import "starfall:ui";', {
       content: [
-        `<dialog data-sf="ui-dialog lg glass"><header>Title</header><div data-sf="@body">Body</div><footer>Actions</footer></dialog>`,
+        `<dialog data-sf="ui-dialog lg drawer glass danger"><header>Title</header><div data-sf="@body">Body</div><footer>Actions</footer></dialog>`,
+        `<div data-sf="ui-toast-stack top-right"><div data-sf="ui-toast success glass"><span data-sf="@icon">OK</span><strong data-sf="@title">Done</strong></div></div>`,
+        `<button data-tooltip="Saved!" data-sf="ui-tooltip bottom accent">Save</button>`,
       ],
     });
     expect(res.diagnostics).toHaveLength(0);
     expect(res.layers.templates).toContain('[data-sf~="ui-dialog"]::backdrop');
     expect(res.layers.templates).toContain('@starting-style');
-    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="lg"]');
-    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="glass"]');
+    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="drawer"]');
+    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="danger"]');
+    expect(res.layers.variants).toContain('[data-sf~="ui-toast"][data-sf~="success"]');
+    expect(res.layers.templates).toContain('content: attr(data-tooltip);');
+    expect(res.layers.variants).toContain('[data-sf~="ui-tooltip"][data-sf~="bottom"]');
     expect(res.layers.slots).toContain('@scope ([data-sf~="ui-dialog"]) to ([data-sf~="ui-dialog"])');
   });
 });

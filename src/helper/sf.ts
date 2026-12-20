@@ -1177,6 +1177,456 @@ function sfStagger(
   return list;
 }
 
+export interface SfDialogOptions {
+  /** Close when clicking the blurred ::backdrop outside the dialog. Defaults to true. */
+  backdropClose?: boolean;
+  /** Lock modal against ESC and backdrop clicks (static backdrop mode). Defaults to false. */
+  locked?: boolean;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+  /** Optional callback fired whenever the dialog closes with its returnValue. */
+  onClose?: (returnValue: string) => void;
+}
+
+export interface SfDialogController {
+  /** Opens the modal via showModal() and resolves with dialog.returnValue when closed. */
+  open(): Promise<string>;
+  /** Closes the modal with an optional returnValue. */
+  close(returnValue?: string): void;
+  /** Toggles aria-busy="true" and locks dismissal while an async action is in flight. */
+  setBusy(busy: boolean): void;
+  /** Toggles static backdrop mode (blocks ESC and backdrop clicks). */
+  setLocked(locked: boolean): void;
+  /** Removes all event listeners attached by sf.dialog(). */
+  destroy(): void;
+}
+
+/**
+ * One-line native HTML <dialog> modal controller with Promise-based open(),
+ * blurred backdrop-click dismissal, static lock mode, and async busy guards.
+ */
+function sfDialog(
+  el: HTMLDialogElement,
+  options: SfDialogOptions = {}
+): SfDialogController {
+  const backdropClose = options.backdropClose ?? true;
+  let locked = options.locked ?? false;
+  let busy = false;
+  let pendingResolve: ((val: string) => void) | null = null;
+
+  const isDismissBlocked = () => locked || busy;
+
+  const onCancel = (e: Event) => {
+    if (isDismissBlocked()) {
+      e.preventDefault();
+    }
+  };
+
+  const onClick = (e: Event) => {
+    if (!backdropClose || isDismissBlocked()) return;
+    if (e.target === el) {
+      close('backdrop');
+    }
+  };
+
+  const onClose = () => {
+    const val = el.returnValue ?? '';
+    const resolve = pendingResolve;
+    pendingResolve = null;
+    options.onClose?.(val);
+    resolve?.(val);
+  };
+
+  const close = (returnValue?: string) => {
+    if (typeof el.close === 'function') {
+      el.close(returnValue);
+    } else {
+      if (returnValue !== undefined) {
+        (el as unknown as { returnValue: string }).returnValue = returnValue;
+      }
+      el.removeAttribute('open');
+      onClose();
+    }
+  };
+
+  if (typeof el.addEventListener === 'function') {
+    el.addEventListener('cancel', onCancel);
+    el.addEventListener('click', onClick);
+    el.addEventListener('close', onClose);
+  }
+
+  return {
+    open() {
+      return new Promise<string>((resolve) => {
+        pendingResolve = resolve;
+        if (typeof el.showModal === 'function') {
+          if (!el.open) el.showModal();
+        } else {
+          el.setAttribute('open', '');
+        }
+      });
+    },
+    close,
+    setBusy(nextBusy: boolean) {
+      busy = nextBusy;
+      if (nextBusy) el.setAttribute('aria-busy', 'true');
+      else el.removeAttribute('aria-busy');
+    },
+    setLocked(nextLocked: boolean) {
+      locked = nextLocked;
+      if (nextLocked) el.setAttribute('data-locked', 'true');
+      else el.removeAttribute('data-locked');
+    },
+    destroy() {
+      if (typeof el.removeEventListener === 'function') {
+        el.removeEventListener('cancel', onCancel);
+        el.removeEventListener('click', onClick);
+        el.removeEventListener('close', onClose);
+      }
+      pendingResolve = null;
+    },
+  };
+}
+
+export type SfToastTone = 'default' | 'primary' | 'success' | 'warning' | 'danger';
+export type SfToastPosition =
+  | 'bottom-right'
+  | 'top-right'
+  | 'top-center'
+  | 'bottom-center'
+  | 'bottom-left';
+
+export interface SfToastOptions {
+  title?: string;
+  body?: string;
+  tone?: SfToastTone;
+  position?: SfToastPosition;
+  /** Auto-dismiss delay in ms. Defaults to 3800. Pass 0 for a sticky toast. */
+  duration?: number;
+  /** Apply frosted glass variant. Defaults to true. */
+  glass?: boolean;
+  /** Show dismiss button. Defaults to true. */
+  dismissible?: boolean;
+  /** Optional inline action button (e.g. Undo). */
+  action?: { label: string; onClick: () => void };
+  /** Max concurrent toasts in this stack. Defaults to 4. */
+  maxVisible?: number;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+}
+
+export interface SfToastHandle {
+  el: HTMLElement | null;
+  dismiss(): void;
+  update(patch: Partial<SfToastOptions>): void;
+}
+
+export interface SfToastFn {
+  (messageOrOptions: string | SfToastOptions): SfToastHandle;
+  promise<T>(
+    promise: Promise<T>,
+    messages: {
+      loading: string | SfToastOptions;
+      success: string | ((val: T) => string | SfToastOptions);
+      error: string | ((err: unknown) => string | SfToastOptions);
+    },
+    options?: Omit<SfToastOptions, 'title' | 'body' | 'tone'>
+  ): Promise<T>;
+}
+
+const TOAST_TONE_GLYPH: Record<SfToastTone, string> = {
+  default: 'i',
+  primary: '*',
+  success: 'OK',
+  warning: '!',
+  danger: 'X',
+};
+
+function getOrCreateToastStack(
+  position: SfToastPosition,
+  attribute: string
+): HTMLElement | null {
+  if (typeof document === 'undefined' || !document.body) return null;
+  const selector = `[data-sf-toast-stack="${position}"]`;
+  const existing = document.body.querySelector<HTMLElement>(selector);
+  if (existing) return existing;
+
+  const stack = document.createElement('div');
+  stack.setAttribute('data-sf-toast-stack', position);
+  stack.setAttribute('role', 'region');
+  stack.setAttribute('aria-label', 'Notifications');
+  stack.setAttribute('aria-live', 'polite');
+  stack.setAttribute(
+    attribute,
+    sf('ui-toast-stack', position !== 'bottom-right' && position)
+  );
+  document.body.appendChild(stack);
+  return stack;
+}
+
+function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
+  const opts: SfToastOptions =
+    typeof messageOrOptions === 'string'
+      ? { title: messageOrOptions }
+      : { ...messageOrOptions };
+  const attribute = opts.attribute ?? 'data-sf';
+  const position: SfToastPosition = opts.position ?? 'bottom-right';
+  const maxVisible = opts.maxVisible ?? 4;
+  const stack = getOrCreateToastStack(position, attribute);
+
+  if (!stack || typeof document === 'undefined') {
+    return { el: null, dismiss() {}, update() {} };
+  }
+
+  const toastEl = document.createElement('div');
+  toastEl.setAttribute('role', 'status');
+
+  const iconEl = document.createElement('span');
+  iconEl.setAttribute(attribute, '@icon');
+
+  const copyCol = document.createElement('div');
+  copyCol.setAttribute(attribute, 'col gap:0.5 grow');
+
+  const titleEl = document.createElement('strong');
+  titleEl.setAttribute(attribute, '@title');
+
+  const bodyEl = document.createElement('p');
+  bodyEl.setAttribute(attribute, '@body');
+
+  copyCol.appendChild(titleEl);
+  copyCol.appendChild(bodyEl);
+
+  const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
+  actionBtn.setAttribute(attribute, '@action');
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute(attribute, '@close');
+  closeBtn.setAttribute('aria-label', 'Dismiss notification');
+  closeBtn.textContent = 'x';
+
+  toastEl.appendChild(iconEl);
+  toastEl.appendChild(copyCol);
+  toastEl.appendChild(actionBtn);
+  toastEl.appendChild(closeBtn);
+
+  let dismissed = false;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let remainingMs = opts.duration ?? 3800;
+  let startedAt = 0;
+  let currentAction: (() => void) | null = null;
+
+  const clearTimer = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimer();
+    toastEl.setAttribute('data-closing', 'true');
+    setTimeout(() => {
+      toastEl.remove();
+    }, 200);
+  };
+
+  const startTimer = (ms: number) => {
+    clearTimer();
+    remainingMs = ms;
+    if (ms <= 0) return;
+    startedAt = Date.now();
+    timerId = setTimeout(dismiss, ms);
+  };
+
+  const pauseTimer = () => {
+    if (timerId === null) return;
+    clearTimer();
+    remainingMs = Math.max(250, remainingMs - (Date.now() - startedAt));
+  };
+
+  const resumeTimer = () => {
+    if (!dismissed && remainingMs > 0) {
+      startTimer(remainingMs);
+    }
+  };
+
+  const applyOpts = (next: SfToastOptions) => {
+    const tone: SfToastTone = next.tone ?? 'default';
+    const glass = next.glass !== false;
+    toastEl.setAttribute(
+      attribute,
+      sf('ui-toast', tone !== 'default' && tone, glass && 'glass')
+    );
+    iconEl.textContent = TOAST_TONE_GLYPH[tone];
+
+    titleEl.textContent = next.title ?? '';
+    titleEl.style.display = next.title ? '' : 'none';
+
+    bodyEl.textContent = next.body ?? '';
+    bodyEl.style.display = next.body ? '' : 'none';
+
+    if (next.action) {
+      actionBtn.textContent = next.action.label;
+      actionBtn.style.display = '';
+      currentAction = next.action.onClick;
+    } else {
+      actionBtn.style.display = 'none';
+      currentAction = null;
+    }
+
+    closeBtn.style.display = next.dismissible === false ? 'none' : '';
+  };
+
+  actionBtn.addEventListener('click', () => {
+    currentAction?.();
+    dismiss();
+  });
+  closeBtn.addEventListener('click', dismiss);
+  toastEl.addEventListener('mouseenter', pauseTimer);
+  toastEl.addEventListener('mouseleave', resumeTimer);
+  toastEl.addEventListener('focusin', pauseTimer);
+  toastEl.addEventListener('focusout', resumeTimer);
+
+  applyOpts(opts);
+  stack.appendChild(toastEl);
+
+  while (stack.children.length > maxVisible) {
+    stack.firstElementChild?.remove();
+  }
+
+  startTimer(remainingMs);
+
+  return {
+    el: toastEl,
+    dismiss,
+    update(patch) {
+      Object.assign(opts, patch);
+      applyOpts(opts);
+      if (patch.duration !== undefined) {
+        startTimer(patch.duration);
+      }
+    },
+  };
+}
+
+const sfToast: SfToastFn = Object.assign(sfToastCore, {
+  async promise<T>(
+    promise: Promise<T>,
+    messages: {
+      loading: string | SfToastOptions;
+      success: string | ((val: T) => string | SfToastOptions);
+      error: string | ((err: unknown) => string | SfToastOptions);
+    },
+    options: Omit<SfToastOptions, 'title' | 'body' | 'tone'> = {}
+  ): Promise<T> {
+    const loadingOpts: SfToastOptions =
+      typeof messages.loading === 'string'
+        ? { title: messages.loading }
+        : messages.loading;
+    const handle = sfToastCore({
+      ...options,
+      ...loadingOpts,
+      tone: 'primary',
+      duration: 0,
+    });
+    try {
+      const value = await promise;
+      const rawSuccess =
+        typeof messages.success === 'function' ? messages.success(value) : messages.success;
+      const successOpts: SfToastOptions =
+        typeof rawSuccess === 'string' ? { title: rawSuccess, body: '' } : rawSuccess;
+      handle.update({ ...successOpts, tone: 'success', duration: options.duration ?? 3600 });
+      return value;
+    } catch (err) {
+      const rawError =
+        typeof messages.error === 'function' ? messages.error(err) : messages.error;
+      const errorOpts: SfToastOptions =
+        typeof rawError === 'string' ? { title: rawError, body: '' } : rawError;
+      handle.update({ ...errorOpts, tone: 'danger', duration: options.duration ?? 4500 });
+      throw err;
+    }
+  },
+});
+
+export interface SfTooltipOptions {
+  /** Auto-hide delay in ms. Defaults to 1800. Pass 0 to stay open until hide() is called. */
+  duration?: number;
+  /** Tooltip placement relative to the anchor element. Defaults to 'top'. */
+  placement?: 'top' | 'bottom' | 'left' | 'right';
+  /** Use brand accent fill. Defaults to false. */
+  accent?: boolean;
+  /** Allow multi-line wrapping up to 16rem. Defaults to false. */
+  rich?: boolean;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+}
+
+export interface SfTooltipHandle {
+  hide(): void;
+  update(nextText: string): void;
+}
+
+const TOOLTIP_TIMERS = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+
+/**
+ * One-line programmatic tooltip popup helper for event-driven feedback
+ * (e.g. click "Copied!", validation alerts, or keyboard shortcut confirmation).
+ */
+function sfTooltip(
+  el: Element,
+  text: string,
+  options: SfTooltipOptions = {}
+): SfTooltipHandle {
+  const attribute = options.attribute ?? 'data-sf';
+  const placement = options.placement ?? 'top';
+  const duration = options.duration ?? 1800;
+
+  const prevTimer = TOOLTIP_TIMERS.get(el);
+  if (prevTimer !== undefined) {
+    clearTimeout(prevTimer);
+    TOOLTIP_TIMERS.delete(el);
+  }
+
+  sfSet(
+    el,
+    {
+      'ui-tooltip': true,
+      bottom: placement === 'bottom',
+      left: placement === 'left',
+      right: placement === 'right',
+      accent: Boolean(options.accent),
+      rich: Boolean(options.rich),
+    },
+    attribute
+  );
+  el.setAttribute('data-tooltip', text);
+  el.setAttribute('data-tooltip-open', 'true');
+
+  const hide = () => {
+    const active = TOOLTIP_TIMERS.get(el);
+    if (active !== undefined) {
+      clearTimeout(active);
+      TOOLTIP_TIMERS.delete(el);
+    }
+    el.removeAttribute('data-tooltip-open');
+  };
+
+  if (duration > 0) {
+    TOOLTIP_TIMERS.set(el, setTimeout(hide, duration));
+  }
+
+  return {
+    hide,
+    update(nextText: string) {
+      el.setAttribute('data-tooltip', nextText);
+    },
+  };
+}
+
 export interface SfHelper {
   (...inputs: SfInput[]): string;
   vars: typeof sfVars;
@@ -1191,6 +1641,9 @@ export interface SfHelper {
   theme: typeof sfTheme;
   brand: typeof sfBrand;
   stagger: typeof sfStagger;
+  dialog: typeof sfDialog;
+  toast: SfToastFn;
+  tooltip: typeof sfTooltip;
 }
 
 export const sf: SfHelper = Object.assign(sfJoin, {
@@ -1206,4 +1659,7 @@ export const sf: SfHelper = Object.assign(sfJoin, {
   theme: sfTheme,
   brand: sfBrand,
   stagger: sfStagger,
+  dialog: sfDialog,
+  toast: sfToast,
+  tooltip: sfTooltip,
 });

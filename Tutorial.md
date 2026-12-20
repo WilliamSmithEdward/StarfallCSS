@@ -17,7 +17,7 @@ By the end of this 9-chapter walkthrough (about 10 minutes), you will go from st
 5. [Chapter 5: Multi-Part Compound Components with Donut-Scoped `@slot`s](#chapter-5-multi-part-compound-components-with-donut-scoped-slots)
 6. [Chapter 6: 1-Line WCAG `@theme` & Expressive Pipe Filters (`|`)](#chapter-6-1-line-wcag-theme--expressive-pipe-filters-)
 7. [Chapter 7: Reactive `@vars`, Typed `sf.create()` Recipes, and 120fps Spring Motion](#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)
-8. [Chapter 8: Native Modals & Popovers (`ui-dialog`, `ui-popover`, `@starting` & `::backdrop`)](#chapter-8-native-modals--popovers-ui-dialog-ui-popover-starting--backdrop)
+8. [Chapter 8: Modals, Toasts & Tooltips (`ui-dialog`, `ui-toast`, `ui-tooltip`)](#chapter-8-modals-toasts--tooltips-ui-dialog-ui-toast-ui-tooltip)
 9. [Chapter 9: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)](#chapter-9-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)
 
 ---
@@ -607,19 +607,15 @@ export function ActionButton({ tone, size, pill, wide }: ButtonProps & { wide?: 
 
 ---
 
-## Chapter 8: Native Modals & Popovers (`ui-dialog`, `ui-popover`, `@starting` & `::backdrop`)
+## Chapter 8: Modals, Toasts & Tooltips (`ui-dialog`, `ui-toast`, `ui-tooltip`)
 
-Modern browsers give you top-layer modals (`<dialog>`) and light-dismiss popovers (`popover`) natively, with built-in focus trapping and `ESC`-to-close. `@import "starfall:ui";` styles both with a single `data-sf` attribute.
+Modern browsers give you top-layer modals (`<dialog>`) and light-dismiss popovers (`popover`) natively. `@import "starfall:ui";` pairs those with single-attribute styling and optional 1-line helpers in `starfallcss/helper` (`sf.dialog()`, `sf.toast()`, `sf.tooltip()`).
 
-### 1. Native `<dialog>` Modals with `ui-dialog`
+### 1. Full Modal Ergonomics (`ui-dialog` + `sf.dialog()`)
 
-`ui-dialog` provides blurred `::backdrop` styling, smooth `@starting` enter/exit transitions (`allow-discrete`), size variants (`sm`, `lg`, `xl`), a frosted `glass` variant, and donut-scoped `@slot header`, `@slot body`, and `@slot footer` regions:
+`ui-dialog` supports scrollable `@body` with pinned `<header>` and `<footer>`, blurred `::backdrop`, `@starting` transitions, sizes (`sm`, `lg`, `xl`, `full`), slide-over presentations (`drawer`, `sheet`), and surface/tone variants (`glass`, `danger`):
 
 ```html
-<button type="button" data-sf="ui-btn primary" onclick="deployModal.showModal()">
-  Open Modal
-</button>
-
 <dialog id="deployModal" data-sf="ui-dialog lg glass">
   <header>
     <strong data-sf="text:base bold">Confirm Deployment</strong>
@@ -631,41 +627,56 @@ Modern browsers give you top-layer modals (`<dialog>`) and light-dismiss popover
   <footer>
     <form method="dialog" data-sf="row gap:2">
       <button data-sf="ui-btn ghost sm">Cancel</button>
-      <button data-sf="ui-btn primary sm">Deploy</button>
+      <button data-sf="ui-btn primary sm" value="confirmed">Deploy</button>
     </form>
   </footer>
 </dialog>
 ```
 
-> **Tip:** Placing close buttons inside `<form method="dialog">` closes the modal with zero JavaScript. To also close when clicking the blurred backdrop, add `dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); })`.
+Wire Promise-based open/close, backdrop-click dismissal, static lock (`setLocked(true)`), and async `aria-busy` guards in one line:
 
-### 2. Extending `ui-dialog` via Twig Inheritance
+```ts
+import { sf } from 'starfallcss/helper';
 
-Because `ui-dialog` exposes `@block layout`, `@block surface`, and `@block motion`, you can derive branded modal templates without rewriting backdrop or slot rules:
-
-```css
-@import "starfall:ui";
-
-@template danger-modal extends ui-dialog {
-  @block surface {
-    @parent;
-    border-color: $color.danger | alpha(55%);
-  }
-}
+const modal = sf.dialog(deployModal);
+const result = await modal.open(); // resolves with dialog.returnValue ('confirmed', 'backdrop', etc.)
 ```
 
-### 3. Zero-JS Light-Dismiss Popovers with `ui-popover`
+### 2. Full Toast Ergonomics (`ui-toast` + `sf.toast()`)
 
-For non-modal menus, tooltips, and quick info cards, pair `popovertarget` with `data-sf="ui-popover"`:
+Emit stacked, pause-on-hover notifications with semantic tones (`primary`, `success`, `warning`, `danger`), frosted `glass`, inline `Undo` actions, and async `sf.toast.promise(...)`:
+
+```ts
+sf.toast({
+  title: 'Archived 3 Stale Rules',
+  body: 'Hover to pause auto-dismiss.',
+  tone: 'primary',
+  action: { label: 'Undo', onClick: () => restoreRules() },
+});
+
+await sf.toast.promise(deployToEdge(), {
+  loading: 'Propagating edge CSS...',
+  success: 'Live across 38 regions!',
+  error: 'Deployment failed',
+});
+```
+
+### 3. Full Tooltip Ergonomics (Hover/Focus `ui-tooltip` + Event Popup `sf.tooltip()`)
+
+Use `data-tooltip="..."` with `data-sf="ui-tooltip"` (plus optional `bottom`, `left`, `right`, `accent`, `rich` variants) for zero-JS hover and keyboard `:focus-visible` tooltips:
 
 ```html
-<button type="button" popovertarget="quick-tip" data-sf="ui-btn outline sm">
-  Show Tip
+<button data-tooltip="Copy snippet" data-sf="ui-btn sm | ui-tooltip bottom accent">
+  Copy
 </button>
-<div id="quick-tip" popover data-sf="ui-popover">
-  <strong data-sf="text:sm bold">Zero-JS Popover</strong>
-  <p data-sf="m:0 text:xs text:muted">Click outside or press ESC to dismiss.</p>
-</div>
+```
+
+Trigger temporary event-driven tooltip popups (click confirmations, validation alerts, shortcut feedback) from any event in one line:
+
+```ts
+copyBtn.addEventListener('click', () => {
+  sf.tooltip(copyBtn, 'Copied to clipboard!', { duration: 1800, accent: true });
+});
 ```
 
 ---

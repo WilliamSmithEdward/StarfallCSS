@@ -125,7 +125,7 @@ const CHEAT_ITEMS: CheatItem[] = [
   },
   {
     category: 'Templates & Blocks',
-    syntax: 'ui-dialog (sm/lg/xl/glass) / ui-popover / ui-switch + @starting { ... }',
+    syntax: 'ui-dialog (sm/lg/xl/full/drawer/sheet/glass/danger) / ui-toast / ui-tooltip / sf.dialog() / sf.toast() / sf.tooltip()',
     output: 'Zero-JS native HTML5 [popover], <dialog>, and toggle switch primitives',
     note: 'Includes smooth @starting-style entry transitions and frosted ::backdrop.',
   },

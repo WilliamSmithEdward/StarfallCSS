@@ -481,4 +481,84 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
       'card @md:row hover:lift hover:border:primary/50 animate:rise delay:50ms'
     );
   });
+
+  it('supports sf.dialog() Promise lifecycle, static lock, busy state, and sf.tooltip() event popups', async () => {
+    const attrs = new Map<string, string>();
+    const listeners = new Map<string, Array<(e: Event) => void>>();
+    const mockDialog = {
+      open: false,
+      returnValue: '',
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        attrs.set(k, v);
+        if (k === 'open') mockDialog.open = true;
+      },
+      removeAttribute: (k: string) => {
+        attrs.delete(k);
+        if (k === 'open') mockDialog.open = false;
+      },
+      addEventListener: (ev: string, fn: (e: Event) => void) => {
+        listeners.set(ev, [...(listeners.get(ev) ?? []), fn]);
+      },
+      removeEventListener: (ev: string, fn: (e: Event) => void) => {
+        listeners.set(
+          ev,
+          (listeners.get(ev) ?? []).filter((f) => f !== fn)
+        );
+      },
+    } as unknown as HTMLDialogElement;
+
+    const modal = sf.dialog(mockDialog);
+    const pending = modal.open();
+    expect(attrs.has('open')).toBe(true);
+
+    modal.setLocked(true);
+    expect(attrs.get('data-locked')).toBe('true');
+    let prevented = false;
+    for (const fn of listeners.get('cancel') ?? []) {
+      fn({ preventDefault: () => (prevented = true) } as unknown as Event);
+    }
+    expect(prevented).toBe(true);
+
+    modal.setBusy(true);
+    expect(attrs.get('aria-busy')).toBe('true');
+    modal.setBusy(false);
+    expect(attrs.has('aria-busy')).toBe(false);
+
+    modal.close('confirmed');
+    expect(await pending).toBe('confirmed');
+    modal.destroy();
+
+    const tipAttrs = new Map<string, string>([['data-sf', 'ui-btn sm']]);
+    const mockBtn = {
+      getAttribute: (k: string) => tipAttrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => tipAttrs.set(k, v),
+      removeAttribute: (k: string) => tipAttrs.delete(k),
+    } as unknown as Element;
+
+    const tip = sf.tooltip(mockBtn, 'Copied!', { placement: 'bottom', accent: true, duration: 0 });
+    expect(tipAttrs.get('data-tooltip')).toBe('Copied!');
+    expect(tipAttrs.get('data-tooltip-open')).toBe('true');
+    expect(tipAttrs.get('data-sf')).toContain('ui-tooltip');
+    expect(tipAttrs.get('data-sf')).toContain('bottom');
+    expect(tipAttrs.get('data-sf')).toContain('accent');
+    tip.update('Saved!');
+    expect(tipAttrs.get('data-tooltip')).toBe('Saved!');
+    tip.hide();
+    expect(tipAttrs.has('data-tooltip-open')).toBe(false);
+
+    const extracted = extractTokensFromContent(`
+      sf.toast({ title: 'Saved', tone: 'success', position: 'top-right' });
+      sf.toast.promise(p, { loading: '...', success: 'Done', error: 'Oops' });
+      sf.tooltip(btn, 'Copied!', { placement: 'bottom', accent: true });
+    `);
+    expect(extracted.has('ui-toast-stack')).toBe(true);
+    expect(extracted.has('ui-toast')).toBe(true);
+    expect(extracted.has('ui-tooltip')).toBe(true);
+    expect(extracted.has('success')).toBe(true);
+    expect(extracted.has('danger')).toBe(true);
+    expect(extracted.has('top-right')).toBe(true);
+    expect(extracted.has('bottom')).toBe(true);
+    expect(extracted.has('accent')).toBe(true);
+  });
 });

@@ -506,9 +506,23 @@ export function extractTokensFromContent(
     }
   }
 
-  // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
-  const sfCallPrefix = /\bsf(?:\.(?:create|set|toggle|state|stagger))?\s*\(/g;
+  // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
+  const sfCallPrefix =
+    /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
   while ((match = sfCallPrefix.exec(content)) !== null) {
+    const callHead = match[0];
+    if (callHead.includes('.toast')) {
+      tokens.add('ui-toast-stack');
+      tokens.add('ui-toast');
+      tokens.add('glass');
+      if (callHead.includes('.promise')) {
+        tokens.add('primary');
+        tokens.add('success');
+        tokens.add('danger');
+      }
+    } else if (callHead.includes('.tooltip')) {
+      tokens.add('ui-tooltip');
+    }
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
     if (slice) {

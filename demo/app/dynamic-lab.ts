@@ -229,9 +229,9 @@ export function mountDynamicLab(
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
               <span data-sf="text:xs bold uppercase tracking:wider text:primary">
-                6. Native Top-Layer Modal: ui-dialog
+                6. Full Overlays: ui-dialog, ui-toast &amp; ui-tooltip
               </span>
-              <h3 data-sf="m:0 text:base bold">HTML5 &lt;dialog&gt; with Blurred ::backdrop &amp; @starting</h3>
+              <h3 data-sf="m:0 text:base bold">Modals, Drawers, Sheets, Toasts &amp; Event Tooltips</h3>
             </div>
             <button id="dl-copy-modal" type="button" data-sf="btn xs ghost">Copy Modal HTML</button>
           </div>
@@ -245,10 +245,42 @@ export function mountDynamicLab(
             </button>
           </div>
 
+          <!-- Toast Ergonomics Bar -->
+          <div data-sf="col gap:2 pt:2 border-t">
+            <div data-sf="row wrap between center gap:2">
+              <span data-sf="text:xs font:bold text:muted">Live Toasts (<code>sf.toast()</code> + pause-on-hover + <code>sf.toast.promise()</code>)</span>
+            </div>
+            <div data-sf="row wrap gap:1.5">
+              <button id="dl-toast-success" type="button" data-sf="btn xs accent">Success Toast</button>
+              <button id="dl-toast-action" type="button" data-sf="btn xs primary">Undo Action Toast</button>
+              <button id="dl-toast-promise" type="button" data-sf="btn xs ghost | border border:border-strong">Async Promise Toast</button>
+              <button id="dl-toast-danger" type="button" data-sf="btn xs danger">Danger Toast</button>
+            </div>
+          </div>
+
+          <!-- Tooltip Ergonomics Bar -->
+          <div data-sf="col gap:2 pt:2 border-t">
+            <span data-sf="text:xs font:bold text:muted">Tooltips (Hover/Focus <code>ui-tooltip</code> + Click Popup <code>sf.tooltip()</code>)</span>
+            <div data-sf="row wrap center gap:2">
+              <button type="button" data-tooltip="Pure CSS top tooltip (0 KB JS)" data-sf="ui-btn xs | ui-tooltip">
+                Hover: Top
+              </button>
+              <button type="button" data-tooltip="Bottom placement variant" data-sf="ui-btn xs | ui-tooltip bottom">
+                Hover: Bottom
+              </button>
+              <button type="button" data-tooltip="Right placement + accent fill" data-sf="ui-btn xs | ui-tooltip right accent">
+                Hover: Right
+              </button>
+              <button id="dl-tip-event" type="button" data-sf="ui-btn primary xs | ui-tooltip accent">
+                Click: Event Popup
+              </button>
+            </div>
+          </div>
+
           <dialog id="dl-live-dialog" data-sf="ui-dialog lg glass" aria-labelledby="dl-modal-title">
             <header>
               <div data-sf="row center gap:2">
-                <span data-sf="ui-badge primary">ui-dialog</span>
+                <span id="dl-modal-badge" data-sf="ui-badge primary">ui-dialog</span>
                 <strong id="dl-modal-title" data-sf="text:sm font:bold text:fg">Deploy Edge Release</strong>
               </div>
               <button id="dl-modal-x" type="button" data-sf="ui-btn ghost xs" aria-label="Close modal">
@@ -257,19 +289,25 @@ export function mountDynamicLab(
             </header>
             <div data-sf="@body">
               <p data-sf="m:0 leading:relaxed">
-                This is a real native HTML <code>&lt;dialog&gt;</code> styled by a single attribute
-                (<code id="dl-modal-body-attr" data-sf="mono text:xs text:accent">data-sf="ui-dialog lg glass"</code>).
-                It animates in via <code>@starting</code>, blurs the page with <code>::backdrop</code>, and traps focus natively.
+                Native HTML <code>&lt;dialog&gt;</code> controlled by <code>sf.dialog()</code> with
+                <code id="dl-modal-body-attr" data-sf="mono text:xs text:accent">data-sf="ui-dialog lg glass"</code>.
+                Supports scrollable <code>@body</code>, pinned header/footer, static lock, and async <code>aria-busy</code>.
               </p>
+              <div id="dl-modal-danger-box" data-sf="hidden col gap:2 p:3 radius:xl bg:danger/10 border border:danger/35">
+                <label for="dl-modal-confirm-input" data-sf="text:xs font:semibold text:fg">
+                  Destructive guard: type <code data-sf="mono text:danger">DELETE</code> to unlock confirm
+                </label>
+                <input id="dl-modal-confirm-input" type="text" placeholder="Type DELETE..." data-sf="ui-input" autocomplete="off" />
+              </div>
               <div data-sf="row wrap gap:2 pt:1">
-                <span data-sf="ui-badge success">ESC to close</span>
-                <span data-sf="ui-badge accent">Click backdrop to dismiss</span>
-                <span data-sf="ui-badge">Donut-scoped @slots</span>
+                <span data-sf="ui-badge success">ESC / Backdrop Close</span>
+                <span data-sf="ui-badge accent">Scrollable @body</span>
+                <span data-sf="ui-badge">Async busy state</span>
               </div>
             </div>
             <footer>
               <button id="dl-modal-cancel" type="button" data-sf="ui-btn ghost sm">Cancel</button>
-              <button id="dl-modal-confirm" type="button" data-sf="ui-btn primary sm">Confirm Action</button>
+              <button id="dl-modal-confirm" type="button" data-sf="ui-btn primary sm">Confirm &amp; Run Async</button>
             </footer>
           </dialog>
         </div>
@@ -625,10 +663,13 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
 
   renderRecipeStation();
 
-  // 6. Setup Interactive Native <dialog> Modal Station (ui-dialog)
+  // 6. Setup Interactive Native <dialog> Modal + Toast + Tooltip Station
   const modalControlsEl = container.querySelector<HTMLElement>('#dl-modal-controls')!;
   const modalAttrEl = container.querySelector<HTMLElement>('#dl-modal-attr')!;
   const modalBodyAttrEl = container.querySelector<HTMLElement>('#dl-modal-body-attr')!;
+  const modalBadgeEl = container.querySelector<HTMLElement>('#dl-modal-badge')!;
+  const modalDangerBox = container.querySelector<HTMLElement>('#dl-modal-danger-box')!;
+  const modalConfirmInput = container.querySelector<HTMLInputElement>('#dl-modal-confirm-input')!;
   const openModalBtn = container.querySelector<HTMLButtonElement>('#dl-open-modal')!;
   const copyModalBtn = container.querySelector<HTMLButtonElement>('#dl-copy-modal')!;
   const liveDialog = container.querySelector<HTMLDialogElement>('#dl-live-dialog')!;
@@ -636,79 +677,176 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
   const modalCancelBtn = container.querySelector<HTMLButtonElement>('#dl-modal-cancel')!;
   const modalConfirmBtn = container.querySelector<HTMLButtonElement>('#dl-modal-confirm')!;
 
-  type ModalSize = 'sm' | 'default' | 'lg' | 'xl';
-  const modalSizes: ModalSize[] = ['sm', 'default', 'lg', 'xl'];
-  let mSize: ModalSize = 'lg';
+  const toastSuccessBtn = container.querySelector<HTMLButtonElement>('#dl-toast-success')!;
+  const toastActionBtn = container.querySelector<HTMLButtonElement>('#dl-toast-action')!;
+  const toastPromiseBtn = container.querySelector<HTMLButtonElement>('#dl-toast-promise')!;
+  const toastDangerBtn = container.querySelector<HTMLButtonElement>('#dl-toast-danger')!;
+  const tipEventBtn = container.querySelector<HTMLButtonElement>('#dl-tip-event')!;
+
+  type ModalVariant = 'sm' | 'lg' | 'drawer' | 'sheet' | 'full';
+  const modalVariants: ModalVariant[] = ['sm', 'lg', 'drawer', 'sheet', 'full'];
+  let mVariant: ModalVariant = 'lg';
   let mGlass = true;
+  let mDanger = false;
+  let mLocked = false;
 
   modalControlsEl.innerHTML = [
-    ...modalSizes.map(
-      (s) =>
-        `<button type="button" data-msize="${s}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mSize === s}">size:${s}</button>`
+    ...modalVariants.map(
+      (v) =>
+        `<button type="button" data-mvar="${v}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mVariant === v}">${v}</button>`
     ),
-    `<button type="button" id="dl-mglass" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mGlass}">glass:${mGlass}</button>`,
+    `<button type="button" id="dl-mglass" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mGlass}">glass</button>`,
+    `<button type="button" id="dl-mdanger" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mDanger}">danger</button>`,
+    `<button type="button" id="dl-mlock" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mLocked}">static-lock</button>`,
   ].join('');
+
   const modalGlassBtn = modalControlsEl.querySelector<HTMLButtonElement>('#dl-mglass')!;
+  const modalDangerBtn = modalControlsEl.querySelector<HTMLButtonElement>('#dl-mdanger')!;
+  const modalLockBtn = modalControlsEl.querySelector<HTMLButtonElement>('#dl-mlock')!;
+
+  const dialogCtrl = sf.dialog(liveDialog, {
+    backdropClose: true,
+    onClose(returnVal) {
+      if (returnVal === 'confirmed') {
+        sf.toast({
+          title: mDanger ? 'Cluster Deleted' : 'Edge Release Shipped',
+          body: 'Modal resolved with returnValue="confirmed".',
+          tone: mDanger ? 'danger' : 'success',
+        });
+      }
+    },
+  });
 
   const currentModalAttr = () =>
-    sf('ui-dialog', mSize !== 'default' && mSize, mGlass && 'glass');
+    sf('ui-dialog', mVariant, mGlass && 'glass', mDanger && 'danger');
+
+  const syncConfirmGuard = () => {
+    const blocked = mDanger && modalConfirmInput.value.trim() !== 'DELETE';
+    modalConfirmBtn.disabled = blocked;
+  };
 
   const syncModalStation = () => {
     const nextAttr = currentModalAttr();
     liveDialog.setAttribute('data-sf', nextAttr);
     modalAttrEl.textContent = `data-sf="${nextAttr}"`;
     modalBodyAttrEl.textContent = `data-sf="${nextAttr}"`;
-    modalControlsEl.querySelectorAll<HTMLButtonElement>('button[data-msize]').forEach((b) => {
-      b.setAttribute('aria-selected', String(b.dataset.msize === mSize));
+    modalBadgeEl.setAttribute('data-sf', mDanger ? 'ui-badge danger' : 'ui-badge primary');
+    modalConfirmBtn.setAttribute('data-sf', mDanger ? 'ui-btn danger sm' : 'ui-btn primary sm');
+    sf.set(modalDangerBox, { hidden: !mDanger });
+    dialogCtrl.setLocked(mLocked);
+    syncConfirmGuard();
+
+    modalControlsEl.querySelectorAll<HTMLButtonElement>('button[data-mvar]').forEach((b) => {
+      b.setAttribute('aria-selected', String(b.dataset.mvar === mVariant));
     });
     modalGlassBtn.setAttribute('aria-selected', String(mGlass));
-    modalGlassBtn.textContent = `glass:${mGlass}`;
+    modalDangerBtn.setAttribute('aria-selected', String(mDanger));
+    modalLockBtn.setAttribute('aria-selected', String(mLocked));
   };
 
   modalControlsEl.addEventListener('click', (e) => {
     const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
     if (!target) return;
-    if (target.dataset.msize) {
-      mSize = target.dataset.msize as ModalSize;
+    if (target.dataset.mvar) {
+      mVariant = target.dataset.mvar as ModalVariant;
     } else if (target.id === 'dl-mglass') {
       mGlass = !mGlass;
+    } else if (target.id === 'dl-mdanger') {
+      mDanger = !mDanger;
+    } else if (target.id === 'dl-mlock') {
+      mLocked = !mLocked;
     } else {
       return;
     }
     syncModalStation();
   });
 
+  modalConfirmInput.addEventListener('input', syncConfirmGuard);
+
   openModalBtn.addEventListener('click', () => {
+    modalConfirmInput.value = '';
+    modalConfirmBtn.textContent = mDanger ? 'Delete Permanently' : 'Confirm & Run Async';
     syncModalStation();
-    if (typeof liveDialog.showModal === 'function') {
-      liveDialog.showModal();
-    } else {
-      liveDialog.setAttribute('open', '');
-    }
+    void dialogCtrl.open();
   });
 
-  const closeModal = () => {
-    if (typeof liveDialog.close === 'function') liveDialog.close();
-    else liveDialog.removeAttribute('open');
-  };
-  modalXBtn.addEventListener('click', closeModal);
-  modalCancelBtn.addEventListener('click', closeModal);
-  modalConfirmBtn.addEventListener('click', closeModal);
-  liveDialog.addEventListener('click', (e) => {
-    if (e.target === liveDialog) closeModal();
+  modalXBtn.addEventListener('click', () => dialogCtrl.close('cancel'));
+  modalCancelBtn.addEventListener('click', () => dialogCtrl.close('cancel'));
+  modalConfirmBtn.addEventListener('click', () => {
+    dialogCtrl.setBusy(true);
+    modalConfirmBtn.setAttribute('aria-busy', 'true');
+    modalConfirmBtn.textContent = 'Running...';
+    modalCancelBtn.disabled = true;
+    modalXBtn.disabled = true;
+
+    window.setTimeout(() => {
+      dialogCtrl.setBusy(false);
+      modalConfirmBtn.removeAttribute('aria-busy');
+      modalCancelBtn.disabled = false;
+      modalXBtn.disabled = false;
+      dialogCtrl.close('confirmed');
+    }, 650);
+  });
+
+  // Live Toast triggers (references ui-toast-stack & ui-toast tones for static tree-shaking)
+  toastSuccessBtn.addEventListener('click', () => {
+    sf.toast({
+      title: 'Compiled in 14ms',
+      body: 'Zero warnings across 15 scanned templates. Hover to pause timer.',
+      tone: 'success',
+      glass: true,
+    });
+  });
+
+  toastActionBtn.addEventListener('click', () => {
+    sf.toast({
+      title: 'Archived 3 Stale Rules',
+      body: 'Click Undo to restore before auto-dismiss.',
+      tone: 'primary',
+      action: {
+        label: 'Undo',
+        onClick: () => sf.toast({ title: 'Restored 3 rules', tone: 'success', duration: 2400 }),
+      },
+    });
+  });
+
+  toastPromiseBtn.addEventListener('click', () => {
+    const fakeDeploy = new Promise<string>((resolve) =>
+      window.setTimeout(() => resolve('38 regions'), 950)
+    );
+    void sf.toast.promise(fakeDeploy, {
+      loading: { title: 'Propagating edge CSS...', body: 'Uploading compiled @layer bundle' },
+      success: (regions) => ({ title: 'Live across ' + regions, body: 'All edge nodes synced.' }),
+      error: 'Propagation failed',
+    });
+  });
+
+  toastDangerBtn.addEventListener('click', () => {
+    sf.toast({
+      title: 'Rate Limit Warning',
+      body: 'Token bucket reached 92% on us-east-1.',
+      tone: 'danger',
+    });
+  });
+
+  let tipClickCount = 0;
+  tipEventBtn.addEventListener('click', () => {
+    tipClickCount++;
+    sf.tooltip(tipEventBtn, `Triggered via event #${tipClickCount}!`, {
+      duration: 1800,
+      accent: true,
+    });
   });
 
   copyModalBtn.addEventListener('click', () => {
     const attr = currentModalAttr();
-    const snippet = `<button data-sf="ui-btn primary" onclick="myModal.showModal()">Open Modal</button>
-
-<dialog id="myModal" data-sf="${attr}">
+    const snippet = `<dialog id="myModal" data-sf="${attr}">
   <header>
     <strong data-sf="text:sm bold">Deploy Edge Release</strong>
     <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
   </header>
   <div data-sf="@body">
-    <p data-sf="m:0">Native &lt;dialog&gt; with blurred ::backdrop and @starting motion.</p>
+    <p data-sf="m:0">Scrollable body with pinned header and footer.</p>
   </div>
   <footer>
     <form method="dialog" data-sf="row gap:2">
@@ -716,8 +854,12 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
       <button data-sf="ui-btn primary sm">Confirm</button>
     </form>
   </footer>
-</dialog>`;
-    onCopy(snippet, 'ui-dialog modal HTML');
+</dialog>
+
+// 1-line Promise controller (backdrop dismiss, static lock, async busy):
+// const modal = sf.dialog(myModal);
+// const result = await modal.open();`;
+    onCopy(snippet, 'ui-dialog + sf.dialog() snippet');
   });
 
   syncModalStation();
