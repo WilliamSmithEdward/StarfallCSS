@@ -133,7 +133,7 @@ export function mountThemeStudio(
           </button>
         </div>
 
-        <div data-sf="grid cols:1 @md:cols:3 gap:4 pt:1">
+        <div data-sf="grid cols:1 @lg:cols:3 gap:4 pt:1">
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border">
             <span data-sf="text:xs font:semibold">$color.primary</span>
             <div data-sf="row center gap:2">
@@ -150,9 +150,9 @@ export function mountThemeStudio(
             </div>
           </label>
 
-          <div data-sf="row between center p:3 radius:xl bg:surface-2 border">
+          <div data-sf="row wrap between center gap:2 p:3 radius:xl bg:surface-2 border">
             <span data-sf="text:xs font:semibold">Corner Scale</span>
-            <div data-sf="row gap:1" id="ts-radii">
+            <div data-sf="row wrap gap:1" id="ts-radii">
               <button type="button" data-r="sharp" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">Sharp</button>
               <button type="button" data-r="balanced" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">Mid</button>
               <button type="button" data-r="rounded" data-sf="tab-pill | !px:2 !py:1" aria-selected="true">Round</button>
@@ -285,7 +285,7 @@ export function mountThemeStudio(
         </div>
       </div>
 
-      <div data-sf="grid cols:1 @md:cols:3 gap:4">
+      <div data-sf="grid cols:1 @lg:cols:3 gap:4">
         <div data-sf="studio-card">
           <header>
             <span data-sf="text:sm font:bold">Zero-JS ARIA States</span>
@@ -294,7 +294,7 @@ export function mountThemeStudio(
           <p data-sf="m:0 text:xs text:muted leading:relaxed">
             Click below to toggle native <code>aria-busy="true"</code>. No class concatenation needed.
           </p>
-          <div data-sf="row gap:2 mt:auto">
+          <div data-sf="row wrap gap:2 mt:auto">
             <button id="ts-busy-btn" type="button" data-sf="studio-btn">
               Publish Theme
             </button>

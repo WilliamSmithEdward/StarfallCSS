@@ -67,7 +67,7 @@ export function mountPlayground(
       <!-- Main Studio Grid: Left Editors + Right Preview & CSS Output -->
       <div data-sf="grid cols:1 @lg:cols:2 gap:5">
         <!-- Left Column: .sf.css + HTML Editors -->
-        <div data-sf="col gap:4">
+        <div data-sf="col gap:4 min-w:0">
           <div data-sf="code-window" data-theme="dark">
             <header>
               <div data-sf="row center gap:2">
@@ -110,7 +110,7 @@ export function mountPlayground(
         </div>
 
         <!-- Right Column: Isolated Live Preview + Compiled @layer CSS Inspector -->
-        <div data-sf="col gap:4">
+        <div data-sf="col gap:4 min-w:0">
           <div data-sf="glass-panel | !p:0 overflow:hidden">
             <div data-sf="row wrap between center gap:2 px:4 py:2.5 border-b bg:surface-2/60">
               <div data-sf="row center gap:2 shrink:0">
@@ -141,7 +141,7 @@ export function mountPlayground(
                 <span data-sf="size:2.5 pill bg:secondary shrink:0"></span>
                 <span data-sf="nowrap-text">compiled-output.css</span>
               </div>
-              <div data-sf="row center gap:2.5 shrink:0">
+              <div data-sf="row wrap center gap:2">
                 <span id="pg-diag-badge" data-sf="badge success | !py:0.5 !px:2.5">0 warnings</span>
                 <span id="pg-byte-size" data-sf="text:xs text:subtle nowrap-text">0 B</span>
                 <button id="pg-copy-css" type="button" data-sf="btn xs accent">Copy CSS</button>
@@ -151,7 +151,7 @@ export function mountPlayground(
               id="pg-layer-tabs"
               role="tablist"
               aria-label="Filter compiled cascade layers"
-              data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f"
+              data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f min-w:0 max-w:full"
             >
               <span data-sf="text:xs mono text:subtle pr:1 nowrap-text">@layer:</span>
               <button type="button" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
