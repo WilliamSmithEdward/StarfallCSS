@@ -35,22 +35,22 @@ const HERO_MORPH_RECIPES: Array<{ label: string; attr: string; layers: string }>
   {
     label: 'Starlight CTA',
     attr: sf('btn primary lg | hover:lift animate:pop'),
-    layers: 'sf.templates -> sf.variants -> sf.states',
+    layers: 'sf.templates -> sf.variants',
   },
   {
     label: 'Frosted Glass Pill',
     attr: sf('morph-glass lg | pill px:8 hover:lift animate:pop'),
-    layers: 'extends btn -> sf.utilities (pill px:8)',
+    layers: 'extends btn -> sf.utilities',
   },
   {
     label: 'Aurora Gradient',
     attr: sf('morph-aurora lg | radius:2xl px:8 hover:lift animate:pop'),
-    layers: 'extends btn -> oklab 3-stop gradient',
+    layers: 'extends btn -> oklab gradient',
   },
   {
     label: 'Cyber Brutalist',
     attr: sf('morph-cyber lg | !radius:none uppercase tracking:wider hover:lift animate:pop'),
-    layers: 'extends btn -> sf.overrides (!radius:none)',
+    layers: 'extends btn -> sf.overrides',
   },
 ];
 
