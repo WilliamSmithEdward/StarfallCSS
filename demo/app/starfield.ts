@@ -549,6 +549,9 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
   let camY = 0;
   let viewCamX = 0;
   let viewCamY = 0;
+  let smoothScrollY = Math.max(0, window.scrollY || 0);
+  let lastSphereShadeAt = -1;
+  let lastShadedSolarMix = -1;
   let solarMix = document.documentElement.getAttribute('data-theme') === 'light' ? 1 : 0;
 
   const computePalette = () => {
@@ -572,6 +575,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
   const themeObserver = new MutationObserver(() => {
     paletteDirty = true;
+    lastSphereShadeAt = -1;
     if (reducedMotion) {
       cachedPalette = computePalette();
       solarMix = cachedPalette.isDark ? 0 : 1;
@@ -637,6 +641,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     if (!sphereTable || Math.abs(nextR - sphereRadius) >= 4) {
       sphereRadius = nextR;
       sphereTable = buildCornerSphereTable(sphereRadius);
+      lastSphereShadeAt = -1;
     }
 
     if (prevWidth === 0 || Math.abs(width - prevWidth) > 140) {
@@ -860,8 +865,17 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       }
     }
 
-    // 2. Render exact 3D bump-mapped sphere buffer onto main canvas with sub-pixel float positioning
-    shadeSphereToOffscreen(sphereTable, timeSec, palette);
+    // 2. Render exact 3D bump-mapped sphere buffer onto main canvas (throttle CPU putImageData to ~30fps while compositing at full 60/120fps)
+    const isMorphing = Math.abs(solarMix - lastShadedSolarMix) > 0.002;
+    if (
+      lastSphereShadeAt < 0 ||
+      isMorphing ||
+      (!reducedMotion && now - lastSphereShadeAt >= 33)
+    ) {
+      shadeSphereToOffscreen(sphereTable, timeSec, palette);
+      lastSphereShadeAt = now;
+      lastShadedSolarMix = solarMix;
+    }
     ctx.drawImage(
       sphereTable.offscreen,
       cx - sphereTable.centerXInBuf,
@@ -985,7 +999,15 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       paletteDirty = false;
     }
     const palette = cachedPalette;
-    const scrollY = window.scrollY || 0;
+    const rawScrollY = Math.max(0, window.scrollY || 0);
+    if (reducedMotion) {
+      smoothScrollY = rawScrollY;
+    } else {
+      const scrollSmooth = 1 - Math.exp(-dt * 18);
+      smoothScrollY += (rawScrollY - smoothScrollY) * scrollSmooth;
+      if (Math.abs(rawScrollY - smoothScrollY) < 0.25) smoothScrollY = rawScrollY;
+    }
+    const scrollY = smoothScrollY;
 
     const timeSec = now * 0.001;
     const targetSolar = palette.isDark ? 0 : 1;
