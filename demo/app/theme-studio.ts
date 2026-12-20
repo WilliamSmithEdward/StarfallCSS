@@ -419,14 +419,14 @@ export function mountThemeStudio(
         `;
       })
       .join('');
-
-    ncGrid.querySelectorAll<HTMLButtonElement>('button[data-copy-pipe]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const line = btn.getAttribute('data-copy-pipe') ?? '';
-        onCopy(line, 'non-color pipe expression');
-      });
-    });
   };
+
+  ncGrid.addEventListener('click', (e) => {
+    const btn = (e.target as Element | null)?.closest<HTMLButtonElement>('button[data-copy-pipe]');
+    if (!btn) return;
+    const line = btn.getAttribute('data-copy-pipe') ?? '';
+    onCopy(line, 'non-color pipe expression');
+  });
 
   palettesEl.innerHTML = PALETTES.map(
     (p, i) => `
@@ -503,14 +503,23 @@ export function mountThemeStudio(
     onCopy(snippet, '@theme snippet');
   });
 
+  let ncRafId = 0;
+  const scheduleNonColorPipes = () => {
+    if (ncRafId) return;
+    ncRafId = window.requestAnimationFrame(() => {
+      ncRafId = 0;
+      renderNonColorPipes();
+    });
+  };
+
   ncSpeedInput.addEventListener('input', () => {
     motionSpeed = Number(ncSpeedInput.value);
-    renderNonColorPipes();
+    scheduleNonColorPipes();
   });
 
   ncTrackInput.addEventListener('input', () => {
     minTrackPx = Number(ncTrackInput.value);
-    renderNonColorPipes();
+    scheduleNonColorPipes();
   });
 
   syncCustomVars();

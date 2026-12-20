@@ -30,6 +30,25 @@ export interface TailwindMarkupMigrationResult {
   tokensAfter: number;
 }
 
+const NAMED_TW_STARFALL_COLORS = new Set([
+  'brand',
+  'on-brand',
+  'primary',
+  'secondary',
+  'accent',
+  'surface',
+  'surface-2',
+  'border',
+  'border-strong',
+  'muted',
+  'subtle',
+  'fg',
+  'bg',
+  'success',
+  'warning',
+  'danger',
+]);
+
 function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg'): string | null {
   const slashIdx = rawColor.indexOf('/');
   const base = slashIdx > 0 ? rawColor.slice(0, slashIdx) : rawColor;
@@ -44,26 +63,7 @@ function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg
   if (base === 'white' || base === 'black' || base === 'transparent' || base === 'current') {
     return `${base}${alpha}`;
   }
-  if (
-    [
-      'brand',
-      'on-brand',
-      'primary',
-      'secondary',
-      'accent',
-      'surface',
-      'surface-2',
-      'border',
-      'border-strong',
-      'muted',
-      'subtle',
-      'fg',
-      'bg',
-      'success',
-      'warning',
-      'danger',
-    ].includes(base)
-  ) {
+  if (NAMED_TW_STARFALL_COLORS.has(base)) {
     return `${base}${alpha}`;
   }
   if (role === 'bg' && !alpha && /^(indigo|violet|blue)-[67]00$/.test(base)) {
@@ -108,121 +108,135 @@ function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg
   return null;
 }
 
-function convertCoreTailwindToken(
-  core: string
-): { token: string; bucket: 'layout' | 'surface' | 'typography' | 'effects' } | null {
+type BucketedToken = { token: string; bucket: 'layout' | 'surface' | 'typography' | 'effects' };
+
+const EXACT_TW_MAP: Record<string, BucketedToken> = {
+  flex: { token: 'row', bucket: 'layout' },
+  'flex-row': { token: 'row', bucket: 'layout' },
+  'inline-flex': { token: 'inline-row', bucket: 'layout' },
+  'flex-col': { token: 'col', bucket: 'layout' },
+  'flex-wrap': { token: 'wrap', bucket: 'layout' },
+  'flex-nowrap': { token: 'nowrap', bucket: 'layout' },
+  'flex-1': { token: 'grow', bucket: 'layout' },
+  grow: { token: 'grow', bucket: 'layout' },
+  'shrink-0': { token: 'shrink:0', bucket: 'layout' },
+  grid: { token: 'grid', bucket: 'layout' },
+  'inline-grid': { token: 'inline-grid', bucket: 'layout' },
+  block: { token: 'block', bucket: 'layout' },
+  'inline-block': { token: 'inline-block', bucket: 'layout' },
+  hidden: { token: 'hidden', bucket: 'layout' },
+  'items-center': { token: 'center', bucket: 'layout' },
+  'items-start': { token: 'start', bucket: 'layout' },
+  'items-end': { token: 'end', bucket: 'layout' },
+  'items-stretch': { token: 'stretch', bucket: 'layout' },
+  'justify-center': { token: 'justify:center', bucket: 'layout' },
+  'justify-between': { token: 'between', bucket: 'layout' },
+  'justify-around': { token: 'around', bucket: 'layout' },
+  'justify-evenly': { token: 'evenly', bucket: 'layout' },
+  'justify-end': { token: 'justify:end', bucket: 'layout' },
+  'place-items-center': { token: 'place-center', bucket: 'layout' },
+  relative: { token: 'relative', bucket: 'layout' },
+  absolute: { token: 'absolute', bucket: 'layout' },
+  fixed: { token: 'fixed', bucket: 'layout' },
+  sticky: { token: 'sticky', bucket: 'layout' },
+  '@container': { token: 'container', bucket: 'layout' },
+
+  border: { token: 'border', bucket: 'surface' },
+  'border-t': { token: 'border-t', bucket: 'surface' },
+  'border-b': { token: 'border-b', bucket: 'surface' },
+  'border-0': { token: 'border:0', bucket: 'surface' },
+  'border-none': { token: 'border:none', bucket: 'surface' },
+  'divide-y': { token: 'divide-y', bucket: 'surface' },
+  'divide-x': { token: 'divide-x', bucket: 'surface' },
+  'aspect-square': { token: 'aspect:square', bucket: 'layout' },
+  'aspect-video': { token: 'aspect:video', bucket: 'layout' },
+  subgrid: { token: 'subgrid', bucket: 'layout' },
+  'object-cover': { token: 'cover', bucket: 'surface' },
+  'object-contain': { token: 'contain', bucket: 'surface' },
+  rounded: { token: 'radius:md', bucket: 'surface' },
+  'rounded-full': { token: 'pill', bucket: 'surface' },
+  shadow: { token: 'shadow:sm', bucket: 'surface' },
+  ring: { token: 'ring', bucket: 'surface' },
+  'ring-2': { token: 'ring', bucket: 'surface' },
+
+  italic: { token: 'italic', bucket: 'typography' },
+  uppercase: { token: 'uppercase', bucket: 'typography' },
+  lowercase: { token: 'lowercase', bucket: 'typography' },
+  capitalize: { token: 'capitalize', bucket: 'typography' },
+  underline: { token: 'underline', bucket: 'typography' },
+  'no-underline': { token: 'no-underline', bucket: 'typography' },
+  truncate: { token: 'truncate', bucket: 'typography' },
+  'whitespace-nowrap': { token: 'nowrap-text', bucket: 'typography' },
+  'whitespace-normal': { token: 'whitespace:normal', bucket: 'typography' },
+  'whitespace-pre': { token: 'whitespace:pre', bucket: 'typography' },
+  'whitespace-pre-line': { token: 'whitespace:pre-line', bucket: 'typography' },
+  'whitespace-pre-wrap': { token: 'pre', bucket: 'typography' },
+  'whitespace-break-spaces': { token: 'whitespace:break-spaces', bucket: 'typography' },
+  'break-all': { token: 'break-all', bucket: 'typography' },
+  'break-words': { token: 'break-words', bucket: 'typography' },
+  'break-keep': { token: 'break-keep', bucket: 'typography' },
+  'break-normal': { token: 'break-normal', bucket: 'typography' },
+  'text-balance': { token: 'balance', bucket: 'typography' },
+  'text-pretty': { token: 'pretty', bucket: 'typography' },
+  'tabular-nums': { token: 'tabular-nums', bucket: 'typography' },
+  'font-bold': { token: 'bold', bucket: 'typography' },
+  'font-semibold': { token: 'semibold', bucket: 'typography' },
+  'font-medium': { token: 'medium', bucket: 'typography' },
+  'font-mono': { token: 'mono', bucket: 'typography' },
+  'font-sans': { token: 'sans', bucket: 'typography' },
+
+  transition: { token: 'transition', bucket: 'effects' },
+  'transition-all': { token: 'transition', bucket: 'effects' },
+  'transition-colors': { token: 'transition', bucket: 'effects' },
+  'transition-transform': { token: 'transition', bucket: 'effects' },
+  'cursor-pointer': { token: 'pointer', bucket: 'effects' },
+  'cursor-not-allowed': { token: 'cursor:not-allowed', bucket: 'effects' },
+  'select-none': { token: 'no-select', bucket: 'effects' },
+  'pointer-events-none': { token: 'pointer:none', bucket: 'effects' },
+  'outline-none': { token: 'outline:none', bucket: 'effects' },
+  'resize-none': { token: 'resize:none', bucket: 'effects' },
+  'resize-y': { token: 'resize:y', bucket: 'effects' },
+  'resize-x': { token: 'resize:x', bucket: 'effects' },
+  resize: { token: 'resize:both', bucket: 'effects' },
+  isolate: { token: 'isolate', bucket: 'layout' },
+  'backdrop-blur': { token: 'backdrop:md', bucket: 'effects' },
+  'animate-spin': { token: 'animate:spin', bucket: 'effects' },
+  'animate-pulse': { token: 'animate:pulse', bucket: 'effects' },
+  'sr-only': { token: 'sr-only', bucket: 'layout' },
+  'not-sr-only': { token: 'not-sr-only', bucket: 'layout' },
+  'border-collapse': { token: 'border-collapse', bucket: 'layout' },
+  'border-separate': { token: 'border-separate', bucket: 'layout' },
+  'table-fixed': { token: 'table-fixed', bucket: 'layout' },
+  'table-auto': { token: 'table-auto', bucket: 'layout' },
+  'list-none': { token: 'list-none', bucket: 'typography' },
+  'appearance-none': { token: 'appearance:none', bucket: 'effects' },
+};
+
+const SPACE_LAYOUT_KEYS = new Set([
+  'gap',
+  'gap-x',
+  'gap-y',
+  'space-x',
+  'space-y',
+  'inset',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'z',
+]);
+
+const TW_TEXT_SIZES = new Set(['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl']);
+const TW_TEXT_ALIGNS = new Set(['left', 'center', 'right', 'justify']);
+
+function convertCoreTailwindToken(core: string): BucketedToken | null {
   // Arbitrary bracket property e.g. `[grid-template-columns:1fr_2fr]`
   if (core.startsWith('[') && core.endsWith(']')) {
     return { token: core, bucket: 'layout' };
   }
 
-  // Exact single-token mappings
-  const exactMap: Record<
-    string,
-    { token: string; bucket: 'layout' | 'surface' | 'typography' | 'effects' }
-  > = {
-    flex: { token: 'row', bucket: 'layout' },
-    'flex-row': { token: 'row', bucket: 'layout' },
-    'inline-flex': { token: 'inline-row', bucket: 'layout' },
-    'flex-col': { token: 'col', bucket: 'layout' },
-    'flex-wrap': { token: 'wrap', bucket: 'layout' },
-    'flex-nowrap': { token: 'nowrap', bucket: 'layout' },
-    'flex-1': { token: 'grow', bucket: 'layout' },
-    grow: { token: 'grow', bucket: 'layout' },
-    'shrink-0': { token: 'shrink:0', bucket: 'layout' },
-    grid: { token: 'grid', bucket: 'layout' },
-    'inline-grid': { token: 'inline-grid', bucket: 'layout' },
-    block: { token: 'block', bucket: 'layout' },
-    'inline-block': { token: 'inline-block', bucket: 'layout' },
-    hidden: { token: 'hidden', bucket: 'layout' },
-    'items-center': { token: 'center', bucket: 'layout' },
-    'items-start': { token: 'start', bucket: 'layout' },
-    'items-end': { token: 'end', bucket: 'layout' },
-    'items-stretch': { token: 'stretch', bucket: 'layout' },
-    'justify-center': { token: 'justify:center', bucket: 'layout' },
-    'justify-between': { token: 'between', bucket: 'layout' },
-    'justify-around': { token: 'around', bucket: 'layout' },
-    'justify-evenly': { token: 'evenly', bucket: 'layout' },
-    'justify-end': { token: 'justify:end', bucket: 'layout' },
-    'place-items-center': { token: 'place-center', bucket: 'layout' },
-    relative: { token: 'relative', bucket: 'layout' },
-    absolute: { token: 'absolute', bucket: 'layout' },
-    fixed: { token: 'fixed', bucket: 'layout' },
-    sticky: { token: 'sticky', bucket: 'layout' },
-    '@container': { token: 'container', bucket: 'layout' },
-
-    border: { token: 'border', bucket: 'surface' },
-    'border-t': { token: 'border-t', bucket: 'surface' },
-    'border-b': { token: 'border-b', bucket: 'surface' },
-    'border-0': { token: 'border:0', bucket: 'surface' },
-    'border-none': { token: 'border:none', bucket: 'surface' },
-    'divide-y': { token: 'divide-y', bucket: 'surface' },
-    'divide-x': { token: 'divide-x', bucket: 'surface' },
-    'aspect-square': { token: 'aspect:square', bucket: 'layout' },
-    'aspect-video': { token: 'aspect:video', bucket: 'layout' },
-    subgrid: { token: 'subgrid', bucket: 'layout' },
-    'object-cover': { token: 'cover', bucket: 'surface' },
-    'object-contain': { token: 'contain', bucket: 'surface' },
-    rounded: { token: 'radius:md', bucket: 'surface' },
-    'rounded-full': { token: 'pill', bucket: 'surface' },
-    shadow: { token: 'shadow:sm', bucket: 'surface' },
-    ring: { token: 'ring', bucket: 'surface' },
-    'ring-2': { token: 'ring', bucket: 'surface' },
-
-    italic: { token: 'italic', bucket: 'typography' },
-    uppercase: { token: 'uppercase', bucket: 'typography' },
-    lowercase: { token: 'lowercase', bucket: 'typography' },
-    capitalize: { token: 'capitalize', bucket: 'typography' },
-    underline: { token: 'underline', bucket: 'typography' },
-    'no-underline': { token: 'no-underline', bucket: 'typography' },
-    truncate: { token: 'truncate', bucket: 'typography' },
-    'whitespace-nowrap': { token: 'nowrap-text', bucket: 'typography' },
-    'whitespace-normal': { token: 'whitespace:normal', bucket: 'typography' },
-    'whitespace-pre': { token: 'whitespace:pre', bucket: 'typography' },
-    'whitespace-pre-line': { token: 'whitespace:pre-line', bucket: 'typography' },
-    'whitespace-pre-wrap': { token: 'pre', bucket: 'typography' },
-    'whitespace-break-spaces': { token: 'whitespace:break-spaces', bucket: 'typography' },
-    'break-all': { token: 'break-all', bucket: 'typography' },
-    'break-words': { token: 'break-words', bucket: 'typography' },
-    'break-keep': { token: 'break-keep', bucket: 'typography' },
-    'break-normal': { token: 'break-normal', bucket: 'typography' },
-    'text-balance': { token: 'balance', bucket: 'typography' },
-    'text-pretty': { token: 'pretty', bucket: 'typography' },
-    'tabular-nums': { token: 'tabular-nums', bucket: 'typography' },
-    'font-bold': { token: 'bold', bucket: 'typography' },
-    'font-semibold': { token: 'semibold', bucket: 'typography' },
-    'font-medium': { token: 'medium', bucket: 'typography' },
-    'font-mono': { token: 'mono', bucket: 'typography' },
-    'font-sans': { token: 'sans', bucket: 'typography' },
-
-    transition: { token: 'transition', bucket: 'effects' },
-    'transition-all': { token: 'transition', bucket: 'effects' },
-    'transition-colors': { token: 'transition', bucket: 'effects' },
-    'transition-transform': { token: 'transition', bucket: 'effects' },
-    'cursor-pointer': { token: 'pointer', bucket: 'effects' },
-    'cursor-not-allowed': { token: 'cursor:not-allowed', bucket: 'effects' },
-    'select-none': { token: 'no-select', bucket: 'effects' },
-    'pointer-events-none': { token: 'pointer:none', bucket: 'effects' },
-    'outline-none': { token: 'outline:none', bucket: 'effects' },
-    'resize-none': { token: 'resize:none', bucket: 'effects' },
-    'resize-y': { token: 'resize:y', bucket: 'effects' },
-    'resize-x': { token: 'resize:x', bucket: 'effects' },
-    resize: { token: 'resize:both', bucket: 'effects' },
-    isolate: { token: 'isolate', bucket: 'layout' },
-    'backdrop-blur': { token: 'backdrop:md', bucket: 'effects' },
-    'animate-spin': { token: 'animate:spin', bucket: 'effects' },
-    'animate-pulse': { token: 'animate:pulse', bucket: 'effects' },
-    'sr-only': { token: 'sr-only', bucket: 'layout' },
-    'not-sr-only': { token: 'not-sr-only', bucket: 'layout' },
-    'border-collapse': { token: 'border-collapse', bucket: 'layout' },
-    'border-separate': { token: 'border-separate', bucket: 'layout' },
-    'table-fixed': { token: 'table-fixed', bucket: 'layout' },
-    'table-auto': { token: 'table-auto', bucket: 'layout' },
-    'list-none': { token: 'list-none', bucket: 'typography' },
-    'appearance-none': { token: 'appearance:none', bucket: 'effects' },
-  };
-
-  if (exactMap[core]) return exactMap[core];
+  const exact = EXACT_TW_MAP[core];
+  if (exact) return exact;
 
   // Hover lift patterns e.g. `-translate-y-0.5`, `-translate-y-1`
   if (/^-translate-y-/.test(core)) {
@@ -256,21 +270,7 @@ function convertCoreTailwindToken(
       );
     if (isValidScale) {
       const cleanVal = isBracket ? rawVal.slice(1, -1) : rawVal;
-      const bucket = [
-        'gap',
-        'gap-x',
-        'gap-y',
-        'space-x',
-        'space-y',
-        'inset',
-        'top',
-        'right',
-        'bottom',
-        'left',
-        'z',
-      ].includes(k)
-        ? 'layout'
-        : 'surface';
+      const bucket = SPACE_LAYOUT_KEYS.has(k) ? 'layout' : 'surface';
       return { token: `${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
     }
   }
@@ -281,23 +281,32 @@ function convertCoreTailwindToken(
   );
   if (propMatch) {
     const [, k, v] = propMatch;
-    if (k === 'rounded' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full|\[.+\])$/.test(v)) {
-      return { token: `radius:${v}`, bucket: 'surface' };
+    const isBracket = v.startsWith('[') && v.endsWith(']');
+    const cleanV = isBracket ? v.slice(1, -1) : v;
+    if (k === 'rounded' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full)$/.test(v))) {
+      return { token: `radius:${cleanV}`, bucket: 'surface' };
     }
-    if (k === 'shadow' && /^(?:none|2xs|xs|sm|md|lg|xl|2xl|inner|\[.+\])$/.test(v)) {
-      return { token: `shadow:${v}`, bucket: 'surface' };
+    if (k === 'shadow') {
+      if (isBracket) return { token: `[box-shadow:${cleanV}]`, bucket: 'surface' };
+      if (v === '2xs') return { token: 'shadow:xs', bucket: 'surface' };
+      if (v === 'inner') {
+        return { token: '[box-shadow:inset_0_2px_4px_0_rgb(0_0_0/0.15)]', bucket: 'surface' };
+      }
+      if (/^(?:none|xs|sm|md|lg|xl|2xl|glow)$/.test(v)) {
+        return { token: `shadow:${v}`, bucket: 'surface' };
+      }
     }
-    if (k === 'backdrop-blur' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|\[.+\])$/.test(v)) {
-      return { token: `backdrop:${v}`, bucket: 'effects' };
+    if (k === 'backdrop-blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
+      return { token: `backdrop:${cleanV}`, bucket: 'effects' };
     }
-    if (k === 'blur' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|\[.+\])$/.test(v)) {
-      return { token: `blur:${v}`, bucket: 'effects' };
+    if (k === 'blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
+      return { token: `blur:${cleanV}`, bucket: 'effects' };
     }
-    if (k === 'leading' && /^(?:none|tight|snug|normal|relaxed|loose|\d+|\[.+\])$/.test(v)) {
-      return { token: `leading:${v}`, bucket: 'typography' };
+    if (k === 'leading' && (isBracket || /^(?:none|tight|snug|normal|relaxed|loose|\d+)$/.test(v))) {
+      return { token: `leading:${cleanV}`, bucket: 'typography' };
     }
-    if (k === 'tracking' && /^(?:tighter|tight|normal|wide|wider|widest|\[.+\])$/.test(v)) {
-      return { token: `tracking:${v}`, bucket: 'typography' };
+    if (k === 'tracking' && (isBracket || /^(?:tighter|tight|normal|wide|wider|widest)$/.test(v))) {
+      return { token: `tracking:${cleanV}`, bucket: 'typography' };
     }
     if (k === 'line-clamp' && /^(?:none|\d+)$/.test(v)) {
       return { token: `line-clamp:${v}`, bucket: 'typography' };
@@ -305,18 +314,15 @@ function convertCoreTailwindToken(
     if (k.startsWith('overflow') && /^(?:auto|hidden|clip|visible|scroll)$/.test(v)) {
       return { token: `${k}:${v}`, bucket: 'layout' };
     }
-    if ((k === 'opacity' || k === 'duration' || k === 'delay') && /^(?:\d+|\[.+\])$/.test(v)) {
-      return { token: `${k}:${v}`, bucket: 'effects' };
+    if ((k === 'opacity' || k === 'duration' || k === 'delay') && (isBracket || /^\d+$/.test(v))) {
+      return { token: `${k}:${cleanV}`, bucket: 'effects' };
     }
   }
 
   // Text size, alignment, or color
   if (core.startsWith('text-')) {
     const rest = core.slice('text-'.length);
-    if (['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl'].includes(rest)) {
-      return { token: `text:${rest}`, bucket: 'typography' };
-    }
-    if (['left', 'center', 'right', 'justify'].includes(rest)) {
+    if (TW_TEXT_SIZES.has(rest) || TW_TEXT_ALIGNS.has(rest)) {
       return { token: `text:${rest}`, bucket: 'typography' };
     }
     const mapped = mapTailwindColor(rest, 'text');
@@ -368,11 +374,6 @@ function convertCoreTailwindToken(
     const rest = core.slice('caret-'.length);
     const mapped = mapTailwindColor(rest, 'border');
     return mapped ? { token: `caret:${mapped}`, bucket: 'effects' } : null;
-  }
-
-  // Focus outline noise stripped cleanly when ring is used
-  if (core.startsWith('outline-') || core.startsWith('from-') || core.startsWith('via-') || core.startsWith('to-')) {
-    return null;
   }
 
   return null;
@@ -442,7 +443,9 @@ export function fromTailwind(classString: string): TailwindConversionResult {
       if (colonIdx > 0 && !token.startsWith('[')) {
         const p = token.slice(0, colonIdx);
         const rest = token.slice(colonIdx + 1);
-        if (['sm', 'md', 'lg', 'xl', '2xl', 'dark', 'light'].includes(p)) {
+        if (
+          ['sm', 'md', 'lg', 'xl', '2xl', 'dark', 'light', 'print', 'motion-safe', 'motion-reduce'].includes(p)
+        ) {
           prefixes.push(`@${p}`);
           token = rest;
           scanning = true;
@@ -451,7 +454,27 @@ export function fromTailwind(classString: string): TailwindConversionResult {
           token = rest;
           scanning = true;
         } else if (
-          ['hover', 'active', 'disabled', 'open', 'checked', 'group-hover', 'focus-within'].includes(p)
+          [
+            'hover',
+            'active',
+            'disabled',
+            'open',
+            'checked',
+            'first',
+            'last',
+            'odd',
+            'even',
+            'empty',
+            'placeholder',
+            'invalid',
+            'group-hover',
+            'group-focus',
+            'group-open',
+            'peer-checked',
+            'peer-invalid',
+            'peer-focus',
+            'focus-within',
+          ].includes(p)
         ) {
           prefixes.push(p);
           token = rest;

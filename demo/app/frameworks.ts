@@ -216,37 +216,42 @@ export function mountFrameworkHub(
   const codeEl = container.querySelector<HTMLElement>('#fw-code')!;
   const copyBtn = container.querySelector<HTMLButtonElement>('#fw-copy')!;
 
+  tabsEl.innerHTML = FRAMEWORK_GUIDES.map(
+    (g) => `
+      <button
+        type="button"
+        role="tab"
+        data-fw="${g.id}"
+        data-sf="tab-pill"
+        aria-selected="${g.id === active.id}"
+      >
+        ${g.name}
+      </button>
+    `
+  ).join('');
+
+  const fwTabButtons = Array.from(tabsEl.querySelectorAll<HTMLButtonElement>('button[data-fw]'));
+
   const render = () => {
-    tabsEl.innerHTML = FRAMEWORK_GUIDES.map(
-      (g) => `
-        <button
-          type="button"
-          role="tab"
-          data-fw="${g.id}"
-          data-sf="tab-pill"
-          aria-selected="${g.id === active.id}"
-        >
-          ${g.name}
-        </button>
-      `
-    ).join('');
-
-    tabsEl.querySelectorAll<HTMLButtonElement>('button[data-fw]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const found = FRAMEWORK_GUIDES.find((g) => g.id === btn.dataset.fw);
-        if (found) {
-          active = found;
-          render();
-        }
-      });
+    fwTabButtons.forEach((btn) => {
+      btn.setAttribute('aria-selected', String(btn.dataset.fw === active.id));
     });
-
     badgeEl.textContent = active.badge;
     titleEl.textContent = active.name;
     summaryEl.textContent = active.summary;
     fileEl.textContent = active.filename;
     codeEl.innerHTML = highlightStarfallCode(active.code);
   };
+
+  fwTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const found = FRAMEWORK_GUIDES.find((g) => g.id === btn.dataset.fw);
+      if (found) {
+        active = found;
+        render();
+      }
+    });
+  });
 
   copyBtn.addEventListener('click', () => {
     onCopy(active.code, `${active.name} snippet`);
