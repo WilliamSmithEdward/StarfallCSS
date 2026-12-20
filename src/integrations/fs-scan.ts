@@ -169,8 +169,14 @@ export function writeStarfallTypesIfChanged(
   const relPath = typeof dtsOption === 'string' ? dtsOption : 'starfall-env.d.ts';
   const outPath = path.resolve(rootDir, relPath);
   const typegen = generateStarfallTypes(templateSource, { attribute });
-  if (fs.existsSync(outPath) && fs.readFileSync(outPath, 'utf8') === typegen.dts) {
-    return typegen;
+  try {
+    if (fs.readFileSync(outPath, 'utf8') === typegen.dts) {
+      return typegen;
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
+    }
   }
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, typegen.dts, 'utf8');

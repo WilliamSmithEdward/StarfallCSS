@@ -38,7 +38,7 @@ export interface StarfallTypegenResult {
 
 function formatUnion(values: string[]): string {
   if (values.length === 0) return 'never';
-  return values.map((v) => `'${v.replace(/'/g, "\\'")}'`).join(' | ');
+  return values.map((v) => `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(' | ');
 }
 
 function normalizeSlotToken(rawTarget: string): string[] {
