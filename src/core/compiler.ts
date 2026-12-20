@@ -1294,8 +1294,8 @@ export function compileStarfall(
       );
       if (!baseTpl) continue;
       const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
-      const paramOverrides: ParamScope = Object.create(null);
-      const varOverrides: Record<string, string> = Object.create(null);
+      const paramMap = new Map<string, string>();
+      const varMap = new Map<string, string>();
 
       rawArgs.forEach((arg, idx) => {
         const trimmedArg = arg.trim();
@@ -1305,18 +1305,21 @@ export function compileStarfall(
           if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
           const val = kv[2].trim();
           if (key in baseTpl.vars && !(key in baseTpl.params)) {
-            varOverrides[key] = val;
+            varMap.set(key, val);
           } else {
-            paramOverrides[key] = val;
-            if (key in baseTpl.vars) varOverrides[key] = val;
+            paramMap.set(key, val);
+            if (key in baseTpl.vars) varMap.set(key, val);
           }
         } else if (baseTpl.paramOrder[idx]) {
           const paramKey = baseTpl.paramOrder[idx];
           if (paramKey !== '__proto__' && paramKey !== 'constructor' && paramKey !== 'prototype') {
-            paramOverrides[paramKey] = trimmedArg;
+            paramMap.set(paramKey, trimmedArg);
           }
         }
       });
+
+      const paramOverrides: ParamScope = Object.fromEntries(paramMap);
+      const varOverrides: Record<string, string> = Object.fromEntries(varMap);
 
       emitResolvedTemplateForSelector(
         baseTpl,
