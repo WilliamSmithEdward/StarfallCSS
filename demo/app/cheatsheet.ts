@@ -525,9 +525,9 @@ export function mountCheatSheet(
           data-sf="glass-panel | !p:4 gap:1.5 align:left cursor:pointer hover:border:primary/50"
           title="Click to copy syntax"
         >
-          <div data-sf="row between center gap:2 w:full">
-            <code data-sf="font:mono text:xs font:bold text:primary">${escapeHtml(item.syntax)}</code>
-            <span data-sf="text:xs text:subtle">${escapeHtml(item.category)}</span>
+          <div data-sf="row wrap between center gap:2 w:full min-w:0">
+            <code data-sf="font:mono text:xs font:bold text:primary break-words min-w:0">${escapeHtml(item.syntax)}</code>
+            <span data-sf="text:xs text:subtle shrink:0">${escapeHtml(item.category)}</span>
           </div>
           <code data-sf="font:mono text:xs text:accent truncate w:full">${escapeHtml(item.output)}</code>
           <span data-sf="text:xs text:muted">${escapeHtml(item.note)}</span>

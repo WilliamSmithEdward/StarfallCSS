@@ -23,7 +23,7 @@
     <div class="sf-site-shell">
       <!-- Sticky Top Navigation (100% styled via Starfall data-sf!) -->
       <header data-sf="site-header">
-        <div data-sf="row nowrap between center gap:2 w:full max-w:92rem mx:auto px:4 @md:px:6 py:3">
+        <div data-sf="row nowrap between center gap:2 w:full max-w:92rem mx:auto px:3 @md:px:6 py:3">
           <a
             id="site-logo-trigger"
             href="#"
@@ -38,7 +38,7 @@
               data-sf="transition group-hover:rotate:12"
             />
             <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
-            <span data-sf="badge primary | !px:2 !py:0.5">v1.0</span>
+            <span data-sf="badge primary | !px:2 !py:0.5 hidden @sm:inline-row">v1.0</span>
           </a>
 
           <nav data-sf="hidden @lg:row center gap:0.5" aria-label="Primary sections">
@@ -60,7 +60,7 @@
               title="Open Command & Syntax Palette (Ctrl+K / Cmd+K)"
             >
               <span>Search</span>
-              <kbd data-sf="px:1.5 py:0.5 radius:xs bg:surface-3 mono text:xs text:muted">Ctrl K</kbd>
+              <kbd data-sf="hidden @sm:inline-block px:1.5 py:0.5 radius:xs bg:surface-3 mono text:xs text:muted">Ctrl K</kbd>
             </button>
             <button
               id="site-xray-toggle"
@@ -184,7 +184,7 @@
 
               <div data-sf="row wrap between center gap:2 p:3 radius:xl bg:bg/65 border">
                 <span data-sf="text:xs font:semibold text:muted">Live Spring DOM Attribute:</span>
-                <code id="hero-spotlight-attr" data-sf="font:mono text:xs text:accent tabular-nums">
+                <code id="hero-spotlight-attr" data-sf="font:mono text:xs text:accent tabular-nums break-words min-w:0 max-w:full">
                   data-sf="spotlight-card | $mx:280.0px $my:120.0px"
                 </code>
               </div>
@@ -192,11 +192,11 @@
 
             <!-- Hero Interactive 2: Single-Element Instant Morph Machine -->
             <div id="hero-morph-panel" data-sf="glass-panel | justify:between @lg:span:5">
-              <div data-sf="row nowrap between center gap:2 min-w:0">
+              <div data-sf="row wrap between center gap:2 min-w:0">
                 <span data-sf="text:xs font:bold uppercase tracking:wider text:primary whitespace:nowrap shrink:0">
                   One Element, 4 Personalities
                 </span>
-                <code id="hero-morph-layers" data-sf="badge accent | mono !text:xs truncate min-w:0">sf.templates + sf.variants</code>
+                <code id="hero-morph-layers" data-sf="badge accent | mono !text:11px @sm:!text:xs !px:2.5 @sm:!px:3 !shrink:1 min-w:0 max-w:full truncate">sf.templates + sf.variants</code>
               </div>
 
               <div data-sf="middle px:3 radius:xl bg:bg/60 border h:28 shrink:0">
@@ -267,11 +267,11 @@
               <span data-sf="text:xs text:muted leading:tight">Deterministic<br />@layer Tiers</span>
             </div>
             <div data-sf="row center gap:3 px:2">
-              <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums">120fps</strong>
+              <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums nowrap-text">120fps</strong>
               <span data-sf="text:xs text:muted leading:tight">Built-In Spring<br />&amp; Proxy Helpers</span>
             </div>
             <div data-sf="row center gap:3 px:2">
-              <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums">1-Line</strong>
+              <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums nowrap-text">1-Line</strong>
               <span data-sf="text:xs text:muted leading:tight">@import "starfall:ui"<br />Starter Kit</span>
             </div>
           </div>

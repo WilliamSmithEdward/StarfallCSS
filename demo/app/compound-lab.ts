@@ -339,7 +339,7 @@ export function mountCompoundLab(
 
   container.innerHTML = `
     <div data-sf="grid cols:1 @lg:cols:12 gap:5">
-      <div data-sf="col gap:4 @lg:span:7">
+      <div data-sf="col gap:4 @lg:span:7 min-w:0">
         <div data-sf="glass-panel | gap:3.5">
           <div data-sf="row wrap between center gap:2">
             <div id="cl-specimen-switcher" data-sf="row wrap gap:1.5" role="tablist" aria-label="Compound component specimens"></div>
@@ -361,21 +361,21 @@ export function mountCompoundLab(
           <div data-sf="col gap:1.5 p:3 radius:xl bg:bg/65 border">
             <div data-sf="row wrap between center gap:2">
               <span data-sf="text:xs font:semibold text:muted">Root Component Attribute:</span>
-              <code id="cl-root-attr" data-sf="mono text:xs text:primary"></code>
+              <code id="cl-root-attr" data-sf="mono text:xs text:primary break-words min-w:0 max-w:full"></code>
             </div>
             <div data-sf="row wrap between center gap:2">
               <span data-sf="text:xs font:semibold text:muted">Scoped Inner Slot Attribute:</span>
-              <code id="cl-slot-attr" data-sf="mono text:xs text:accent"></code>
+              <code id="cl-slot-attr" data-sf="mono text:xs text:accent break-words min-w:0 max-w:full"></code>
             </div>
           </div>
         </div>
       </div>
 
-      <div data-sf="col gap:4 @lg:span:5">
+      <div data-sf="col gap:4 @lg:span:5 min-w:0">
         <div data-sf="code-window | h:full">
           <header>
-            <div id="cl-tabs" data-sf="row nowrap center gap:1 overflow-x:auto scrollbar:none" role="tablist" aria-label="Typegen and source views"></div>
-            <button id="cl-copy-btn" type="button" data-sf="btn xs ghost">Copy .sf.css</button>
+            <div id="cl-tabs" data-sf="row wrap center gap:1 min-w:0 max-w:full" role="tablist" aria-label="Typegen and source views"></div>
+            <button id="cl-copy-btn" type="button" data-sf="btn xs ghost | shrink:0">Copy .sf.css</button>
           </header>
 
           <div id="cl-tab-body" data-sf="p:4 col gap:3.5"></div>
