@@ -2,7 +2,7 @@
 
 Welcome to **StarfallCSS** ("Twig for CSS").
 
-By the end of this 9-chapter walkthrough (about 10 minutes), you will go from styling your first HTML element with zero CSS files to architecting reusable, multi-part, reactive, type-checked design systems across any framework.
+By the end of this 10-chapter walkthrough (about 12 minutes), you will go from styling your first HTML element with zero CSS files to architecting reusable, multi-part, reactive, mobile-hardened, type-checked design systems across any framework.
 
 > **Prefer learning interactively?** Try every chapter live in your browser in the **[Interactive Starfall Studio & Tutorial](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**.
 
@@ -19,6 +19,7 @@ By the end of this 9-chapter walkthrough (about 10 minutes), you will go from st
 7. [Chapter 7: Reactive `@vars`, Typed `sf.create()` Recipes, and 120fps Spring Motion](#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)
 8. [Chapter 8: Modals, Toasts & Tooltips (`ui-dialog`, `ui-toast`, `ui-tooltip`)](#chapter-8-modals-toasts--tooltips-ui-dialog-ui-toast-ui-tooltip)
 9. [Chapter 9: Scaling in Production (Multi-File `@import`, `.d.ts` Types, CLI & Tailwind Migration)](#chapter-9-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)
+10. [Chapter 10: Mobile, Tablet & iOS Safari Polish](#chapter-10-mobile-tablet--ios-safari-polish)
 
 ---
 
@@ -730,6 +731,60 @@ You can also run migrations, inspections, or typo repairs programmatically from 
 - `tailwindToTemplate('my-card', classString)` -> refactors utility soup into a clean `@template` with `@block layout`, `@block surface`, `@block typography`, and `@block interactions`.
 - `explainStarfall(attrString, sfSource)` -> returns per-token `@layer` classification and typo suggestions.
 - `fixStarfallAttribute(attrString, sfSource)` -> auto-repairs unambiguous typo tokens (including inside grouped `hover:(...)` modifiers).
+
+---
+
+## Chapter 10: Mobile, Tablet & iOS Safari Polish
+
+Desktop layouts often look great until you open them on a `390px` iPhone or `768px` iPad Portrait. StarfallCSS makes mobile hardening concise and predictable:
+
+### 1. Zero Horizontal Scroll & Grid Blowout Guards
+
+CSS Grid items default to `min-width: auto`, so a single long `<code>` snippet or horizontally scrollable tab strip can push a grid column past `390px` on iPhone Safari. Guard your root document and panels once in your `.sf.css`:
+
+```css
+html, body {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  scroll-padding-top: 72px;
+}
+
+[data-sf*="grid"] > * {
+  min-width: 0;
+}
+
+@template app-panel extends ui-card {
+  min-width: 0;
+  max-width: 100%;
+}
+```
+
+### 2. Shrinkable Badges, Tablet Grids & Compact Mobile Headers
+
+- **Badges inside card headers:** `ui-badge` uses `nowrap-text shrink:0` by default. Add `!shrink:1 min-w:0 max-w:full truncate` on badges placed next to titles so they never crowd or overflow the right card border.
+- **iPad (`768px`) card grids:** Prefer `cols:1 @lg:cols:3` (or `cols:1 @md:cols:2 @lg:cols:3`) instead of `@md:cols:3` when cards contain button groups or form controls.
+- **Compact mobile top bars:** Hide non-essential badges (`hidden @sm:inline-row`) and shortcut keycaps (`hidden @sm:inline-block`) below `640px`.
+
+```html
+<!-- Fixed iOS-safe header (never slides down on top rubber-band overscroll) -->
+<header data-sf="fixed top:0 left:0 right:0 z:50 bg:surface/85 border-b">
+  <div data-sf="row nowrap between center gap:2 px:3 @md:px:6 py:3">
+    <a href="#" data-sf="row center gap:2 bold no-underline text:fg shrink:0">
+      <span>Starfall</span>
+      <span data-sf="ui-badge primary | hidden @sm:inline-row">v1.0</span>
+    </a>
+    <button type="button" data-sf="ui-btn xs ghost">
+      <span>Search</span>
+      <kbd data-sf="ui-kbd | hidden @sm:inline-block">Ctrl K</kbd>
+    </button>
+  </div>
+</header>
+```
+
+### 3. iOS Safari Canvas & Touch-Tap Springs
+
+- **Fixed full-viewport backgrounds/canvases:** Use `height: 100vh; height: 100lvh;` and ignore same-width vertical-only `resize` ticks (`< 160px`) so collapsing the iOS Safari toolbar during scroll never clears or flickers your canvas.
+- **Touch-friendly `sf.pointer()`:** Never set `touch-action: none` on large interactive hero cards (it blocks vertical scrolling). `sf.pointer(card)` binds `pointerdown` and ignores synthetic touch `pointerleave`, so tapping anywhere on iOS smoothly glides the spring aurora without fighting page scroll.
 
 ---
 
