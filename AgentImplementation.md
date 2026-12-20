@@ -296,11 +296,14 @@ Always check `starfall:ui` before writing custom base components from scratch. E
 
 | Template | Variants | `@slot` Targets | Notes |
 | --- | --- | --- | --- |
-| `ui-btn` | `primary`, `accent`, `ghost`, `outline`, `danger`, `sm`, `lg` | None | Built-in `hover`, `active`, `disabled`, and `aria-busy="true"` states |
+| `ui-btn` | `primary`, `accent`, `ghost`, `outline`, `danger`, `xs`, `sm`, `lg`, `icon` | None | Built-in `hover`, `active`, `disabled`, and `aria-busy="true"` states |
 | `ui-card(pad, radius)` | `glass`, `interactive` | `header`, `footer` | Exposes `layout`, `surface`, and `motion` blocks |
 | `ui-spotlight` | Inherits `ui-card` | `header`, `footer` | Cursor-tracking oklab beam via `@vars { $mx; $my; }` + `sf.pointer(el)` |
 | `ui-badge` | `primary`, `accent`, `success`, `warning`, `danger` | None | `nowrap-text shrink:0` pill chip |
 | `ui-input` | None | None | Focus ring + automatic `aria-invalid="true"` danger state |
+| `ui-select` | Inherits `ui-input` | None | Styled native `<select>` with custom chevron |
+| `ui-textarea` | Inherits `ui-input` | None | Styled resizable `<textarea>` |
+| `ui-checkbox` | None | None | Pure-CSS accessible checkbox with animated checkmark |
 | `ui-table` | `striped`, `compact` | `th`, `td`, `tbody tr:hover td` | Donut-scoped table styling on `<table data-sf="ui-table">` (`0` bytes when unused) |
 | `ui-progress` | `sm`, `lg`, `success`, `warning`, `danger` | `bar` | Reactive `@vars { $value: 50%; }` progress bar (`data-sf="ui-progress | $value:78%"`) |
 | `ui-accordion` | None | `summary` / `trigger`, `chevron`, `panel` | Works on native `<details data-sf="ui-accordion">` with `0` JS, or `aria-expanded` |
@@ -309,7 +312,10 @@ Always check `starfall:ui` before writing custom base components from scratch. E
 | `ui-avatar` | `sm`, `lg`, `ring` | None | Circular monogram or avatar frame |
 | `ui-switch` | None | None | Pure-CSS accessible toggle switch (`<input type="checkbox" role="switch" data-sf="ui-switch">`) |
 | `ui-popover` | None | None | Native HTML5 `[popover]` card with smooth `@starting-style` entrance (`0` JS) |
-| `ui-dialog` | None | `header`, `body`, `footer` | Native HTML5 `<dialog>` modal with frosted `::backdrop` and `@starting-style` entrance |
+| `ui-dialog` | `sm`, `lg`, `xl`, `full`, `drawer`, `sheet`, `glass`, `danger` | `header`, `body`, `footer` | Native `<dialog>` modal/drawer/sheet with scrollable `@body`, frosted `::backdrop`, `@state busy`, and `@starting-style` motion |
+| `ui-toast-stack` | `top-right`, `top-center`, `bottom-center`, `bottom-left` | None | Fixed viewport toast stack container (default `bottom-right`; auto-extracted by `sf.toast()`) |
+| `ui-toast` | `glass`, `primary`, `success`, `warning`, `danger` | `icon`, `title`, `body`, `action`, `close` | Stacked notification card with `@starting-style` entrance and smooth close transition |
+| `ui-tooltip` | `bottom`, `left`, `right`, `tip-accent`, `rich` | None | Zero-JS hover/focus tooltip (`data-tooltip="..."`) plus programmatic `[data-tooltip-open="true"]` via `sf.tooltip()` |
 | `ui-prose` | None | `h1..h4`, `p`, `ul`, `ol`, `a`, `blockquote`, `code` | Styles rendered Markdown/CMS content from one parent attribute |
 | `ui-skeleton` | None | None | Animated `sf-shimmer` loading placeholder |
 | `ui-kbd` | None | None | Keyboard shortcut keycap |
@@ -364,6 +370,13 @@ const scroll = sf.scroll(progressBarEl, { mode: 'page', bindWidth: true });
 const spring = sf.spring(el, { $rx: 0 }, { stiffness: 180, damping: 16, units: { $rx: 'deg' } });
 await sf.morph(() => renderNextView());
 sf.stagger('.bento-item', 'animate:rise', { stepMs: 65 });
+
+// 6. One-line modals, pause-on-hover toasts, and event-driven tooltips (auto-extracted by build!)
+const modal = sf.dialog(dialogEl);
+const choice = await modal.open(); // resolves with dialog.returnValue
+sf.toast({ title: 'Saved', tone: 'success', action: { label: 'Undo', onClick: undo } });
+await sf.toast.promise(save(), { loading: 'Saving...', success: 'Saved!', error: 'Failed' });
+sf.tooltip(copyBtn, 'Copied!', { duration: 1600, accent: true });
 ```
 
 ### Migrating Existing Tailwind Markup Programmatically or via CLI
