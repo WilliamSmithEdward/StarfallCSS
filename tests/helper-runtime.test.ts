@@ -527,9 +527,15 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
 
     modal.close('confirmed');
     expect(await pending).toBe('confirmed');
-    modal.destroy();
 
-    const tipAttrs = new Map<string, string>([['data-sf', 'ui-btn sm']]);
+    // Re-opening clears stale returnValue and destroy() resolves pending open() cleanly
+    const secondOpen = modal.open();
+    expect(modal.open()).toBe(secondOpen);
+    expect(mockDialog.returnValue).toBe('');
+    modal.destroy();
+    expect(await secondOpen).toBe('');
+
+    const tipAttrs = new Map<string, string>([['data-sf', 'ui-btn primary sm']]);
     const mockBtn = {
       getAttribute: (k: string) => tipAttrs.get(k) ?? null,
       setAttribute: (k: string, v: string) => tipAttrs.set(k, v),
@@ -539,9 +545,12 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     const tip = sf.tooltip(mockBtn, 'Copied!', { placement: 'bottom', accent: true, duration: 0 });
     expect(tipAttrs.get('data-tooltip')).toBe('Copied!');
     expect(tipAttrs.get('data-tooltip-open')).toBe('true');
+    expect(tipAttrs.get('data-tooltip-tone')).toBe('accent');
     expect(tipAttrs.get('data-sf')).toContain('ui-tooltip');
     expect(tipAttrs.get('data-sf')).toContain('bottom');
-    expect(tipAttrs.get('data-sf')).toContain('accent');
+    // Must NOT add or strip `accent` on host button's data-sf!
+    expect(tipAttrs.get('data-sf')).not.toContain('accent');
+    expect(tipAttrs.get('data-sf')).toContain('primary');
     tip.update('Saved!');
     expect(tipAttrs.get('data-tooltip')).toBe('Saved!');
     tip.hide();
