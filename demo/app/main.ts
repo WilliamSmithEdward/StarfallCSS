@@ -111,8 +111,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     }
   };
 
-  const renderMoodButtons = () => {
-    if (!moodStrip) return;
+  if (moodStrip) {
     moodStrip.innerHTML = SITE_MOODS.map(
       (m) => `
         <button
@@ -129,14 +128,20 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
       `
     ).join('');
 
+    moodStrip.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-mood]');
+      if (btn?.dataset.mood) setMoodById(btn.dataset.mood);
+    });
+  }
+
+  const renderMoodButtons = () => {
+    if (!moodStrip) return;
     moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.mood) setMoodById(btn.dataset.mood);
-      });
+      const selected = String(btn.dataset.mood === activeMood.id);
+      btn.setAttribute('aria-checked', selected);
+      btn.setAttribute('aria-selected', selected);
     });
   };
-
-  renderMoodButtons();
 
   // 2. Hero 1-Line Spring-Physics Cursor-Tracking Aurora Spotlight Card
   const spotlightCard = document.getElementById('hero-spotlight-card');
@@ -159,18 +164,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
   let activeRecipeIdx = 0;
   let userTouchedMorph = false;
 
-  const renderMorphRecipes = () => {
-    if (!morphRecipesEl || !morphTarget) return;
-    const recipe = HERO_MORPH_RECIPES[activeRecipeIdx];
-    // Retrigger subtle pop animation cleanly
-    morphTarget.style.animation = 'none';
-    void morphTarget.offsetWidth;
-    morphTarget.style.animation = '';
-    morphTarget.setAttribute('data-sf', recipe.attr);
-    if (morphLayersEl) {
-      morphLayersEl.textContent = recipe.layers;
-    }
-
+  if (morphRecipesEl) {
     morphRecipesEl.innerHTML = HERO_MORPH_RECIPES.map(
       (r, idx) => `
         <button
@@ -185,22 +179,56 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
       `
     ).join('');
 
+    morphRecipesEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+        'button[data-morph-idx]'
+      );
+      if (!btn) return;
+      userTouchedMorph = true;
+      activeRecipeIdx = Number(btn.dataset.morphIdx);
+      void sf.morph(renderMorphRecipes);
+    });
+  }
+
+  const renderMorphRecipes = () => {
+    if (!morphRecipesEl || !morphTarget) return;
+    const recipe = HERO_MORPH_RECIPES[activeRecipeIdx];
+    // Retrigger subtle pop animation cleanly
+    morphTarget.style.animation = 'none';
+    void morphTarget.offsetWidth;
+    morphTarget.style.animation = '';
+    morphTarget.setAttribute('data-sf', recipe.attr);
+    if (morphLayersEl) {
+      morphLayersEl.textContent = recipe.layers;
+    }
+
     morphRecipesEl
       .querySelectorAll<HTMLButtonElement>('button[data-morph-idx]')
       .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          userTouchedMorph = true;
-          activeRecipeIdx = Number(btn.dataset.morphIdx);
-          void sf.morph(renderMorphRecipes);
-        });
+        btn.setAttribute('aria-selected', String(Number(btn.dataset.morphIdx) === activeRecipeIdx));
       });
   };
 
   renderMorphRecipes();
 
+  let morphInView = true;
+  if (morphPanel && typeof IntersectionObserver !== 'undefined') {
+    const morphObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          morphInView = entry.isIntersecting;
+        }
+      },
+      { threshold: 0.05 }
+    );
+    morphObserver.observe(morphPanel);
+  }
+
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     window.setInterval(() => {
-      if (userTouchedMorph || morphPanel?.matches(':hover')) return;
+      if (document.hidden || !morphInView || userTouchedMorph || morphPanel?.matches(':hover')) {
+        return;
+      }
       activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
       renderMorphRecipes();
     }, 3400);
@@ -297,29 +325,33 @@ function mountShowdown(container: HTMLElement): void {
   const demoBtn = container.querySelector<HTMLButtonElement>('#sd-demo-btn')!;
   const demoAttr = container.querySelector<HTMLElement>('#sd-demo-attr')!;
 
-  const render = () => {
-    tabsEl.innerHTML = SHOWDOWN_APPROACHES.map(
-      (item) => `
-        <button
-          type="button"
-          role="tab"
-          data-sd="${item.id}"
-          data-sf="tab-pill"
-          aria-selected="${item.id === active.id}"
-        >
-          ${item.label}
-        </button>
-      `
-    ).join('');
+  tabsEl.innerHTML = SHOWDOWN_APPROACHES.map(
+    (item) => `
+      <button
+        type="button"
+        role="tab"
+        data-sd="${item.id}"
+        data-sf="tab-pill"
+        aria-selected="${item.id === active.id}"
+      >
+        ${item.label}
+      </button>
+    `
+  ).join('');
 
+  tabsEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sd]');
+    if (!btn) return;
+    const found = SHOWDOWN_APPROACHES.find((a) => a.id === btn.dataset.sd);
+    if (found) {
+      active = found;
+      render();
+    }
+  });
+
+  const render = () => {
     tabsEl.querySelectorAll<HTMLButtonElement>('button[data-sd]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const found = SHOWDOWN_APPROACHES.find((a) => a.id === btn.dataset.sd);
-        if (found) {
-          active = found;
-          render();
-        }
-      });
+      btn.setAttribute('aria-selected', String(btn.dataset.sd === active.id));
     });
 
     nameEl.textContent = active.label;
@@ -480,7 +512,13 @@ function bootstrap(): void {
 
   // X-Ray data-sf Inspector Toggle + Live Unclipped @layer Breakdown HUD
   const xrayBtn = document.getElementById('site-xray-toggle');
-  const siteSchema = generateStarfallTypes(siteSfRaw);
+  let siteSchema: ReturnType<typeof generateStarfallTypes> | null = null;
+  const getSiteSchema = () => {
+    if (!siteSchema) {
+      siteSchema = generateStarfallTypes(siteSfRaw);
+    }
+    return siteSchema;
+  };
 
   const xrayHud = document.createElement('aside');
   xrayHud.id = 'sf-xray-hud';
@@ -528,7 +566,7 @@ function bootstrap(): void {
     if (target === lastXrayTarget && rawAttr === lastXrayAttr) return;
     lastXrayTarget = target;
     lastXrayAttr = rawAttr;
-    const explained = explainStarfall(rawAttr, siteSchema);
+    const explained = explainStarfall(rawAttr, getSiteSchema());
     xrayTagEl.textContent = `<${target.tagName.toLowerCase()}>`;
 
     const groupedByLayer = new Map<string, string[]>();
