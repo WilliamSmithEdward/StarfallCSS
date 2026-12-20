@@ -1212,6 +1212,7 @@ function sfDialog(
   const backdropClose = options.backdropClose ?? true;
   let locked = options.locked ?? false;
   let busy = false;
+  let pendingPromise: Promise<string> | null = null;
   let pendingResolve: ((val: string) => void) | null = null;
 
   const isDismissBlocked = () => locked || busy;
@@ -1224,15 +1225,32 @@ function sfDialog(
 
   const onClick = (e: Event) => {
     if (!backdropClose || isDismissBlocked()) return;
-    if (e.target === el) {
-      close('backdrop');
+    if (e.target !== el) return;
+    const me = e as MouseEvent;
+    if (
+      typeof el.getBoundingClientRect === 'function' &&
+      typeof me.clientX === 'number' &&
+      typeof me.clientY === 'number' &&
+      (me.clientX !== 0 || me.clientY !== 0)
+    ) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        const inside =
+          me.clientX >= r.left &&
+          me.clientX <= r.right &&
+          me.clientY >= r.top &&
+          me.clientY <= r.bottom;
+        if (inside) return;
+      }
     }
+    close('backdrop');
   };
 
   const onClose = () => {
     const val = el.returnValue ?? '';
     const resolve = pendingResolve;
     pendingResolve = null;
+    pendingPromise = null;
     options.onClose?.(val);
     resolve?.(val);
   };
@@ -1257,14 +1275,21 @@ function sfDialog(
 
   return {
     open() {
-      return new Promise<string>((resolve) => {
+      if (pendingPromise) return pendingPromise;
+      pendingPromise = new Promise<string>((resolve) => {
         pendingResolve = resolve;
+        try {
+          (el as unknown as { returnValue: string }).returnValue = '';
+        } catch {
+          // Ignore readonly mock returnValue
+        }
         if (typeof el.showModal === 'function') {
           if (!el.open) el.showModal();
         } else {
           el.setAttribute('open', '');
         }
       });
+      return pendingPromise;
     },
     close,
     setBusy(nextBusy: boolean) {
@@ -1283,7 +1308,10 @@ function sfDialog(
         el.removeEventListener('click', onClick);
         el.removeEventListener('close', onClose);
       }
+      const resolve = pendingResolve;
       pendingResolve = null;
+      pendingPromise = null;
+      resolve?.('');
     },
   };
 }
@@ -1364,6 +1392,8 @@ function getOrCreateToastStack(
   return stack;
 }
 
+const TOAST_CLEANUP_MAP = new WeakMap<Element, () => void>();
+
 function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   const opts: SfToastOptions =
     typeof messageOrOptions === 'string'
@@ -1416,6 +1446,8 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   let remainingMs = opts.duration ?? 3800;
   let startedAt = 0;
   let currentAction: (() => void) | null = null;
+  let isHovered = false;
+  let isFocused = false;
 
   const clearTimer = () => {
     if (timerId !== null) {
@@ -1424,20 +1456,34 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
     }
   };
 
+  const cleanupNow = () => {
+    dismissed = true;
+    clearTimer();
+    TOAST_CLEANUP_MAP.delete(toastEl);
+    toastEl.remove();
+    if (stack.children.length === 0) {
+      stack.remove();
+    }
+  };
+
   const dismiss = () => {
     if (dismissed) return;
     dismissed = true;
     clearTimer();
+    TOAST_CLEANUP_MAP.delete(toastEl);
     toastEl.setAttribute('data-closing', 'true');
     setTimeout(() => {
       toastEl.remove();
+      if (stack.children.length === 0) {
+        stack.remove();
+      }
     }, 200);
   };
 
   const startTimer = (ms: number) => {
     clearTimer();
     remainingMs = ms;
-    if (ms <= 0) return;
+    if (ms <= 0 || isHovered || isFocused) return;
     startedAt = Date.now();
     timerId = setTimeout(dismiss, ms);
   };
@@ -1449,7 +1495,7 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   };
 
   const resumeTimer = () => {
-    if (!dismissed && remainingMs > 0) {
+    if (!dismissed && !isHovered && !isFocused && remainingMs > 0) {
       startTimer(remainingMs);
     }
   };
@@ -1457,6 +1503,7 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   const applyOpts = (next: SfToastOptions) => {
     const tone: SfToastTone = next.tone ?? 'default';
     const glass = next.glass !== false;
+    toastEl.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
     toastEl.setAttribute(
       attribute,
       sf('ui-toast', tone !== 'default' && tone, glass && 'glass')
@@ -1486,16 +1533,33 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
     dismiss();
   });
   closeBtn.addEventListener('click', dismiss);
-  toastEl.addEventListener('mouseenter', pauseTimer);
-  toastEl.addEventListener('mouseleave', resumeTimer);
-  toastEl.addEventListener('focusin', pauseTimer);
-  toastEl.addEventListener('focusout', resumeTimer);
+  toastEl.addEventListener('mouseenter', () => {
+    isHovered = true;
+    pauseTimer();
+  });
+  toastEl.addEventListener('mouseleave', () => {
+    isHovered = false;
+    resumeTimer();
+  });
+  toastEl.addEventListener('focusin', () => {
+    isFocused = true;
+    pauseTimer();
+  });
+  toastEl.addEventListener('focusout', () => {
+    isFocused = false;
+    resumeTimer();
+  });
 
+  TOAST_CLEANUP_MAP.set(toastEl, cleanupNow);
   applyOpts(opts);
   stack.appendChild(toastEl);
 
   while (stack.children.length > maxVisible) {
-    stack.firstElementChild?.remove();
+    const oldest = stack.firstElementChild;
+    if (!oldest) break;
+    const evict = TOAST_CLEANUP_MAP.get(oldest);
+    if (evict) evict();
+    else oldest.remove();
   }
 
   startTimer(remainingMs);
@@ -1591,18 +1655,24 @@ function sfTooltip(
     TOOLTIP_TIMERS.delete(el);
   }
 
-  sfSet(
-    el,
-    {
-      'ui-tooltip': true,
-      bottom: placement === 'bottom',
-      left: placement === 'left',
-      right: placement === 'right',
-      accent: Boolean(options.accent),
-      rich: Boolean(options.rich),
-    },
-    attribute
-  );
+  const sfUpdates: SfDictionary = {
+    'ui-tooltip': true,
+  };
+  if (options.placement !== undefined) {
+    sfUpdates.bottom = placement === 'bottom';
+    sfUpdates.left = placement === 'left';
+    sfUpdates.right = placement === 'right';
+  }
+  if (options.rich !== undefined) {
+    sfUpdates.rich = Boolean(options.rich);
+  }
+  sfSet(el, sfUpdates, attribute);
+
+  if (options.accent) {
+    el.setAttribute('data-tooltip-tone', 'accent');
+  } else if (options.accent === false) {
+    el.removeAttribute('data-tooltip-tone');
+  }
   el.setAttribute('data-tooltip', text);
   el.setAttribute('data-tooltip-open', 'true');
 

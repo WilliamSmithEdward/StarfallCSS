@@ -663,10 +663,10 @@ await sf.toast.promise(deployToEdge(), {
 
 ### 3. Full Tooltip Ergonomics (Hover/Focus `ui-tooltip` + Event Popup `sf.tooltip()`)
 
-Use `data-tooltip="..."` with `data-sf="ui-tooltip"` (plus optional `bottom`, `left`, `right`, `accent`, `rich` variants) for zero-JS hover and keyboard `:focus-visible` tooltips:
+Use `data-tooltip="..."` with `data-sf="ui-tooltip"` (plus optional `bottom`, `left`, `right`, `tip-accent`, `rich` variants) for zero-JS hover and keyboard `:focus-visible` tooltips:
 
 ```html
-<button data-tooltip="Copy snippet" data-sf="ui-btn sm | ui-tooltip bottom accent">
+<button data-tooltip="Copy snippet" data-sf="ui-btn sm | ui-tooltip bottom tip-accent">
   Copy
 </button>
 ```

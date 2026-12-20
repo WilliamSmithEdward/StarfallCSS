@@ -268,10 +268,10 @@ export function mountDynamicLab(
               <button type="button" data-tooltip="Bottom placement variant" data-sf="ui-btn xs | ui-tooltip bottom">
                 Hover: Bottom
               </button>
-              <button type="button" data-tooltip="Right placement + accent fill" data-sf="ui-btn xs | ui-tooltip right accent">
+              <button type="button" data-tooltip="Right placement + accent fill" data-sf="ui-btn xs | ui-tooltip right tip-accent">
                 Hover: Right
               </button>
-              <button id="dl-tip-event" type="button" data-sf="ui-btn primary xs | ui-tooltip accent">
+              <button id="dl-tip-event" type="button" data-sf="ui-btn primary xs | ui-tooltip tip-accent">
                 Click: Event Popup
               </button>
             </div>

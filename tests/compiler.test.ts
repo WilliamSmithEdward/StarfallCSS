@@ -867,7 +867,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       content: [
         `<dialog data-sf="ui-dialog lg drawer glass danger"><header>Title</header><div data-sf="@body">Body</div><footer>Actions</footer></dialog>`,
         `<div data-sf="ui-toast-stack top-right"><div data-sf="ui-toast success glass"><span data-sf="@icon">OK</span><strong data-sf="@title">Done</strong></div></div>`,
-        `<button data-tooltip="Saved!" data-sf="ui-tooltip bottom accent">Save</button>`,
+        `<button data-tooltip="Saved!" data-sf="ui-tooltip bottom tip-accent">Save</button>`,
       ],
     });
     expect(res.diagnostics).toHaveLength(0);

@@ -894,9 +894,20 @@ export const STARFALL_UI_STDLIB = `
     transition: opacity 150ms $ease.out, transform 150ms $ease.out;
   }
 
+  &:not([data-tooltip])::after,
+  &[data-tooltip=""]::after {
+    display: none;
+  }
+
   &:is(:hover, :focus-visible, [data-tooltip-open="true"])::after {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
+  }
+
+  &[data-tooltip-tone="accent"]::after {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.primary | alpha(55%);
   }
 
   @variant bottom {
@@ -938,7 +949,7 @@ export const STARFALL_UI_STDLIB = `
     }
   }
 
-  @variant accent {
+  @variant tip-accent {
     &::after {
       background: $color.brand;
       color: $color.on-brand;
