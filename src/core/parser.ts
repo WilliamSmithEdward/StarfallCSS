@@ -242,7 +242,7 @@ function parseSlotBody(
   const items = splitBlockItems(body);
   const statements: RuleStatement[] = [];
   const blockOrder: string[] = [];
-  const blocks: Record<string, BlockNode> = Object.create(null);
+  const blocksMap = new Map<string, BlockNode>();
 
   for (const item of items) {
     if (item.type === 'block' && item.header.startsWith('@block ')) {
@@ -250,13 +250,13 @@ function parseSlotBody(
       if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
         continue;
       }
-      if (!blocks[blockName]) {
+      if (!blocksMap.has(blockName)) {
         blockOrder.push(blockName);
       }
-      blocks[blockName] = {
+      blocksMap.set(blockName, {
         name: blockName,
         statements: parseRuleStatements(item.body ?? '', diagnostics),
-      };
+      });
     } else if (item.type === 'statement') {
       statements.push(...parseRuleStatements(`${item.header};`, diagnostics));
     } else {
@@ -273,7 +273,7 @@ function parseSlotBody(
     target,
     statements,
     blockOrder: blockOrder.length > 0 ? blockOrder : undefined,
-    blocks: blockOrder.length > 0 ? blocks : undefined,
+    blocks: blockOrder.length > 0 ? Object.fromEntries(blocksMap) : undefined,
   };
 }
 
@@ -375,7 +375,7 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
   const mode: ThemeBlock['mode'] =
     rest === 'dark' ? 'dark' : rest === 'light' ? 'light' : 'default';
 
-  const tokens: Record<string, string> = Object.create(null);
+  const tokensMap = new Map<string, string>();
   const items = splitBlockItems(body);
 
   for (const item of items) {
@@ -387,7 +387,7 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
           continue;
         }
         const val = item.header.slice(colonIdx + 1).trim();
-        tokens[key] = val;
+        tokensMap.set(key, val);
       }
     } else if (item.type === 'block') {
       // Allow nested groups in @theme e.g. `color { primary: #6366f1; }`
@@ -396,13 +396,13 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
       for (const [k, v] of Object.entries(nested.tokens)) {
         const fullKey = `${prefix}.${k}`;
         if (fullKey !== '__proto__' && fullKey !== 'constructor' && fullKey !== 'prototype') {
-          tokens[fullKey] = v;
+          tokensMap.set(fullKey, v);
         }
       }
     }
   }
 
-  return { mode, tokens };
+  return { mode, tokens: Object.fromEntries(tokensMap) };
 }
 
 function splitNameAndBalancedParams(
@@ -509,15 +509,18 @@ function parseTemplateNode(
   const parsedHeader = parseTemplateHeader(header, diagnostics);
   if (!parsedHeader) return null;
 
+  const varsMap = new Map<string, string>();
+  const blocksMap = new Map<string, BlockNode>();
+
   const node: TemplateNode = {
     name: parsedHeader.name,
     extends: parsedHeader.extendsName,
     params: parsedHeader.params,
-    vars: Object.create(null),
+    vars: {},
     uses: [...parsedHeader.extraTraits],
     baseStatements: [],
     blockOrder: [],
-    blocks: Object.create(null),
+    blocks: {},
     variants: [],
     states: [],
     slots: [],
@@ -565,7 +568,7 @@ function parseTemplateNode(
               continue;
             }
             const varVal = vItem.header.slice(colonIdx + 1).trim();
-            node.vars[varKey] = varVal;
+            varsMap.set(varKey, varVal);
           } else {
             // Support bare reactive variable declarations like `@vars { $mx; $my; }`
             const bareKey = vItem.header.trim().replace(/^\$/, '');
@@ -575,7 +578,7 @@ function parseTemplateNode(
               bareKey !== 'constructor' &&
               bareKey !== 'prototype'
             ) {
-              node.vars[bareKey] = '';
+              varsMap.set(bareKey, '');
             }
           }
         }
@@ -588,13 +591,13 @@ function parseTemplateNode(
       if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
         continue;
       }
-      if (!node.blocks[blockName]) {
+      if (!blocksMap.has(blockName)) {
         node.blockOrder.push(blockName);
       }
-      node.blocks[blockName] = {
+      blocksMap.set(blockName, {
         name: blockName,
         statements: parseRuleStatements(blkBody, diagnostics),
-      };
+      });
       continue;
     }
 
@@ -685,6 +688,8 @@ function parseTemplateNode(
     });
   }
 
+  node.vars = Object.fromEntries(varsMap);
+  node.blocks = Object.fromEntries(blocksMap);
   return node;
 }
 
@@ -780,10 +785,13 @@ export function parseStarfall(
   const expandedSource = expandImportsInSource(joinedSource, options.imports);
   const topItems = splitBlockItems(expandedSource);
 
+  const macrosMap = new Map<string, MacroNode>();
+  const templatesMap = new Map<string, TemplateNode>();
+
   const ast: StarfallAST = {
     themes: [],
-    macros: Object.create(null),
-    templates: Object.create(null),
+    macros: {},
+    templates: {},
     templateOrder: [],
     rawCss: [],
     diagnostics,
@@ -821,7 +829,7 @@ export function parseStarfall(
         macro.name !== 'constructor' &&
         macro.name !== 'prototype'
       ) {
-        ast.macros[macro.name] = macro;
+        macrosMap.set(macro.name, macro);
       }
       continue;
     }
@@ -835,10 +843,10 @@ export function parseStarfall(
         tpl.name !== 'prototype'
       ) {
         if (inStdlib) tpl.isStdlib = true;
-        if (!ast.templates[tpl.name]) {
+        if (!templatesMap.has(tpl.name)) {
           ast.templateOrder.push(tpl.name);
         }
-        ast.templates[tpl.name] = tpl;
+        templatesMap.set(tpl.name, tpl);
       }
       continue;
     }
@@ -847,5 +855,7 @@ export function parseStarfall(
     ast.rawCss.push(`${header} {\n${body}\n}`);
   }
 
+  ast.macros = Object.fromEntries(macrosMap);
+  ast.templates = Object.fromEntries(templatesMap);
   return ast;
 }

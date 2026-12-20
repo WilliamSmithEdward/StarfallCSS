@@ -91,13 +91,13 @@ function parseFilterCall(raw: string): ParsedFilter {
 }
 
 /**
- * Replaces `$group(arg)` dynamic token lookups outside quoted CSS strings in linear time.
+ * Replaces `$`-prefixed matches outside quoted CSS strings in linear time.
  */
-function replaceDynamicLookupsOutsideStrings(
+function replaceOutsideStrings(
   segment: string,
-  replacer: (group: string, argName: string) => string
+  pattern: RegExp,
+  replacer: (match: RegExpExecArray) => string
 ): string {
-  const lookupRe = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/;
   let result = '';
   let i = 0;
   let quote: '"' | "'" | null = null;
@@ -126,9 +126,9 @@ function replaceDynamicLookupsOutsideStrings(
     }
 
     if (ch === '$') {
-      const m = lookupRe.exec(segment.slice(i));
+      const m = pattern.exec(segment.slice(i));
       if (m) {
-        result += replacer(m[1], m[2]);
+        result += replacer(m);
         i += m[0].length;
         continue;
       }
@@ -141,6 +141,9 @@ function replaceDynamicLookupsOutsideStrings(
   return result;
 }
 
+const DYNAMIC_LOOKUP_RE = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/;
+const DOTTED_TOKEN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_.-]*)/;
+
 /**
  * Resolves token references (`$color.primary`, `$space(pad)`, `$size`) inside an atomic CSS fragment.
  */
@@ -151,9 +154,12 @@ function resolveTokensInSegment(
   activeParams: Set<string> = new Set()
 ): string {
   // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone) (skipping quoted CSS strings)
-  let out = replaceDynamicLookupsOutsideStrings(
+  let out = replaceOutsideStrings(
     segment,
-    (group: string, argName: string) => {
+    DYNAMIC_LOOKUP_RE,
+    (m) => {
+      const group = m[1];
+      const argName = m[2];
       const cleanArg = argName.replace(/^\$/, '');
       const bound = params[cleanArg] ?? cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
@@ -181,10 +187,11 @@ function resolveTokensInSegment(
   );
 
   // 2. Dotted theme tokens or parameter variables: $color.primary, $space.2.5, $pad (skipping quoted CSS strings)
-  out = out.replace(
-    /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\$([a-zA-Z_][a-zA-Z0-9_.-]*)/g,
-    (match, rawPath?: string) => {
-      if (!rawPath) return match;
+  out = replaceOutsideStrings(
+    out,
+    DOTTED_TOKEN_RE,
+    (m) => {
+      const rawPath = m[1];
       // Clean trailing dot if any
       const path = rawPath.replace(/\.$/, '');
       if (Object.prototype.hasOwnProperty.call(params, path) && !activeParams.has(path)) {
