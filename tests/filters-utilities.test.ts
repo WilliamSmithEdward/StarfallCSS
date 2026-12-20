@@ -489,4 +489,25 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('z:-10')?.declarations).toEqual([['z-index', '-10']]);
     expect(resolveUtilityToken('z:hello')).toBeNull();
   });
+
+  it('preserves CSS Color 4 slash syntax inside functional colors and strictly validates utility values', () => {
+    expect(resolveUtilityToken('bg:rgb(0_0_0/0.5)')?.declarations).toEqual([
+      ['background', 'rgb(0 0 0/0.5)'],
+    ]);
+    expect(resolveUtilityToken('bg:oklch(0.7_0.15_240/0.4)')?.declarations).toEqual([
+      ['background', 'oklch(0.7 0.15 240/0.4)'],
+    ]);
+    expect(resolveUtilityToken('bg:primary/abc')).toBeNull();
+
+    expect(resolveUtilityToken('leading:relxd')).toBeNull();
+    expect(suggestUtilityFix('leading:relxd')).toBe('leading:relaxed');
+    expect(resolveUtilityToken('tracking:widr')).toBeNull();
+    expect(suggestUtilityFix('tracking:widr')).toBe('tracking:wide');
+    expect(resolveUtilityToken('opacity:abc')).toBeNull();
+    expect(resolveUtilityToken('scale:abc')).toBeNull();
+    expect(resolveUtilityToken('blur:bogus')).toBeNull();
+    expect(resolveUtilityToken('duration:abc')).toBeNull();
+    expect(resolveUtilityToken('line-clamp:abc')).toBeNull();
+    expect(resolveUtilityToken('isolation:bogus')).toBeNull();
+  });
 });

@@ -509,11 +509,13 @@ const GRADIENT_DIR_MAP: Record<string, string> = {
 export function resolveColorValue(raw: string): string | null {
   if (!raw) return null;
 
-  // Support `primary/15` or `#38bdf8/25` inline opacity shorthand
-  const slashIdx = raw.indexOf('/');
-  if (slashIdx > 0) {
+  // Support `primary/15` or `#38bdf8/25` inline opacity shorthand (only when `/` is outside CSS function parens)
+  const lastCloseParen = raw.lastIndexOf(')');
+  const slashIdx = raw.lastIndexOf('/');
+  if (slashIdx > 0 && slashIdx > lastCloseParen) {
     const basePart = raw.slice(0, slashIdx);
     const alphaPart = raw.slice(slashIdx + 1);
+    if (!/^\d+(?:\.\d+)?%?$/.test(alphaPart)) return null;
     const resolvedBase = resolveColorValue(basePart);
     if (!resolvedBase) return null;
     const pct = alphaPart.endsWith('%') ? alphaPart : `${alphaPart}%`;
@@ -528,18 +530,21 @@ export function resolveColorValue(raw: string): string | null {
   if (raw.startsWith('$')) {
     return tokenToCssVar(raw);
   }
-  if (
-    HEX_COLOR_RE.test(raw) ||
-    raw.startsWith('rgb(') ||
-    raw.startsWith('rgba(') ||
-    raw.startsWith('hsl(') ||
-    raw.startsWith('hsla(') ||
-    raw.startsWith('oklch(') ||
-    raw.startsWith('oklab(') ||
-    raw.startsWith('color-mix(') ||
-    raw.startsWith('var(')
-  ) {
+  if (HEX_COLOR_RE.test(raw)) {
     return raw;
+  }
+  if (
+    raw.endsWith(')') &&
+    (raw.startsWith('rgb(') ||
+      raw.startsWith('rgba(') ||
+      raw.startsWith('hsl(') ||
+      raw.startsWith('hsla(') ||
+      raw.startsWith('oklch(') ||
+      raw.startsWith('oklab(') ||
+      raw.startsWith('color-mix(') ||
+      raw.startsWith('var('))
+  ) {
+    return raw.replace(/_/g, ' ');
   }
   return null;
 }
@@ -1314,10 +1319,20 @@ export function resolveCoreUtility(
         return { declarations: [['font-weight', val]] };
       }
       return null;
-    case 'leading':
-      return { declarations: [['line-height', LEADING_MAP[val] ?? val]] };
-    case 'tracking':
-      return { declarations: [['letter-spacing', TRACKING_MAP[val] ?? val]] };
+    case 'leading': {
+      if (LEADING_MAP[val]) return { declarations: [['line-height', LEADING_MAP[val]]] };
+      if (val.startsWith('$')) return { declarations: [['line-height', tokenToCssVar(val)]] };
+      if (/^\d+(?:\.\d+)?$/.test(val) || isRawCssUnit(val)) {
+        return { declarations: [['line-height', val]] };
+      }
+      return null;
+    }
+    case 'tracking': {
+      if (TRACKING_MAP[val]) return { declarations: [['letter-spacing', TRACKING_MAP[val]]] };
+      if (val.startsWith('$')) return { declarations: [['letter-spacing', tokenToCssVar(val)]] };
+      if (isRawCssUnit(val)) return { declarations: [['letter-spacing', val]] };
+      return null;
+    }
     case 'align':
       return ALLOWED_ALIGNS.has(val) ? { declarations: [['text-align', val]] } : null;
     case 'line-clamp':
@@ -1332,6 +1347,7 @@ export function resolveCoreUtility(
           ],
         };
       }
+      if (!/^\d+$/.test(val)) return null;
       return {
         declarations: [
           ['overflow', 'hidden'],
@@ -1343,15 +1359,21 @@ export function resolveCoreUtility(
 
     // Effects, Positioning & Misc
     case 'opacity': {
-      const num = Number(val);
-      const op = !Number.isNaN(num) && num > 1 ? String(num / 100) : val;
+      if (val.startsWith('$')) return { declarations: [['opacity', tokenToCssVar(val)]] };
+      if (!/^\d+(?:\.\d+)?%?$/.test(val)) return null;
+      const num = Number(val.replace(/%$/, ''));
+      const op = val.endsWith('%') || num > 1 ? String(num / 100) : val;
       return { declarations: [['opacity', op]] };
     }
-    case 'blur':
-      return { declarations: [['filter', `blur(${BLUR_SIZES[val] ?? val})`]] };
+    case 'blur': {
+      const resolved = BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+      return resolved ? { declarations: [['filter', `blur(${resolved})`]] } : null;
+    }
     case 'backdrop-blur':
     case 'backdrop': {
-      const b = `blur(${BLUR_SIZES[val] ?? val})`;
+      const resolved = BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+      if (!resolved) return null;
+      const b = `blur(${resolved})`;
       return {
         declarations: [
           ['backdrop-filter', b],
@@ -1370,8 +1392,10 @@ export function resolveCoreUtility(
       }
       return null;
     case 'scale': {
-      const num = Number(val);
-      const sc = !Number.isNaN(num) && num > 4 ? String(num / 100) : val;
+      if (val.startsWith('$')) return { declarations: [['transform', `scale(${tokenToCssVar(val)})`]] };
+      if (!/^-?\d+(?:\.\d+)?%?$/.test(val)) return null;
+      const num = Number(val.replace(/%$/, ''));
+      const sc = val.endsWith('%') || Math.abs(num) > 4 ? String(num / 100) : val;
       return { declarations: [['transform', `scale(${sc})`]] };
     }
     case 'translate-y':
@@ -1481,7 +1505,12 @@ export function resolveCoreUtility(
       return null;
     }
     case 'delay': {
-      const ms = /^\d+$/.test(val) ? `${val}ms` : val;
+      if (val.startsWith('$')) {
+        const v = tokenToCssVar(val);
+        return { declarations: [['animation-delay', v], ['transition-delay', v]] };
+      }
+      if (!/^\d+(?:\.\d+)?(?:ms|s)?$/.test(val)) return null;
+      const ms = /^\d+(?:\.\d+)?$/.test(val) ? `${val}ms` : val;
       return {
         declarations: [
           ['animation-delay', ms],
@@ -1490,7 +1519,12 @@ export function resolveCoreUtility(
       };
     }
     case 'duration': {
-      const ms = /^\d+$/.test(val) ? `${val}ms` : val;
+      if (val.startsWith('$')) {
+        const v = tokenToCssVar(val);
+        return { declarations: [['transition-duration', v], ['animation-duration', v]] };
+      }
+      if (!/^\d+(?:\.\d+)?(?:ms|s)?$/.test(val)) return null;
+      const ms = /^\d+(?:\.\d+)?$/.test(val) ? `${val}ms` : val;
       return {
         declarations: [
           ['transition-duration', ms],
@@ -1566,7 +1600,7 @@ export function resolveCoreUtility(
     case 'resize':
       return RESIZE_MAP[val] ? { declarations: [['resize', RESIZE_MAP[val]]] } : null;
     case 'isolation':
-      return { declarations: [['isolation', val]] };
+      return val === 'isolate' || val === 'auto' ? { declarations: [['isolation', val]] } : null;
     case 'whitespace':
     case 'white-space':
       return ALLOWED_WHITESPACE.has(val) ? { declarations: [['white-space', val]] } : null;
