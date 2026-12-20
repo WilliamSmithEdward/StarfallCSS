@@ -607,6 +607,7 @@ export const STARFALL_UI_STDLIB = `
     @apply p:0 radius:2xl overflow:hidden;
     width: min(92vw, 28rem);
     max-width: 28rem;
+    max-height: min(88dvh, 46rem);
     margin: auto;
   }
 
@@ -631,20 +632,25 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @slot header {
-    @apply hstack between gap:3 px:5 py:3.5 border-b;
+    @apply hstack between gap:3 px:5 py:3.5 border-b shrink:0;
   }
 
   @slot body {
     @apply col gap:3 p:5 text:sm;
     color: $color.muted;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   @slot footer {
-    @apply hstack justify:end gap:2.5 px:5 py:3.5 border-t;
+    @apply hstack justify:end gap:2.5 px:5 py:3.5 border-t shrink:0;
     background: $color.surface-2 | alpha(55%);
   }
 
   &[open] {
+    display: flex;
+    flex-direction: column;
     opacity: 1;
     transform: translateY(0) scale(1);
 
@@ -652,6 +658,10 @@ export const STARFALL_UI_STDLIB = `
       opacity: 0;
       transform: translateY(10px) scale(0.97);
     }
+  }
+
+  @state busy {
+    cursor: progress;
   }
 
   @variant sm {
@@ -669,11 +679,280 @@ export const STARFALL_UI_STDLIB = `
     max-width: 52rem;
   }
 
+  @variant full {
+    width: min(96vw, 76rem);
+    max-width: 76rem;
+    height: min(92dvh, 56rem);
+    max-height: 92dvh;
+  }
+
+  @variant drawer {
+    margin: 0 0 0 auto;
+    width: min(92vw, 28rem);
+    max-width: 28rem;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: $radius.2xl 0 0 $radius.2xl;
+    transform: translateX(28px);
+
+    &[open] {
+      transform: translateX(0);
+
+      @starting {
+        opacity: 0;
+        transform: translateX(28px);
+      }
+    }
+  }
+
+  @variant sheet {
+    margin: auto 0 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    border-radius: $radius.2xl $radius.2xl 0 0;
+    transform: translateY(28px);
+
+    &[open] {
+      transform: translateY(0);
+
+      @starting {
+        opacity: 0;
+        transform: translateY(28px);
+      }
+    }
+  }
+
   @variant glass {
     background: $color.surface | alpha(84%);
     backdrop-filter: blur(22px);
     -webkit-backdrop-filter: blur(22px);
     border-color: $color.border-strong | alpha(70%);
+  }
+
+  @variant danger {
+    border-color: $color.danger | alpha(55%);
+
+    @slot header {
+      background: $color.danger | alpha(10%);
+      border-bottom-color: $color.danger | alpha(30%);
+    }
+  }
+}
+
+@template ui-toast-stack {
+  @apply fixed z:50 col gap:2.5 w:full max-w:sm pointer:none;
+  bottom: $space.5;
+  right: $space.5;
+
+  @variant top-right {
+    top: $space.5;
+    bottom: auto;
+    right: $space.5;
+  }
+
+  @variant top-center {
+    top: $space.5;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  @variant bottom-center {
+    bottom: $space.5;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  @variant bottom-left {
+    bottom: $space.5;
+    left: $space.5;
+    right: auto;
+  }
+}
+
+@template ui-toast {
+  @block layout {
+    @apply relative row start gap:3 p:3.5 radius:xl text:sm overflow:hidden pointer:auto;
+  }
+
+  @block surface {
+    background: $color.surface;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    box-shadow: $shadow.xl;
+  }
+
+  @block motion {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition: opacity 200ms $ease.out, transform 200ms $ease.out;
+
+    @starting {
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+    }
+  }
+
+  @slot icon {
+    @apply inline-row middle circle:6 mono text:xs font:bold shrink:0;
+    background: $color.primary | alpha(18%);
+    color: $color.primary;
+  }
+
+  @slot title {
+    @apply m:0 text:xs font:bold;
+    color: $color.fg;
+  }
+
+  @slot body {
+    @apply m:0 text:xs leading:relaxed;
+    color: $color.muted;
+  }
+
+  @slot action {
+    @apply inline-row middle px:2.5 py:1 radius:md text:xs font:semibold pointer shrink:0 transition;
+    background: $color.primary | alpha(16%);
+    color: $color.primary;
+    border: 1px solid $color.primary | alpha(35%);
+  }
+
+  @slot close {
+    @apply inline-row middle px:1.5 py:0.5 radius:md text:xs pointer shrink:0 transition;
+    background: transparent;
+    color: $color.muted;
+    border: 0;
+  }
+
+  @variant glass {
+    background: $color.surface | alpha(84%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  @variant primary {
+    border-color: $color.primary | alpha(45%);
+  }
+
+  @variant success {
+    border-color: $color.success | alpha(48%);
+
+    @slot icon {
+      background: $color.success | alpha(18%);
+      color: $color.success;
+    }
+  }
+
+  @variant warning {
+    border-color: $color.warning | alpha(48%);
+
+    @slot icon {
+      background: $color.warning | alpha(18%);
+      color: $color.warning;
+    }
+  }
+
+  @variant danger {
+    border-color: $color.danger | alpha(48%);
+
+    @slot icon {
+      background: $color.danger | alpha(18%);
+      color: $color.danger;
+    }
+  }
+
+  &[data-closing="true"] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+@template ui-tooltip {
+  position: relative;
+
+  &::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translate(-50%, 4px) scale(0.96);
+    padding: 0.35rem 0.65rem;
+    border-radius: $radius.md;
+    background: $color.surface-3;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    box-shadow: $shadow.lg;
+    font-size: $text.xs;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 50;
+    transition: opacity 150ms $ease.out, transform 150ms $ease.out;
+  }
+
+  &:is(:hover, :focus-visible, [data-tooltip-open="true"])::after {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+
+  @variant bottom {
+    &::after {
+      top: calc(100% + 8px);
+      bottom: auto;
+      transform: translate(-50%, -4px) scale(0.96);
+    }
+
+    &:is(:hover, :focus-visible, [data-tooltip-open="true"])::after {
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+
+  @variant left {
+    &::after {
+      top: 50%;
+      right: calc(100% + 8px);
+      bottom: auto;
+      left: auto;
+      transform: translate(4px, -50%) scale(0.96);
+    }
+
+    &:is(:hover, :focus-visible, [data-tooltip-open="true"])::after {
+      transform: translate(0, -50%) scale(1);
+    }
+  }
+
+  @variant right {
+    &::after {
+      top: 50%;
+      left: calc(100% + 8px);
+      bottom: auto;
+      transform: translate(-4px, -50%) scale(0.96);
+    }
+
+    &:is(:hover, :focus-visible, [data-tooltip-open="true"])::after {
+      transform: translate(0, -50%) scale(1);
+    }
+  }
+
+  @variant accent {
+    &::after {
+      background: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.primary | alpha(55%);
+    }
+  }
+
+  @variant rich {
+    &::after {
+      white-space: normal;
+      width: max-content;
+      max-width: 16rem;
+      text-align: left;
+    }
   }
 }
 
