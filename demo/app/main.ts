@@ -503,10 +503,15 @@ function bootstrap(): void {
   const xrayTagEl = xrayHud.querySelector<HTMLElement>('#sf-xray-tag')!;
   const xrayBodyEl = xrayHud.querySelector<HTMLElement>('#sf-xray-body')!;
 
+  let lastXrayTarget: Element | null = null;
+  let lastXrayAttr = '';
+
   const flipXray = () => {
     const isOn = htmlEl.getAttribute('data-xray') === 'on';
     const next = isOn ? 'off' : 'on';
     htmlEl.setAttribute('data-xray', next);
+    lastXrayTarget = null;
+    lastXrayAttr = '';
     sf.set(xrayHud, { hidden: next === 'off' });
     if (xrayBtn) {
       xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
@@ -520,6 +525,9 @@ function bootstrap(): void {
     const target = (e.target as Element | null)?.closest?.('[data-sf]');
     if (!target || target === xrayHud || xrayHud.contains(target)) return;
     const rawAttr = target.getAttribute('data-sf') ?? '';
+    if (target === lastXrayTarget && rawAttr === lastXrayAttr) return;
+    lastXrayTarget = target;
+    lastXrayAttr = rawAttr;
     const explained = explainStarfall(rawAttr, siteSchema);
     xrayTagEl.textContent = `<${target.tagName.toLowerCase()}>`;
 

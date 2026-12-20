@@ -51,6 +51,22 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     const active2 = sf.toggle(mockEl, 'ring:accent');
     expect(active2).toBe(false);
     expect(store.get('data-sf')).not.toContain('ring:accent');
+
+    // Redundant sf.set() calls with identical formatted output skip redundant DOM setAttribute writes
+    let writeCount = 0;
+    const countedEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        writeCount++;
+        store.set(k, v);
+      },
+    } as unknown as Element;
+    sf.set(countedEl, { $mx: '240px' });
+    expect(writeCount).toBe(0);
+    sf.set(countedEl, { $mx: '300px' });
+    expect(writeCount).toBe(1);
+    sf.set(countedEl, { $mx: '300px' });
+    expect(writeCount).toBe(1);
   });
 
   it('drives reactive Proxy state via sf.state() and Hooke spring physics via sf.spring()', () => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
 import { convertTailwindMarkup } from '../src/core/converter.js';
 import { evaluateValueExpression } from '../src/core/filters.js';
+import { highlightStarfallCode } from '../demo/app/highlight.js';
 import { parseStarfall, stripComments } from '../src/core/parser.js';
+import { explainStarfall } from '../src/core/typegen.js';
 
 describe('Starfall Parser', () => {
   it('strips line and block comments without breaking https:// URLs', () => {
@@ -181,5 +183,17 @@ describe('Starfall Parser', () => {
     expect(migrated.code).toContain(`data-class="flex p-4"`);
     expect(migrated.code).toContain(`class="flex {dynamicCls}"`);
     expect(migrated.code).toContain(`data-sf="row center | pad:4"`);
+
+    // highlightStarfallCode preserves https:// URLs while highlighting trailing // comments
+    const hl = highlightStarfallCode('background: url(https://example.com/bg.png); // sky');
+    expect(hl).toContain('url(https://example.com/bg.png);');
+    expect(hl).toContain('<span class="hl-comment">// sky</span>');
+
+    // explainStarfall does not false-positive suggest unrelated tokens just because prefix: matches
+    const unk = explainStarfall('text:zzzzz bg:99999');
+    expect(unk[0].layer).toBe('unknown');
+    expect(unk[0].suggestion).toBeUndefined();
+    expect(unk[1].layer).toBe('unknown');
+    expect(unk[1].suggestion).toBeUndefined();
   });
 });

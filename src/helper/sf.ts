@@ -210,7 +210,10 @@ function syncInlineCustomProperty(el: Element, key: string, value: string | null
   if (value === null) {
     el.style.removeProperty(cssVar);
   } else {
-    el.style.setProperty(cssVar, value.replace(/_/g, ' '));
+    const cleanVal = value.replace(/_/g, ' ');
+    if (el.style.getPropertyValue(cssVar) !== cleanVal) {
+      el.style.setProperty(cssVar, cleanVal);
+    }
   }
 }
 
@@ -274,7 +277,9 @@ function sfSet(
   }
 
   const next = tokens.join(' ');
-  el.setAttribute(attribute, next);
+  if (next !== current) {
+    el.setAttribute(attribute, next);
+  }
   return next;
 }
 
@@ -303,9 +308,19 @@ function sfToggle(
         tokens.push(t);
         changed = true;
       }
+      if (t.startsWith('$') || t.startsWith('--')) {
+        const colonIdx = t.indexOf(':');
+        if (colonIdx > 1) syncInlineCustomProperty(el, t.slice(0, colonIdx), t.slice(colonIdx + 1));
+      }
     }
     if (changed) el.setAttribute(attribute, tokens.join(' '));
   } else {
+    for (const t of targets) {
+      if (t.startsWith('$') || t.startsWith('--')) {
+        const colonIdx = t.indexOf(':');
+        syncInlineCustomProperty(el, colonIdx > 1 ? t.slice(0, colonIdx) : t, null);
+      }
+    }
     const filtered = tokens.filter((t) => !targets.includes(t));
     if (filtered.length !== tokens.length) {
       el.setAttribute(attribute, filtered.join(' '));
@@ -933,20 +948,32 @@ function detectActiveThemeMode(
 }
 
 function readReferenceSurfaceHex(target: HTMLElement | null, mode: 'dark' | 'light'): string {
+  const fallback = mode === 'dark' ? '#141e36' : '#e9effa';
   if (
     target &&
     typeof Element !== 'undefined' &&
     target instanceof Element &&
     typeof getComputedStyle === 'function'
   ) {
-    try {
-      const s2 = getComputedStyle(target).getPropertyValue('--sf-color-surface-2').trim();
-      if (parseHexRgb(s2)) return s2;
-    } catch {
-      // Fallback to canonical default surface-2 reference
+    // Only trust target's live computed surface when target is ALREADY in `mode`
+    // (prevents reading stale dark surface-2 before `data-theme="light"` is applied!)
+    const domMode = detectActiveThemeMode(target);
+    if (domMode === mode) {
+      try {
+        const s2 = getComputedStyle(target).getPropertyValue('--sf-color-surface-2').trim();
+        const rgb = parseHexRgb(s2);
+        if (rgb) {
+          const lum = relativeLuminance(rgb);
+          if ((mode === 'dark' && lum < 0.35) || (mode === 'light' && lum > 0.45)) {
+            return s2;
+          }
+        }
+      } catch {
+        // Fallback to canonical default surface-2 reference
+      }
     }
   }
-  return mode === 'dark' ? '#141e36' : '#e9effa';
+  return fallback;
 }
 
 function flattenThemeTokens(

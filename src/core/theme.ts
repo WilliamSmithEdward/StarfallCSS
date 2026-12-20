@@ -71,6 +71,7 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   'shadow.md': '0 4px 12px -2px rgb(15 23 42 / 0.10), 0 2px 6px -2px rgb(15 23 42 / 0.06)',
   'shadow.lg': '0 12px 28px -6px rgb(15 23 42 / 0.14), 0 4px 12px -4px rgb(15 23 42 / 0.08)',
   'shadow.xl': '0 24px 48px -12px rgb(15 23 42 / 0.20)',
+  'shadow.2xl': '0 28px 56px -12px rgb(15 23 42 / 0.25)',
   'shadow.glow': '0 0 28px -4px color-mix(in oklab, var(--sf-color-primary) 45%, transparent)',
 
   // Typography
@@ -119,6 +120,7 @@ export const DEFAULT_THEME_DARK: Record<string, string> = {
   'shadow.md': '0 8px 20px -4px rgb(0 0 0 / 0.55)',
   'shadow.lg': '0 16px 36px -8px rgb(0 0 0 / 0.65)',
   'shadow.xl': '0 28px 60px -12px rgb(0 0 0 / 0.75)',
+  'shadow.2xl': '0 32px 64px -12px rgb(0 0 0 / 0.82)',
   'shadow.glow': '0 0 32px -4px color-mix(in oklab, var(--sf-color-primary) 50%, transparent)',
 };
 
@@ -141,23 +143,40 @@ export function tokenToCssVar(rawKey: string, fallback?: string): string {
   return fallback ? `var(${varName}, ${fallback})` : `var(${varName})`;
 }
 
+let sharedLevRow = new Int32Array(64);
+
 /**
- * Shared Levenshtein edit distance & closest-token suggestion helper
+ * Zero-allocation 1D Levenshtein edit distance & closest-token suggestion helper
  * used by both `.sf.css` template compilation and `data-sf` attribute validation.
  */
 export function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
   const m = a.length;
   const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  if (sharedLevRow.length < n + 1) {
+    sharedLevRow = new Int32Array(n + 16);
+  }
+  const row = sharedLevRow;
+  for (let j = 0; j <= n; j++) row[j] = j;
+
   for (let i = 1; i <= m; i++) {
+    let prevDiag = row[0];
+    row[0] = i;
+    const ca = a.charCodeAt(i - 1);
     for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      const temp = row[j];
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const ins = row[j] + 1;
+      const del = row[j - 1] + 1;
+      const sub = prevDiag + cost;
+      row[j] = ins < del ? (ins < sub ? ins : sub) : del < sub ? del : sub;
+      prevDiag = temp;
     }
   }
-  return dp[m][n];
+  return row[n];
 }
 
 export function suggestClosest(
@@ -167,18 +186,16 @@ export function suggestClosest(
 ): string | null {
   const limit = maxDist ?? Math.max(2, Math.min(4, Math.floor(target.length * 0.4)));
   const targetLower = target.toLowerCase();
-  const targetBase = targetLower.includes(':') ? `${targetLower.split(':')[0]}:` : targetLower;
   let best: string | null = null;
   let bestDist = limit + 1;
 
   for (const cand of candidates) {
-    if (Math.abs(cand.length - target.length) > limit + 1) continue;
-    const candLower = cand.toLowerCase();
-    const candBase = candLower.includes(':') ? `${candLower.split(':')[0]}:` : candLower;
-    const d = Math.min(levenshtein(targetLower, candLower), levenshtein(targetBase, candBase));
+    if (Math.abs(cand.length - target.length) > limit) continue;
+    const d = levenshtein(targetLower, cand.toLowerCase());
     if (d < bestDist) {
       bestDist = d;
       best = cand;
+      if (d === 0) break;
     }
   }
   return bestDist <= limit ? best : null;
