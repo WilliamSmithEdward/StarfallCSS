@@ -618,13 +618,16 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @block motion {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
     transition: opacity 180ms $ease.out, transform 180ms $ease.out, display 180ms allow-discrete, overlay 180ms allow-discrete;
   }
 
   &::backdrop {
     background: rgb(0 0 0 / 0.58);
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: opacity 180ms $ease.out, display 180ms allow-discrete, overlay 180ms allow-discrete;
   }
 
   @slot header {
@@ -649,6 +652,28 @@ export const STARFALL_UI_STDLIB = `
       opacity: 0;
       transform: translateY(10px) scale(0.97);
     }
+  }
+
+  @variant sm {
+    width: min(92vw, 22rem);
+    max-width: 22rem;
+  }
+
+  @variant lg {
+    width: min(92vw, 38rem);
+    max-width: 38rem;
+  }
+
+  @variant xl {
+    width: min(94vw, 52rem);
+    max-width: 52rem;
+  }
+
+  @variant glass {
+    background: $color.surface | alpha(84%);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-color: $color.border-strong | alpha(70%);
   }
 }
 

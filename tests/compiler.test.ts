@@ -861,4 +861,18 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).toContain('[data-sf*="ui-card(pad: 8)"]');
     expect(res.layers.templates).not.toContain('[data-sf~="ui-card"] {');
   });
+
+  it('compiles ui-dialog with sm/lg/xl/glass variants, blurred ::backdrop, @starting-style, and donut-scoped slots', () => {
+    const res = compileStarfall('@import "starfall:ui";', {
+      content: [
+        `<dialog data-sf="ui-dialog lg glass"><header>Title</header><div data-sf="@body">Body</div><footer>Actions</footer></dialog>`,
+      ],
+    });
+    expect(res.diagnostics).toHaveLength(0);
+    expect(res.layers.templates).toContain('[data-sf~="ui-dialog"]::backdrop');
+    expect(res.layers.templates).toContain('@starting-style');
+    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="lg"]');
+    expect(res.layers.variants).toContain('[data-sf~="ui-dialog"][data-sf~="glass"]');
+    expect(res.layers.slots).toContain('@scope ([data-sf~="ui-dialog"]) to ([data-sf~="ui-dialog"])');
+  });
 });

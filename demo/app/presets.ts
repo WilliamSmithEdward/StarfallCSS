@@ -640,9 +640,9 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
   },
   {
     id: 'popover-switch-has',
-    title: '10. Zero-JS Popover, Switch & :has()',
-    tagline: 'ui-popover + ui-switch + has-checked:(...) with 0 lines of JS',
-    sfSource: `// Built-in modern HTML5 primitives: ui-popover (@starting-style), ui-dialog, ui-switch
+    title: '10. Zero-JS Modal, Popover & :has()',
+    tagline: 'ui-dialog + ui-popover + ui-switch + has-checked:(...) with 0 lines of JS',
+    sfSource: `// Built-in modern HTML5 primitives: ui-dialog (sm/lg/xl/glass), ui-popover (@starting), ui-switch
 @import "starfall:ui";
 
 @template target-option {
@@ -684,18 +684,42 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     <input type="checkbox" role="switch" data-sf="ui-switch" checked />
   </label>
 
-  <!-- 3. Native W3C HTML5 Popover API + @starting-style animation (0 bytes of JS!) -->
-  <div data-sf="hstack between pt:1">
-    <span data-sf="text:xs text:muted">Native HTML5 Popover API:</span>
-    <button type="button" popovertarget="sf-demo-pop" data-sf="ui-btn primary sm">
-      Open Native Popover
-    </button>
-    <div id="sf-demo-pop" popover data-sf="ui-popover">
-      <div data-sf="col gap:2">
-        <strong data-sf="text:sm bold text:fg">Zero-JS W3C Popover</strong>
-        <p data-sf="m:0 text:xs text:muted leading:relaxed">
-          Animated smoothly via <code>@starting</code> + <code>:popover-open</code> inside <code>starfall:ui</code>. Click anywhere outside to dismiss.
-        </p>
+  <!-- 3. Native W3C HTML5 <dialog> Modal + Popover API (@starting-style motion!) -->
+  <div data-sf="row wrap between center gap:2 pt:1">
+    <span data-sf="text:xs text:muted">Native Top-Layer Overlays:</span>
+    <div data-sf="row wrap gap:2">
+      <button type="button" data-sf="ui-btn accent sm" onclick="this.nextElementSibling.showModal()">
+        Open Native Modal
+      </button>
+      <dialog data-sf="ui-dialog glass">
+        <header>
+          <strong data-sf="text:sm bold text:fg">Native ui-dialog Modal</strong>
+          <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
+        </header>
+        <div data-sf="@body">
+          <p data-sf="m:0 leading:relaxed">
+            Built on native HTML <code>&lt;dialog&gt;</code> with blurred <code>::backdrop</code>,
+            <code>@starting</code> enter motion, and donut-scoped <code>@slot</code>s.
+          </p>
+        </div>
+        <footer>
+          <form method="dialog" data-sf="row gap:2">
+            <button data-sf="ui-btn ghost sm">Cancel</button>
+            <button data-sf="ui-btn primary sm">Confirm</button>
+          </form>
+        </footer>
+      </dialog>
+
+      <button type="button" popovertarget="sf-demo-pop" data-sf="ui-btn primary sm">
+        Open Popover
+      </button>
+      <div id="sf-demo-pop" popover data-sf="ui-popover">
+        <div data-sf="col gap:2">
+          <strong data-sf="text:sm bold text:fg">Zero-JS W3C Popover</strong>
+          <p data-sf="m:0 text:xs text:muted leading:relaxed">
+            Animated smoothly via <code>@starting</code> + <code>:popover-open</code> inside <code>starfall:ui</code>. Click outside to dismiss.
+          </p>
+        </div>
       </div>
     </div>
   </div>

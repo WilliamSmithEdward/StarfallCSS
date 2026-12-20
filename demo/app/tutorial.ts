@@ -22,7 +22,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch1-first-60s',
     shortLabel: '1. First 60s',
     title: 'Your First 60 Seconds: One Attribute, Zero Setup',
-    badge: 'Chapter 1 of 8',
+    badge: 'Chapter 1 of 9',
     summary:
       'Every element in StarfallCSS is styled through a single valid HTML5 data-sf attribute. Import the built-in starfall:ui starter kit (or drop one CDN script tag) and use optional | pipe dividers to keep layout and state tweaks scannable.',
     takeaways: [
@@ -51,7 +51,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch2-templates-layers',
     shortLabel: '2. @template & @layer',
     title: 'Reusable @templates & Guaranteed @layer Overrides',
-    badge: 'Chapter 2 of 8',
+    badge: 'Chapter 2 of 9',
     summary:
       'When a pattern repeats, promote it into a parameterized @template with named @block sections. Because Starfall compiles into 8 native CSS @layer tiers (sf.templates < sf.utilities < sf.states < sf.overrides), inline tweaks always win without tailwind-merge.',
     takeaways: [
@@ -88,7 +88,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch3-twig-inheritance',
     shortLabel: '3. Twig Inheritance',
     title: 'Twig-Style Inheritance: extends, @block, @parent; & @use',
-    badge: 'Chapter 3 of 8',
+    badge: 'Chapter 3 of 9',
     summary:
       'Extend any template and override only the @block you want to customize. Call @parent; inside a block to keep inherited rules and layer new declarations on top, or omit @parent; to replace that block cleanly without touching layout or focus rings.',
     takeaways: [
@@ -141,7 +141,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch4-variants-states',
     shortLabel: '4. Variants & States',
     title: 'Scoped @variants, @default, Compound a + b & Zero-JS States',
-    badge: 'Chapter 4 of 8',
+    badge: 'Chapter 4 of 9',
     summary:
       'Define template-scoped @variants, zero-JS compound @variant outline + primary blocks, and @default fallbacks. Pair them with native HTML5, ARIA, and relational :has() / peer-* states so interactive UI runs with 0 bytes of JavaScript.',
     takeaways: [
@@ -201,7 +201,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch5-compound-slots',
     shortLabel: '5. Compound @slots',
     title: 'Multi-Part Compound Shells with Donut-Scoped @slots',
-    badge: 'Chapter 5 of 8',
+    badge: 'Chapter 5 of 9',
     summary:
       'Style multi-part components from one parent template using @slot. Starfall emits native CSS @scope (parent) to (parent) rules so styles never leak into nested components, and parent @variants or @states can restyle inner @slots directly.',
     takeaways: [
@@ -254,7 +254,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch6-theme-pipes',
     shortLabel: '6. @theme & Pipes',
     title: '1-Line WCAG @theme & Oklab / Fluid Pipe Filters (|)',
-    badge: 'Chapter 6 of 8',
+    badge: 'Chapter 6 of 9',
     summary:
       'Set a single brand hex in @theme and Starfall auto-derives WCAG 2.1 AA Light and Dark foreground (primary) and solid fill (brand + on-brand) tokens. Pipe any token through oklab color-mix, elevation, and viewport-fluid clamp() filters.',
     takeaways: [
@@ -300,7 +300,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch7-reactive-sf',
     shortLabel: '7. @vars & sf()',
     title: 'Reactive @vars, Typed sf.create() Recipes & 120fps Springs',
-    badge: 'Chapter 7 of 8',
+    badge: 'Chapter 7 of 9',
     summary:
       'Declare reactive @vars inside templates and drive them straight from HTML ($value:82%) or via starfallcss/helper (~1 KB, 0 deps): sf() dictionary shorthands, sf.create() typed variant recipes (replacing cva + tailwind-merge), and sf.pointer() / sf.spring().',
     takeaways: [
@@ -339,10 +339,77 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
   },
   {
     num: 8,
-    id: 'ch8-production-cli',
-    shortLabel: '8. Production & CLI',
+    id: 'ch8-modals-overlays',
+    shortLabel: '8. Modals & Overlays',
+    title: 'Native Modals & Popovers with ui-dialog, @starting & ::backdrop',
+    badge: 'Chapter 8 of 9',
+    summary:
+      'Build accessible top-layer modals and popovers using native HTML5 <dialog> and popover attributes with zero third-party modal libraries. ui-dialog includes blurred ::backdrop styling, @starting enter/exit motion, sm/lg/xl/glass variants, and donut-scoped @slot header, @body, and footer regions.',
+    takeaways: [
+      'Use data-sf="ui-dialog" (plus sm, lg, xl, or glass) on native <dialog> for automatic focus trapping and ESC-to-close.',
+      'Style child regions cleanly with <header>, data-sf="@body", and <footer> without class soup, and close via <form method="dialog">.',
+      'Extend ui-dialog with @template confirm-modal extends ui-dialog { @block surface { ... } } to customize backdrop or surfaces.',
+    ],
+    sfSource: `@import "starfall:ui";
+
+// Customize any built-in modal via Twig block inheritance!
+@template confirm-modal extends ui-dialog {
+  @block surface {
+    @parent;
+    border-color: $color.primary | alpha(55%);
+  }
+}`,
+    htmlSource: `<div data-sf="col gap:3.5 p:4">
+  <div data-sf="ui-card glass | !p:4 gap:3">
+    <div data-sf="hstack between">
+      <strong data-sf="text:sm bold">Native Top-Layer Modal &amp; Popover</strong>
+      <span data-sf="ui-badge primary">0 KB modal lib</span>
+    </div>
+    <p data-sf="m:0 text:xs text:muted leading:relaxed">
+      Click either button below to launch a real native <code>&lt;dialog&gt;</code> modal or W3C <code>popover</code> inside this preview.
+    </p>
+    <div data-sf="row wrap gap:2">
+      <button type="button" data-sf="ui-btn primary sm" onclick="this.nextElementSibling.showModal()">
+        Open ui-dialog Modal
+      </button>
+      <dialog data-sf="confirm-modal glass">
+        <header>
+          <strong data-sf="text:sm bold text:fg">Confirm Production Deploy</strong>
+          <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
+        </header>
+        <div data-sf="@body">
+          <p data-sf="m:0 leading:relaxed">
+            Styled with <code>data-sf="confirm-modal glass"</code>. Inherits <code>::backdrop</code> blur,
+            <code>@starting</code> motion, and <code>@slot</code> layout from <code>ui-dialog</code>.
+          </p>
+        </div>
+        <footer>
+          <form method="dialog" data-sf="row gap:2">
+            <button data-sf="ui-btn ghost sm">Cancel</button>
+            <button data-sf="ui-btn primary sm">Deploy Now</button>
+          </form>
+        </footer>
+      </dialog>
+
+      <button type="button" popovertarget="tut-ch8-pop" data-sf="ui-btn outline sm">
+        Open ui-popover
+      </button>
+      <div id="tut-ch8-pop" popover data-sf="ui-popover">
+        <div data-sf="col gap:1.5">
+          <strong data-sf="text:sm bold text:fg">Zero-JS Popover</strong>
+          <p data-sf="m:0 text:xs text:muted">Uses native <code>popovertarget</code> + <code>@starting</code> motion.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`,
+  },
+  {
+    num: 9,
+    id: 'ch9-production-cli',
+    shortLabel: '9. Production & CLI',
     title: 'Multi-File @import, .d.ts Autocomplete, CLI & Tailwind Migration',
-    badge: 'Chapter 8 of 8',
+    badge: 'Chapter 9 of 9',
     summary:
       'Split design systems across partial .sf.css files with @import, generate starfall-env.d.ts for JSX IDE autocomplete, lint templates and HTML attributes in CI with npx starfall check, and batch-migrate Tailwind folders with npx starfall migrate.',
     takeaways: [
@@ -407,7 +474,7 @@ export function mountTutorial(
               style="z-index:0;background:color-mix(in oklab, var(--sf-color-primary) 17%, transparent);border:1px solid color-mix(in oklab, var(--sf-color-primary) 46%, transparent);box-shadow:0 0 18px -4px color-mix(in oklab, var(--sf-color-primary) 34%, transparent);transition:transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), height 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;"
             ></div>
           </div>
-          <span id="tut-progress-label" data-sf="mono text:xs font:bold text:primary shrink:0 tabular-nums">1 / 8 (13%)</span>
+          <span id="tut-progress-label" data-sf="mono text:xs font:bold text:primary shrink:0 tabular-nums">1 / 9 (11%)</span>
         </div>
         <div id="tut-progress-bar" data-sf="ui-progress sm">
           <div data-sf="@bar"></div>

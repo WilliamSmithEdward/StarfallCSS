@@ -10,10 +10,10 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 
 ## Start Here: Step-by-Step Zero-to-Master Tutorial
 
-New to StarfallCSS? Follow the **10-minute, 8-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
+New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
 
 - **[Read the Full Step-by-Step Walkthrough (`Tutorial.md`)](./Tutorial.md)**
-- **[Try the Interactive 8-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
+- **[Try the Interactive 9-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
 - **[AI Coding Agent Implementation Guide (`AgentImplementation.md`)](./AgentImplementation.md)**
 
 | Chapter | What You Learn |

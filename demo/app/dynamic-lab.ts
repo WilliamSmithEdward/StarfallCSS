@@ -224,6 +224,55 @@ export function mountDynamicLab(
             <div id="dl-cq-host" data-theme="${mode}" data-sf="w:full radius:2xl overflow:hidden transition"></div>
           </div>
         </div>
+
+        <div data-sf="glass-panel | gap:3.5">
+          <div data-sf="row wrap between center gap:2">
+            <div data-sf="col gap:0.5">
+              <span data-sf="text:xs bold uppercase tracking:wider text:primary">
+                6. Native Top-Layer Modal: ui-dialog
+              </span>
+              <h3 data-sf="m:0 text:base bold">HTML5 &lt;dialog&gt; with Blurred ::backdrop &amp; @starting</h3>
+            </div>
+            <button id="dl-copy-modal" type="button" data-sf="btn xs ghost">Copy Modal HTML</button>
+          </div>
+
+          <div id="dl-modal-controls" data-sf="row wrap gap:1.5"></div>
+
+          <div data-sf="row wrap between center gap:3 p:3.5 radius:xl bg:surface-2/70 border">
+            <code id="dl-modal-attr" data-sf="mono text:xs text:accent">data-sf="ui-dialog lg glass"</code>
+            <button id="dl-open-modal" type="button" data-sf="btn sm primary | hover:lift">
+              Launch Live Modal
+            </button>
+          </div>
+
+          <dialog id="dl-live-dialog" data-sf="ui-dialog lg glass" aria-labelledby="dl-modal-title">
+            <header>
+              <div data-sf="row center gap:2">
+                <span data-sf="ui-badge primary">ui-dialog</span>
+                <strong id="dl-modal-title" data-sf="text:sm font:bold text:fg">Deploy Edge Release</strong>
+              </div>
+              <button id="dl-modal-x" type="button" data-sf="ui-btn ghost xs" aria-label="Close modal">
+                ESC
+              </button>
+            </header>
+            <div data-sf="@body">
+              <p data-sf="m:0 leading:relaxed">
+                This is a real native HTML <code>&lt;dialog&gt;</code> styled by a single attribute
+                (<code id="dl-modal-body-attr" data-sf="mono text:xs text:accent">data-sf="ui-dialog lg glass"</code>).
+                It animates in via <code>@starting</code>, blurs the page with <code>::backdrop</code>, and traps focus natively.
+              </p>
+              <div data-sf="row wrap gap:2 pt:1">
+                <span data-sf="ui-badge success">ESC to close</span>
+                <span data-sf="ui-badge accent">Click backdrop to dismiss</span>
+                <span data-sf="ui-badge">Donut-scoped @slots</span>
+              </div>
+            </div>
+            <footer>
+              <button id="dl-modal-cancel" type="button" data-sf="ui-btn ghost sm">Cancel</button>
+              <button id="dl-modal-confirm" type="button" data-sf="ui-btn primary sm">Confirm Action</button>
+            </footer>
+          </dialog>
+        </div>
       </div>
     </div>
   `;
@@ -575,6 +624,103 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
   });
 
   renderRecipeStation();
+
+  // 6. Setup Interactive Native <dialog> Modal Station (ui-dialog)
+  const modalControlsEl = container.querySelector<HTMLElement>('#dl-modal-controls')!;
+  const modalAttrEl = container.querySelector<HTMLElement>('#dl-modal-attr')!;
+  const modalBodyAttrEl = container.querySelector<HTMLElement>('#dl-modal-body-attr')!;
+  const openModalBtn = container.querySelector<HTMLButtonElement>('#dl-open-modal')!;
+  const copyModalBtn = container.querySelector<HTMLButtonElement>('#dl-copy-modal')!;
+  const liveDialog = container.querySelector<HTMLDialogElement>('#dl-live-dialog')!;
+  const modalXBtn = container.querySelector<HTMLButtonElement>('#dl-modal-x')!;
+  const modalCancelBtn = container.querySelector<HTMLButtonElement>('#dl-modal-cancel')!;
+  const modalConfirmBtn = container.querySelector<HTMLButtonElement>('#dl-modal-confirm')!;
+
+  type ModalSize = 'sm' | 'default' | 'lg' | 'xl';
+  const modalSizes: ModalSize[] = ['sm', 'default', 'lg', 'xl'];
+  let mSize: ModalSize = 'lg';
+  let mGlass = true;
+
+  modalControlsEl.innerHTML = [
+    ...modalSizes.map(
+      (s) =>
+        `<button type="button" data-msize="${s}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mSize === s}">size:${s}</button>`
+    ),
+    `<button type="button" id="dl-mglass" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mGlass}">glass:${mGlass}</button>`,
+  ].join('');
+  const modalGlassBtn = modalControlsEl.querySelector<HTMLButtonElement>('#dl-mglass')!;
+
+  const currentModalAttr = () =>
+    sf('ui-dialog', mSize !== 'default' && mSize, mGlass && 'glass');
+
+  const syncModalStation = () => {
+    const nextAttr = currentModalAttr();
+    liveDialog.setAttribute('data-sf', nextAttr);
+    modalAttrEl.textContent = `data-sf="${nextAttr}"`;
+    modalBodyAttrEl.textContent = `data-sf="${nextAttr}"`;
+    modalControlsEl.querySelectorAll<HTMLButtonElement>('button[data-msize]').forEach((b) => {
+      b.setAttribute('aria-selected', String(b.dataset.msize === mSize));
+    });
+    modalGlassBtn.setAttribute('aria-selected', String(mGlass));
+    modalGlassBtn.textContent = `glass:${mGlass}`;
+  };
+
+  modalControlsEl.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
+    if (!target) return;
+    if (target.dataset.msize) {
+      mSize = target.dataset.msize as ModalSize;
+    } else if (target.id === 'dl-mglass') {
+      mGlass = !mGlass;
+    } else {
+      return;
+    }
+    syncModalStation();
+  });
+
+  openModalBtn.addEventListener('click', () => {
+    syncModalStation();
+    if (typeof liveDialog.showModal === 'function') {
+      liveDialog.showModal();
+    } else {
+      liveDialog.setAttribute('open', '');
+    }
+  });
+
+  const closeModal = () => {
+    if (typeof liveDialog.close === 'function') liveDialog.close();
+    else liveDialog.removeAttribute('open');
+  };
+  modalXBtn.addEventListener('click', closeModal);
+  modalCancelBtn.addEventListener('click', closeModal);
+  modalConfirmBtn.addEventListener('click', closeModal);
+  liveDialog.addEventListener('click', (e) => {
+    if (e.target === liveDialog) closeModal();
+  });
+
+  copyModalBtn.addEventListener('click', () => {
+    const attr = currentModalAttr();
+    const snippet = `<button data-sf="ui-btn primary" onclick="myModal.showModal()">Open Modal</button>
+
+<dialog id="myModal" data-sf="${attr}">
+  <header>
+    <strong data-sf="text:sm bold">Deploy Edge Release</strong>
+    <form method="dialog"><button data-sf="ui-btn ghost xs">ESC</button></form>
+  </header>
+  <div data-sf="@body">
+    <p data-sf="m:0">Native &lt;dialog&gt; with blurred ::backdrop and @starting motion.</p>
+  </div>
+  <footer>
+    <form method="dialog" data-sf="row gap:2">
+      <button data-sf="ui-btn ghost sm">Cancel</button>
+      <button data-sf="ui-btn primary sm">Confirm</button>
+    </form>
+  </footer>
+</dialog>`;
+    onCopy(snippet, 'ui-dialog modal HTML');
+  });
+
+  syncModalStation();
 
   return {
     syncTheme(nextMode) {
