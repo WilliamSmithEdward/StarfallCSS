@@ -60,7 +60,7 @@ New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your ve
   - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-select`, `ui-textarea`, `ui-checkbox`, `ui-switch`, `ui-popover`, `ui-dialog` (`sm`/`lg`/`xl`/`full`/`drawer`/`sheet`/`glass`/`danger`), `ui-toast-stack`, `ui-toast`, `ui-tooltip` (`bottom`/`left`/`right`/`tip-accent`/`rich`), `ui-accordion` (works on native `<details>` with `0` JS), `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-table`, `ui-progress`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box.
   - **Type-Safe `sf.create()` Component Recipes (`SfVariantProps`):** Define typed `variants`, `defaults`, and `compound` rules without `cva`, `clsx`, or `tailwind-merge`. Caller overrides automatically win via native `@layer`.
   - **One-line `sf.brand()`, `sf.theme()`, `sf.dialog()`, `sf.toast()`, `sf.tooltip()`, `sf.stagger()`, `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Derive accessible WCAG AA palettes live, drive native `<dialog>` modals, pause-on-hover toast stacks (`sf.toast.promise()`), event-driven tooltips, staggered entrances, 3D tilt, scroll progress, View Transitions, Hooke spring physics, and reactive JS Proxies directly via `data-sf`.
-  - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(240px, 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
+  - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(min(100%, 240px), 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
   - **Instant Tailwind Migration (`npx starfall migrate`, `convertTailwindMarkup`, `fromTailwind`):** Batch-convert entire HTML, React JSX/TSX, Vue, Svelte, or Twig files from Tailwind `class`/`className` to piped `data-sf` attributes while preserving custom class hooks.
   - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, and `current:` match native HTML5, ARIA, and Radix/Headless-UI `data-state="..."` attributes automatically.
   - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
@@ -225,7 +225,7 @@ export default defineConfig({
 
 Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
-### Standalone CLI (`init`, `build`, `check`)
+### Standalone CLI (`init`, `build`, `check`, `explain`, `migrate`)
 
 ```bash
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)

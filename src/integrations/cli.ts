@@ -135,12 +135,16 @@ export function runCli(
   if (subcommand === 'init') {
     const relTarget = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : 'starfall.sf.css';
     const absTarget = path.resolve(rootDir, relTarget);
-    if (fs.existsSync(absTarget)) {
-      console.log(`Starter file already exists: ${relTarget}`);
-      return 0;
-    }
     fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-    fs.writeFileSync(absTarget, STARTER_TEMPLATE, 'utf8');
+    try {
+      fs.writeFileSync(absTarget, STARTER_TEMPLATE, { encoding: 'utf8', flag: 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        console.log(`Starter file already exists: ${relTarget}`);
+        return 0;
+      }
+      throw err;
+    }
     console.log(`Created ${relTarget} (run "npx starfall build" or add starfallVite() to compile).`);
     return 0;
   }
