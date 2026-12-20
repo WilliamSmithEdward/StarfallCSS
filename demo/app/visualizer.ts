@@ -160,7 +160,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
     previewHost.setAttribute('data-theme', mode);
     shadow.innerHTML = `
       <style>${compiled.css}</style>
-      <div data-theme="${mode}" style="color: var(--sf-color-fg);">${html}</div>
+      <div id="viz-shadow-wrap" data-theme="${mode}" style="color: var(--sf-color-fg);">${html}</div>
     `;
 
     const rows: Array<{ prop: string; winner: string; value: string }> = [
@@ -233,7 +233,8 @@ export function mountCascadeVisualizer(container: HTMLElement): {
   return {
     syncTheme(nextMode) {
       mode = nextMode;
-      render();
+      previewHost.setAttribute('data-theme', nextMode);
+      shadow.querySelector('#viz-shadow-wrap')?.setAttribute('data-theme', nextMode);
     },
   };
 }

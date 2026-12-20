@@ -18,7 +18,7 @@ export const MARKUP_EXTENSIONS = new Set([
   '.erb',
 ]);
 
-const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
+export const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
 
 export function isStarfallTemplateFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
@@ -41,8 +41,13 @@ export function collectProjectFiles(
   };
 
   const walk = (targetPath: string) => {
-    if (!fs.existsSync(targetPath)) return;
-    if (fs.statSync(targetPath).isFile()) {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(targetPath);
+    } catch {
+      return;
+    }
+    if (stat.isFile()) {
       addIfMatch(targetPath);
       return;
     }
@@ -74,8 +79,12 @@ function resolveLocalImportPath(baseDir: string, spec: string): string | null {
     path.resolve(baseDir, `${spec}.sf`),
   ];
   for (const cand of candidates) {
-    if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
-      return cand;
+    try {
+      if (fs.statSync(cand).isFile()) {
+        return cand;
+      }
+    } catch {
+      // Candidate does not exist
     }
   }
   return null;
@@ -130,7 +139,7 @@ export function loadStarfallTemplates(
     .filter(Boolean)
     .join('\n\n');
 
-  return { files, source };
+  return { files: visited.size > 0 ? [...visited] : files, source };
 }
 
 export function loadScannedMarkup(

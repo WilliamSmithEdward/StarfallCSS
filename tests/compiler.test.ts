@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
 import {
   convertTailwindMarkup,
@@ -16,6 +16,7 @@ import {
   validateStarfallAttribute,
 } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
+import { loadStarfallTemplates } from '../src/integrations/fs-scan.js';
 import { starfallPostcss, type MinimalPostcssAtRule } from '../src/integrations/postcss.js';
 
 describe('Starfall Compiler & Inheritance Engine', () => {
@@ -879,5 +880,39 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).toContain('content: attr(data-tooltip);');
     expect(res.layers.variants).toContain('[data-sf~="ui-tooltip"][data-sf~="bottom"]');
     expect(res.layers.slots).toContain('@scope ([data-sf~="ui-dialog"]) to ([data-sf~="ui-dialog"])');
+  });
+
+  it('tracks transitively imported template partials in loadStarfallTemplates and reports exact line numbers in starfall check', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-cli-lines-'));
+    try {
+      const partialPath = path.join(tmpDir, 'buttons.sf.css');
+      const mainPath = path.join(tmpDir, 'app.sf.css');
+      const htmlPath = path.join(tmpDir, 'index.html');
+
+      fs.writeFileSync(partialPath, '@template action-btn { padding: 8px; }\n', 'utf8');
+      fs.writeFileSync(mainPath, '@import "./buttons.sf.css";\n', 'utf8');
+      fs.writeFileSync(
+        htmlPath,
+        '<div\n  id="hero"\n  data-sf="action-btn padd:4"\n></div>\n',
+        'utf8'
+      );
+
+      const loaded = loadStarfallTemplates(tmpDir, ['app.sf.css']);
+      expect(loaded.files).toEqual([path.resolve(mainPath), path.resolve(partialPath)]);
+
+      const warnings: string[] = [];
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation((msg: unknown) => {
+        warnings.push(String(msg));
+      });
+      try {
+        const code = runCli(['check', '-t', 'app.sf.css', '-c', 'index.html'], tmpDir);
+        expect(code).toBe(1);
+      } finally {
+        warnSpy.mockRestore();
+      }
+      expect(warnings.some((w) => w.includes('[index.html:3]') && w.includes('padd:4'))).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
