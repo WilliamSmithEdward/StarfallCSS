@@ -69,9 +69,7 @@ export function mountDynamicLab(
 
   container.innerHTML = `
     <div data-sf="grid cols:1 @lg:cols:12 gap:5">
-      <!-- Left Column: Station 1 (3D Spring Pass) + Station 4 (sf.state Proxy & Skeleton) -->
       <div data-sf="col gap:5 @lg:span:5">
-        <!-- Station 1: Hooke Spring Physics Pass (sf.spring + @vars) -->
         <div data-sf="glass-panel | gap:4">
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
@@ -89,12 +87,12 @@ export function mountDynamicLab(
             Flick your cursor across and off the card: <code>sf.spring()</code> integrates real velocity-preserving Hooke's-law physics straight into <code>data-sf</code> with zero external libraries.
           </p>
 
-          <div id="dl-holo-host" data-theme="${mode}" data-sf="w:full radius:2xl overflow:hidden"></div>
+          <div id="dl-holo-host" data-theme="${mode}" data-sf="w:full radius:2xl"></div>
 
           <div data-sf="col gap:1.5 p:3 radius:xl bg:surface-2 border">
             <span data-sf="text:xs semibold text:muted">Live Spring-Driven HTML Attribute:</span>
-            <code id="dl-holo-attr" data-sf="mono text:xs text:accent truncate">
-              data-sf="holo-pass $rx:0deg $ry:0deg $mx:160px $my:110px"
+            <code id="dl-holo-attr" data-sf="mono text:xs text:accent truncate tabular-nums">
+              data-sf="holo-pass $rx:0.0deg $ry:0.0deg $mx:160.0px $my:110.0px"
             </code>
           </div>
 
@@ -107,7 +105,6 @@ export function mountDynamicLab(
           </div>
         </div>
 
-        <!-- Station 4: Reactive sf.state() Proxy + Skeleton Shimmer -->
         <div data-sf="glass-panel | gap:3.5">
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
@@ -139,11 +136,35 @@ export function mountDynamicLab(
             const ui = sf.state(card, { 'ring:accent': false });
           </code>
         </div>
+
+        <div data-sf="glass-panel | gap:3.5">
+          <div data-sf="row wrap between center gap:2">
+            <div data-sf="col gap:0.5">
+              <span data-sf="text:xs bold uppercase tracking:wider text:accent">
+                5. Typed Recipes: sf.create() + SfVariantProps
+              </span>
+              <h3 data-sf="m:0 text:base bold">Replaces cva, clsx &amp; tailwind-merge</h3>
+            </div>
+            <button id="dl-copy-recipe" type="button" data-sf="btn xs ghost">Copy Recipe</button>
+          </div>
+
+          <div id="dl-recipe-controls" data-sf="row wrap gap:1.5"></div>
+
+          <div data-sf="middle p:4 radius:xl bg:bg/60 border min-h:20">
+            <button id="dl-recipe-btn" type="button">Deploy Production</button>
+          </div>
+
+          <div data-sf="code-window">
+            <header>
+              <span>Live sf.create() Call</span>
+              <span data-sf="mono text:xs text:accent">0 deps</span>
+            </header>
+            <pre id="dl-recipe-code" data-sf="m:0 p:3 mono text:xs leading:relaxed overflow:auto text:#c7d3e6"></pre>
+          </div>
+        </div>
       </div>
 
-      <!-- Right Column: Station 2 (Live sf() Builder) + Station 3 (Container Query Resizer) -->
       <div data-sf="col gap:5 @lg:span:7">
-        <!-- Station 2: Interactive sf() Expression Builder -->
         <div data-sf="glass-panel | gap:4">
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
@@ -160,7 +181,7 @@ export function mountDynamicLab(
           <div data-sf="grid cols:1 @sm:cols:2 gap:3">
             <label data-sf="row between center px:3 py:2 radius:xl bg:surface-2 border">
               <span data-sf="text:xs semibold">Dynamic pad: <code id="dl-pad-val" data-sf="mono text:primary">6</code></span>
-              <input id="dl-pad-slider" class="sf-range" type="range" min="3" max="10" value="6" />
+              <input id="dl-pad-slider" data-sf="accent:primary pointer" type="range" min="3" max="10" value="6" />
             </label>
 
             <label data-sf="row between center px:3 py:2 radius:xl bg:surface-2 border">
@@ -172,8 +193,7 @@ export function mountDynamicLab(
             </label>
           </div>
 
-          <!-- Clean Shadow Host with no redundant outer white border -->
-          <div id="dl-builder-host" data-theme="${mode}" data-sf="w:full radius:xl overflow:hidden"></div>
+          <div id="dl-builder-host" data-theme="${mode}" data-sf="w:full radius:xl"></div>
 
           <div data-sf="code-window">
             <header>
@@ -183,7 +203,6 @@ export function mountDynamicLab(
           </div>
         </div>
 
-        <!-- Station 3: Component-Level Container Query Resizer -->
         <div data-sf="glass-panel | gap:3.5">
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
@@ -197,7 +216,7 @@ export function mountDynamicLab(
 
           <div data-sf="row center gap:3">
             <span data-sf="text:xs text:muted">260px</span>
-            <input id="dl-cq-slider" class="sf-range" data-sf="grow" type="range" min="260" max="620" value="520" aria-label="Container width slider" />
+            <input id="dl-cq-slider" data-sf="grow accent:primary pointer" type="range" min="260" max="620" value="520" aria-label="Container width slider" />
             <span data-sf="text:xs text:muted">620px</span>
           </div>
 
@@ -227,13 +246,13 @@ const tracker = sf.pointer(pass, {
 
   const holoShadow = holoHost.attachShadow({ mode: 'open' });
   holoShadow.innerHTML = `
-    <div id="holo-wrap" data-theme="${mode}" data-sf="p:1">
+    <div id="holo-wrap" data-theme="${mode}" data-sf="p:2.5">
       <div id="holo-card" data-sf="holo-pass">
         <div data-sf="row between center">
           <span data-sf="px:2.5 py:1 pill text:xs bold bg:primary/20 text:primary">
             STARFALL // SPRING ENGINE
           </span>
-          <span data-sf="mono text:xs text:muted">v0.3 PHYSICS</span>
+          <span data-sf="mono text:xs text:muted">v0.5 PHYSICS</span>
         </div>
 
         <div data-sf="col gap:1 my:3">
@@ -334,7 +353,7 @@ const tracker = sf.pointer(pass, {
 
   const builderShadow = builderHost.attachShadow({ mode: 'open' });
   builderShadow.innerHTML = `
-    <div id="b-wrap" data-theme="${mode}" data-sf="p:0.5">
+    <div id="b-wrap" data-theme="${mode}" data-sf="p:3">
       <div id="b-tile" data-sf="reactive-tile">
         <div data-sf="row between center">
           <strong data-sf="text:base bold">Live Reactive Component</strong>
@@ -346,7 +365,7 @@ const tracker = sf.pointer(pass, {
       </div>
     </div>
   `;
-  const builderRuntime = initStarfallRuntime({
+  initStarfallRuntime({
     root: builderShadow,
     templates: DYNAMIC_LAB_TEMPLATES,
   });
@@ -385,8 +404,6 @@ const tracker = sf.pointer(pass, {
       sf.vars({ hue: builderHue })
     );
     bTile.setAttribute('data-sf', computedAttr);
-    bTile.style.setProperty('--sf-hue', builderHue);
-    builderRuntime.ensureTokens([computedAttr]);
 
     padValEl.textContent = String(builderPad);
     hueValEl.textContent = builderHue;
@@ -416,14 +433,14 @@ const tracker = sf.pointer(pass, {
   const cqShadow = cqHost.attachShadow({ mode: 'open' });
   cqShadow.innerHTML = `
     <div id="cq-wrap" data-theme="${mode}" data-sf="container w:full">
-      <div data-sf="cq-card | col @cq-md:row @cq-md:between @cq-md:center">
+      <div data-sf="cq-card | col @cq-md:(row between center)">
         <div data-sf="row center gap:3">
           <div data-sf="size:11 shrink:0 pill middle bg:primary/20 text:primary font:extrabold">
             SF
           </div>
           <div data-sf="col gap:0.5">
             <strong data-sf="text:sm bold">Container-Aware Widget</strong>
-            <span data-sf="text:xs text:muted">Uses <code>@cq-md:row</code> instead of viewport media queries</span>
+            <span data-sf="text:xs text:muted">Uses grouped <code>@cq-md:(row between center)</code></span>
           </div>
         </div>
         <button type="button" data-sf="px:4 py:2 radius:lg bg:primary/20 text:primary border border:primary/45 text:xs semibold shrink:0">
@@ -449,6 +466,85 @@ const tracker = sf.pointer(pass, {
 
   renderBuilder();
   syncCqWidth();
+
+  // 5. Setup Interactive sf.create() Variant Recipe Builder
+  const recipeControlsEl = container.querySelector<HTMLElement>('#dl-recipe-controls')!;
+  const recipeBtnEl = container.querySelector<HTMLButtonElement>('#dl-recipe-btn')!;
+  const recipeCodeEl = container.querySelector<HTMLElement>('#dl-recipe-code')!;
+  const copyRecipeBtn = container.querySelector<HTMLButtonElement>('#dl-copy-recipe')!;
+
+  const buttonRecipe = sf.create('btn', {
+    variants: {
+      tone: ['primary', 'accent', 'danger'],
+      size: ['sm', 'lg'],
+      pill: true,
+    },
+    defaults: {
+      tone: 'primary',
+      size: 'sm',
+    },
+  });
+
+  let rTone: 'primary' | 'accent' | 'danger' = 'primary';
+  let rSize: 'sm' | 'lg' = 'lg';
+  let rPill = true;
+  let rGroupedHover = true;
+
+  const buildRecipeSnippet = () => {
+    const over = rGroupedHover ? ", 'hover:(lift ring:accent)'" : '';
+    return `const cta = sf.create('btn', {
+  variants: { tone: ['primary', 'accent', 'danger'], size: ['sm', 'lg'], pill: true },
+  defaults: { tone: 'primary', size: 'sm' },
+});
+
+cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
+// -> "${buttonRecipe({ tone: rTone, size: rSize, pill: rPill }, rGroupedHover && 'hover:(lift ring:accent)')}"`;
+  };
+
+  const renderRecipeStation = () => {
+    const nextAttr = buttonRecipe(
+      { tone: rTone, size: rSize, pill: rPill },
+      sf(rGroupedHover && 'hover:(lift ring:accent)')
+    );
+    recipeBtnEl.setAttribute('data-sf', nextAttr);
+    recipeCodeEl.innerHTML = highlightStarfallCode(buildRecipeSnippet());
+
+    const tones: Array<typeof rTone> = ['primary', 'accent', 'danger'];
+    recipeControlsEl.innerHTML = [
+      ...tones.map(
+        (t) =>
+          `<button type="button" data-rtone="${t}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rTone === t}">tone:${t}</button>`
+      ),
+      `<button type="button" id="dl-rsize" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rSize === 'lg'}">size:${rSize}</button>`,
+      `<button type="button" id="dl-rpill" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rPill}">pill:${rPill}</button>`,
+      `<button type="button" id="dl-rgroup" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rGroupedHover}">hover:(...)</button>`,
+    ].join('');
+
+    recipeControlsEl.querySelectorAll<HTMLButtonElement>('button[data-rtone]').forEach((b) => {
+      b.addEventListener('click', () => {
+        rTone = b.dataset.rtone as typeof rTone;
+        renderRecipeStation();
+      });
+    });
+    recipeControlsEl.querySelector('#dl-rsize')?.addEventListener('click', () => {
+      rSize = rSize === 'lg' ? 'sm' : 'lg';
+      renderRecipeStation();
+    });
+    recipeControlsEl.querySelector('#dl-rpill')?.addEventListener('click', () => {
+      rPill = !rPill;
+      renderRecipeStation();
+    });
+    recipeControlsEl.querySelector('#dl-rgroup')?.addEventListener('click', () => {
+      rGroupedHover = !rGroupedHover;
+      renderRecipeStation();
+    });
+  };
+
+  copyRecipeBtn.addEventListener('click', () => {
+    onCopy(buildRecipeSnippet(), 'sf.create() recipe');
+  });
+
+  renderRecipeStation();
 
   return {
     syncTheme(nextMode) {

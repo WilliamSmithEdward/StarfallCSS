@@ -29,7 +29,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">@parent; in @block surface</span>
               <span data-sf="text:xs text:muted">Keep parent's border & radius when extending</span>
             </div>
-            <input id="viz-parent" class="sf-switch" type="checkbox" checked />
+            <input id="viz-parent" data-sf="ui-switch" type="checkbox" role="switch" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -37,7 +37,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">@variant spotlight (sf.variants)</span>
               <span data-sf="text:xs text:muted">Adds cyan accent border & glow</span>
             </div>
-            <input id="viz-variant" class="sf-switch" type="checkbox" checked />
+            <input id="viz-variant" data-sf="ui-switch" type="checkbox" role="switch" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -45,7 +45,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">pad:10 (sf.utilities)</span>
               <span data-sf="text:xs text:muted">Inline utility beats template pad:5 cleanly</span>
             </div>
-            <input id="viz-pad" class="sf-switch" type="checkbox" checked />
+            <input id="viz-pad" data-sf="ui-switch" type="checkbox" role="switch" checked />
           </label>
 
           <label data-sf="row between center p:3 radius:xl bg:surface-2 border cursor:pointer">
@@ -53,7 +53,7 @@ export function mountCascadeVisualizer(container: HTMLElement): {
               <span data-sf="text:xs font:bold font:mono">!radius:none (sf.overrides)</span>
               <span data-sf="text:xs text:muted">Top override layer beats every lower layer</span>
             </div>
-            <input id="viz-override" class="sf-switch" type="checkbox" />
+            <input id="viz-override" data-sf="ui-switch" type="checkbox" role="switch" />
           </label>
         </div>
 
@@ -141,15 +141,15 @@ export function mountCascadeVisualizer(container: HTMLElement): {
     sfCodeEl.innerHTML = highlightStarfallCode(sfSource);
 
     const html = `
-      <div style="padding: 1.5rem; background: var(--sf-color-bg);">
+      <div data-sf="p:6 bg:bg">
         <div data-sf="${fullAttr}">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
-            <strong style="font-size:1.1rem;">Inherited Component Specimen</strong>
-            <span style="font-size:0.75rem; opacity:0.8; font-family:var(--sf-font-mono);">
+          <div data-sf="hstack between gap:3">
+            <strong data-sf="text:lg bold">Inherited Component Specimen</strong>
+            <span data-sf="text:xs mono text:muted">
               ${useParentDirective ? '@parent active' : '@block replaced'}
             </span>
           </div>
-          <p style="margin:0; font-size:0.875rem; color:var(--sf-color-muted); line-height:1.6;">
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
             Try toggling <code>@parent;</code> off: notice how <code>base-box</code>'s 2px border and 2xl rounded corners vanish unless re-added by a higher layer!
           </p>
         </div>

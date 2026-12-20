@@ -1,13 +1,47 @@
-import { compileStarfall, type CompiledLayers } from '../../src/index.js';
-import { highlightStarfallCode } from './highlight.js';
+import {
+  compileStarfall,
+  explainStarfall,
+  fixStarfallAttribute,
+  generateStarfallTypes,
+  type CompiledLayers,
+} from '../../src/index.js';
+import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { PLAYGROUND_PRESETS } from './presets.js';
 
 type LayerFilter = 'all' | keyof CompiledLayers;
 
+function encodePlaygroundHash(sf: string, html: string): string {
+  const bytes = new TextEncoder().encode(JSON.stringify({ sf, html }));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodePlaygroundHash(hash: string): { sf: string; html: string } | null {
+  if (!hash.startsWith('#pg=')) return null;
+  try {
+    const b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const bin = atob(padded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { sf?: unknown; html?: unknown };
+    if (typeof parsed.sf === 'string' && typeof parsed.html === 'string') {
+      return { sf: parsed.sf, html: parsed.html };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function mountPlayground(
   container: HTMLElement,
   onCopy: (text: string, label: string) => void
-): { syncTheme(mode: 'dark' | 'light'): void } {
+): {
+  syncTheme(mode: 'dark' | 'light'): void;
+  loadCustom(sfSource: string, htmlSource: string): void;
+} {
   let activePreset = PLAYGROUND_PRESETS[0];
   let activeLayer: LayerFilter = 'all';
   let previewTheme: 'dark' | 'light' =
@@ -19,7 +53,13 @@ export function mountPlayground(
       <!-- Preset Selector Strip -->
       <div data-sf="row wrap between center gap:3">
         <div id="pg-presets" data-sf="row wrap gap:2" role="tablist" aria-label="Playground starter presets"></div>
-        <div data-sf="row center gap:2">
+        <div data-sf="row wrap center gap:2">
+          <button id="pg-share-url" type="button" data-sf="btn sm primary" title="Encode current .sf.css + HTML into a zero-backend shareable URL">
+            Share Link
+          </button>
+          <button id="pg-copy-html" type="button" data-sf="btn sm accent" title="Copy a self-contained zero-build .html file with compiled CSS + markup">
+            Copy Standalone HTML
+          </button>
           <button id="pg-reset" type="button" data-sf="btn sm ghost">Reset Preset</button>
         </div>
       </div>
@@ -28,7 +68,7 @@ export function mountPlayground(
       <div data-sf="grid cols:1 @lg:cols:2 gap:5">
         <!-- Left Column: .sf.css + HTML Editors -->
         <div data-sf="col gap:4">
-          <div data-sf="code-window">
+          <div data-sf="code-window" data-theme="dark">
             <header>
               <div data-sf="row center gap:2">
                 <span data-sf="size:2.5 pill bg:primary"></span>
@@ -38,17 +78,17 @@ export function mountPlayground(
             </header>
             <textarea
               id="pg-sf-editor"
-              data-sf="code-editor"
+              data-sf="code-editor | min-h:380px"
               spellcheck="false"
               aria-label="Starfall template editor"
             ></textarea>
             <div
               id="pg-diag-banner"
-              data-sf="hidden px:4 py:2 text:xs mono border-t bg:warning/12 text:warning"
+              data-sf="hidden"
             ></div>
           </div>
 
-          <div data-sf="code-window">
+          <div data-sf="code-window" data-theme="dark">
             <header>
               <div data-sf="row center gap:2">
                 <span data-sf="size:2.5 pill bg:accent"></span>
@@ -58,10 +98,14 @@ export function mountPlayground(
             </header>
             <textarea
               id="pg-html-editor"
-              data-sf="code-editor | [min-height:210px]"
+              data-sf="code-editor | min-h:360px"
               spellcheck="false"
               aria-label="HTML markup editor"
             ></textarea>
+            <div
+              id="pg-html-diag-banner"
+              data-sf="hidden"
+            ></div>
           </div>
         </div>
 
@@ -85,8 +129,8 @@ export function mountPlayground(
               </div>
             </div>
 
-            <div data-sf="middle p:4 min-h:64 bg:bg/60 overflow-x:auto">
-              <div id="pg-preview-frame" data-sf="w:full transition [min-height:240px] radius:xl overflow:hidden border"></div>
+            <div data-sf="middle p:5 min-h:380px bg:bg/60 overflow-x:auto">
+              <div id="pg-preview-frame" data-sf="w:full transition min-h:340px radius:xl overflow:hidden border"></div>
             </div>
           </div>
 
@@ -118,7 +162,7 @@ export function mountPlayground(
               <button type="button" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
               <button type="button" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
             </div>
-            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [max-height:240px] text:#cbd5e1"></pre>
+            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px text:#cbd5e1"></pre>
           </div>
         </div>
       </div>
@@ -135,14 +179,19 @@ export function mountPlayground(
   const byteSizeEl = container.querySelector<HTMLElement>('#pg-byte-size')!;
   const diagBadgeEl = container.querySelector<HTMLElement>('#pg-diag-badge')!;
   const diagBannerEl = container.querySelector<HTMLElement>('#pg-diag-banner')!;
+  const htmlDiagBannerEl = container.querySelector<HTMLElement>('#pg-html-diag-banner')!;
   const themeBtn = container.querySelector<HTMLButtonElement>('#pg-theme-btn')!;
+  const shareUrlBtn = container.querySelector<HTMLButtonElement>('#pg-share-url')!;
+  const copyHtmlBtn = container.querySelector<HTMLButtonElement>('#pg-copy-html')!;
   const resetBtn = container.querySelector<HTMLButtonElement>('#pg-reset')!;
   const copyCssBtn = container.querySelector<HTMLButtonElement>('#pg-copy-css')!;
   const layerTabsEl = container.querySelector<HTMLElement>('#pg-layer-tabs')!;
 
   const shadow = previewHost.attachShadow({ mode: 'open' });
+  const utf8Encoder = new TextEncoder();
   let latestCss = '';
   let latestDisplayedCss = '';
+  let compileRafId = 0;
 
   const enableTabKey = (textarea: HTMLTextAreaElement) => {
     textarea.addEventListener('keydown', (e) => {
@@ -196,6 +245,10 @@ export function mountPlayground(
   };
 
   const compileAndRender = () => {
+    if (compileRafId && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(compileRafId);
+      compileRafId = 0;
+    }
     const result = compileStarfall(sfEditor.value, {
       content: [htmlEditor.value],
     });
@@ -208,11 +261,14 @@ export function mountPlayground(
       <style>
         ${result.css}
         .sandbox-surface {
-          min-height: 240px;
+          min-height: 340px;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
           background: var(--sf-color-bg);
           color: var(--sf-color-fg);
           font-family: var(--sf-font-sans);
-          padding: 0.5rem;
+          padding: 1rem;
           transition: background 160ms ease, color 160ms ease;
         }
       </style>
@@ -222,7 +278,8 @@ export function mountPlayground(
     `;
 
     // Metrics
-    tplCountEl.textContent = `${result.templates.length} template${result.templates.length === 1 ? '' : 's'}`;
+    const activeTplCount = result.emittedTemplates.length;
+    tplCountEl.textContent = `${activeTplCount} template${activeTplCount === 1 ? '' : 's'}`;
     utilCountEl.textContent = `${result.matchedUtilities.length} inline token${result.matchedUtilities.length === 1 ? '' : 's'}`;
 
     const displayedCss =
@@ -234,37 +291,156 @@ export function mountPlayground(
 
     latestDisplayedCss = displayedCss;
     cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
-    byteSizeEl.textContent = formatBytes(new TextEncoder().encode(displayedCss).length);
+    byteSizeEl.textContent = formatBytes(utf8Encoder.encode(displayedCss).length);
 
-    if (result.diagnostics.length === 0) {
+    // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
+    const typegen = generateStarfallTypes(sfEditor.value);
+    const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
+    const seenBad = new Set<string>();
+    const attrRe = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let attrMatch: RegExpExecArray | null;
+    while ((attrMatch = attrRe.exec(htmlEditor.value)) !== null) {
+      const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
+      for (const item of explainStarfall(rawVal, typegen)) {
+        if (item.layer === 'unknown' && !seenBad.has(item.token)) {
+          seenBad.add(item.token);
+          htmlIssues.push({
+            bad: item.token,
+            fix: item.suggestion,
+            message: item.detail,
+          });
+        }
+      }
+    }
+
+    // Extract optional autofix candidates from .sf.css template diagnostics too
+    const sfIssues = result.diagnostics.map((d) => {
+      const fixMatch = d.message.match(/Unknown [^"]+"([^"]+)"[^?]*Did you mean "([^"]+)"\?/);
+      return {
+        bad: fixMatch?.[1],
+        fix: fixMatch?.[2],
+        message: d.message,
+      };
+    });
+
+    const renderIssueBanner = (
+      bannerEl: HTMLElement,
+      issues: Array<{ bad?: string; fix?: string; message: string }>,
+      targetEditor: HTMLTextAreaElement
+    ) => {
+      if (issues.length === 0) {
+        bannerEl.setAttribute('data-sf', 'hidden');
+        bannerEl.innerHTML = '';
+        return;
+      }
+      bannerEl.setAttribute(
+        'data-sf',
+        'col gap:1.5 px:4 py:2.5 text:xs mono border-t bg:#fbbf24/14 text:#fbbf24'
+      );
+      bannerEl.innerHTML = issues
+        .map(
+          (iss, idx) => `
+            <div data-sf="row wrap between center gap:2">
+              <span>${escapeHtml(iss.message)}</span>
+              ${
+                iss.bad && iss.fix
+                  ? `<button type="button" data-fix-idx="${idx}" data-sf="btn xs primary | mono !py:0.5 !px:2.5">Fix -&gt; ${escapeHtml(iss.fix)}</button>`
+                  : ''
+              }
+            </div>
+          `
+        )
+        .join('');
+
+      bannerEl.querySelectorAll<HTMLButtonElement>('button[data-fix-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const iss = issues[Number(btn.dataset.fixIdx)];
+          if (iss?.bad && iss.fix) {
+            if (targetEditor === htmlEditor) {
+              targetEditor.value = targetEditor.value.replace(
+                /((?:^|\s)data-sf\s*=\s*)(?:"([^"]*)"|'([^']*)')/g,
+                (_m, prefix: string, dq?: string, sq?: string) => {
+                  const q = dq !== undefined ? '"' : "'";
+                  const repaired = fixStarfallAttribute(dq ?? sq ?? '', typegen);
+                  return `${prefix}${q}${repaired.fixed}${q}`;
+                }
+              );
+            } else {
+              const escapedBad = iss.bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              targetEditor.value = targetEditor.value.replace(
+                new RegExp(`(^|[\\s"'(])${escapedBad}(?=[\\s"');]|$)`, 'g'),
+                (_m, p1: string) => `${p1}${iss.fix}`
+              );
+            }
+            compileAndRender();
+          }
+        });
+      });
+    };
+
+    renderIssueBanner(diagBannerEl, sfIssues, sfEditor);
+    renderIssueBanner(htmlDiagBannerEl, htmlIssues, htmlEditor);
+
+    const totalIssues = sfIssues.length + htmlIssues.length;
+    if (totalIssues === 0) {
       diagBadgeEl.setAttribute('data-sf', 'badge success | !py:0.5 !px:2.5');
       diagBadgeEl.textContent = '0 warnings';
-      diagBannerEl.setAttribute('data-sf', 'hidden');
-      diagBannerEl.textContent = '';
+      diagBadgeEl.title = '';
     } else {
       diagBadgeEl.setAttribute('data-sf', 'badge warning | !py:0.5 !px:2.5');
-      diagBadgeEl.textContent = `${result.diagnostics.length} hint${result.diagnostics.length > 1 ? 's' : ''}`;
-      const msg = result.diagnostics.map((d) => d.message).join(' | ');
-      diagBadgeEl.title = msg;
-      diagBannerEl.setAttribute(
-        'data-sf',
-        'px:4 py:2 text:xs mono border-t bg:warning/14 text:warning'
-      );
-      diagBannerEl.textContent = msg;
+      diagBadgeEl.textContent = `${totalIssues} hint${totalIssues > 1 ? 's' : ''}`;
+      diagBadgeEl.title = [...sfIssues, ...htmlIssues].map((i) => i.message).join(' | ');
     }
   };
 
-  sfEditor.value = activePreset.sfSource;
-  htmlEditor.value = activePreset.htmlSource;
+  const sharedPayload =
+    typeof window !== 'undefined' ? decodePlaygroundHash(window.location.hash) : null;
+
+  sfEditor.value = sharedPayload ? sharedPayload.sf : activePreset.sfSource;
+  htmlEditor.value = sharedPayload ? sharedPayload.html : activePreset.htmlSource;
   themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
 
-  sfEditor.addEventListener('input', compileAndRender);
-  htmlEditor.addEventListener('input', compileAndRender);
+  if (sharedPayload && typeof window !== 'undefined') {
+    window.requestAnimationFrame(() => {
+      container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  const scheduleCompileAndRender = () => {
+    if (typeof window === 'undefined') {
+      compileAndRender();
+      return;
+    }
+    if (compileRafId) return;
+    compileRafId = window.requestAnimationFrame(() => {
+      compileRafId = 0;
+      compileAndRender();
+    });
+  };
+
+  sfEditor.addEventListener('input', scheduleCompileAndRender);
+  htmlEditor.addEventListener('input', scheduleCompileAndRender);
 
   resetBtn.addEventListener('click', () => {
     sfEditor.value = activePreset.sfSource;
     htmlEditor.value = activePreset.htmlSource;
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#pg=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     compileAndRender();
+  });
+
+  shareUrlBtn.addEventListener('click', () => {
+    const encoded = encodePlaygroundHash(sfEditor.value, htmlEditor.value);
+    const baseUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}${window.location.search}`
+        : '';
+    const shareUrl = `${baseUrl}#pg=${encoded}`;
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `#pg=${encoded}`);
+    }
+    onCopy(shareUrl, 'Shareable Playground URL');
   });
 
   themeBtn.addEventListener('click', () => {
@@ -298,6 +474,30 @@ export function mountPlayground(
     onCopy(textToCopy, 'Compiled Starfall CSS');
   });
 
+  copyHtmlBtn.addEventListener('click', () => {
+    const bodyTag = '<body data-sf="min-h:screen bg:bg text:fg font:sans middle p:6">';
+    const standaloneCss = compileStarfall(sfEditor.value, {
+      content: [bodyTag, htmlEditor.value],
+    }).css;
+    const standalone = [
+      '<!doctype html>',
+      `<html lang="en" data-theme="${previewTheme}">`,
+      '<head>',
+      '  <meta charset="UTF-8" />',
+      '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+      `  <title>StarfallCSS - ${activePreset.title}</title>`,
+      '  <style>',
+      standaloneCss,
+      '  </style>',
+      '</head>',
+      bodyTag,
+      htmlEditor.value,
+      '</body>',
+      '</html>',
+    ].join('\n');
+    onCopy(standalone, 'Standalone HTML file');
+  });
+
   renderPresetButtons();
   compileAndRender();
 
@@ -306,6 +506,12 @@ export function mountPlayground(
       previewTheme = mode;
       themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
       compileAndRender();
+    },
+    loadCustom(sfSource: string, htmlSource: string) {
+      sfEditor.value = sfSource;
+      htmlEditor.value = htmlSource;
+      compileAndRender();
+      container.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
   };
 }

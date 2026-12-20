@@ -2,124 +2,356 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
+import { convertTailwindMarkup } from '../core/converter.js';
+import {
+  explainStarfall,
+  fixStarfallAttribute,
+  generateStarfallTypes,
+  validateStarfallAttribute,
+} from '../core/typegen.js';
+import {
+  isStarfallTemplateFile,
+  loadScannedMarkup,
+  loadStarfallTemplates,
+  MARKUP_EXTENSIONS,
+  writeStarfallTypesIfChanged,
+} from './fs-scan.js';
 
-const SCAN_EXTS = new Set([
-  '.html',
-  '.htm',
-  '.jsx',
-  '.tsx',
-  '.js',
-  '.ts',
-  '.vue',
-  '.svelte',
-  '.astro',
-  '.twig',
-  '.php',
-  '.erb',
-]);
+const STARTER_TEMPLATE = `// StarfallCSS Starter (Twig-inspired declarative CSS)
+@import "starfall:ui";
 
-function walkFiles(targetPath: string, out: string[] = []): string[] {
-  if (!fs.existsSync(targetPath)) return out;
-  const stat = fs.statSync(targetPath);
-  if (stat.isFile()) {
-    out.push(targetPath);
-    return out;
-  }
-  for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
-      continue;
-    }
-    const full = path.join(targetPath, entry.name);
-    if (entry.isDirectory()) {
-      walkFiles(full, out);
-    } else if (SCAN_EXTS.has(path.extname(entry.name).toLowerCase())) {
-      out.push(full);
-    }
-  }
-  return out;
+@theme {
+  // Set one brand seed color: Starfall auto-derives accessible Light/Dark button & accent tokens!
+  $color.primary: #6366f1;
 }
+
+@template hero-card extends ui-card {
+  @block surface {
+    @parent;
+    border-color: $color.primary | alpha(40%);
+    box-shadow: $color.primary | elevation(md);
+  }
+}
+`;
 
 function printHelp(): void {
   console.log(
     [
       'StarfallCSS CLI',
       '',
-      'Usage:',
-      '  starfall build [--templates <file.sf.css>] [--content <dirOrFile>] [--out <starfall.css>] [--attr <data-sf>]',
+      'Commands:',
+      '  starfall init [file.sf.css]      Create a zero-boilerplate starter .sf.css file',
+      '  starfall build [--watch]         Compile .sf.css templates & markup tokens (zero-config ready)',
+      '  starfall check [--fix]           Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall explain "<data-sf>"     Explain the @layer tier and CSS resolution of each token',
+      '  starfall migrate [path] [--write] Convert Tailwind class/className markup to data-sf',
       '',
       'Options:',
-      '  -t, --templates   Path to .sf or .sf.css template file (repeatable)',
-      '  -c, --content     Directory or file to scan for markup tokens (repeatable, default: .)',
-      '  -o, --out         Output CSS file path (default: starfall.css)',
-      '  -a, --attr        HTML attribute name (default: data-sf)',
-      '  -h, --help        Display this help message',
+      '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
+      '  -c, --content <path>     Directory or file to scan for markup tokens (default: .)',
+      '  -o, --out <path>         Output CSS file path (default: starfall.css)',
+      '  -d, --types <path>       Optional output .d.ts file path for TypeScript autocomplete',
+      '  -a, --attr <name>        HTML attribute name (default: data-sf)',
+      '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
+      '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
+      '  -h, --help               Display this help message',
     ].join('\n')
   );
 }
 
-export function runCli(argv: string[] = process.argv.slice(2)): number {
-  if (argv.length === 0 || argv.includes('-h') || argv.includes('--help')) {
-    printHelp();
-    return 0;
-  }
+interface ParsedCliFlags {
+  templates: string[];
+  content: string[];
+  out: string;
+  types: string;
+  attribute: string;
+  watch: boolean;
+  fix: boolean;
+  rootDir: string;
+}
 
-  const subcommand = argv[0];
-  if (subcommand !== 'build') {
-    console.error(`Unknown subcommand "${subcommand}". Expected "build".`);
-    printHelp();
-    return 1;
-  }
-
-  const templatePaths: string[] = [];
-  const contentPaths: string[] = [];
-  let outPath = 'starfall.css';
+function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
+  const templates: string[] = [];
+  const content: string[] = [];
+  let out = 'starfall.css';
+  let types = '';
   let attribute = 'data-sf';
+  let watch = false;
+  let fix = false;
 
-  for (let i = 1; i < argv.length; i++) {
-    const arg = argv[i];
-    const next = argv[i + 1];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    const next = args[i + 1];
     if ((arg === '-t' || arg === '--templates') && next) {
-      templatePaths.push(next);
+      templates.push(next);
       i++;
     } else if ((arg === '-c' || arg === '--content') && next) {
-      contentPaths.push(next);
+      content.push(next);
       i++;
     } else if ((arg === '-o' || arg === '--out') && next) {
-      outPath = next;
+      out = next;
+      i++;
+    } else if ((arg === '-d' || arg === '--types') && next) {
+      types = next;
       i++;
     } else if ((arg === '-a' || arg === '--attr') && next) {
       attribute = next;
       i++;
+    } else if (arg === '-w' || arg === '--watch') {
+      watch = true;
+    } else if (arg === '--fix') {
+      fix = true;
     }
   }
 
-  const templateSource = templatePaths
-    .map((p) => fs.readFileSync(path.resolve(process.cwd(), p), 'utf8'))
-    .join('\n\n');
+  return { templates, content, out, types, attribute, watch, fix, rootDir };
+}
 
-  const scanTargets = contentPaths.length > 0 ? contentPaths : ['.'];
-  const markupFiles: string[] = [];
-  for (const target of scanTargets) {
-    walkFiles(path.resolve(process.cwd(), target), markupFiles);
+function lineNumberAt(source: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index && i < source.length; i++) {
+    if (source.charCodeAt(i) === 10) line++;
   }
-  const content = markupFiles.map((f) => fs.readFileSync(f, 'utf8'));
+  return line;
+}
 
-  const compiled = compileStarfall(templateSource, {
-    attribute,
-    content,
-  });
+export function runCli(
+  argv: string[] = process.argv.slice(2),
+  rootDir: string = process.cwd()
+): number {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    printHelp();
+    return 0;
+  }
 
-  const resolvedOut = path.resolve(process.cwd(), outPath);
-  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
-  fs.writeFileSync(resolvedOut, compiled.css, 'utf8');
+  const subcommand = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'build';
+  const flagArgs = argv[0] && !argv[0].startsWith('-') ? argv.slice(1) : argv;
 
-  console.log(
-    `Compiled ${compiled.templates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${outPath}`
-  );
+  if (subcommand === 'init') {
+    const relTarget = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : 'starfall.sf.css';
+    const absTarget = path.resolve(rootDir, relTarget);
+    if (fs.existsSync(absTarget)) {
+      console.log(`Starter file already exists: ${relTarget}`);
+      return 0;
+    }
+    fs.mkdirSync(path.dirname(absTarget), { recursive: true });
+    fs.writeFileSync(absTarget, STARTER_TEMPLATE, 'utf8');
+    console.log(`Created ${relTarget} (run "npx starfall build" or add starfallVite() to compile).`);
+    return 0;
+  }
+
+  if (subcommand === 'explain') {
+    const attrString = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
+    const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
+    const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
+    const items = explainStarfall(attrString, source);
+    for (const item of items) {
+      console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
+    }
+    return items.some((i) => i.layer === 'unknown') ? 1 : 0;
+  }
+
+  if (subcommand === 'migrate') {
+    const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
+    const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
+    const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
+    let touchedFiles = 0;
+    let totalAttrs = 0;
+
+    for (const { filePath, content } of scanned) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.ts' || ext === '.js') continue;
+      const migrated = convertTailwindMarkup(content);
+      if (migrated.convertedAttributes > 0) {
+        touchedFiles++;
+        totalAttrs += migrated.convertedAttributes;
+        if (writeInPlace) {
+          fs.writeFileSync(filePath, migrated.code, 'utf8');
+        }
+        console.log(
+          `${writeInPlace ? 'Migrated' : 'Would migrate'} ${path.relative(rootDir, filePath)} (${migrated.convertedAttributes} attribute(s): ${migrated.classesBefore} classes -> ${migrated.tokensAfter} tokens)`
+        );
+      }
+    }
+
+    if (touchedFiles === 0) {
+      console.log('No Tailwind class/className attributes found to migrate.');
+    } else if (!writeInPlace) {
+      console.log(`Dry run complete (${totalAttrs} attribute(s) across ${touchedFiles} file(s)). Re-run with --write to save changes.`);
+    }
+    return 0;
+  }
+
+  if (subcommand !== 'build' && subcommand !== 'check') {
+    console.error(
+      `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", or "migrate".`
+    );
+    printHelp();
+    return 1;
+  }
+
+  const flags = parseFlags(flagArgs, rootDir);
+
+  if (subcommand === 'check') {
+    const { files: templateFiles, source: templateSource } = loadStarfallTemplates(
+      rootDir,
+      flags.templates
+    );
+    const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
+    const compiled = compileStarfall(templateSource, {
+      attribute: flags.attribute,
+      content: scannedMarkup.map((m) => m.content),
+    });
+    const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
+
+    let issueCount = compiled.diagnostics.length;
+    let fixedCount = 0;
+    let fixedFiles = 0;
+    for (const diag of compiled.diagnostics) {
+      console.warn(`[template] ${diag.message}`);
+    }
+
+    const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const staticAttrRe = new RegExp(
+      `((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`,
+      'g'
+    );
+
+    for (const { filePath, content } of scannedMarkup) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.ts' || ext === '.js') continue;
+      const relFile = path.relative(rootDir, filePath);
+
+      if (flags.fix) {
+        let fileChanged = false;
+        const updatedContent = content.replace(
+          staticAttrRe,
+          (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
+            const quote = dqVal !== undefined ? '"' : "'";
+            const rawAttr = dqVal ?? sqVal ?? '';
+            if (rawAttr.includes('{') || rawAttr.includes('<%')) return fullMatch;
+
+            const repaired = fixStarfallAttribute(rawAttr, typegen);
+            if (repaired.replacements.length > 0) {
+              fileChanged = true;
+              fixedCount += repaired.replacements.length;
+            }
+            for (const unk of repaired.unresolved) {
+              issueCount++;
+              const ln = typeof offset === 'number' ? `:${lineNumberAt(content, offset)}` : '';
+              console.warn(`[${relFile}${ln}] Unknown token "${unk}".`);
+            }
+            return repaired.replacements.length > 0
+              ? `${prefix}${quote}${repaired.fixed}${quote}`
+              : fullMatch;
+          }
+        );
+
+        if (fileChanged) {
+          fixedFiles++;
+          fs.writeFileSync(filePath, updatedContent, 'utf8');
+        }
+        continue;
+      }
+
+      let m: RegExpExecArray | null;
+      while ((m = staticAttrRe.exec(content)) !== null) {
+        const rawAttr = m[2] ?? m[3] ?? '';
+        if (rawAttr.includes('{') || rawAttr.includes('<%')) continue;
+        const attrDiags = validateStarfallAttribute(rawAttr, typegen);
+        const ln = lineNumberAt(content, m.index);
+        for (const d of attrDiags) {
+          issueCount++;
+          console.warn(`[${relFile}:${ln}] ${d.message}`);
+        }
+      }
+    }
+
+    if (flags.fix && fixedCount > 0) {
+      console.log(`Auto-fixed ${fixedCount} typo(s) across ${fixedFiles} file(s).`);
+    }
+
+    if (issueCount === 0) {
+      console.log(
+        `Starfall check passed: 0 warnings across ${templateFiles.length} template file(s) and ${scannedMarkup.length} scanned file(s).`
+      );
+      return 0;
+    }
+    return 1;
+  }
+
+  const resolvedOut = path.resolve(rootDir, flags.out);
+  const resolvedDts = flags.types ? path.resolve(rootDir, flags.types) : '';
+
+  const runSingleBuild = (isRebuild: boolean = false) => {
+    const t0 = performance.now();
+    const { source: templateSource } = loadStarfallTemplates(rootDir, flags.templates);
+    const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
+    const compiled = compileStarfall(templateSource, {
+      attribute: flags.attribute,
+      content: scannedMarkup.map((m) => m.content),
+    });
+
+    for (const diag of compiled.diagnostics) {
+      console.warn(`[starfall] ${diag.message}`);
+    }
+
+    fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
+    fs.writeFileSync(resolvedOut, compiled.css, 'utf8');
+
+    if (flags.types) {
+      const typegen = writeStarfallTypesIfChanged(
+        rootDir,
+        flags.types,
+        templateSource,
+        flags.attribute
+      );
+      if (!isRebuild && typegen) {
+        console.log(
+          `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${flags.types}`
+        );
+      }
+    }
+
+    const ms = Math.round(performance.now() - t0);
+    if (isRebuild) {
+      console.log(
+        `[watch] Recompiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${flags.out} (${ms}ms)`
+      );
+    } else {
+      console.log(
+        `Compiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${flags.out}`
+      );
+    }
+  };
+
+  runSingleBuild(false);
+
+  if (flags.watch) {
+    console.log(`Watching ${rootDir} for Starfall template and markup changes...`);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    fs.watch(rootDir, { recursive: true }, (_event, filename) => {
+      if (!filename) return;
+      const absChanged = path.resolve(rootDir, filename);
+      if (absChanged === resolvedOut || (resolvedDts && absChanged === resolvedDts)) return;
+      if (filename.includes('node_modules') || filename.startsWith('.git')) return;
+      const ext = path.extname(filename).toLowerCase();
+      if (!isStarfallTemplateFile(filename) && !MARKUP_EXTENSIONS.has(ext)) return;
+
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          runSingleBuild(true);
+        } catch (err) {
+          console.error('[watch]', err);
+        }
+      }, 60);
+    });
+  }
+
   return 0;
 }
 
-// Execute when invoked directly from Node CLI
 const invokedFile = process.argv[1] ? path.basename(process.argv[1]) : '';
 if (invokedFile === 'cli.js' || invokedFile === 'cli.ts' || invokedFile === 'starfall') {
   process.exitCode = runCli();

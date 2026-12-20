@@ -1,8 +1,12 @@
-function escapeHtml(raw: string): string {
+function escapeCodeBody(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+export function escapeHtml(raw: string): string {
+  return escapeCodeBody(raw).replace(/"/g, '&quot;');
 }
 
 const TOKEN_REGEX =
@@ -13,7 +17,7 @@ const TOKEN_REGEX =
  * HTML `data-sf` snippets, and JSX/Vue/Svelte/Twig examples.
  */
 export function highlightStarfallCode(raw: string): string {
-  const escaped = escapeHtml(raw);
+  const escaped = escapeCodeBody(raw);
   return escaped.replace(
     TOKEN_REGEX,
     (

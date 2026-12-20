@@ -18,7 +18,7 @@ export default defineConfig({
   },
   plugins: [
     starfallVite({
-      scanDirs: [path.resolve(__dirname, 'demo')],
+      dts: true,
     }),
   ],
   test: {

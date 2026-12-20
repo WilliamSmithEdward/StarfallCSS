@@ -21,17 +21,21 @@ export interface VariantNode {
   /** Variant value name, e.g. 'primary' or 'lg' */
   name: string;
   statements: RuleStatement[];
+  slots?: SlotNode[];
 }
 
 export interface StateNode {
   name: string;
   statements: RuleStatement[];
+  slots?: SlotNode[];
 }
 
 export interface SlotNode {
-  /** Semantic tag or selector, e.g. 'header', 'footer', 'a', 'th' */
+  /** Semantic tag, selector, or @slotName, e.g. 'header', 'footer', 'a', 'th', 'cell' */
   target: string;
   statements: RuleStatement[];
+  blockOrder?: string[];
+  blocks?: Record<string, BlockNode>;
 }
 
 export interface TemplateNode {
@@ -44,8 +48,12 @@ export interface TemplateNode {
   blockOrder: string[];
   blocks: Record<string, BlockNode>;
   variants: VariantNode[];
+  /** Optional default variant names applied in `sf.templates` / `sf.slots` (overridden naturally by `sf.variants`). */
+  defaults?: string[];
   states: StateNode[];
   slots: SlotNode[];
+  /** True when defined by the built-in `@import "starfall:ui"` standard library. */
+  isStdlib?: boolean;
 }
 
 export interface MacroNode {
@@ -73,6 +81,10 @@ export interface StarfallDiagnostic {
   message: string;
 }
 
+export type StarfallImportResolver =
+  | Record<string, string>
+  | ((importPath: string) => string | null | undefined);
+
 export interface CompileOptions {
   /** HTML attribute name to target. Defaults to 'data-sf'. */
   attribute?: string;
@@ -84,6 +96,10 @@ export interface CompileOptions {
   tokens?: Iterable<string>;
   /** Raw markup strings (HTML, JSX, Vue, Svelte, Twig, etc.) to scan for tokens. */
   content?: string[];
+  /** Tree-shake unused `@import "starfall:ui"` templates when `content` or `tokens` is provided. Defaults to true. */
+  treeShakeStdlib?: boolean;
+  /** Optional virtual file map or resolver for `@import "./other.sf.css";` in non-Node environments. */
+  imports?: StarfallImportResolver;
   /** Custom theme token overrides merged over the built-in Starfall default theme. */
   themeOverrides?: {
     default?: Record<string, string>;
@@ -105,7 +121,10 @@ export interface CompiledLayers {
 export interface CompileResult {
   css: string;
   layers: CompiledLayers;
+  /** All template names defined in the parsed AST (in source order). */
   templates: string[];
+  /** Template names actually emitted into CSS (after optional `starfall:ui` tree-shaking). */
+  emittedTemplates: string[];
   matchedUtilities: string[];
   diagnostics: StarfallDiagnostic[];
 }

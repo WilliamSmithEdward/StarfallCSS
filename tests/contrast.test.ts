@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { compileStarfall } from '../src/core/compiler.js';
 import { fromTailwind } from '../src/core/converter.js';
 import { parseStarfall } from '../src/core/parser.js';
-import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../src/core/theme.js';
+import {
+  DEFAULT_THEME_DARK,
+  DEFAULT_THEME_LIGHT,
+  deriveAccessibleBrandTokens,
+} from '../src/core/theme.js';
+import { sf } from '../src/helper/sf.js';
 
 type RGB = [number, number, number];
 
@@ -218,5 +224,56 @@ describe('WCAG 2.1 AA Contrast Audit (>= 4.5:1)', () => {
     const ctaConv = fromTailwind('bg-indigo-600 text-slate-50 px-6 py-3 rounded-xl');
     expect(ctaConv.surface).toContain('bg:brand');
     expect(ctaConv.typography).toContain('text:on-brand');
+  });
+
+  it('auto-derives WCAG 2.1 AA primary, brand, and on-brand tokens from any 1-line @theme seed hex', () => {
+    const seeds = ['#10b981', '#38bdf8', '#f59e0b', '#312e81', '#ec4899'];
+    for (const seed of seeds) {
+      const light = deriveAccessibleBrandTokens(
+        seed,
+        DEFAULT_THEME_LIGHT['color.surface'],
+        'light',
+        true
+      );
+      const dark = deriveAccessibleBrandTokens(
+        seed,
+        DEFAULT_THEME_DARK['color.surface'],
+        'dark',
+        true
+      );
+
+      expect(
+        contrastRatio(parseHex(light.primary), parseHex(DEFAULT_THEME_LIGHT['color.surface'])),
+        `Light auto-primary for ${seed}`
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(parseHex(dark.primary), parseHex(DEFAULT_THEME_DARK['color.surface'])),
+        `Dark auto-primary for ${seed}`
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(parseHex(light.onBrand), parseHex(light.brand)),
+        `Button on-brand/brand for ${seed}`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      const compiled = compileStarfall(`@theme { $color.primary: ${seed}; }`);
+      expect(compiled.layers.tokens).toContain(`--sf-color-brand: ${light.brand};`);
+
+      // Verify 1-line sf.brand() helper produces >= 4.5:1 across all 3 Light & Dark surface tiers
+      for (const [mode, palette] of [
+        ['light', DEFAULT_THEME_LIGHT],
+        ['dark', DEFAULT_THEME_DARK],
+      ] as const) {
+        const handle = sf.brand(seed, '#38bdf8', { mode });
+        const pHex = handle.applied['--sf-color-primary'];
+        const aHex = handle.applied['--sf-color-accent'];
+        const bHex = handle.applied['--sf-color-brand'];
+        const obHex = handle.applied['--sf-color-on-brand'];
+        expect(contrastRatio(parseHex(obHex), parseHex(bHex))).toBeGreaterThanOrEqual(4.5);
+        for (const sKey of ['color.bg', 'color.surface', 'color.surface-2']) {
+          expect(contrastRatio(parseHex(pHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(parseHex(aHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 });

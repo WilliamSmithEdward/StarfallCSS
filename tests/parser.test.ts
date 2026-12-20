@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { compileStarfall } from '../src/core/compiler.js';
+import { convertTailwindMarkup } from '../src/core/converter.js';
+import { evaluateValueExpression } from '../src/core/filters.js';
 import { parseStarfall, stripComments } from '../src/core/parser.js';
 
 describe('Starfall Parser', () => {
@@ -116,5 +119,67 @@ describe('Starfall Parser', () => {
       name: 'glow',
       args: ['$color.accent', '32px'],
     });
+  });
+
+  it('handles escaped trailing backslashes, nested parens in @template/@macro defaults, whole-expression pipes, safe Vue/Svelte class boundaries, and @use trait state deduplication', () => {
+    const sfSource = `
+      @macro ring-fx(tint: $color.primary | alpha(25%)) {
+        box-shadow: 0 0 0 2px $tint;
+      }
+
+      @template icon-sep {
+        &::after {
+          content: "\\\\"; // comment after escaped backslash string must still strip!
+        }
+        @state hover {
+          opacity: 0.9;
+        }
+      }
+
+      @template press-trait {
+        @state hover {
+          @parent;
+          transform: translateY(-2px);
+        }
+      }
+
+      @template card-shell(tint: $color.accent | alpha(30%), pad: 5) extends icon-sep {
+        @use press-trait;
+        padding: $space(pad);
+        border: $space.0.5 solid $color.primary | alpha(30%);
+        transition: 160ms cubic-bezier(0.2, 1, 0.3, 1) | for(opacity, transform);
+        @include ring-fx();
+      }
+    `;
+
+    const compiled = compileStarfall(sfSource);
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('content: "\\\\";');
+    expect(compiled.layers.templates).not.toContain('comment after escaped backslash');
+    expect(compiled.layers.templates).toContain(
+      'border: var(--sf-space-0_5) solid color-mix(in oklab, var(--sf-color-primary) 30%, transparent);'
+    );
+    expect(compiled.layers.templates).toContain(
+      'transition: opacity 160ms cubic-bezier(0.2, 1, 0.3, 1), transform 160ms cubic-bezier(0.2, 1, 0.3, 1);'
+    );
+    // Trait + parent @state hover deduplicated into a single :hover block with @parent spliced cleanly
+    const hoverMatches = compiled.layers.templates.match(/\[data-sf~="card-shell"\]:hover/g) ?? [];
+    expect(hoverMatches).toHaveLength(1);
+    expect(compiled.layers.templates).toContain('opacity: 0.9;');
+    expect(compiled.layers.templates).toContain('transform: translateY(-2px);');
+
+    // Whole-expression pipe filter check
+    expect(
+      evaluateValueExpression('160ms cubic-bezier(0.2, 1, 0.3, 1) | for(opacity, transform)')
+    ).toBe('opacity 160ms cubic-bezier(0.2, 1, 0.3, 1), transform 160ms cubic-bezier(0.2, 1, 0.3, 1)');
+
+    // convertTailwindMarkup ignores Vue `:class`, `data-class`, and Svelte `class="flex {extra}"`
+    const vueSvelteSample = `<div :class="open ? 'flex' : 'hidden'" data-class="flex p-4" class="flex items-center p-4"><span class="flex {dynamicCls}">Hi</span></div>`;
+    const migrated = convertTailwindMarkup(vueSvelteSample);
+    expect(migrated.convertedAttributes).toBe(1);
+    expect(migrated.code).toContain(`:class="open ? 'flex' : 'hidden'"`);
+    expect(migrated.code).toContain(`data-class="flex p-4"`);
+    expect(migrated.code).toContain(`class="flex {dynamicCls}"`);
+    expect(migrated.code).toContain(`data-sf="row center | pad:4"`);
   });
 });

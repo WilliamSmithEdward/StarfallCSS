@@ -13,24 +13,25 @@ const FRAMEWORK_GUIDES: FrameworkGuide[] = [
   {
     id: 'html-cdn',
     name: 'HTML / CDN (Zero-Build)',
-    badge: 'Instant setup',
+    badge: '1 script tag',
     summary:
-      'Drop one script into plain HTML, HTMX, WordPress, or CodePen. Write @template blocks inside <style type="text/starfall"> and style elements with data-sf immediately.',
+      'Drop one self-contained IIFE script into plain HTML, HTMX, WordPress, or CodePen (works over file:// too). Add data-ui and data-primary on the script tag for zero-CSS setup, or load external .sf.css files via data-src / <link rel="starfall">.',
     filename: 'index.html',
     code: `<!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <script type="module" src="https://unpkg.com/starfallcss/dist-lib/runtime/global.js"></script>
-  <style type="text/starfall">
-    @template card {
-      @apply col gap:3 p:6 radius:2xl glass;
-    }
-  </style>
+  <script
+    src="https://unpkg.com/starfallcss"
+    data-ui
+    data-primary="#10b981"
+    data-theme="dark"
+  ></script>
 </head>
-<body data-sf="middle min-h:screen p:6">
-  <div data-sf="card | max-w:md lift">
-    <h1 data-sf="m:0 text:2xl font:bold">Hello, Starfall!</h1>
-    <p data-sf="m:0 text:sm text:muted">Zero build tools required.</p>
+<body data-sf="middle min-h:screen p:6 bg:bg text:fg">
+  <div data-sf="ui-card glass | max-w:md hover:(lift border:primary/55)">
+    <h1 data-sf="m:0 text:2xl bold">Zero CSS files. Zero bundler.</h1>
+    <p data-sf="m:0 text:sm text:muted">Full starfall:ui kit ready from one script tag.</p>
+    <button data-sf="ui-btn primary | w:full">Launch App</button>
   </div>
 </body>
 </html>`,
@@ -120,43 +121,45 @@ defineProps<{ active?: boolean; cols?: number }>();
       'Feels right at home in Symfony Twig, Laravel Blade, Rails ERB, HTMX, and Astro components: style architecture lives in portable .sf.css templates, not locked inside JS.',
     filename: 'card.html.twig',
     code: `{# Symfony / Craft / Shopware Twig template using StarfallCSS #}
-<article data-sf="glass-card {{ plan.featured ? 'featured' }} | pad:7">
+<article data-sf="glass-card {{ release.featured ? 'featured' }} | pad:7">
   <header>
-    <h3 data-sf="m:0 text:xl font:bold">{{ plan.title }}</h3>
-    <span data-sf="badge accent">{{ plan.badge }}</span>
+    <h3 data-sf="m:0 text:xl font:bold">{{ release.title }}</h3>
+    <span data-sf="badge accent">{{ release.channel }}</span>
   </header>
 
   <p data-sf="text:sm text:muted leading:relaxed">
-    {{ plan.summary }}
+    {{ release.summary }}
   </p>
 
-  <a href="{{ plan.ctaUrl }}" data-sf="btn primary | w:full">
-    Choose {{ plan.title }}
+  <a href="{{ release.docsUrl }}" data-sf="btn primary | w:full">
+    Inspect {{ release.title }}
   </a>
 </article>`,
   },
   {
     id: 'vite-cli',
     name: 'Vite & CLI Build',
-    badge: 'Production ready',
+    badge: 'Zero-config',
     summary:
-      'Use the zero-config Vite plugin for instant HMR or run the standalone CLI in any stack to compile .sf.css templates and markup tokens into a single standard stylesheet.',
-    filename: 'vite.config.ts + CLI',
-    code: `// 1. Vite Plugin (vite.config.ts)
+      'Zero-config Vite & PostCSS plugins auto-discover every .sf.css file and scan your markup on save. Or use the CLI to scaffold a starter, compile CSS, and lint data-sf attributes in CI.',
+    filename: 'vite.config.ts / PostCSS / CLI',
+    code: `// 1a. Zero-Config Vite Plugin (vite.config.ts)
 import { defineConfig } from 'vite';
 import { starfallVite } from 'starfallcss/vite';
 
 export default defineConfig({
-  plugins: [
-    starfallVite({
-      templates: ['src/styles/design-system.sf.css'],
-      scanDirs: ['src'],
-    }),
-  ],
+  plugins: [starfallVite({ dts: true })], // auto-discovers *.sf.css + emits starfall-env.d.ts
 });
+// Then import 'starfall.css' in your app entry!
 
-// 2. Or run the standalone CLI in any language stack:
-// npx starfall build --templates styles.sf.css --content src --out public/starfall.css`,
+// 1b. Zero-Config Next.js / Webpack PostCSS (postcss.config.mjs + globals.css)
+// plugins: [starfallPostcss({ dts: true })] -> @import "starfall.css";
+
+// 2. Standalone CLI (scaffold, zero-flag build/watch, migration, and CI typo auto-fixer):
+// npx starfall init
+// npx starfall build --types src/starfall-env.d.ts
+// npx starfall build --watch
+// npx starfall check --fix`,
   },
 ];
 

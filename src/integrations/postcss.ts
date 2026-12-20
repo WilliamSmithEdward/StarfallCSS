@@ -1,36 +1,110 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
 import type { CompileOptions } from '../core/types.js';
+import {
+  loadScannedMarkup,
+  loadStarfallTemplates,
+  writeStarfallTypesIfChanged,
+} from './fs-scan.js';
 
 export interface StarfallPostcssOptions extends CompileOptions {
+  /** Paths to `.sf` or `.sf.css` files. Auto-discovered when omitted. */
   templates?: string[];
+  /** Directories or files to scan for `data-sf` tokens. Defaults to `rootDir` (`process.cwd()`). */
+  scanDirs?: string[];
+  /** Optional output path for auto-generated `.d.ts` autocomplete declarations (e.g. 'src/starfall-env.d.ts'). */
+  dts?: string | boolean;
+  /** Project root directory override. Defaults to `process.cwd()`. */
+  rootDir?: string;
+}
+
+export interface MinimalPostcssAtRule {
+  params?: string;
+  replaceWith(css: string): void;
 }
 
 export interface MinimalPostcssRoot {
+  source?: { input?: { file?: string } };
   toString(): string;
-  walkAtRules(name: string, callback: (rule: { replaceWith(css: string): void }) => void): void;
+  walkAtRules(name: string, callback: (rule: MinimalPostcssAtRule) => void): void;
 }
 
+export interface MinimalPostcssHelpers {
+  result?: {
+    messages?: Array<Record<string, unknown>>;
+  };
+}
+
+const POSTCSS_IMPORT_TARGETS = new Set(['starfall', 'starfall.css', 'virtual:starfall.css']);
+
 /**
- * PostCSS plugin for StarfallCSS.
- * Replaces `@starfall;` directives with compiled Starfall `@layer` CSS.
+ * Zero-config PostCSS plugin for StarfallCSS (Next.js, Nuxt, Astro, Remix, Webpack).
+ * Replaces `@starfall;` or `@import "starfall.css";` with compiled Starfall `@layer` CSS,
+ * emits optional `.d.ts` TypeScript autocomplete, and registers watch dependencies for HMR.
  */
 export function starfallPostcss(options: StarfallPostcssOptions = {}) {
   return {
     postcssPlugin: 'postcss-starfallcss',
-    Once(root: MinimalPostcssRoot) {
-      root.walkAtRules('starfall', (atRule) => {
-        const templateSource = (options.templates ?? [])
-          .map((p) => {
-            const abs = path.resolve(process.cwd(), p);
-            return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
-          })
-          .join('\n\n');
+    Once(root: MinimalPostcssRoot, helpers?: MinimalPostcssHelpers) {
+      const targetRules: MinimalPostcssAtRule[] = [];
 
-        const result = compileStarfall(templateSource, options);
-        atRule.replaceWith(result.css);
+      root.walkAtRules('starfall', (atRule) => {
+        targetRules.push(atRule);
       });
+
+      root.walkAtRules('import', (atRule) => {
+        const cleanParam = (atRule.params ?? '').trim().replace(/^['"]|['"]$/g, '');
+        if (POSTCSS_IMPORT_TARGETS.has(cleanParam)) {
+          targetRules.push(atRule);
+        }
+      });
+
+      if (targetRules.length === 0) return;
+
+      const rootDir = options.rootDir ?? process.cwd();
+      const { files: templateFiles, source } = loadStarfallTemplates(rootDir, options.templates);
+      writeStarfallTypesIfChanged(rootDir, options.dts, source, options.attribute);
+
+      const scanned = options.content ? [] : loadScannedMarkup(rootDir, options.scanDirs);
+      const content = options.content ?? scanned.map((m) => m.content);
+      const compiled = compileStarfall(source, { ...options, content });
+
+      const messages = helpers?.result?.messages;
+      const parentFile = root.source?.input?.file;
+      if (messages) {
+        for (const tf of templateFiles) {
+          messages.push({
+            type: 'dependency',
+            plugin: 'postcss-starfallcss',
+            file: tf,
+            parent: parentFile,
+          });
+        }
+        for (const sf of scanned) {
+          messages.push({
+            type: 'dependency',
+            plugin: 'postcss-starfallcss',
+            file: sf.filePath,
+            parent: parentFile,
+          });
+        }
+        const watchedDirs =
+          options.scanDirs && options.scanDirs.length > 0
+            ? options.scanDirs.map((d) => path.resolve(rootDir, d))
+            : [rootDir];
+        for (const dir of watchedDirs) {
+          messages.push({
+            type: 'dir-dependency',
+            plugin: 'postcss-starfallcss',
+            dir,
+            parent: parentFile,
+          });
+        }
+      }
+
+      for (const rule of targetRules) {
+        rule.replaceWith(compiled.css);
+      }
     },
   };
 }

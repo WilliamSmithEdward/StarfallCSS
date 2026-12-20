@@ -8,29 +8,53 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 
 ---
 
+## Start Here: Step-by-Step Zero-to-Master Tutorial
+
+New to StarfallCSS? Follow the **10-minute, 8-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
+
+- **[Read the Full Step-by-Step Walkthrough (`Tutorial.md`)](./Tutorial.md)**
+- **[Try the Interactive 8-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
+- **[AI Coding Agent Implementation Guide (`AgentImplementation.md`)](./AgentImplementation.md)**
+
+| Chapter | What You Learn |
+| --- | --- |
+| **[1. Your First 60 Seconds](./Tutorial.md#chapter-1-your-first-60-seconds-one-attribute-zero-setup)** | Single `data-sf` attribute, `starfall:ui`, 1-tag CDN vs. zero-config Vite/PostCSS |
+| **[2. Reusable `@template`s & `@layer`s](./Tutorial.md#chapter-2-reusable-templates--why-inline-overrides-always-win)** | Parameterized templates (`card(pad: 8)`) and why inline tweaks always win in pure CSS |
+| **[3. Twig-Style Inheritance](./Tutorial.md#chapter-3-twig-style-inheritance-extends-block-parent-and-use)** | `extends`, selective `@block` overrides, `@parent;`, and horizontal `@use` traits |
+| **[4. Variants, `@default` & Zero-JS States](./Tutorial.md#chapter-4-scoped-variants-default-grouped-modifiers-and-zero-js-states)** | Scoped/compound `@variant`s, `@default`, `hover:(...)`, `:has()`, `peer-*`, and HTML5 primitives |
+| **[5. Multi-Part Compound `@slot`s](./Tutorial.md#chapter-5-multi-part-compound-components-with-donut-scoped-slots)** | Donut `@scope` child slots (`data-sf="@item"`) and parent variant/state slot restyling |
+| **[6. 1-Line WCAG `@theme` & Pipe Filters](./Tutorial.md#chapter-6-1-line-wcag-theme--expressive-pipe-filters-)** | Automatic Light/Dark contrast tokens + `alpha()`, `elevation()`, and `fluid()` `clamp()` pipes |
+| **[7. Reactive `@vars` & `sf.create()`](./Tutorial.md#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)** | Typed variant recipes (`SfVariantProps`), `sf.theme()`, and 120fps `sf.pointer()` / `sf.spring()` |
+| **[8. Production, `.d.ts` Types & Migration](./Tutorial.md#chapter-8-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)** | Multi-file `@import`, IDE `.d.ts` autocomplete, `starfall check`, and `starfall migrate` |
+
+---
+
 ## Why StarfallCSS?
 
-- **One attribute, zero class soup:** Group `[template + variants] | [layout tweaks] | [states & breakpoints]` cleanly inside `data-sf`:
+- **One attribute, zero class soup (with grouped modifiers):** Group `[template + variants] | [layout tweaks] | [states & breakpoints]` cleanly inside `data-sf`, and bundle modifiers with `hover:(...)` or `@md:(...)` so you never repeat prefixes:
   ```html
-  <button data-sf="btn primary lg | w:full @md:w:auto | hover:lift" aria-busy="false">
+  <button data-sf="btn primary lg | w:full @md:(w:auto px:8) | hover:(lift ring:accent)" aria-busy="false">
     Deploy Release
   </button>
   ```
 - **Twig-style template inheritance:** Override just `@block surface` in a child template (or call `@parent;` to augment it) without risking breaking `@block layout` or focus accessibility.
-- **Dynamic pipe filters (`|`):** Write `$color.primary | alpha(15%)` or `$color.primary | lighten(12%)`. Filters compile to native `color-mix(in oklab, ...)`, so they react live to CSS custom properties and dark mode.
+- **Dynamic pipe filters (`|`) for color, fluid layout & depth:** Write `$color.primary | alpha(15%)`, `$text.base | fluid($text.3xl)` (`clamp()` viewport interpolation), `$color.primary | elevation(lg)`, or `$color.accent | glow(14px)`. Filters compile to native CSS (`clamp()`, `color-mix(in oklab, ...)`), reacting live to CSS custom properties and dark mode.
 - **Guaranteed overrides via native `@layer`:** Starfall emits rules into explicit Cascade Layers:
   ```css
   @layer sf.reset, sf.tokens, sf.templates, sf.slots, sf.variants, sf.utilities, sf.states, sf.overrides;
   ```
   An inline utility like `pad:8` always overrides a template's `pad:4` in pure CSS.
-- **Donut-scoped `@slot` children:** Style semantic child elements (`<header>`, `<footer>`, `<th>`, `<td>`) from a single parent attribute using native `@scope` without bleeding into nested components.
+- **Compound single-attribute `@slot` children:** Style semantic child elements (`<header>`, `<footer>`, `<th>`, `<td>`) or named compound parts (`data-sf="@nav-item | bold"`, `data-sf="@label"`) from a single parent attribute using donut-scoped `@scope` without bleeding into nested components. Parent `@variant` and `@state` blocks can restyle inner `@slot`s directly and inherit cleanly through `extends`.
+- **Auto-generated TypeScript `.d.ts` IDE Autocomplete:** Pass `dts: 'src/starfall-env.d.ts'` to `starfallVite()` or `--types` to `starfall build` to emit typed `StarfallTemplateRegistry` schemas and React/JSX `data-sf` autocomplete (including inherited variants and `@slot` tokens) automatically on save.
 - **Dual-mode delivery:**
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
-- **Zero-friction dynamic reactivity:**
-  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box and override any `@block` with Twig inheritance.
-  - **One-line `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Wire 3D tilt & cursor aurora (`sf.pointer(el, { tilt: 15 })`), viewport scroll progress (`sf.scroll(el)`), W3C View Transitions (`sf.morph(...)`), Hooke spring physics, and reactive JS Proxies directly to `data-sf`.
-  - **Instant Tailwind Converter (`fromTailwind` / `tailwindToTemplate`):** Migrate existing Tailwind `class="..."` strings into readable piped `data-sf` attributes or structured `@template` blocks programmatically.
+- **Zero-friction dynamic reactivity & ergonomics:**
+  - **Built-in `@import "starfall:ui";` Starter Kit:** Get extendable `ui-card`, `ui-spotlight`, `ui-btn`, `ui-badge`, `ui-input`, `ui-switch`, `ui-popover`, `ui-dialog`, `ui-accordion` (works on native `<details>` with `0` JS), `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-prose`, `ui-kbd`, and `ui-skeleton` templates out of the box.
+  - **Type-Safe `sf.create()` Component Recipes (`SfVariantProps`):** Define typed `variants`, `defaults`, and `compound` rules without `cva`, `clsx`, or `tailwind-merge`. Caller overrides automatically win via native `@layer`.
+  - **One-line `sf.theme()`, `sf.stagger()`, `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Apply nested design tokens live (`sf.theme({ color: { primary: '#34d399' } })`), choreograph staggered entrances, or wire 3D tilt, scroll progress, View Transitions, Hooke spring physics, and reactive JS Proxies directly to `data-sf`.
+  - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(240px, 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
+  - **Instant Tailwind Migration (`npx starfall migrate`, `convertTailwindMarkup`, `fromTailwind`):** Batch-convert entire HTML, React JSX/TSX, Vue, Svelte, or Twig files from Tailwind `class`/`className` to piped `data-sf` attributes while preserving custom class hooks.
   - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, and `current:` match native HTML5, ARIA, and Radix/Headless-UI `data-state="..."` attributes automatically.
   - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
   - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `line-clamp:2`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
@@ -88,8 +112,8 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 ```html
 <article data-sf="glass-card featured | pad:8 hover:lift">
   <header>
-    <h3 data-sf="m:0 text:xl font:bold">Pro Plan</h3>
-    <span data-sf="px:3 py:1 pill text:xs bg:accent/15 text:accent">Popular</span>
+    <h3 data-sf="m:0 text:xl font:bold">Aurora Edge Cluster</h3>
+    <span data-sf="px:3 py:1 pill text:xs bg:accent/15 text:accent">MIT Open Source</span>
   </header>
   <p data-sf="m:0 text:sm text:muted">
     Portable across every framework and server template engine.
@@ -97,53 +121,128 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 </article>
 ```
 
-### 3. Ergonomic `sf()`, `sf.vars()`, `sf.set()`, and `sf.toggle()` Helpers
+### 3. Ergonomic `sf()`, `sf.create()`, `sf.theme()`, and `sf.set()` Helpers
 
 ```tsx
-import { sf } from 'starfallcss/helper';
+import { sf, type SfVariantProps } from 'starfallcss/helper';
 
-export function MeterCard({ isPinned, percent, hue }: { isPinned: boolean; percent: number; hue: string }) {
+// Type-safe component recipe (replaces cva + clsx + tailwind-merge with zero-stutter shorthands):
+const button = sf.create('ui-btn', {
+  variants: {
+    tone: ['primary', 'outline', 'danger'],
+    size: ['sm', 'lg'],
+    pill: true,
+    elevated: 'shadow:lg hover:lift',
+  },
+  defaults: { tone: 'primary', size: 'sm' },
+});
+
+export function ActionButton(props: SfVariantProps<typeof button> & { fullWidth?: boolean }) {
   return (
-    <div data-sf={sf('glass-card | pad:6', { featured: isPinned }, sf.vars({ hue }))}>
-      <div data-sf="w:full h:2 pill bg:surface-2 overflow:hidden">
-        <div data-sf={sf('h:full pill bg:primary transition', { w: `${percent}%` })} />
-      </div>
-    </div>
+    <button
+      data-sf={button(props, {
+        'w:full': props.fullWidth,
+        hover: ['lift', 'ring:accent'],
+      })}
+    >
+      Deploy
+    </button>
   );
 }
 
-// Vanilla JS / HTMX / Web Components 120fps in-place updates:
-cardEl.addEventListener('pointermove', (e) => {
-  sf.set(cardEl, { $mx: `${e.offsetX}px`, $my: `${e.offsetY}px` });
-});
-sf.toggle(cardEl, 'featured');
+// 1-line WCAG 2.1 AA live brand switcher (auto-tunes Light/Dark primary, brand, on-brand & accent):
+const preview = sf.brand('#34d399', '#38bdf8');
+```
+
+### 4. Scaling to Production Components: Slot-Level `@block`s & Non-Color Pipe Chains
+
+As multi-part components grow beyond simple cards into 8-slot data grids, shells, and modals, `@slot` blocks can define their own internal `@block` hooks (`@block spacing`, `@block typography`, `@block chrome`), and pipe filters scale cleanly beyond color to **motion choreography, intrinsic grids, bounded geometry, and optical surfaces**:
+
+```css
+@template data-grid {
+  // The 3-Pipe Readability Rule: keep pipe chains to 2-3 stages by naming intermediate steps in @vars
+  @vars {
+    $kpi-track: 150px | fluid(210px);
+    $row-motion: 160ms | ease(spring);
+  }
+
+  @block frame { @apply col radius:xl border overflow:hidden; }
+  @block surface { background: $color.surface; }
+
+  @slot kpi-strip {
+    display: grid;
+    grid-template-columns: $kpi-track | autofit; // repeat(auto-fit, minmax(min(100%, clamp(...)), 1fr))
+  }
+
+  @slot row {
+    transition: $row-motion | for(background-color, transform);
+  }
+
+  @slot cell {
+    border-bottom: 1px solid $color.border | alpha(55%);
+    @block spacing { @apply px:4 py:3; }
+    @block typography { font-size: $text.sm; }
+  }
+}
+
+// 12-line production subclass: inherits every @slot, overrides ONLY surface glass + cell typography!
+@template telemetry-ledger extends data-grid {
+  @block surface {
+    background: $color.surface | alpha(78%);
+    backdrop-filter: 12px | fluid(18px) | blur | saturate(160%);
+  }
+  @slot cell {
+    @block typography {
+      font-family: $font.mono;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}
 ```
 
 ---
 
 ## Integrations
 
-### Vite Plugin
+### Zero-Config Vite Plugin
 
 ```ts
 import { defineConfig } from 'vite';
 import { starfallVite } from 'starfallcss/vite';
 
 export default defineConfig({
-  plugins: [
-    starfallVite({
-      templates: ['src/styles/app.sf.css'],
-      scanDirs: ['src'],
-    }),
-  ],
+  // Auto-discovers *.sf.css files, scans project markup, and emits starfall-env.d.ts:
+  plugins: [starfallVite({ dts: true })],
 });
 ```
 
-### Standalone CLI
+Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
+
+### Standalone CLI (`init`, `build`, `check`)
 
 ```bash
-npx starfall build --templates src/styles/app.sf.css --content src --out dist/starfall.css
+# 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
+npx starfall init
+
+# 2. Zero-flag build or watch mode (auto-discovers *.sf.css & markup -> starfall.css + optional .d.ts)
+npx starfall build --types src/starfall-env.d.ts
+npx starfall build --watch
+
+# 3. Lint (or auto-repair!) templates & HTML data-sf attributes for typos, or inspect @layer tiers
+npx starfall check
+npx starfall check --fix
+npx starfall explain "ui-btn primary | px:8 hover:lift"
 ```
+
+### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary
+
+| Capability | Static Build (`0.0 KB` JS) | Optional Micro-Runtime (`~2 KB` JS) |
+| --- | --- | --- |
+| `@template`, `extends`, `@block`, `@parent`, `@macro` | Yes (compiled CSS) | Yes (zero-build `<script>`) |
+| Compound `@slot` (`data-sf="@item"`) & variant-scoped slots | Yes (native `@scope`) | Yes |
+| `fluid()`, `alpha()`, `elevation()`, `glow()` pipe filters | Yes (`clamp()` & `oklab`) | Yes |
+| Headless UI states (`open:`, `checked:`, `aria-*`) & `@vars` | Yes (pure CSS) | Yes |
+| Arbitrary CMS / DB utility tokens unknown at build time | Pre-scanned only | Synthesized on demand |
 
 ### Programmatic Compiler API
 
@@ -179,3 +278,9 @@ npm run preview
 The static demo build outputs to `dist/` with relative asset paths (`base: './'`), `.nojekyll`, and a GitHub Pages workflow at `.github/workflows/deploy-pages.yml`.
 
 Live demo: https://williamsmithedward.github.io/StarfallCSS/
+
+---
+
+## AI Coding Agent Adoption
+
+Using Claude Code, Codex, Antigravity, Cursor, Windsurf, or Copilot? Point your agent to [AgentImplementation.md](./AgentImplementation.md) (or copy its drop-in `AGENTS.md` / `CLAUDE.md` section) for the complete grammar, canonical token table, WCAG 2.1 AA contrast invariants, and `npx starfall check` self-verification loop.

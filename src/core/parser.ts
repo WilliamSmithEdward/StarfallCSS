@@ -1,13 +1,16 @@
-import { splitTopLevel } from './filters.js';
+import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
+import { isEscapedAt, splitTopLevel } from './filters.js';
 import { STARFALL_UI_STDLIB } from './stdlib.js';
 import { DEFAULT_BREAKPOINTS } from './theme.js';
 import { DEFAULT_CONTAINERS } from './utilities.js';
 import type {
+  BlockNode,
   MacroNode,
   RuleStatement,
   SlotNode,
   StarfallAST,
   StarfallDiagnostic,
+  StarfallImportResolver,
   StateNode,
   TemplateNode,
   TemplateParam,
@@ -29,7 +32,7 @@ export function stripComments(input: string): string {
 
     if (quote) {
       out += ch;
-      if (ch === quote && input[i - 1] !== '\\') {
+      if (ch === quote && !isEscapedAt(input, i)) {
         quote = null;
       }
       i++;
@@ -91,7 +94,7 @@ function splitBlockItems(source: string): SegmentItem[] {
 
     if (quote) {
       current += ch;
-      if (ch === quote && source[i - 1] !== '\\') {
+      if (ch === quote && !isEscapedAt(source, i)) {
         quote = null;
       }
       i++;
@@ -139,7 +142,7 @@ function splitBlockItems(source: string): SegmentItem[] {
       while (j < source.length && braceDepth > 0) {
         const innerCh = source[j];
         if (innerQuote) {
-          if (innerCh === innerQuote && source[j - 1] !== '\\') {
+          if (innerCh === innerQuote && !isEscapedAt(source, j)) {
             innerQuote = null;
           }
         } else if (innerCh === '"' || innerCh === "'") {
@@ -195,13 +198,14 @@ function parseParamList(rawParams: string | undefined): TemplateParam[] {
 }
 
 function expandBlockNestedHeader(header: string): string {
-  // Support shorthand `@media md` -> `@media (min-width: 768px)`
-  const mediaMatch = header.match(/^@media\s+([a-zA-Z0-9]+)$/);
-  if (mediaMatch && DEFAULT_BREAKPOINTS[mediaMatch[1]]) {
-    return `@media (min-width: ${DEFAULT_BREAKPOINTS[mediaMatch[1]]})`;
+  // Unified `@sm { ... }`, `@md { ... }`, `@lg { ... }`, and `@media md { ... }`
+  const directBpMatch = header.match(/^@(?:media\s+)?([a-zA-Z0-9]+)$/);
+  if (directBpMatch && DEFAULT_BREAKPOINTS[directBpMatch[1]]) {
+    return `@media (min-width: ${DEFAULT_BREAKPOINTS[directBpMatch[1]]})`;
   }
-  // Support shorthand `@container cq-md` or `@container md`
-  const cqMatch = header.match(/^@container\s+([a-zA-Z0-9_-]+)$/);
+  // Unified `@cq-md { ... }`, `@container md { ... }`, and `@container cq-md { ... }`
+  const cqMatch = header.match(/^@(?:container\s+)?(cq-[a-zA-Z0-9_-]+)$/) ??
+    header.match(/^@container\s+([a-zA-Z0-9_-]+)$/);
   if (cqMatch) {
     const key = cqMatch[1].startsWith('cq-') ? cqMatch[1] : `cq-${cqMatch[1]}`;
     if (DEFAULT_CONTAINERS[key]) {
@@ -215,7 +219,86 @@ function expandBlockNestedHeader(header: string): string {
   if (header === '@light') {
     return ':where([data-theme="light"], :host([data-theme="light"]), .light) &';
   }
+  if (header === '@starting' || header === '@starting-style') {
+    return '@starting-style';
+  }
+  if (header === '@print') {
+    return '@media print';
+  }
+  if (header === '@motion-safe') {
+    return '@media (prefers-reduced-motion: no-preference)';
+  }
+  if (header === '@motion-reduce') {
+    return '@media (prefers-reduced-motion: reduce)';
+  }
   return header;
+}
+
+function parseSlotBody(
+  target: string,
+  body: string,
+  diagnostics: StarfallDiagnostic[]
+): SlotNode {
+  const items = splitBlockItems(body);
+  const statements: RuleStatement[] = [];
+  const blockOrder: string[] = [];
+  const blocks: Record<string, BlockNode> = {};
+
+  for (const item of items) {
+    if (item.type === 'block' && item.header.startsWith('@block ')) {
+      const blockName = item.header.slice('@block '.length).trim();
+      if (!blocks[blockName]) {
+        blockOrder.push(blockName);
+      }
+      blocks[blockName] = {
+        name: blockName,
+        statements: parseRuleStatements(item.body ?? '', diagnostics),
+      };
+    } else if (item.type === 'statement') {
+      statements.push(...parseRuleStatements(`${item.header};`, diagnostics));
+    } else {
+      const nestedHeader = expandBlockNestedHeader(item.header);
+      statements.push({
+        kind: 'nested',
+        selector: nestedHeader,
+        statements: parseRuleStatements(item.body ?? '', diagnostics),
+      });
+    }
+  }
+
+  return {
+    target,
+    statements,
+    blockOrder: blockOrder.length > 0 ? blockOrder : undefined,
+    blocks: blockOrder.length > 0 ? blocks : undefined,
+  };
+}
+
+function parseStatementsAndSlots(
+  body: string,
+  diagnostics: StarfallDiagnostic[]
+): { statements: RuleStatement[]; slots: SlotNode[] } {
+  const items = splitBlockItems(body);
+  const statements: RuleStatement[] = [];
+  const slots: SlotNode[] = [];
+
+  for (const item of items) {
+    if (item.type === 'block' && item.header.startsWith('@slot ')) {
+      const target = item.header.slice('@slot '.length).trim();
+      slots.push(parseSlotBody(target, item.body ?? '', diagnostics));
+    } else if (item.type === 'statement') {
+      statements.push(...parseRuleStatements(`${item.header};`, diagnostics));
+    } else {
+      const nestedHeader = expandBlockNestedHeader(item.header);
+      statements.push({
+        kind: 'nested',
+        selector: nestedHeader,
+        statements: parseRuleStatements(item.body ?? '', diagnostics),
+      });
+    }
+  }
+
+  return { statements, slots };
 }
 
 function parseRuleStatements(body: string, diagnostics: StarfallDiagnostic[]): RuleStatement[] {
@@ -231,11 +314,9 @@ function parseRuleStatements(body: string, diagnostics: StarfallDiagnostic[]): R
       }
 
       if (text.startsWith('@apply ')) {
-        const rawTokens = text
-          .slice('@apply '.length)
-          .split(/\s+/)
-          .map((t) => t.trim())
-          .filter((t) => t && t !== '|');
+        const rawTokens = tokenizeAttributeValue(text.slice('@apply '.length)).flatMap(
+          expandGroupedTokens
+        );
         statements.push({ kind: 'apply', tokens: rawTokens });
         continue;
       }
@@ -315,21 +396,56 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
   return { mode, tokens };
 }
 
+function splitNameAndBalancedParams(
+  input: string
+): { name: string; rawParams?: string; remainder: string } | null {
+  const nameMatch = input.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)/);
+  if (!nameMatch) return null;
+  const name = nameMatch[1];
+  let idx = name.length;
+  while (idx < input.length && /\s/.test(input[idx])) idx++;
+
+  if (input[idx] !== '(') {
+    return { name, remainder: input.slice(idx).trim() };
+  }
+
+  let depth = 1;
+  let j = idx + 1;
+  let quote: string | null = null;
+  while (j < input.length && depth > 0) {
+    const ch = input[j];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(input, j)) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+    }
+    j++;
+  }
+  if (depth !== 0) return null;
+
+  return {
+    name,
+    rawParams: input.slice(idx + 1, j - 1),
+    remainder: input.slice(j).trim(),
+  };
+}
+
 function parseTemplateHeader(
   header: string,
   diagnostics: StarfallDiagnostic[]
-): { name: string; params: TemplateParam[]; extendsName?: string } | null {
+): { name: string; params: TemplateParam[]; extendsName?: string; extraTraits: string[] } | null {
   // Formats supported:
   // @template card
-  // @template card(pad: 6, radius: xl)
+  // @template card(pad: 6, tint: $color.primary | alpha(25%))
   // @template glass-card extends card
-  // @template hero-card(pad: 8) extends glass-card
+  // @template glass-btn extends ui-btn, pressable
   const rest = header.replace(/^@(?:template|blueprint)\s+/, '').trim();
-  const match = rest.match(
-    /^([a-zA-Z_][a-zA-Z0-9_-]*)(?:\(([^)]*)\))?(?:\s+extends\s+([a-zA-Z_][a-zA-Z0-9_-]*))?$/
-  );
-
-  if (!match) {
+  const parsed = splitNameAndBalancedParams(rest);
+  if (!parsed) {
     diagnostics.push({
       level: 'error',
       message: `Invalid @template header: "${header}"`,
@@ -337,10 +453,31 @@ function parseTemplateHeader(
     return null;
   }
 
+  let parentsRaw = '';
+  if (parsed.remainder) {
+    const extMatch = parsed.remainder.match(/^extends\s+([a-zA-Z0-9_,\s-]+)$/);
+    if (!extMatch) {
+      diagnostics.push({
+        level: 'error',
+        message: `Invalid @template header: "${header}"`,
+      });
+      return null;
+    }
+    parentsRaw = extMatch[1];
+  }
+
+  const parents = parentsRaw
+    ? parentsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
   return {
-    name: match[1],
-    params: parseParamList(match[2]),
-    extendsName: match[3],
+    name: parsed.name,
+    params: parseParamList(parsed.rawParams),
+    extendsName: parents[0],
+    extraTraits: parents.slice(1),
   };
 }
 
@@ -368,7 +505,7 @@ function parseTemplateNode(
     extends: parsedHeader.extendsName,
     params: parsedHeader.params,
     vars: {},
-    uses: [],
+    uses: [...parsedHeader.extraTraits],
     baseStatements: [],
     blockOrder: [],
     blocks: {},
@@ -391,6 +528,16 @@ function parseTemplateNode(
         continue;
       }
 
+      if (item.header.startsWith('@default ') || item.header.startsWith('@defaults ')) {
+        const rawDefs = item.header
+          .replace(/^@defaults?\s+/, '')
+          .split(/[\s,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        node.defaults = [...(node.defaults ?? []), ...rawDefs];
+        continue;
+      }
+
       node.baseStatements.push(...parseRuleStatements(`${item.header};`, diagnostics));
       continue;
     }
@@ -407,6 +554,12 @@ function parseTemplateNode(
             const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
             const varVal = vItem.header.slice(colonIdx + 1).trim();
             node.vars[varKey] = varVal;
+          } else {
+            // Support bare reactive variable declarations like `@vars { $mx; $my; }`
+            const bareKey = vItem.header.trim().replace(/^\$/, '');
+            if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey)) {
+              node.vars[bareKey] = '';
+            }
           }
         }
       }
@@ -431,26 +584,49 @@ function parseTemplateNode(
 
       if (!rawVar.includes(':') && isGroupedVariantBody(subItems)) {
         for (const sub of subItems) {
+          const parsedSub = parseStatementsAndSlots(sub.body ?? '', diagnostics);
           const vNode: VariantNode = {
             group: rawVar,
             name: sub.header.trim(),
-            statements: parseRuleStatements(sub.body ?? '', diagnostics),
+            statements: parsedSub.statements,
+            slots: parsedSub.slots.length > 0 ? parsedSub.slots : undefined,
           };
           node.variants.push(vNode);
         }
       } else {
-        const colonIdx = rawVar.indexOf(':');
-        if (colonIdx > 0) {
-          node.variants.push({
-            group: rawVar.slice(0, colonIdx).trim(),
-            name: rawVar.slice(colonIdx + 1).trim(),
-            statements: parseRuleStatements(blkBody, diagnostics),
-          });
-        } else {
-          node.variants.push({
-            name: rawVar,
-            statements: parseRuleStatements(blkBody, diagnostics),
-          });
+        const parsedVar = parseStatementsAndSlots(blkBody, diagnostics);
+        const variantTargets = rawVar
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        for (const vTarget of variantTargets) {
+          if (vTarget.includes('+')) {
+            const parts = vTarget
+              .split('+')
+              .map((p) => p.trim())
+              .filter(Boolean);
+            node.variants.push({
+              name: parts.join('+'),
+              statements: parsedVar.statements,
+              slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
+            });
+            continue;
+          }
+          const colonIdx = vTarget.indexOf(':');
+          if (colonIdx > 0) {
+            node.variants.push({
+              group: vTarget.slice(0, colonIdx).trim(),
+              name: vTarget.slice(colonIdx + 1).trim(),
+              statements: parsedVar.statements,
+              slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
+            });
+          } else {
+            node.variants.push({
+              name: vTarget,
+              statements: parsedVar.statements,
+              slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
+            });
+          }
         }
       }
       continue;
@@ -462,9 +638,13 @@ function parseTemplateNode(
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const stmts = parseRuleStatements(blkBody, diagnostics);
+      const parsedSt = parseStatementsAndSlots(blkBody, diagnostics);
       for (const st of rawStates) {
-        const sNode: StateNode = { name: st, statements: stmts };
+        const sNode: StateNode = {
+          name: st,
+          statements: parsedSt.statements,
+          slots: parsedSt.slots.length > 0 ? parsedSt.slots : undefined,
+        };
         node.states.push(sNode);
       }
       continue;
@@ -472,11 +652,7 @@ function parseTemplateNode(
 
     if (blkHeader.startsWith('@slot ')) {
       const target = blkHeader.slice('@slot '.length).trim();
-      const slotNode: SlotNode = {
-        target,
-        statements: parseRuleStatements(blkBody, diagnostics),
-      };
-      node.slots.push(slotNode);
+      node.slots.push(parseSlotBody(target, blkBody, diagnostics));
       continue;
     }
 
@@ -498,8 +674,8 @@ function parseMacroNode(
   diagnostics: StarfallDiagnostic[]
 ): MacroNode | null {
   const rest = header.slice('@macro '.length).trim();
-  const match = rest.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)(?:\(([^)]*)\))?$/);
-  if (!match) {
+  const parsed = splitNameAndBalancedParams(rest);
+  if (!parsed || parsed.remainder.length > 0) {
     diagnostics.push({
       level: 'error',
       message: `Invalid @macro header: "${header}"`,
@@ -508,25 +684,80 @@ function parseMacroNode(
   }
 
   return {
-    name: match[1],
-    params: parseParamList(match[2]),
+    name: parsed.name,
+    params: parseParamList(parsed.rawParams),
     statements: parseRuleStatements(body, diagnostics),
   };
 }
 
-/**
- * Parses a `.sf` or `.sf.css` Starfall stylesheet into a structured AST.
- */
-export function parseStarfall(source: string): StarfallAST {
-  const diagnostics: StarfallDiagnostic[] = [];
-  let expandedSource = stripComments(source);
-  if (/^\s*@(?:import|use)\s+["']?starfall:ui["']?\s*;/m.test(expandedSource)) {
-    expandedSource = expandedSource.replace(
-      /^\s*@(?:import|use)\s+["']?starfall:ui["']?\s*;/gm,
-      ''
+function lookupVirtualImport(
+  target: string,
+  imports: StarfallImportResolver
+): string | null | undefined {
+  if (typeof imports === 'function') {
+    return (
+      imports(target) ??
+      imports(`${target}.sf.css`) ??
+      imports(`${target}.sf`) ??
+      imports(target.replace(/^\.\//, ''))
     );
-    expandedSource = `${stripComments(STARFALL_UI_STDLIB)}\n\n${expandedSource}`;
   }
+  const candidates = [
+    target,
+    `${target}.sf.css`,
+    `${target}.sf`,
+    target.replace(/^\.\//, ''),
+    `${target.replace(/^\.\//, '')}.sf.css`,
+    `${target.replace(/^\.\//, '')}.sf`,
+  ];
+  for (const key of candidates) {
+    if (Object.prototype.hasOwnProperty.call(imports, key)) {
+      return imports[key];
+    }
+  }
+  return undefined;
+}
+
+const STRIPPED_STDLIB_BLOCK = `@starfall-stdlib-start;\n${stripComments(STARFALL_UI_STDLIB)}\n@starfall-stdlib-end;`;
+
+function expandImportsInSource(
+  rawSource: string,
+  imports?: StarfallImportResolver,
+  visited: Set<string> = new Set()
+): string {
+  const stripped = stripComments(rawSource);
+  return stripped.replace(
+    /^\s*@(?:import|use)\s+["']([^"']+)["']\s*;/gm,
+    (fullMatch, spec: string) => {
+      const cleanSpec = spec.trim();
+      if (cleanSpec === 'starfall:ui') {
+        if (visited.has('starfall:ui')) return '';
+        visited.add('starfall:ui');
+        return STRIPPED_STDLIB_BLOCK;
+      }
+      if (imports && !/^https?:\/\//i.test(cleanSpec)) {
+        if (visited.has(cleanSpec)) return '';
+        const resolved = lookupVirtualImport(cleanSpec, imports);
+        if (typeof resolved === 'string') {
+          visited.add(cleanSpec);
+          return expandImportsInSource(resolved, imports, visited);
+        }
+      }
+      return fullMatch;
+    }
+  );
+}
+
+/**
+ * Parses a `.sf` or `.sf.css` Starfall stylesheet (or array of stylesheets) into a structured AST.
+ */
+export function parseStarfall(
+  source: string | string[],
+  options: { imports?: StarfallImportResolver } = {}
+): StarfallAST {
+  const diagnostics: StarfallDiagnostic[] = [];
+  const joinedSource = Array.isArray(source) ? source.join('\n\n') : source;
+  const expandedSource = expandImportsInSource(joinedSource, options.imports);
   const topItems = splitBlockItems(expandedSource);
 
   const ast: StarfallAST = {
@@ -538,8 +769,17 @@ export function parseStarfall(source: string): StarfallAST {
     diagnostics,
   };
 
+  let inStdlib = false;
   for (const item of topItems) {
     if (item.type === 'statement') {
+      if (item.header === '@starfall-stdlib-start') {
+        inStdlib = true;
+        continue;
+      }
+      if (item.header === '@starfall-stdlib-end') {
+        inStdlib = false;
+        continue;
+      }
       if (item.header.startsWith('@import ')) {
         ast.rawCss.push(`${item.header};`);
       }
@@ -564,6 +804,7 @@ export function parseStarfall(source: string): StarfallAST {
     if (header.startsWith('@template ') || header.startsWith('@blueprint ')) {
       const tpl = parseTemplateNode(header, body, diagnostics);
       if (tpl) {
+        if (inStdlib) tpl.isStdlib = true;
         if (!ast.templates[tpl.name]) {
           ast.templateOrder.push(tpl.name);
         }

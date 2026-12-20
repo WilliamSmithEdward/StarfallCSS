@@ -1,13 +1,18 @@
 import { compileStarfall, emitUtilityRule } from '../core/compiler.js';
 import { tokenizeAttributeValue } from '../core/extractor.js';
+import { tokenToCssVarName } from '../core/theme.js';
 import type { CompileOptions } from '../core/types.js';
 import { KEYFRAME_DEFINITIONS } from '../core/utilities.js';
 
 export interface StarfallRuntimeOptions extends Omit<CompileOptions, 'tokens' | 'content'> {
   /** Root DOM node or ShadowRoot to observe. Defaults to `document.documentElement`. */
   root?: Element | Document | ShadowRoot;
-  /** Initial `.sf.css` template source code. */
-  templates?: string;
+  /** Initial `.sf.css` template source code (or list of sources). */
+  templates?: string | string[];
+  /** Optional external `.sf` / `.sf.css` URLs to fetch and compile automatically. */
+  urls?: string[];
+  /** Custom fetch function (useful for testing or custom loaders). Defaults to global `fetch`. */
+  fetcher?: (url: string) => Promise<string>;
   /** Automatically watch DOM mutations with MutationObserver. Defaults to true. */
   observe?: boolean;
 }
@@ -17,6 +22,8 @@ export interface StarfallRuntimeController {
   refresh(): void;
   /** Appends additional `.sf` / `.sf.css` template definitions and recompiles. */
   addTemplates(starfallSource: string): void;
+  /** Fetches one or more external `.sf` / `.sf.css` URLs (resolving nested `@import`s) and recompiles. */
+  load(urls: string | string[]): Promise<void>;
   /** Incrementally ensures a list of utility tokens are compiled into the runtime sheet. */
   ensureTokens(tokens: Iterable<string>): void;
   /** Returns the current compiled CSS string managed by this runtime instance. */
@@ -30,12 +37,71 @@ export function initStarfallRuntime(
 ): StarfallRuntimeController {
   const attribute = options.attribute ?? 'data-sf';
   const doc = typeof document !== 'undefined' ? document : null;
+  const defaultFetcher = async (url: string): Promise<string> => {
+    if (options.fetcher) return options.fetcher(url);
+    if (typeof fetch === 'function') {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to fetch Starfall stylesheet: ${url} (${res.status})`);
+      return res.text();
+    }
+    return '';
+  };
+
+  const resolveRelativeUrl = (spec: string, baseUrl?: string): string => {
+    if (/^https?:\/\//i.test(spec) || spec.startsWith('/')) return spec;
+    if (baseUrl) {
+      try {
+        if (/^https?:\/\//i.test(baseUrl)) {
+          return new URL(spec, baseUrl).toString();
+        }
+        const slashIdx = baseUrl.lastIndexOf('/');
+        const dir = slashIdx >= 0 ? baseUrl.slice(0, slashIdx + 1) : '';
+        return `${dir}${spec}`.replace(/\/\.\//g, '/');
+      } catch {
+        return spec;
+      }
+    }
+    return spec;
+  };
+
+  const fetchWithNestedImports = async (
+    url: string,
+    visited: Set<string> = new Set()
+  ): Promise<string> => {
+    if (visited.has(url)) return '';
+    visited.add(url);
+    const raw = await defaultFetcher(url);
+    const importRegex = /^\s*@(?:import|use)\s+['"]([^'"]+)['"]\s*;/gm;
+    const matches = [...raw.matchAll(importRegex)];
+    if (matches.length === 0) return raw;
+
+    let expanded = raw;
+    for (const m of matches) {
+      const spec = m[1].trim();
+      if (spec === 'starfall:ui' || spec.startsWith('url(')) continue;
+      const childUrl = resolveRelativeUrl(spec, url);
+      const childSrc = await fetchWithNestedImports(childUrl, visited);
+      expanded = expanded.replace(m[0], childSrc);
+    }
+    return expanded;
+  };
+
   if (!doc) {
     let fallbackCss = compileStarfall(options.templates ?? '', options).css;
     return {
       refresh() {},
       addTemplates(src: string) {
         fallbackCss = compileStarfall(src, options).css;
+      },
+      async load(urls: string | string[]) {
+        const list = Array.isArray(urls) ? urls : [urls];
+        const fetched = await Promise.all(list.map((u) => fetchWithNestedImports(u)));
+        const initial = Array.isArray(options.templates)
+          ? options.templates
+          : options.templates
+            ? [options.templates]
+            : [];
+        fallbackCss = compileStarfall([...initial, ...fetched], options).css;
       },
       ensureTokens() {},
       getCss: () => fallbackCss,
@@ -44,8 +110,16 @@ export function initStarfallRuntime(
   }
 
   const root = options.root ?? doc.documentElement;
-  const templateSources: string[] = options.templates ? [options.templates] : [];
+  const templateSources: string[] = Array.isArray(options.templates)
+    ? [...options.templates]
+    : options.templates
+      ? [options.templates]
+      : [];
+  const fetchedUrlSources = new Map<string, string>();
   const knownTokens = new Set<string>();
+  const definedTemplates = new Set<string>();
+  const emittedTemplates = new Set<string>();
+  const emittedParamCalls = new Set<string>();
   const emittedKeyframes = new Set<string>();
   const dynamicRuleChunks: string[] = [];
   const managedElementVars = new WeakMap<HTMLElement, Set<string>>();
@@ -61,38 +135,58 @@ export function initStarfallRuntime(
   dynamicStyleEl.setAttribute('data-starfall-dynamic', attribute);
   mountTarget.appendChild(dynamicStyleEl);
 
-  const syncElementInlineVars = (el: Element) => {
-    if (typeof HTMLElement === 'undefined' || !(el instanceof HTMLElement)) return;
+  const syncElementInlineVars = (el: Element): string[] => {
     const val = el.getAttribute(attribute) ?? '';
+    if (!val) {
+      if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) {
+        const prevVars = managedElementVars.get(el);
+        if (prevVars) {
+          for (const oldVar of prevVars) el.style.removeProperty(oldVar);
+          managedElementVars.delete(el);
+        }
+      }
+      return [];
+    }
+
     const tokens = tokenizeAttributeValue(val);
-    const activeVars = new Set<string>();
+    const isHtml = typeof HTMLElement !== 'undefined' && el instanceof HTMLElement;
+    const activeVars = isHtml ? new Set<string>() : null;
+    const staticTokens: string[] = [];
 
     for (const tok of tokens) {
       if (tok.startsWith('$') || tok.startsWith('--')) {
-        const colonIdx = tok.indexOf(':');
-        if (colonIdx > 1) {
-          const rawKey = tok.slice(0, colonIdx);
-          const rawVal = tok.slice(colonIdx + 1).replace(/_/g, ' ');
-          const cssVar = rawKey.startsWith('--')
-            ? rawKey
-            : `--sf-${rawKey.slice(1).replace(/\./g, '-')}`;
-          el.style.setProperty(cssVar, rawVal);
-          activeVars.add(cssVar);
+        if (isHtml && activeVars) {
+          const colonIdx = tok.indexOf(':');
+          if (colonIdx > 1) {
+            const rawKey = tok.slice(0, colonIdx);
+            const rawVal = tok.slice(colonIdx + 1).replace(/_/g, ' ');
+            const cssVar = rawKey.startsWith('--') ? rawKey : tokenToCssVarName(rawKey);
+            el.style.setProperty(cssVar, rawVal);
+            activeVars.add(cssVar);
+          }
         }
+      } else {
+        staticTokens.push(tok);
       }
     }
 
-    const prevVars = managedElementVars.get(el);
-    if (prevVars) {
-      for (const oldVar of prevVars) {
-        if (!activeVars.has(oldVar)) {
-          el.style.removeProperty(oldVar);
+    if (isHtml && activeVars) {
+      const prevVars = managedElementVars.get(el);
+      if (prevVars) {
+        for (const oldVar of prevVars) {
+          if (!activeVars.has(oldVar)) {
+            el.style.removeProperty(oldVar);
+          }
         }
       }
+      if (activeVars.size > 0) {
+        managedElementVars.set(el, activeVars);
+      } else if (prevVars) {
+        managedElementVars.delete(el);
+      }
     }
-    if (activeVars.size > 0) {
-      managedElementVars.set(el, activeVars);
-    }
+
+    return staticTokens;
   };
 
   const collectInlineTemplateBlocks = (): string[] => {
@@ -114,33 +208,42 @@ export function initStarfallRuntime(
 
   const scanElementTreeTokens = (node: ParentNode | Element): string[] => {
     const found: string[] = [];
+    const collectElement = (el: Element) => {
+      found.push(...syncElementInlineVars(el));
+    };
+
     if (node instanceof Element && node.hasAttribute(attribute)) {
-      syncElementInlineVars(node);
-      const val = node.getAttribute(attribute) ?? '';
-      for (const tok of tokenizeAttributeValue(val)) {
-        if (!tok.startsWith('$') && !tok.startsWith('--')) {
-          found.push(tok);
-        }
-      }
+      collectElement(node);
     }
     if ('querySelectorAll' in node) {
-      const descendants = node.querySelectorAll(`[${attribute}]`);
-      descendants.forEach((el) => {
-        syncElementInlineVars(el);
-        const val = el.getAttribute(attribute) ?? '';
-        for (const tok of tokenizeAttributeValue(val)) {
-          if (!tok.startsWith('$') && !tok.startsWith('--')) {
-            found.push(tok);
-          }
-        }
-      });
+      node.querySelectorAll(`[${attribute}]`).forEach(collectElement);
     }
     return found;
   };
 
+  const collectExternalTemplateUrls = (): string[] => {
+    const urls: string[] = [];
+    const scope =
+      root instanceof Element || root instanceof Document || root instanceof ShadowRoot
+        ? root
+        : doc;
+    const nodes = scope.querySelectorAll(
+      'link[rel="starfall"][href], link[type="text/starfall"][href], script[type="text/starfall"][src]'
+    );
+    nodes.forEach((node) => {
+      const ref = node.getAttribute('href') ?? node.getAttribute('src');
+      if (ref && ref.trim()) urls.push(ref.trim());
+    });
+    return urls;
+  };
+
   const fullRecompile = () => {
     const inlineSources = collectInlineTemplateBlocks();
-    const combinedTemplates = [...templateSources, ...inlineSources].join('\n\n');
+    const combinedTemplates = [
+      ...templateSources,
+      ...fetchedUrlSources.values(),
+      ...inlineSources,
+    ].join('\n\n');
     const domTokens = scanElementTreeTokens(root as ParentNode);
     for (const t of domTokens) {
       knownTokens.add(t);
@@ -151,10 +254,25 @@ export function initStarfallRuntime(
       attribute,
       tokens: knownTokens,
     });
+    definedTemplates.clear();
+    for (const t of compiled.templates) definedTemplates.add(t);
+    emittedTemplates.clear();
+    for (const t of compiled.emittedTemplates) emittedTemplates.add(t);
+    emittedParamCalls.clear();
+    for (const tok of knownTokens) {
+      const m = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+      if (m && definedTemplates.has(m[1])) emittedParamCalls.add(tok);
+    }
     baseCss = compiled.css;
     baseStyleEl.textContent = baseCss;
     dynamicRuleChunks.length = 0;
     dynamicStyleEl.textContent = '';
+    emittedKeyframes.clear();
+    for (const kf of Object.keys(KEYFRAME_DEFINITIONS)) {
+      if (baseCss.includes(`@keyframes ${kf}`)) {
+        emittedKeyframes.add(kf);
+      }
+    }
   };
 
   const appendDynamicRule = (cssRule: string) => {
@@ -172,31 +290,73 @@ export function initStarfallRuntime(
   };
 
   const ensureTokens = (tokens: Iterable<string>) => {
+    let needsTemplateRecompile = false;
     for (const raw of tokens) {
-      for (const tok of tokenizeAttributeValue(raw)) {
+      const subTokens =
+        /[\s|]/.test(raw) || raw === 'false' || raw === 'null' || raw === 'undefined'
+          ? tokenizeAttributeValue(raw)
+          : raw
+            ? [raw]
+            : [];
+      for (const tok of subTokens) {
         // High-frequency $var:val tokens are handled directly via element inline custom properties
         if (tok.startsWith('$') || tok.startsWith('--')) {
           continue;
         }
         if (knownTokens.has(tok)) continue;
         knownTokens.add(tok);
+
+        if (definedTemplates.has(tok) && !emittedTemplates.has(tok)) {
+          needsTemplateRecompile = true;
+          continue;
+        }
+        const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+        if (callMatch && definedTemplates.has(callMatch[1]) && !emittedParamCalls.has(tok)) {
+          needsTemplateRecompile = true;
+          continue;
+        }
+
         const rule = emitUtilityRule(attribute, tok);
         if (rule) {
-          if (
-            rule.keyframeName &&
-            !emittedKeyframes.has(rule.keyframeName) &&
-            KEYFRAME_DEFINITIONS[rule.keyframeName]
-          ) {
-            emittedKeyframes.add(rule.keyframeName);
-            appendDynamicRule(KEYFRAME_DEFINITIONS[rule.keyframeName]);
+          const kfs = rule.keyframeNames ?? (rule.keyframeName ? [rule.keyframeName] : []);
+          for (const kf of kfs) {
+            if (!emittedKeyframes.has(kf) && KEYFRAME_DEFINITIONS[kf]) {
+              emittedKeyframes.add(kf);
+              appendDynamicRule(KEYFRAME_DEFINITIONS[kf]);
+            }
           }
           appendDynamicRule(`@layer sf.${rule.layer} {\n${rule.css}\n}`);
         }
       }
     }
+    if (needsTemplateRecompile) {
+      fullRecompile();
+    }
+  };
+
+  const loadExternalUrls = async (urls: string | string[]): Promise<void> => {
+    const list = (Array.isArray(urls) ? urls : [urls]).filter(
+      (u) => u && !fetchedUrlSources.has(u)
+    );
+    if (list.length === 0) return;
+    await Promise.all(
+      list.map(async (u) => {
+        try {
+          const src = await fetchWithNestedImports(u);
+          fetchedUrlSources.set(u, src);
+        } catch (err) {
+          console.warn('[starfall]', err);
+        }
+      })
+    );
+    fullRecompile();
   };
 
   fullRecompile();
+  const initialUrls = [...(options.urls ?? []), ...collectExternalTemplateUrls()];
+  if (initialUrls.length > 0) {
+    void loadExternalUrls(initialUrls);
+  }
 
   let observer: MutationObserver | null = null;
   if (options.observe !== false && typeof MutationObserver !== 'undefined') {
@@ -206,9 +366,7 @@ export function initStarfallRuntime(
 
       for (const m of mutations) {
         if (m.type === 'attributes' && m.target instanceof Element) {
-          syncElementInlineVars(m.target);
-          const val = m.target.getAttribute(attribute);
-          if (val) newTokens.push(val);
+          newTokens.push(...syncElementInlineVars(m.target));
         } else if (m.type === 'childList') {
           m.addedNodes.forEach((added) => {
             if (added instanceof Element) {
@@ -216,7 +374,17 @@ export function initStarfallRuntime(
                 (added.tagName === 'STYLE' || added.tagName === 'SCRIPT') &&
                 added.getAttribute('type') === 'text/starfall'
               ) {
-                needsFullRecompile = true;
+                const srcAttr = added.getAttribute('src');
+                if (srcAttr) void loadExternalUrls(srcAttr);
+                else needsFullRecompile = true;
+              }
+              if (
+                added.tagName === 'LINK' &&
+                (added.getAttribute('rel') === 'starfall' ||
+                  added.getAttribute('type') === 'text/starfall')
+              ) {
+                const hrefAttr = added.getAttribute('href');
+                if (hrefAttr) void loadExternalUrls(hrefAttr);
               }
               newTokens.push(...scanElementTreeTokens(added));
             }
@@ -245,6 +413,7 @@ export function initStarfallRuntime(
       templateSources.push(src);
       fullRecompile();
     },
+    load: loadExternalUrls,
     ensureTokens,
     getCss: () =>
       dynamicRuleChunks.length > 0

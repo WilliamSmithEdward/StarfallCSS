@@ -1,3 +1,5 @@
+import { escapeHtml } from './highlight.js';
+
 export interface PaletteCommand {
   id: string;
   group: 'Navigate' | 'Theme & Tools' | 'Copy Syntax';
@@ -35,19 +37,18 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
         <input
           id="sf-cmd-input"
           type="text"
-          placeholder="Jump to lab, switch mood, or search syntax (@vars, spring, starfall:ui)..."
-          data-sf="w:full bg:transparent border:0 text:sm text:fg"
-          style="outline: none;"
+          placeholder="Jump to lab, switch mood, or search syntax (@slot, fluid, dts, spring)..."
+          data-sf="w:full bg:transparent border:0 outline:none text:sm text:fg"
           autocomplete="off"
         />
         <kbd data-sf="px:2 py:0.5 radius:sm bg:surface-3 border mono text:xs text:muted">ESC</kbd>
       </div>
 
-      <div id="sf-cmd-list" data-sf="col gap:1 p:2 overflow-y:auto [max-height:340px]"></div>
+      <div id="sf-cmd-list" data-sf="col gap:1 p:2 overflow-y:auto max-h:340px"></div>
 
       <div data-sf="row between center px:4 py:2.5 border-t bg:surface-2 text:xs text:muted">
         <span>Arrow keys to navigate, Enter to run</span>
-        <span data-sf="mono">Starfall Studio v0.3</span>
+        <span data-sf="mono">Starfall Studio v0.5</span>
       </div>
     </div>
   `;
@@ -58,8 +59,23 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   const listEl = backdrop.querySelector<HTMLElement>('#sf-cmd-list')!;
   const modalEl = backdrop.querySelector<HTMLElement>('#sf-cmd-modal')!;
 
-  const escapeHtml = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rowClassFor = (active: boolean) =>
+    `row between center gap:3 w:full px:3.5 py:2.5 radius:lg align:left pointer border transition ${
+      active
+        ? 'bg:primary/18 border:primary/45 text:fg'
+        : 'bg:transparent border:transparent text:fg'
+    }`;
+
+  const syncActiveRow = (scrollIntoView: boolean) => {
+    const rows = listEl.querySelectorAll<HTMLButtonElement>('button[data-cmd-idx]');
+    rows.forEach((btn, idx) => {
+      const active = idx === activeIndex;
+      btn.setAttribute('data-sf', rowClassFor(active));
+      if (active && scrollIntoView) {
+        btn.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
 
   const renderList = () => {
     const q = query.trim().toLowerCase();
@@ -91,11 +107,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
         <button
           type="button"
           data-cmd-idx="${idx}"
-          data-sf="row between center gap:3 w:full px:3.5 py:2.5 radius:lg align:left pointer border transition ${
-            idx === activeIndex
-              ? 'bg:primary/18 border:primary/45 text:fg'
-              : 'bg:transparent border:transparent text:fg'
-          }"
+          data-sf="${rowClassFor(idx === activeIndex)}"
         >
           <div data-sf="col gap:0.5 overflow:hidden">
             <span data-sf="text:xs semibold text:fg truncate">${escapeHtml(cmd.title)}</span>
@@ -111,8 +123,11 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
 
     listEl.querySelectorAll<HTMLButtonElement>('button[data-cmd-idx]').forEach((btn) => {
       btn.addEventListener('mouseenter', () => {
-        activeIndex = Number(btn.dataset.cmdIdx);
-        renderList();
+        const nextIdx = Number(btn.dataset.cmdIdx);
+        if (nextIdx !== activeIndex) {
+          activeIndex = nextIdx;
+          syncActiveRow(false);
+        }
       });
       btn.addEventListener('click', () => {
         const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
@@ -175,13 +190,13 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
       e.preventDefault();
       if (filtered.length > 0) {
         activeIndex = (activeIndex + 1) % filtered.length;
-        renderList();
+        syncActiveRow(true);
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (filtered.length > 0) {
         activeIndex = (activeIndex - 1 + filtered.length) % filtered.length;
-        renderList();
+        syncActiveRow(true);
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();

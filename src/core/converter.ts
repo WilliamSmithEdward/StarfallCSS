@@ -11,63 +11,101 @@ export interface TailwindConversionResult {
   effects: string[];
   /** Responsive, dark-mode, and pseudo/ARIA state tokens (e.g. `@md:cols:3`, `hover:lift`). */
   states: string[];
+  /** Custom non-Tailwind class names that were not mapped (e.g. `js-trigger`, `my-hook`). */
+  unmapped: string[];
   /** Count of original input classes. */
   inputCount: number;
   /** Count of resulting Starfall tokens (excluding visual `|` dividers). */
   outputCount: number;
 }
 
-function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg'): string {
+export interface TailwindMarkupMigrationResult {
+  /** Converted HTML, JSX/TSX, Vue, Svelte, or Twig markup string. */
+  code: string;
+  /** Number of `class` / `className` attributes migrated to `data-sf`. */
+  convertedAttributes: number;
+  /** Total Tailwind utility classes replaced across the file. */
+  classesBefore: number;
+  /** Total Starfall tokens emitted across the file. */
+  tokensAfter: number;
+}
+
+function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg'): string | null {
   const slashIdx = rawColor.indexOf('/');
   const base = slashIdx > 0 ? rawColor.slice(0, slashIdx) : rawColor;
   const alpha = slashIdx > 0 ? rawColor.slice(slashIdx) : '';
 
-  if (role === 'text' && (base === 'white' || /^(slate|gray|zinc|neutral)-(50|100)$/.test(base))) {
+  if (base.startsWith('[') && base.endsWith(']')) {
+    return `${base.slice(1, -1)}${alpha}`;
+  }
+  if (role === 'text' && (base === 'white' || /^(slate|gray|zinc|neutral|stone)-(50|100)$/.test(base))) {
     return `on-brand${alpha}`;
   }
   if (base === 'white' || base === 'black' || base === 'transparent' || base === 'current') {
     return `${base}${alpha}`;
   }
+  if (
+    [
+      'brand',
+      'on-brand',
+      'primary',
+      'secondary',
+      'accent',
+      'surface',
+      'surface-2',
+      'border',
+      'border-strong',
+      'muted',
+      'subtle',
+      'fg',
+      'bg',
+      'success',
+      'warning',
+      'danger',
+    ].includes(base)
+  ) {
+    return `${base}${alpha}`;
+  }
   if (role === 'bg' && !alpha && /^(indigo|violet|blue)-[67]00$/.test(base)) {
     return 'brand';
   }
-  if (/^(indigo|violet|blue)-[4567]00$/.test(base) || base === 'primary') {
+  if (/^(indigo|violet|blue)-(?:50|[1-9]00|950)$/.test(base)) {
     return `primary${alpha}`;
   }
-  if (/^(cyan|sky|teal)-[456]00$/.test(base) || base === 'accent') {
+  if (/^(cyan|sky|teal)-(?:50|[1-9]00|950)$/.test(base)) {
     return `accent${alpha}`;
   }
-  if (/^(purple|fuchsia)-[456]00$/.test(base)) {
+  if (/^(purple|fuchsia|pink)-(?:50|[1-9]00|950)$/.test(base)) {
     return `secondary${alpha}`;
   }
-  if (/^(emerald|green)-[4567]00$/.test(base)) {
+  if (/^(emerald|green|lime)-(?:50|[1-9]00|950)$/.test(base)) {
     return `success${alpha}`;
   }
-  if (/^(amber|yellow|orange)-[456]00$/.test(base)) {
+  if (/^(amber|yellow|orange)-(?:50|[1-9]00|950)$/.test(base)) {
     return `warning${alpha}`;
   }
-  if (/^(rose|red)-[567]00$/.test(base)) {
+  if (/^(rose|red)-(?:50|[1-9]00|950)$/.test(base)) {
     return `danger${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-(950|900)$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-(950|900)$/.test(base)) {
     return `surface${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-800$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-800$/.test(base)) {
     return `surface-2${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-700$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-700$/.test(base)) {
     return `border-strong${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-(200|300)$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-(200|300|600)$/.test(base)) {
     return `border${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-(400|500)$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-(400|500)$/.test(base)) {
     return `muted${alpha}`;
   }
-  if (/^(slate|gray|zinc|neutral)-(50|100)$/.test(base)) {
+  if (/^(slate|gray|zinc|neutral|stone)-(50|100)$/.test(base)) {
     return `fg${alpha}`;
   }
-  return `surface-2${alpha}`;
+  return null;
 }
 
 function convertCoreTailwindToken(
@@ -106,6 +144,7 @@ function convertCoreTailwindToken(
     'justify-around': { token: 'around', bucket: 'layout' },
     'justify-evenly': { token: 'evenly', bucket: 'layout' },
     'justify-end': { token: 'justify:end', bucket: 'layout' },
+    'place-items-center': { token: 'place-center', bucket: 'layout' },
     relative: { token: 'relative', bucket: 'layout' },
     absolute: { token: 'absolute', bucket: 'layout' },
     fixed: { token: 'fixed', bucket: 'layout' },
@@ -117,6 +156,13 @@ function convertCoreTailwindToken(
     'border-b': { token: 'border-b', bucket: 'surface' },
     'border-0': { token: 'border:0', bucket: 'surface' },
     'border-none': { token: 'border:none', bucket: 'surface' },
+    'divide-y': { token: 'divide-y', bucket: 'surface' },
+    'divide-x': { token: 'divide-x', bucket: 'surface' },
+    'aspect-square': { token: 'aspect:square', bucket: 'layout' },
+    'aspect-video': { token: 'aspect:video', bucket: 'layout' },
+    subgrid: { token: 'subgrid', bucket: 'layout' },
+    'object-cover': { token: 'cover', bucket: 'surface' },
+    'object-contain': { token: 'contain', bucket: 'surface' },
     rounded: { token: 'radius:md', bucket: 'surface' },
     'rounded-full': { token: 'pill', bucket: 'surface' },
     shadow: { token: 'shadow:sm', bucket: 'surface' },
@@ -131,6 +177,18 @@ function convertCoreTailwindToken(
     'no-underline': { token: 'no-underline', bucket: 'typography' },
     truncate: { token: 'truncate', bucket: 'typography' },
     'whitespace-nowrap': { token: 'nowrap-text', bucket: 'typography' },
+    'whitespace-normal': { token: 'whitespace:normal', bucket: 'typography' },
+    'whitespace-pre': { token: 'whitespace:pre', bucket: 'typography' },
+    'whitespace-pre-line': { token: 'whitespace:pre-line', bucket: 'typography' },
+    'whitespace-pre-wrap': { token: 'pre', bucket: 'typography' },
+    'whitespace-break-spaces': { token: 'whitespace:break-spaces', bucket: 'typography' },
+    'break-all': { token: 'break-all', bucket: 'typography' },
+    'break-words': { token: 'break-words', bucket: 'typography' },
+    'break-keep': { token: 'break-keep', bucket: 'typography' },
+    'break-normal': { token: 'break-normal', bucket: 'typography' },
+    'text-balance': { token: 'balance', bucket: 'typography' },
+    'text-pretty': { token: 'pretty', bucket: 'typography' },
+    'tabular-nums': { token: 'tabular-nums', bucket: 'typography' },
     'font-bold': { token: 'bold', bucket: 'typography' },
     'font-semibold': { token: 'semibold', bucket: 'typography' },
     'font-medium': { token: 'medium', bucket: 'typography' },
@@ -142,12 +200,26 @@ function convertCoreTailwindToken(
     'transition-colors': { token: 'transition', bucket: 'effects' },
     'transition-transform': { token: 'transition', bucket: 'effects' },
     'cursor-pointer': { token: 'pointer', bucket: 'effects' },
+    'cursor-not-allowed': { token: 'cursor:not-allowed', bucket: 'effects' },
     'select-none': { token: 'no-select', bucket: 'effects' },
     'pointer-events-none': { token: 'pointer:none', bucket: 'effects' },
+    'outline-none': { token: 'outline:none', bucket: 'effects' },
+    'resize-none': { token: 'resize:none', bucket: 'effects' },
+    'resize-y': { token: 'resize:y', bucket: 'effects' },
+    'resize-x': { token: 'resize:x', bucket: 'effects' },
+    resize: { token: 'resize:both', bucket: 'effects' },
+    isolate: { token: 'isolate', bucket: 'layout' },
     'backdrop-blur': { token: 'backdrop:md', bucket: 'effects' },
     'animate-spin': { token: 'animate:spin', bucket: 'effects' },
     'animate-pulse': { token: 'animate:pulse', bucket: 'effects' },
     'sr-only': { token: 'sr-only', bucket: 'layout' },
+    'not-sr-only': { token: 'not-sr-only', bucket: 'layout' },
+    'border-collapse': { token: 'border-collapse', bucket: 'layout' },
+    'border-separate': { token: 'border-separate', bucket: 'layout' },
+    'table-fixed': { token: 'table-fixed', bucket: 'layout' },
+    'table-auto': { token: 'table-auto', bucket: 'layout' },
+    'list-none': { token: 'list-none', bucket: 'typography' },
+    'appearance-none': { token: 'appearance:none', bucket: 'effects' },
   };
 
   if (exactMap[core]) return exactMap[core];
@@ -170,17 +242,37 @@ function convertCoreTailwindToken(
   const spanMatch = core.match(/^col-span-(full|\d+)$/);
   if (spanMatch) return { token: `span:${spanMatch[1]}`, bucket: 'layout' };
 
-  // Gap, Padding, Margin, Sizing, Positioning
+  // Gap, Space-x/y, Padding, Margin, Sizing, Positioning
   const spaceMatch = core.match(
-    /^(gap|gap-x|gap-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/
+    /^(gap|gap-x|gap-y|space-x|space-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/
   );
   if (spaceMatch) {
     const [, k, rawVal] = spaceMatch;
-    const cleanVal = rawVal.startsWith('[') && rawVal.endsWith(']') ? rawVal.slice(1, -1) : rawVal;
-    const bucket = ['gap', 'gap-x', 'gap-y', 'inset', 'top', 'right', 'bottom', 'left', 'z'].includes(k)
-      ? 'layout'
-      : 'surface';
-    return { token: `${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
+    const isBracket = rawVal.startsWith('[') && rawVal.endsWith(']');
+    const isValidScale =
+      isBracket ||
+      /^(?:\d+(?:\.\d+)?(?:\/\d+)?(?:px|rem|em|%|vh|vw|dvh|svh|ch)?|px|auto|full|screen|dvh|svh|min|max|fit|prose|none|xs|sm|md|lg|xl|[2-7]xl)$/.test(
+        rawVal
+      );
+    if (isValidScale) {
+      const cleanVal = isBracket ? rawVal.slice(1, -1) : rawVal;
+      const bucket = [
+        'gap',
+        'gap-x',
+        'gap-y',
+        'space-x',
+        'space-y',
+        'inset',
+        'top',
+        'right',
+        'bottom',
+        'left',
+        'z',
+      ].includes(k)
+        ? 'layout'
+        : 'surface';
+      return { token: `${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
+    }
   }
 
   // Rounded, Shadow, Blur, Backdrop-blur, Opacity, Duration, Delay, Line-clamp
@@ -189,14 +281,33 @@ function convertCoreTailwindToken(
   );
   if (propMatch) {
     const [, k, v] = propMatch;
-    if (k === 'rounded') return { token: `radius:${v}`, bucket: 'surface' };
-    if (k === 'shadow') return { token: `shadow:${v}`, bucket: 'surface' };
-    if (k === 'backdrop-blur') return { token: `backdrop:${v}`, bucket: 'effects' };
-    if (k === 'leading' || k === 'tracking' || k === 'line-clamp') {
-      return { token: `${k}:${v}`, bucket: 'typography' };
+    if (k === 'rounded' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full|\[.+\])$/.test(v)) {
+      return { token: `radius:${v}`, bucket: 'surface' };
     }
-    if (k.startsWith('overflow')) return { token: `${k}:${v}`, bucket: 'layout' };
-    return { token: `${k}:${v}`, bucket: 'effects' };
+    if (k === 'shadow' && /^(?:none|2xs|xs|sm|md|lg|xl|2xl|inner|\[.+\])$/.test(v)) {
+      return { token: `shadow:${v}`, bucket: 'surface' };
+    }
+    if (k === 'backdrop-blur' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|\[.+\])$/.test(v)) {
+      return { token: `backdrop:${v}`, bucket: 'effects' };
+    }
+    if (k === 'blur' && /^(?:none|xs|sm|md|lg|xl|2xl|3xl|\[.+\])$/.test(v)) {
+      return { token: `blur:${v}`, bucket: 'effects' };
+    }
+    if (k === 'leading' && /^(?:none|tight|snug|normal|relaxed|loose|\d+|\[.+\])$/.test(v)) {
+      return { token: `leading:${v}`, bucket: 'typography' };
+    }
+    if (k === 'tracking' && /^(?:tighter|tight|normal|wide|wider|widest|\[.+\])$/.test(v)) {
+      return { token: `tracking:${v}`, bucket: 'typography' };
+    }
+    if (k === 'line-clamp' && /^(?:none|\d+)$/.test(v)) {
+      return { token: `line-clamp:${v}`, bucket: 'typography' };
+    }
+    if (k.startsWith('overflow') && /^(?:auto|hidden|clip|visible|scroll)$/.test(v)) {
+      return { token: `${k}:${v}`, bucket: 'layout' };
+    }
+    if ((k === 'opacity' || k === 'duration' || k === 'delay') && /^(?:\d+|\[.+\])$/.test(v)) {
+      return { token: `${k}:${v}`, bucket: 'effects' };
+    }
   }
 
   // Text size, alignment, or color
@@ -208,28 +319,55 @@ function convertCoreTailwindToken(
     if (['left', 'center', 'right', 'justify'].includes(rest)) {
       return { token: `text:${rest}`, bucket: 'typography' };
     }
-    return { token: `text:${mapTailwindColor(rest, 'text')}`, bucket: 'typography' };
+    const mapped = mapTailwindColor(rest, 'text');
+    return mapped ? { token: `text:${mapped}`, bucket: 'typography' } : null;
   }
 
-  // Backgrounds & Borders
+  // Backgrounds & Gradients (`bg-gradient-to-r`, Tailwind v4 `bg-linear-to-br`, `from-*`, `via-*`, `to-*`)
   if (core.startsWith('bg-')) {
     const rest = core.slice('bg-'.length);
-    if (rest.startsWith('gradient-to-')) {
-      return { token: 'bg-gradient:brand', bucket: 'surface' };
+    const gradDirMatch = rest.match(/^(?:gradient|linear)-(to-(?:tr|tl|br|bl|r|l|t|b))$/);
+    if (gradDirMatch) {
+      return { token: `gradient:${gradDirMatch[1]}`, bucket: 'surface' };
     }
-    return { token: `bg:${mapTailwindColor(rest, 'bg')}`, bucket: 'surface' };
+    if (rest === 'radial') {
+      return { token: 'gradient:radial', bucket: 'surface' };
+    }
+    const mapped = mapTailwindColor(rest, 'bg');
+    return mapped ? { token: `bg:${mapped}`, bucket: 'surface' } : null;
+  }
+  if (core.startsWith('from-') || core.startsWith('via-') || core.startsWith('to-')) {
+    const dashIdx = core.indexOf('-');
+    const stopKey = core.slice(0, dashIdx);
+    const rest = core.slice(dashIdx + 1);
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `${stopKey}:${mapped}`, bucket: 'surface' } : null;
   }
   if (core.startsWith('border-')) {
     const rest = core.slice('border-'.length);
     if (/^\d+$/.test(rest)) return { token: `border-w:${rest}`, bucket: 'surface' };
-    return { token: `border:${mapTailwindColor(rest, 'border')}`, bucket: 'surface' };
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `border:${mapped}`, bucket: 'surface' } : null;
   }
   if (core.startsWith('ring-')) {
     const rest = core.slice('ring-'.length);
     if (!/^\d+$/.test(rest) && !rest.startsWith('offset')) {
-      return { token: `ring:${mapTailwindColor(rest, 'border')}`, bucket: 'surface' };
+      const mapped = mapTailwindColor(rest, 'border');
+      return mapped ? { token: `ring:${mapped}`, bucket: 'surface' } : null;
     }
     return null;
+  }
+
+  if (core.startsWith('accent-')) {
+    const rest = core.slice('accent-'.length);
+    if (rest === 'auto') return { token: 'accent:auto', bucket: 'effects' };
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `accent:${mapped}`, bucket: 'effects' } : null;
+  }
+  if (core.startsWith('caret-')) {
+    const rest = core.slice('caret-'.length);
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `caret:${mapped}`, bucket: 'effects' } : null;
   }
 
   // Focus outline noise stripped cleanly when ring is used
@@ -238,6 +376,34 @@ function convertCoreTailwindToken(
   }
 
   return null;
+}
+
+function collapseSharedStatePrefixes(rawStates: string[]): string[] {
+  const prefixGroups = new Map<string, string[]>();
+  const order: Array<{ kind: 'raw'; token: string } | { kind: 'group'; prefix: string }> = [];
+
+  for (const st of rawStates) {
+    // Only peel the top-level modifier prefix (e.g. `hover`, `disabled`, `@md`, `open`)
+    const m = st.match(/^(!?(?:@?[a-zA-Z0-9_-]+)):(.+)$/);
+    if (!m) {
+      order.push({ kind: 'raw', token: st });
+      continue;
+    }
+    const [, prefix, rest] = m;
+    const existing = prefixGroups.get(prefix);
+    if (existing) {
+      existing.push(rest);
+    } else {
+      prefixGroups.set(prefix, [rest]);
+      order.push({ kind: 'group', prefix });
+    }
+  }
+
+  return order.map((entry) => {
+    if (entry.kind === 'raw') return entry.token;
+    const items = prefixGroups.get(entry.prefix) ?? [];
+    return items.length >= 2 ? `${entry.prefix}:(${items.join(' ')})` : `${entry.prefix}:${items[0]}`;
+  });
 }
 
 /**
@@ -254,6 +420,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
   const typography: string[] = [];
   const effects: string[] = [];
   const states: string[] = [];
+  const unmapped: string[] = [];
 
   const pushUnique = (arr: string[], val: string) => {
     if (!arr.includes(val)) arr.push(val);
@@ -313,13 +480,24 @@ export function fromTailwind(classString: string): TailwindConversionResult {
       }
     }
 
-    if (token === 'group') {
-      pushUnique(layout, 'group');
+    if (token === 'group' || token === 'peer') {
+      pushUnique(layout, token);
+      continue;
+    }
+
+    // Focus helper classes intentionally folded into ring
+    if (
+      (token.startsWith('outline-') && (token !== 'outline-none' || rawClasses.some((c) => c.includes('ring')))) ||
+      token.startsWith('ring-offset')
+    ) {
       continue;
     }
 
     const converted = convertCoreTailwindToken(token);
-    if (!converted) continue;
+    if (!converted) {
+      pushUnique(unmapped, raw);
+      continue;
+    }
 
     if (prefixes.length > 0 || bang) {
       const prefixChain = prefixes.length > 0 ? `${prefixes.join(':')}:` : '';
@@ -330,6 +508,12 @@ export function fromTailwind(classString: string): TailwindConversionResult {
       else if (converted.bucket === 'typography') pushUnique(typography, converted.token);
       else pushUnique(effects, converted.token);
     }
+  }
+
+  // Collapse `row` + `col` (from Tailwind `flex flex-col`) into `col`
+  if (layout.includes('col')) {
+    const rowIdx = layout.indexOf('row');
+    if (rowIdx >= 0) layout.splice(rowIdx, 1);
   }
 
   // Collapse `row` + `center` + `justify:center` into `row middle`
@@ -354,14 +538,16 @@ export function fromTailwind(classString: string): TailwindConversionResult {
     if (blurIdx >= 0) effects.splice(blurIdx, 1);
   }
 
+  const compactStates = collapseSharedStatePrefixes(states);
+
   const groups = [
     layout.join(' '),
     [...surface, ...typography, ...effects].join(' '),
-    states.join(' '),
+    compactStates.join(' '),
   ].filter((g) => g.length > 0);
 
   const outputCount =
-    layout.length + surface.length + typography.length + effects.length + states.length;
+    layout.length + surface.length + typography.length + effects.length + compactStates.length;
 
   return {
     attribute: groups.join(' | '),
@@ -369,10 +555,54 @@ export function fromTailwind(classString: string): TailwindConversionResult {
     surface,
     typography,
     effects,
-    states,
+    states: compactStates,
+    unmapped,
     inputCount: rawClasses.length,
     outputCount,
   };
+}
+
+/**
+ * Migrates `class="..."` and `className="..."` attributes across full HTML, JSX/TSX,
+ * Vue, Svelte, or Twig markup into Starfall `data-sf="..."` attributes while preserving
+ * any custom non-Tailwind class names (such as `.js-*` hooks or custom CSS classes).
+ */
+export function convertTailwindMarkup(
+  markup: string,
+  options: { attribute?: string } = {}
+): TailwindMarkupMigrationResult {
+  const attribute = options.attribute ?? 'data-sf';
+  let convertedAttributes = 0;
+  let classesBefore = 0;
+  let tokensAfter = 0;
+
+  const code = markup.replace(
+    /(^|\s)(className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+    (fullMatch, lead: string, attrName: string, dblVal?: string, sglVal?: string) => {
+      const quote = dblVal !== undefined ? '"' : "'";
+      const rawValue = dblVal ?? sglVal ?? '';
+      // Skip dynamic template expressions like Twig `{{ ... }}`, Svelte `{...}`, or ERB `<%= ... %>`
+      if (!rawValue.trim() || rawValue.includes('{') || rawValue.includes('<%')) {
+        return fullMatch;
+      }
+
+      const conv = fromTailwind(rawValue);
+      if (conv.outputCount === 0) {
+        return fullMatch;
+      }
+
+      convertedAttributes++;
+      classesBefore += conv.inputCount - conv.unmapped.length;
+      tokensAfter += conv.outputCount;
+
+      if (conv.unmapped.length > 0) {
+        return `${lead}${attrName}=${quote}${conv.unmapped.join(' ')}${quote} ${attribute}=${quote}${conv.attribute}${quote}`;
+      }
+      return `${lead}${attribute}=${quote}${conv.attribute}${quote}`;
+    }
+  );
+
+  return { code, convertedAttributes, classesBefore, tokensAfter };
 }
 
 /**
