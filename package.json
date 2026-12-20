@@ -1,6 +1,6 @@
 {
   "name": "starfallcss",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "description": "Twig-inspired declarative CSS engine: template inheritance, blocks, pipe filters, and zero-friction single-attribute styling.",
   "type": "module",
   "unpkg": "./dist-lib/starfall.global.js",

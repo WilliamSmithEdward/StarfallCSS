@@ -48,7 +48,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
 
       <div data-sf="row between center px:4 py:2.5 border-t bg:surface-2 text:xs text:muted">
         <span>Arrow keys to navigate, Enter to run</span>
-        <span data-sf="mono">Starfall Studio v0.5</span>
+        <span data-sf="mono">Starfall Studio v1.0</span>
       </div>
     </div>
   `;
