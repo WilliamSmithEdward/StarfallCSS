@@ -1,8 +1,10 @@
 {
   "name": "starfallcss",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Twig-inspired declarative CSS engine: template inheritance, blocks, pipe filters, and zero-friction single-attribute styling.",
   "type": "module",
+  "unpkg": "./dist-lib/starfall.global.js",
+  "jsdelivr": "./dist-lib/starfall.global.js",
   "license": "MIT",
   "keywords": [
     "css",
@@ -27,6 +29,7 @@
       "types": "./dist-lib/runtime/index.d.ts",
       "import": "./dist-lib/runtime/index.js"
     },
+    "./global": "./dist-lib/starfall.global.js",
     "./vite": {
       "types": "./dist-lib/integrations/vite.d.ts",
       "import": "./dist-lib/integrations/vite.js"
@@ -44,8 +47,9 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:lib && npm run build:demo",
-    "build:lib": "tsc -p tsconfig.lib.json",
+    "build": "tsc -p tsconfig.lib.json && npm run build:demo && npm run build:global",
+    "build:lib": "tsc -p tsconfig.lib.json && vite build --config vite.global.config.ts",
+    "build:global": "vite build --config vite.global.config.ts",
     "build:demo": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

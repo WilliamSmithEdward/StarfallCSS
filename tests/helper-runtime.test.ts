@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { sf } from '../src/helper/sf.js';
+import { compileStarfall } from '../src/core/compiler.js';
+import { extractTokensFromContent } from '../src/core/extractor.js';
+import { sf, type SfVariantProps } from '../src/helper/sf.js';
+import { readScriptConfig } from '../src/runtime/global.js';
 import { initStarfallRuntime } from '../src/runtime/index.js';
 
 describe('sf() Framework Helper & Headless Runtime Fallback', () => {
@@ -110,12 +113,19 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     } as unknown as Element;
 
     const ptr = sf.pointer(mockEl, { tilt: 10 });
-    expect(store.get('data-sf')).toContain('$mx:100px');
-    expect(store.get('data-sf')).toContain('$my:50px');
+    expect(store.get('data-sf')).toContain('$mx:100.0px');
+    expect(store.get('data-sf')).toContain('$my:50.0px');
+    expect(store.get('data-sf')).toContain('$rx:0.0deg');
 
     listeners.get('pointermove')?.({ clientX: 200, clientY: 0 });
-    expect(store.get('data-sf')).toContain('$mx:200px');
-    expect(store.get('data-sf')).toContain('$ry:10deg');
+    expect(store.get('data-sf')).toContain('$mx:200.0px');
+    expect(store.get('data-sf')).toContain('$ry:10.0deg');
+
+    // Near-zero negative spring values normalize to '0.0' (never '-0.0')
+    ptr.spring.snap({ $rx: -0.02, $mx: 503 });
+    expect(store.get('data-sf')).toContain('$rx:0.0deg');
+    expect(store.get('data-sf')).toContain('$mx:503.0px');
+    expect(store.get('data-sf')).not.toContain('-0.0');
     ptr.destroy();
 
     await sf.morph(mockEl, { featured: true, pad: 8 });
@@ -126,11 +136,253 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     scr.destroy();
   });
 
-  it('operates safely in SSR / Node environments without a DOM', () => {
+  it('operates safely in SSR / Node environments without a DOM and loads external .sf.css files with nested @imports', async () => {
+    const files: Record<string, string> = {
+      '/styles/app.sf.css': `@import "./buttons.sf.css";\n@template shell extends base-btn { @apply pad:4; }`,
+      '/styles/buttons.sf.css': `@template base-btn { @apply inline-row middle radius:lg; }`,
+    };
     const runtime = initStarfallRuntime({
       templates: `@template tag { @apply px:2 py:1 radius:md; }`,
+      fetcher: async (url) => files[url] ?? '',
     });
     expect(runtime.getCss()).toContain('[data-sf~="tag"]');
+
+    await runtime.load('/styles/app.sf.css');
+    expect(runtime.getCss()).toContain('[data-sf~="base-btn"]');
+    expect(runtime.getCss()).toContain('[data-sf~="shell"]');
     runtime.destroy();
+
+    // Zero-build <script data-ui data-primary="#10b981" data-theme="dark" data-src="./app.sf.css"> config parser
+    const attrs = new Map([
+      ['data-ui', ''],
+      ['data-primary', '#10b981'],
+      ['data-accent', '#38bdf8'],
+      ['data-theme', 'dark'],
+      ['data-src', './app.sf.css'],
+    ]);
+    const mockScript = {
+      hasAttribute: (k: string) => attrs.has(k),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+    } as unknown as Element;
+    const cfg = readScriptConfig(mockScript);
+    expect(cfg.attribute).toBe('data-sf');
+    expect(cfg.theme).toBe('dark');
+    expect(cfg.urls).toEqual(['./app.sf.css']);
+    expect(cfg.initialTemplates.join('\n')).toContain('@import "starfall:ui";');
+    expect(cfg.initialTemplates.join('\n')).toContain('$color.primary: #10b981;');
+  });
+
+  it('builds typed variant recipes via sf.create() and manages live tokens & choreography via sf.theme() and sf.stagger()', () => {
+    const button = sf.create('ui-btn', {
+      variants: {
+        tone: {
+          primary: 'primary',
+          danger: 'danger',
+        },
+        size: {
+          sm: 'sm',
+          lg: 'lg',
+        },
+        pill: {
+          true: 'pill',
+        },
+      },
+      defaults: {
+        tone: 'primary',
+        size: 'sm',
+      },
+      compound: [
+        {
+          when: { tone: 'danger', pill: true },
+          apply: 'ring:danger',
+        },
+      ],
+    });
+
+    type ButtonProps = SfVariantProps<typeof button>;
+    const sampleProps: ButtonProps = { tone: 'danger', pill: true };
+
+    expect(button()).toBe('ui-btn primary sm');
+    expect(button(sampleProps, 'w:full', { 'hover:lift': true })).toBe(
+      'ui-btn danger sm pill ring:danger | w:full hover:lift'
+    );
+
+    // Zero-stutter array, boolean, and token-string shorthands with const union inference
+    const shorthandBtn = sf.create('ui-btn', {
+      variants: {
+        tone: ['primary', 'outline', 'danger'],
+        size: ['sm', 'lg'],
+        pill: true,
+        elevated: 'shadow:lg hover:lift',
+        border: 'border:primary/50',
+      },
+      defaults: {
+        tone: 'primary',
+        size: 'sm',
+      },
+      compound: [{ when: { tone: 'danger', pill: true }, apply: 'ring:danger' }],
+    });
+
+    type ShorthandProps = SfVariantProps<typeof shorthandBtn>;
+    const shorthandProps: ShorthandProps = {
+      tone: 'outline',
+      size: 'lg',
+      pill: true,
+      elevated: true,
+      border: false,
+    };
+    expect(shorthandBtn()).toBe('ui-btn primary sm');
+    expect(shorthandBtn(shorthandProps)).toBe('ui-btn outline lg pill shadow:lg hover:lift');
+    expect(shorthandBtn({ tone: 'danger', pill: true })).toBe('ui-btn danger sm pill ring:danger');
+
+    // Static build extractor picks up array, boolean, string, and object-map sf.create() tokens cleanly
+    const codeSample = `const btn = sf.create('ui-btn', {
+      variants: {
+        tone: ['primary', 'outline', 'danger'],
+        size: ['sm', 'lg'],
+        pill: true,
+        elevated: 'shadow:lg hover:lift',
+        border: 'border:primary/50',
+      },
+      defaults: { tone: 'primary', size: 'sm' },
+      compound: [{ when: { tone: 'danger', pill: true }, apply: 'ring:danger' }],
+    });`;
+    const extracted = extractTokensFromContent(codeSample);
+    expect(extracted.has('ui-btn')).toBe(true);
+    expect(extracted.has('outline')).toBe(true);
+    expect(extracted.has('pill')).toBe(true);
+    expect(extracted.has('shadow:lg')).toBe(true);
+    expect(extracted.has('hover:lift')).toBe(true);
+    expect(extracted.has('border:primary/50')).toBe(true);
+    expect(extracted.has('ring:danger')).toBe(true);
+    // Does not synthesize bogus utility pairs from prop names in variants/defaults/when
+    expect(extracted.has('size:sm')).toBe(false);
+    expect(extracted.has('border:border:primary/50')).toBe(false);
+
+    // Parameterized starfall:ui calls do not emit dead bare stdlib rules
+    const paramStdlib = compileStarfall('@import "starfall:ui";', {
+      content: ['<div data-sf="ui-card(pad: 8)">Card</div>'],
+    });
+    expect(paramStdlib.layers.templates).toContain('[data-sf*="ui-card(pad: 8)"]');
+    expect(paramStdlib.layers.templates).not.toContain('[data-sf~="ui-card"]');
+
+    // sf.theme() nested token flattening & .reset() restoration
+    const cssProps = new Map<string, string>([['--sf-color-primary', '#8f98fb']]);
+    const attrs = new Map<string, string>([['data-theme', 'dark']]);
+    const mockRoot = {
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      removeAttribute: (k: string) => attrs.delete(k),
+      style: {
+        getPropertyValue: (k: string) => cssProps.get(k) ?? '',
+        setProperty: (k: string, v: string) => cssProps.set(k, v),
+        removeProperty: (k: string) => cssProps.delete(k),
+      },
+    } as unknown as HTMLElement;
+
+    const handle = sf.theme(
+      { color: { primary: '#34d399', accent: '#38bdf8' }, 'radius.xl': '1.25rem' },
+      { target: mockRoot, mode: 'light' }
+    );
+    expect(cssProps.get('--sf-color-primary')).toBe('#34d399');
+    expect(cssProps.get('--sf-color-accent')).toBe('#38bdf8');
+    expect(cssProps.get('--sf-radius-xl')).toBe('1.25rem');
+    expect(attrs.get('data-theme')).toBe('light');
+
+    handle.reset();
+    expect(cssProps.get('--sf-color-primary')).toBe('#8f98fb');
+    expect(cssProps.has('--sf-color-accent')).toBe(false);
+    expect(attrs.get('data-theme')).toBe('dark');
+
+    // sf.brand() derives WCAG AA primary, brand, on-brand, and accent tokens from seed hexes across Light and Dark modes
+    const darkBrand = sf.brand('#fbbf24', '#fb7185', { target: mockRoot, mode: 'dark' });
+    expect(cssProps.get('--sf-color-primary')).toMatch(/^#[0-9a-f]{6}$/);
+    expect(cssProps.get('--sf-color-brand')).toMatch(/^#[0-9a-f]{6}$/);
+    expect(cssProps.get('--sf-color-on-brand')).toBe('#f8fafc');
+    expect(cssProps.get('--sf-color-accent')).toMatch(/^#[0-9a-f]{6}$/);
+    darkBrand.reset();
+    expect(cssProps.get('--sf-color-primary')).toBe('#8f98fb');
+
+    // sf.stagger() choreographs delays across elements
+    const itemStores = [new Map([['data-sf', 'card']]), new Map([['data-sf', 'card']])];
+    const items = itemStores.map(
+      (s) =>
+        ({
+          getAttribute: (k: string) => s.get(k) ?? null,
+          setAttribute: (k: string, v: string) => s.set(k, v),
+        }) as unknown as Element
+    );
+    sf.stagger(items, 'animate:rise', { stepMs: 75 });
+    expect(itemStores[0].get('data-sf')).toBe('card animate:rise delay:0ms');
+    expect(itemStores[1].get('data-sf')).toBe('card animate:rise delay:75ms');
+
+    // Suppress unused import warning while also confirming compileStarfall works
+    expect(compileStarfall('').diagnostics).toHaveLength(0);
+  });
+
+  it('supports grouped modifier arrays in sf()/sf.set()/sf.toggle() and statically extracts object key:value pairs and ternaries', () => {
+    const attr = sf('ui-card', {
+      featured: true,
+      pad: 8,
+      '@md': ['hstack', 'between', 'pad:8'],
+      hover: ['lift', false && 'hidden', 'border:primary/60'],
+    });
+    expect(attr).toBe(
+      'ui-card featured pad:8 @md:(hstack between pad:8) hover:(lift border:primary/60)'
+    );
+
+    const store = new Map<string, string>([
+      ['data-sf', 'card(pad: 6, radius: xl) | hover:(lift ring:accent)'],
+    ]);
+    const mockEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => store.set(k, v),
+    } as unknown as Element;
+
+    // Toggling multi-token flags and parenthesized grouped modifiers preserves grouped tokens intact
+    expect(sf.toggle(mockEl, 'opacity:50 pointer:none')).toBe(true);
+    expect(store.get('data-sf')).toBe(
+      'card(pad: 6, radius: xl) | hover:(lift ring:accent) opacity:50 pointer:none'
+    );
+    expect(sf.toggle(mockEl, 'opacity:50 pointer:none')).toBe(false);
+    expect(store.get('data-sf')).toBe('card(pad: 6, radius: xl) | hover:(lift ring:accent)');
+
+    expect(sf.toggle(mockEl, 'hover:(lift ring:accent)')).toBe(false);
+    expect(store.get('data-sf')).toBe('card(pad: 6, radius: xl) |');
+
+    sf.set(mockEl, { hover: ['lift', 'border:primary/60'] });
+    expect(store.get('data-sf')).toBe(
+      'card(pad: 6, radius: xl) | hover:(lift border:primary/60)'
+    );
+
+    // Static JSX extractor captures object key:value literals, ternaries, and modifier arrays for 0 KB builds
+    const jsxSample = `
+      export function Panel({ compact, active }: { compact: boolean; active: boolean }) {
+        return (
+          <div
+            data-sf={sf('ui-card', {
+              featured: active,
+              pad: compact ? 4 : 8,
+              bg: active ? 'primary/15' : 'surface',
+              hover: ['lift', 'border:primary/60'],
+              '@md': '(hstack between)',
+            })}
+          />
+        );
+      }
+    `;
+    const compiled = compileStarfall('@import "starfall:ui";', { content: [jsxSample] });
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.matchedUtilities).toEqual(
+      expect.arrayContaining([
+        'pad:4',
+        'pad:8',
+        'bg:primary/15',
+        'bg:surface',
+        'hover:(lift border:primary/60)',
+        '@md:(hstack between)',
+      ])
+    );
+    expect(compiled.emittedTemplates).toEqual(['ui-card']);
   });
 });

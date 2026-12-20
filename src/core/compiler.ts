@@ -1,9 +1,15 @@
-import { extractTokensFromContent } from './extractor.js';
+import {
+  expandGroupedTokens,
+  extractTokensFromContent,
+  isGroupedModifierToken,
+} from './extractor.js';
 import { evaluateValueExpression, splitTopLevel, type ParamScope } from './filters.js';
 import { parseStarfall } from './parser.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
+  deriveAccessibleBrandTokens,
+  suggestClosest,
   tokenToCssVarName,
 } from './theme.js';
 import type {
@@ -22,23 +28,10 @@ import type {
 import {
   KEYFRAME_DEFINITIONS,
   KNOWN_UTILITY_EXAMPLES,
+  resolveStateSelector,
   resolveUtilityToken,
+  suggestUtilityFix,
 } from './utilities.js';
-
-const STATE_SELECTOR_MAP: Record<string, string> = {
-  hover: '&:hover',
-  focus: '&:focus-visible',
-  'focus-within': '&:focus-within',
-  active: '&:active',
-  disabled: '&:is(:disabled, [aria-disabled="true"], [data-disabled])',
-  busy: '&[aria-busy="true"]',
-  selected: '&:is([aria-selected="true"], [data-selected="true"], [data-state="active"])',
-  open: '&:is([open], [aria-expanded="true"], [data-state="open"], [data-open="true"])',
-  closed: '&:is([aria-expanded="false"], [data-state="closed"])',
-  checked: '&:is(:checked, [aria-checked="true"], [data-state="checked"])',
-  current: '&:is([aria-current="page"], [aria-current="true"], [data-active="true"])',
-  invalid: '&:is(:invalid, [aria-invalid="true"], [data-invalid])',
-};
 
 const STANDARD_HTML_TAGS = new Set([
   'a',
@@ -104,43 +97,9 @@ interface ResolvedTemplate {
   vars: Record<string, string>;
   statements: RuleStatement[];
   variants: VariantNode[];
+  defaults: string[];
   states: StateNode[];
   slots: SlotNode[];
-}
-
-function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + cost
-      );
-    }
-  }
-  return dp[m][n];
-}
-
-function suggestClosest(target: string, candidates: Iterable<string>, maxDist = 3): string | null {
-  let best: string | null = null;
-  let bestDist = maxDist + 1;
-  for (const cand of candidates) {
-    // Compare prefix key if target uses key:val
-    const targetBase = target.includes(':') ? `${target.split(':')[0]}:` : target;
-    const candBase = cand.includes(':') ? `${cand.split(':')[0]}:` : cand;
-    const d = Math.min(levenshtein(target, cand), levenshtein(targetBase, candBase));
-    if (d < bestDist) {
-      bestDist = d;
-      best = cand;
-    }
-  }
-  return bestDist <= maxDist ? best : null;
 }
 
 function escapeCssString(val: string): string {
@@ -152,6 +111,43 @@ function attrTokenSelector(attribute: string, token: string): string {
     return `[${attribute}*="${escapeCssString(token)}"]`;
   }
   return `[${attribute}~="${escapeCssString(token)}"]`;
+}
+
+function appendSelectorSuffix(selectorList: string, suffix: string): string {
+  if (!suffix) return selectorList;
+  if (!selectorList.includes(',')) return `${selectorList}${suffix}`;
+  return splitTopLevel(selectorList, ',')
+    .filter(Boolean)
+    .map((sel) => `${sel}${suffix}`)
+    .join(', ');
+}
+
+function prefixSelectorBranches(selectorList: string, prefix: string): string {
+  if (!prefix) return selectorList;
+  if (!selectorList.includes(',')) return `${prefix}${selectorList}`;
+  return splitTopLevel(selectorList, ',')
+    .filter(Boolean)
+    .map((sel) => `${prefix}${sel}`)
+    .join(', ');
+}
+
+function combineNestedSelector(baseSelector: string, nestedSelector: string): string {
+  const baseBranches = baseSelector.includes(',')
+    ? splitTopLevel(baseSelector, ',').filter(Boolean)
+    : [baseSelector];
+  const nestedBranches = nestedSelector.includes(',')
+    ? splitTopLevel(nestedSelector, ',').filter(Boolean)
+    : [nestedSelector];
+
+  const combined: string[] = [];
+  for (const nestedPart of nestedBranches) {
+    for (const basePart of baseBranches) {
+      combined.push(
+        nestedPart.includes('&') ? nestedPart.replace(/&/g, basePart) : `${basePart} ${nestedPart}`
+      );
+    }
+  }
+  return combined.join(', ');
 }
 
 function buildResetCss(): string {
@@ -180,18 +176,22 @@ function buildResetCss(): string {
     '  border: 0;',
     '}',
     '::-webkit-scrollbar {',
-    '  width: 8px;',
-    '  height: 8px;',
+    '  width: 9px;',
+    '  height: 9px;',
     '}',
     '::-webkit-scrollbar-track {',
     '  background: transparent;',
     '}',
     '::-webkit-scrollbar-thumb {',
-    '  background: color-mix(in oklab, var(--sf-color-border-strong) 82%, transparent);',
+    '  background: color-mix(in oklab, var(--sf-color-border-strong) 84%, transparent);',
     '  border-radius: 9999px;',
+    '  border: 2px solid transparent;',
+    '  background-clip: content-box;',
     '}',
     '::-webkit-scrollbar-thumb:hover {',
-    '  background: color-mix(in oklab, var(--sf-color-primary) 50%, var(--sf-color-border-strong));',
+    '  background: color-mix(in oklab, var(--sf-color-primary) 52%, var(--sf-color-border-strong));',
+    '  border: 2px solid transparent;',
+    '  background-clip: content-box;',
     '}',
     '::-webkit-scrollbar-corner, ::-webkit-resizer {',
     '  background: transparent;',
@@ -205,23 +205,77 @@ function buildResetCss(): string {
   ].join('\n');
 }
 
+const SURFACE_ONLY_TOKENS = new Set([
+  'color.bg',
+  'color.surface',
+  'color.surface-2',
+  'color.surface-3',
+  'color.fg',
+  'color.muted',
+  'color.subtle',
+  'color.border',
+  'color.border-strong',
+]);
+
+function applyThemeTokensToPalette(
+  palette: Record<string, string>,
+  incoming: Record<string, string>,
+  mode: 'light' | 'dark',
+  isUniversalBlock: boolean
+): void {
+  for (const [k, v] of Object.entries(incoming)) {
+    // Universal `@theme { ... }` surface colors apply to light mode without clobbering dark surfaces
+    if (isUniversalBlock && mode === 'dark' && SURFACE_ONLY_TOKENS.has(k)) {
+      continue;
+    }
+    palette[k] = v;
+  }
+
+  const seed = incoming['color.primary'] ?? incoming['color.brand'];
+  if (seed) {
+    const derived = deriveAccessibleBrandTokens(
+      seed,
+      palette['color.surface-2'] ?? palette['color.surface'],
+      mode,
+      isUniversalBlock || !('color.primary' in incoming)
+    );
+    if (!('color.primary' in incoming) || isUniversalBlock) {
+      palette['color.primary'] = derived.primary;
+    }
+    if (!('color.brand' in incoming)) {
+      palette['color.brand'] = derived.brand;
+    }
+    if (!('color.on-brand' in incoming)) {
+      palette['color.on-brand'] = derived.onBrand;
+    }
+  }
+}
+
 function buildThemeTokensCss(ast: StarfallAST, options: CompileOptions): string {
   const lightTokens: Record<string, string> = { ...DEFAULT_THEME_LIGHT };
   const darkTokens: Record<string, string> = { ...DEFAULT_THEME_DARK };
 
   for (const block of ast.themes) {
     if (block.mode === 'dark') {
-      Object.assign(darkTokens, block.tokens);
+      applyThemeTokensToPalette(darkTokens, block.tokens, 'dark', false);
+    } else if (block.mode === 'light') {
+      applyThemeTokensToPalette(lightTokens, block.tokens, 'light', false);
     } else {
-      Object.assign(lightTokens, block.tokens);
+      const definesExplicitSurface = Object.keys(block.tokens).some((k) =>
+        SURFACE_ONLY_TOKENS.has(k)
+      );
+      applyThemeTokensToPalette(lightTokens, block.tokens, 'light', !definesExplicitSurface);
+      if (!definesExplicitSurface) {
+        applyThemeTokensToPalette(darkTokens, block.tokens, 'dark', true);
+      }
     }
   }
 
   if (options.themeOverrides?.default) {
-    Object.assign(lightTokens, options.themeOverrides.default);
+    applyThemeTokensToPalette(lightTokens, options.themeOverrides.default, 'light', false);
   }
   if (options.themeOverrides?.dark) {
-    Object.assign(darkTokens, options.themeOverrides.dark);
+    applyThemeTokensToPalette(darkTokens, options.themeOverrides.dark, 'dark', false);
   }
 
   const formatVars = (map: Record<string, string>, indent: string): string => {
@@ -236,7 +290,7 @@ function buildThemeTokensCss(ast: StarfallAST, options: CompileOptions): string 
 
   const lightVars = formatVars(lightTokens, '  ');
   const darkVars = formatVars(darkTokens, '  ');
-  const darkVarsNested = formatVars(darkTokens, '    ');
+  const darkVarsNested = darkVars.replace(/^/gm, '  ');
 
   return [
     ':root, [data-theme="light"], :host([data-theme="light"]), .light {',
@@ -271,6 +325,120 @@ function spliceParentStatements(
       merged.push(...parentStatements);
     } else {
       merged.push(stmt);
+    }
+  }
+  return merged;
+}
+
+function cloneSlotBlocks(
+  order?: string[],
+  blocks?: Record<string, { name: string; statements: RuleStatement[] }>
+): {
+  blockOrder?: string[];
+  blocks?: Record<string, { name: string; statements: RuleStatement[] }>;
+} {
+  if (!order || order.length === 0 || !blocks) return {};
+  const nextOrder = [...order];
+  const nextBlocks: Record<string, { name: string; statements: RuleStatement[] }> = {};
+  for (const bName of nextOrder) {
+    const blk = blocks[bName];
+    if (blk) {
+      nextBlocks[bName] = {
+        name: blk.name,
+        statements: blk.statements.filter((s) => s.kind !== 'parent'),
+      };
+    }
+  }
+  return { blockOrder: nextOrder, blocks: nextBlocks };
+}
+
+function mergeSlotBlocks(
+  prevOrder: string[] | undefined,
+  prevBlocks: Record<string, { name: string; statements: RuleStatement[] }> | undefined,
+  incOrder: string[] | undefined,
+  incBlocks: Record<string, { name: string; statements: RuleStatement[] }> | undefined
+): {
+  blockOrder?: string[];
+  blocks?: Record<string, { name: string; statements: RuleStatement[] }>;
+} {
+  const cloned = cloneSlotBlocks(prevOrder, prevBlocks);
+  const order = cloned.blockOrder ? [...cloned.blockOrder] : [];
+  const map = cloned.blocks ? { ...cloned.blocks } : {};
+
+  if (incOrder && incBlocks) {
+    for (const bName of incOrder) {
+      const incBlk = incBlocks[bName];
+      if (!incBlk) continue;
+      if (!map[bName]) {
+        order.push(bName);
+        map[bName] = {
+          name: bName,
+          statements: incBlk.statements.filter((s) => s.kind !== 'parent'),
+        };
+      } else {
+        map[bName] = {
+          name: bName,
+          statements: spliceParentStatements(incBlk.statements, map[bName].statements),
+        };
+      }
+    }
+  }
+
+  return order.length > 0 ? { blockOrder: order, blocks: map } : {};
+}
+
+function flattenSlotStatements(slot: SlotNode): RuleStatement[] {
+  if (!slot.blockOrder || slot.blockOrder.length === 0 || !slot.blocks) {
+    return slot.statements;
+  }
+  const out: RuleStatement[] = [...slot.statements];
+  for (const bName of slot.blockOrder) {
+    const blk = slot.blocks[bName];
+    if (blk) out.push(...blk.statements);
+  }
+  return out;
+}
+
+function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] = []): SlotNode[] {
+  const merged = existing.map((s) => ({
+    target: s.target,
+    statements: [...s.statements],
+    ...cloneSlotBlocks(s.blockOrder, s.blocks),
+  }));
+
+  for (const sl of incoming) {
+    const idx = merged.findIndex((ms) => ms.target === sl.target);
+    if (idx >= 0) {
+      const prev = merged[idx];
+      const incomingHasBlocks = Boolean(sl.blockOrder && sl.blockOrder.length > 0);
+      const incomingHasParent = sl.statements.some((s) => s.kind === 'parent');
+
+      // Surgical block-only slot override (`@slot cell { @block typography { ... } }`) preserves base slot statements & sibling blocks
+      if (incomingHasBlocks && sl.statements.length === 0) {
+        merged[idx] = {
+          target: sl.target,
+          statements: prev.statements,
+          ...mergeSlotBlocks(prev.blockOrder, prev.blocks, sl.blockOrder, sl.blocks),
+        };
+      } else if (incomingHasParent || incomingHasBlocks) {
+        merged[idx] = {
+          target: sl.target,
+          statements: spliceParentStatements(sl.statements, prev.statements),
+          ...mergeSlotBlocks(prev.blockOrder, prev.blocks, sl.blockOrder, sl.blocks),
+        };
+      } else {
+        // Full slot replacement without `@parent;` or `@block`s replaces previous slot body cleanly
+        merged[idx] = {
+          target: sl.target,
+          statements: sl.statements.filter((s) => s.kind !== 'parent'),
+        };
+      }
+    } else {
+      merged.push({
+        target: sl.target,
+        statements: sl.statements.filter((s) => s.kind !== 'parent'),
+        ...cloneSlotBlocks(sl.blockOrder, sl.blocks),
+      });
     }
   }
   return merged;
@@ -313,8 +481,79 @@ function resolveTemplateGraph(
   const blockOrder: string[] = [];
   const resolvedBlocks: Record<string, RuleStatement[]> = {};
   const variants: VariantNode[] = [];
+  let defaults: string[] = [];
   const states: StateNode[] = [];
   const slots: SlotNode[] = [];
+
+  const findMatchingVariant = (token: string, list: VariantNode[]): VariantNode | undefined => {
+    const colonIdx = token.indexOf(':');
+    if (colonIdx > 0) {
+      const g = token.slice(0, colonIdx).trim();
+      const n = token.slice(colonIdx + 1).trim();
+      return list.find((v) => v.group === g && v.name === n);
+    }
+    return list.find((v) => v.name === token);
+  };
+
+  const mergeDefaults = (incomingDefs: string[] | undefined) => {
+    if (!incomingDefs || incomingDefs.length === 0) return;
+    const incomingGrouped = new Map<string, string>();
+    const incomingUngrouped: string[] = [];
+
+    for (const d of incomingDefs) {
+      const matched = findMatchingVariant(d, variants);
+      if (matched?.group) {
+        incomingGrouped.set(matched.group, `${matched.group}:${matched.name}`);
+      } else {
+        incomingUngrouped.push(d);
+      }
+    }
+
+    const keptFromPrev = defaults.filter((prevDef) => {
+      const prevMatched = findMatchingVariant(prevDef, variants);
+      if (prevMatched?.group) {
+        return !incomingGrouped.has(prevMatched.group);
+      }
+      return incomingUngrouped.length === 0;
+    });
+
+    defaults = [...keptFromPrev, ...incomingGrouped.values(), ...incomingUngrouped];
+  };
+
+  const mergeVariantList = (incomingVariants: VariantNode[]) => {
+    for (const v of incomingVariants) {
+      const existingIdx = variants.findIndex(
+        (ev) => ev.name === v.name && ev.group === v.group
+      );
+      if (existingIdx >= 0) {
+        const mergedSlots = mergeSlotLists(variants[existingIdx].slots, v.slots);
+        variants[existingIdx] = {
+          group: v.group,
+          name: v.name,
+          statements: spliceParentStatements(v.statements, variants[existingIdx].statements),
+          slots: mergedSlots.length > 0 ? mergedSlots : undefined,
+        };
+      } else {
+        variants.push(v);
+      }
+    }
+  };
+
+  const mergeStateList = (incomingStates: StateNode[]) => {
+    for (const st of incomingStates) {
+      const existingStateIdx = states.findIndex((es) => es.name === st.name);
+      if (existingStateIdx >= 0) {
+        const mergedSlots = mergeSlotLists(states[existingStateIdx].slots, st.slots);
+        states[existingStateIdx] = {
+          name: st.name,
+          statements: spliceParentStatements(st.statements, states[existingStateIdx].statements),
+          slots: mergedSlots.length > 0 ? mergedSlots : undefined,
+        };
+      } else {
+        states.push(st);
+      }
+    }
+  };
 
   const mergeFromNode = (sourceNode: TemplateNode) => {
     for (const p of sourceNode.params) {
@@ -341,34 +580,13 @@ function resolveTemplateGraph(
       }
     }
 
-    for (const v of sourceNode.variants) {
-      const existingIdx = variants.findIndex(
-        (ev) => ev.name === v.name && ev.group === v.group
-      );
-      if (existingIdx >= 0) {
-        variants[existingIdx] = {
-          group: v.group,
-          name: v.name,
-          statements: spliceParentStatements(v.statements, variants[existingIdx].statements),
-        };
-      } else {
-        variants.push(v);
-      }
-    }
+    mergeVariantList(sourceNode.variants);
+    mergeStateList(sourceNode.states);
 
-    states.push(...sourceNode.states);
-
-    for (const sl of sourceNode.slots) {
-      const existingSlotIdx = slots.findIndex((es) => es.target === sl.target);
-      if (existingSlotIdx >= 0) {
-        slots[existingSlotIdx] = {
-          target: sl.target,
-          statements: spliceParentStatements(sl.statements, slots[existingSlotIdx].statements),
-        };
-      } else {
-        slots.push(sl);
-      }
-    }
+    const nextSlots = mergeSlotLists(slots, sourceNode.slots);
+    slots.length = 0;
+    slots.push(...nextSlots);
+    mergeDefaults(sourceNode.defaults);
   };
 
   // Collect ancestor chain first (root -> ... -> parent)
@@ -419,9 +637,12 @@ function resolveTemplateGraph(
         Object.assign(params, traitResolved.params);
         Object.assign(vars, traitResolved.vars);
         baseStatements.push(...traitResolved.statements);
-        variants.push(...traitResolved.variants);
-        states.push(...traitResolved.states);
-        slots.push(...traitResolved.slots);
+        mergeVariantList(traitResolved.variants);
+        mergeStateList(traitResolved.states);
+        const traitSlots = mergeSlotLists(slots, traitResolved.slots);
+        slots.length = 0;
+        slots.push(...traitSlots);
+        mergeDefaults(traitResolved.defaults);
       }
     }
     mergeFromNode(chainNode);
@@ -439,6 +660,7 @@ function resolveTemplateGraph(
     vars,
     statements: [...baseStatements, ...orderedBlockStatements],
     variants,
+    defaults,
     states,
     slots,
   };
@@ -488,17 +710,19 @@ function emitStatementsForSelector(
     if (stmt.kind === 'parent') continue;
 
     if (stmt.kind === 'declaration') {
-      const evaluated = evaluateValueExpression(stmt.value, params);
+      const evaluated = evaluateValueExpression(stmt.value, params, (msg) =>
+        diagnostics.push({ level: 'warning', message: msg })
+      );
       decls.push(`${stmt.property}: ${evaluated};`);
       continue;
     }
 
     if (stmt.kind === 'apply') {
       for (const tok of stmt.tokens) {
-        if (tok === 'group') continue;
+        if (tok === 'group' || tok === 'peer' || /^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(tok)) continue;
         const util = resolveUtilityToken(tok);
         if (!util) {
-          const hint = suggestClosest(tok, KNOWN_UTILITY_EXAMPLES);
+          const hint = suggestUtilityFix(tok) ?? suggestClosest(tok, KNOWN_UTILITY_EXAMPLES);
           diagnostics.push({
             level: 'warning',
             message: `Unknown utility token "${tok}" in @apply.${hint ? ` Did you mean "${hint}"?` : ''}`,
@@ -515,7 +739,8 @@ function emitStatementsForSelector(
           !util.mediaQuery &&
           !util.containerQuery &&
           !util.themeScope &&
-          !util.groupHover
+          !util.groupState &&
+          !util.peerState
         ) {
           for (const [p, v] of util.declarations) {
             // Preserve inline-flex / inline-grid when combining `@apply inline-row middle`
@@ -530,36 +755,21 @@ function emitStatementsForSelector(
           }
           if (util.extraHoverDeclarations) {
             const hoverLines = util.extraHoverDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${selector}:hover {\n${hoverLines.join('\n')}\n${indent}}`);
+            subRules.push(`${indent}${appendSelectorSuffix(selector, ':hover')} {\n${hoverLines.join('\n')}\n${indent}}`);
           }
           if (util.extraActiveDeclarations) {
             const activeLines = util.extraActiveDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${selector}:active {\n${activeLines.join('\n')}\n${indent}}`);
+            subRules.push(`${indent}${appendSelectorSuffix(selector, ':active')} {\n${activeLines.join('\n')}\n${indent}}`);
+          }
+          if (util.extraSelectorRules) {
+            for (const sub of util.extraSelectorRules) {
+              const subLines = sub.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
+              subRules.push(`${indent}${appendSelectorSuffix(selector, sub.suffix)} {\n${subLines.join('\n')}\n${indent}}`);
+            }
           }
         } else {
-          const targetSel = util.pseudoSuffix ? `${selector}${util.pseudoSuffix}` : selector;
-          let scopedSel =
-            util.themeScope === 'dark'
-              ? `:where([data-theme="dark"], .dark) ${targetSel}`
-              : util.themeScope === 'light'
-                ? `:where([data-theme="light"], .light) ${targetSel}`
-                : targetSel;
-          if (util.groupHover) {
-            scopedSel = `:where([data-sf~="group"]:hover) ${scopedSel}`;
-          }
-          const wrapperQuery = util.containerQuery
-            ? `@container ${util.containerQuery}`
-            : util.mediaQuery
-              ? `@media ${util.mediaQuery}`
-              : null;
-          const innerIndent = wrapperQuery ? `${indent}  ` : indent;
-          const dLines = util.declarations.map(([p, v]) => `${innerIndent}  ${p}: ${v};`);
-          const ruleBlock = `${innerIndent}${scopedSel} {\n${dLines.join('\n')}\n${innerIndent}}`;
-          if (wrapperQuery) {
-            subRules.push(`${indent}${wrapperQuery} {\n${ruleBlock}\n${indent}}`);
-          } else {
-            subRules.push(ruleBlock);
-          }
+          const formatted = formatSingleResolvedUtility('data-sf', selector, tok, util, indent);
+          if (formatted) subRules.push(formatted);
         }
       }
       continue;
@@ -594,7 +804,8 @@ function emitStatementsForSelector(
       if (
         nestedSel.startsWith('@media') ||
         nestedSel.startsWith('@supports') ||
-        nestedSel.startsWith('@container')
+        nestedSel.startsWith('@container') ||
+        nestedSel.startsWith('@starting-style')
       ) {
         const inner = emitStatementsForSelector(
           selector,
@@ -609,12 +820,7 @@ function emitStatementsForSelector(
           subRules.push(`${indent}${nestedSel} {\n${inner.join('\n')}\n${indent}}`);
         }
       } else {
-        const combinedSelector = nestedSel.includes('&')
-          ? nestedSel
-              .split(',')
-              .map((part) => part.trim().replace(/&/g, selector))
-              .join(', ')
-          : `${selector} ${nestedSel}`;
+        const combinedSelector = combineNestedSelector(selector, nestedSel);
         const inner = emitStatementsForSelector(
           combinedSelector,
           stmt.statements,
@@ -638,7 +844,7 @@ function emitStatementsForSelector(
   return output;
 }
 
-function expandSlotSelector(rawTarget: string): string {
+function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): string {
   const parts = rawTarget
     .split(',')
     .map((s) => s.trim())
@@ -646,44 +852,57 @@ function expandSlotSelector(rawTarget: string): string {
 
   const expanded: string[] = [];
   for (const part of parts) {
-    if (/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(part)) {
-      if (STANDARD_HTML_TAGS.has(part)) {
-        expanded.push(part);
-        // Also allow explicit data-sf-slot="header" on a non-semantic div
-        if (['header', 'footer', 'nav', 'main', 'aside', 'figure', 'caption'].includes(part)) {
-          expanded.push(`[data-sf-slot="${part}"]`);
-        }
-      } else {
-        expanded.push(`[data-sf-slot="${part}"]`);
+    // Parse leading `@slotName` or `tagOrSlotName` plus any trailing pseudo/attribute/combinator suffix
+    // e.g. `nav-item:hover`, `tab[aria-selected="true"]`, `tr:hover td`, `summary::-webkit-details-marker`
+    const leadMatch = part.match(/^(@?[a-zA-Z][a-zA-Z0-9_-]*)([\s\S]*)$/);
+    if (!leadMatch) {
+      expanded.push(part);
+      continue;
+    }
+
+    const [, rawName, suffix] = leadMatch;
+    if (rawName.startsWith('@')) {
+      const cleanName = rawName.slice(1);
+      expanded.push(`${attrTokenSelector(attribute, `@${cleanName}`)}${suffix}`);
+      expanded.push(`[data-sf-slot="${cleanName}"]${suffix}`);
+      continue;
+    }
+
+    if (STANDARD_HTML_TAGS.has(rawName)) {
+      expanded.push(`${rawName}${suffix}`);
+      expanded.push(`${attrTokenSelector(attribute, `@${rawName}`)}${suffix}`);
+      if (['header', 'footer', 'nav', 'main', 'aside', 'figure', 'caption'].includes(rawName)) {
+        expanded.push(`[data-sf-slot="${rawName}"]${suffix}`);
       }
     } else {
-      expanded.push(part);
+      expanded.push(`${attrTokenSelector(attribute, `@${rawName}`)}${suffix}`);
+      expanded.push(`[data-sf-slot="${rawName}"]${suffix}`);
     }
   }
 
   return expanded.join(', ');
 }
 
-function emitUtilityRule(attribute: string, rawToken: string): {
-  layer: 'utilities' | 'states' | 'overrides';
-  css: string;
-  keyframeName?: string;
-} | null {
-  if (rawToken === 'group') return null;
-  const util = resolveUtilityToken(rawToken);
-  if (!util) return null;
-
-  const baseSel = attrTokenSelector(attribute, rawToken);
-  const pseudoSel = util.pseudoSuffix ? `${baseSel}${util.pseudoSuffix}` : baseSel;
+function formatSingleResolvedUtility(
+  attribute: string,
+  baseSel: string,
+  rawToken: string,
+  util: ReturnType<typeof resolveUtilityToken> & object,
+  outerIndent: string = ''
+): string {
+  const pseudoSel = util.pseudoSuffix ? appendSelectorSuffix(baseSel, util.pseudoSuffix) : baseSel;
   let fullSel =
     util.themeScope === 'dark'
-      ? `:where([data-theme="dark"], .dark) ${pseudoSel}`
+      ? prefixSelectorBranches(pseudoSel, ':where([data-theme="dark"], .dark) ')
       : util.themeScope === 'light'
-        ? `:where([data-theme="light"], .light) ${pseudoSel}`
+        ? prefixSelectorBranches(pseudoSel, ':where([data-theme="light"], .light) ')
         : pseudoSel;
 
-  if (util.groupHover) {
-    fullSel = `:where([${attribute}~="group"]:hover) ${fullSel}`;
+  if (util.groupState) {
+    fullSel = prefixSelectorBranches(fullSel, `:where([${attribute}~="group"]${util.groupState}) `);
+  }
+  if (util.peerState) {
+    fullSel = prefixSelectorBranches(fullSel, `:where([${attribute}~="peer"]${util.peerState}) ~ `);
   }
 
   const wrapperQuery = util.containerQuery
@@ -692,17 +911,26 @@ function emitUtilityRule(attribute: string, rawToken: string): {
       ? `@media ${util.mediaQuery}`
       : null;
 
-  const indent = wrapperQuery ? '  ' : '';
+  const indent = wrapperQuery ? `${outerIndent}  ` : outerIndent;
   const blocks: string[] = [];
 
-  // Special zero-specificity display fallback for standalone `middle` so `inline-row middle` or `grid middle` never lose their display mode
   if (
     rawToken === 'middle' &&
     !util.pseudoSuffix &&
-    !util.groupHover &&
+    !util.groupState &&
+    !util.peerState &&
     !util.themeScope
   ) {
     blocks.push(`${indent}:where(${baseSel}) {\n${indent}  display: flex;\n${indent}}`);
+  }
+
+  if (
+    (util.pseudoSuffix || util.groupState || util.peerState) &&
+    (rawToken.endsWith(':lift') || rawToken.endsWith(':press'))
+  ) {
+    blocks.push(
+      `${indent}:where(${baseSel}) {\n${indent}  transition: transform 180ms var(--sf-ease-out), box-shadow 180ms var(--sf-ease-out);\n${indent}}`
+    );
   }
 
   if (util.declarations.length > 0) {
@@ -712,18 +940,76 @@ function emitUtilityRule(attribute: string, rawToken: string): {
 
   if (util.extraHoverDeclarations) {
     const lines = util.extraHoverDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
-    blocks.push(`${indent}${fullSel}:hover {\n${lines}\n${indent}}`);
+    blocks.push(`${indent}${appendSelectorSuffix(fullSel, ':hover')} {\n${lines}\n${indent}}`);
   }
 
   if (util.extraActiveDeclarations) {
     const lines = util.extraActiveDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
-    blocks.push(`${indent}${fullSel}:active {\n${lines}\n${indent}}`);
+    blocks.push(`${indent}${appendSelectorSuffix(fullSel, ':active')} {\n${lines}\n${indent}}`);
+  }
+
+  if (util.extraSelectorRules) {
+    for (const sub of util.extraSelectorRules) {
+      const lines = sub.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
+      blocks.push(`${indent}${appendSelectorSuffix(fullSel, sub.suffix)} {\n${lines}\n${indent}}`);
+    }
   }
 
   const combined = blocks.join('\n');
-  const css = wrapperQuery ? `${wrapperQuery} {\n${combined}\n}` : combined;
+  return wrapperQuery ? `${outerIndent}${wrapperQuery} {\n${combined}\n${outerIndent}}` : combined;
+}
 
-  return { layer: util.layer, css, keyframeName: util.keyframeName };
+function emitUtilityRule(attribute: string, rawToken: string): {
+  layer: 'utilities' | 'states' | 'overrides';
+  css: string;
+  keyframeName?: string;
+  keyframeNames?: string[];
+} | null {
+  if (rawToken === 'group' || rawToken === 'peer') return null;
+
+  // Support grouped modifier tokens directly in HTML attributes, e.g. `hover:(lift ring:accent)` or `@md:(row between pad:8)`
+  if (isGroupedModifierToken(rawToken)) {
+    const subTokens = expandGroupedTokens(rawToken);
+    if (subTokens.length === 0) return null;
+
+    const baseSel = attrTokenSelector(attribute, rawToken);
+    const cssChunks: string[] = [];
+    const keyframes: string[] = [];
+    let layerRank = 0; // 0 = utilities, 1 = states, 2 = overrides
+
+    for (const subTok of subTokens) {
+      const subUtil = resolveUtilityToken(subTok);
+      if (!subUtil) continue;
+      cssChunks.push(formatSingleResolvedUtility(attribute, baseSel, subTok, subUtil));
+      if (subUtil.keyframeName && !keyframes.includes(subUtil.keyframeName)) {
+        keyframes.push(subUtil.keyframeName);
+      }
+      if (subUtil.layer === 'overrides') layerRank = 2;
+      else if (subUtil.layer === 'states' && layerRank < 1) layerRank = 1;
+    }
+
+    if (cssChunks.length === 0) return null;
+    const layer = layerRank === 2 ? 'overrides' : layerRank === 1 ? 'states' : 'utilities';
+    return {
+      layer,
+      css: cssChunks.join('\n'),
+      keyframeName: keyframes[0],
+      keyframeNames: keyframes.length > 0 ? keyframes : undefined,
+    };
+  }
+
+  const util = resolveUtilityToken(rawToken);
+  if (!util) return null;
+
+  const baseSel = attrTokenSelector(attribute, rawToken);
+  const css = formatSingleResolvedUtility(attribute, baseSel, rawToken, util);
+
+  return {
+    layer: util.layer,
+    css,
+    keyframeName: util.keyframeName,
+    keyframeNames: util.keyframeName ? [util.keyframeName] : undefined,
+  };
 }
 
 function wrapLayer(layerName: string, content: string): string {
@@ -741,14 +1027,14 @@ function wrapLayer(layerName: string, content: string): string {
  * into standard, `@layer`-structured CSS.
  */
 export function compileStarfall(
-  starfallSource: string = '',
+  starfallSource: string | string[] = '',
   options: CompileOptions = {}
 ): CompileResult {
   const attribute = options.attribute ?? 'data-sf';
   const includeReset = options.includeReset ?? true;
   const includeTheme = options.includeTheme ?? true;
 
-  const ast = parseStarfall(starfallSource);
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
   const diagnostics: StarfallDiagnostic[] = [...ast.diagnostics];
 
   // Gather candidate markup tokens
@@ -787,14 +1073,46 @@ export function compileStarfall(
       ? { ...resolved.vars, ...varOverrides }
       : resolved.vars;
 
-    const varDecls = Object.entries(effectiveVars).map(([k, v]) => {
-      const cssVar = tokenToCssVarName(k);
-      return `${cssVar}: ${evaluateValueExpression(v, effectiveParams)};`;
-    });
+    const varDecls = Object.entries(effectiveVars)
+      .filter(([, v]) => v.trim().length > 0)
+      .map(([k, v]) => {
+        const cssVar = tokenToCssVarName(k);
+        return `${cssVar}: ${evaluateValueExpression(v, effectiveParams, (msg) =>
+          diagnostics.push({ level: 'warning', message: msg })
+        )};`;
+      });
+
+    // Splice zero-JS `@default` variant rules into sf.templates / sf.slots so explicit `@variant` tokens in sf.variants override them cleanly
+    const defaultVariantNodes = resolved.defaults
+      .map((defTok) => {
+        const colonIdx = defTok.indexOf(':');
+        if (colonIdx > 0) {
+          const g = defTok.slice(0, colonIdx).trim();
+          const n = defTok.slice(colonIdx + 1).trim();
+          return resolved.variants.find((v) => v.group === g && v.name === n);
+        }
+        return resolved.variants.find((v) => v.name === defTok);
+      })
+      .filter((v): v is VariantNode => Boolean(v));
+
+    const effectiveStatements =
+      defaultVariantNodes.length > 0
+        ? [
+            ...resolved.statements,
+            ...defaultVariantNodes.flatMap((v) => v.statements),
+          ]
+        : resolved.statements;
+
+    let effectiveSlots = resolved.slots;
+    for (const dv of defaultVariantNodes) {
+      if (dv.slots && dv.slots.length > 0) {
+        effectiveSlots = mergeSlotLists(effectiveSlots, dv.slots);
+      }
+    }
 
     const baseRules = emitStatementsForSelector(
       baseSelector,
-      resolved.statements,
+      effectiveStatements,
       effectiveParams,
       ast,
       diagnostics,
@@ -804,9 +1122,46 @@ export function compileStarfall(
     );
     templateChunks.push(...baseRules);
 
+    const emitDonutScopedSlots = (
+      scopeRootSelector: string,
+      slots: SlotNode[] | undefined
+    ): string | null => {
+      if (!slots || slots.length === 0) return null;
+      const blocks: string[] = [];
+      for (const slot of slots) {
+        const slotSel = expandSlotSelector(slot.target, attribute);
+        blocks.push(
+          ...emitStatementsForSelector(
+            slotSel,
+            flattenSlotStatements(slot),
+            effectiveParams,
+            ast,
+            diagnostics,
+            usedKeyframes,
+            '  '
+          )
+        );
+      }
+      return blocks.length > 0
+        ? `@scope (${scopeRootSelector}) to (${baseSelector}) {\n${blocks.join('\n')}\n}`
+        : null;
+    };
+
+    const buildVariantAtom = (part: string, group?: string): string => {
+      const colonIdx = part.indexOf(':');
+      if (colonIdx > 0) {
+        const g = part.slice(0, colonIdx).trim();
+        const n = part.slice(colonIdx + 1).trim();
+        return `:is(${attrTokenSelector(attribute, n)}, ${attrTokenSelector(attribute, `${g}:${n}`)})`;
+      }
+      const vShort = attrTokenSelector(attribute, part);
+      return group
+        ? `:is(${vShort}, ${attrTokenSelector(attribute, `${group}:${part}`)})`
+        : vShort;
+    };
+
     for (const st of resolved.states) {
-      const mapped = STATE_SELECTOR_MAP[st.name] ?? `&:${st.name}`;
-      const stateSelector = mapped.replace(/&/g, baseSelector);
+      const stateSelector = `${baseSelector}${resolveStateSelector(st.name) ?? `:${st.name}`}`;
       const stRules = emitStatementsForSelector(
         stateSelector,
         st.statements,
@@ -816,35 +1171,22 @@ export function compileStarfall(
         usedKeyframes
       );
       templateChunks.push(...stRules);
+
+      const scopedStateSlots = emitDonutScopedSlots(stateSelector, st.slots);
+      if (scopedStateSlots) variantChunks.push(scopedStateSlots);
     }
 
-    if (resolved.slots.length > 0) {
-      const innerSlotBlocks: string[] = [];
-      for (const slot of resolved.slots) {
-        const slotSel = expandSlotSelector(slot.target);
-        const slotRules = emitStatementsForSelector(
-          slotSel,
-          slot.statements,
-          effectiveParams,
-          ast,
-          diagnostics,
-          usedKeyframes,
-          '  '
-        );
-        innerSlotBlocks.push(...slotRules);
-      }
-      if (innerSlotBlocks.length > 0) {
-        slotChunks.push(
-          `@scope (${baseSelector}) to (${baseSelector}) {\n${innerSlotBlocks.join('\n')}\n}`
-        );
-      }
-    }
+    const scopedBaseSlots = emitDonutScopedSlots(baseSelector, effectiveSlots);
+    if (scopedBaseSlots) slotChunks.push(scopedBaseSlots);
 
     for (const variant of resolved.variants) {
-      const vShort = attrTokenSelector(attribute, variant.name);
-      const variantSelector = variant.group
-        ? `${baseSelector}:is(${vShort}, ${attrTokenSelector(attribute, `${variant.group}:${variant.name}`)})`
-        : `${baseSelector}${vShort}`;
+      const variantSuffix = variant.name.includes('+')
+        ? variant.name
+            .split('+')
+            .map((p) => buildVariantAtom(p.trim()))
+            .join('')
+        : buildVariantAtom(variant.name, variant.group);
+      const variantSelector = `${baseSelector}${variantSuffix}`;
 
       const varRules = emitStatementsForSelector(
         variantSelector,
@@ -855,9 +1197,16 @@ export function compileStarfall(
         usedKeyframes
       );
       variantChunks.push(...varRules);
+
+      const scopedVariantSlots = emitDonutScopedSlots(variantSelector, variant.slots);
+      if (scopedVariantSlots) variantChunks.push(scopedVariantSlots);
     }
   };
 
+  const hasContentFilter =
+    Boolean(options.content || options.tokens) && options.treeShakeStdlib !== false;
+
+  const emittedTemplateNames: string[] = [];
   for (const tplName of ast.templateOrder) {
     const resolved = resolveTemplateGraph(
       tplName,
@@ -867,6 +1216,13 @@ export function compileStarfall(
       diagnostics
     );
     if (!resolved) continue;
+
+    const tplNode = ast.templates[tplName];
+    if (hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
+      continue;
+    }
+
+    emittedTemplateNames.push(tplName);
     emitResolvedTemplateForSelector(resolved, attrTokenSelector(attribute, resolved.name));
   }
 
@@ -913,8 +1269,8 @@ export function compileStarfall(
     const emitted = emitUtilityRule(attribute, tok);
     if (!emitted) continue;
     matchedUtilities.push(tok);
-    if (emitted.keyframeName) {
-      usedKeyframes.add(emitted.keyframeName);
+    for (const kf of emitted.keyframeNames ?? (emitted.keyframeName ? [emitted.keyframeName] : [])) {
+      usedKeyframes.add(kf);
     }
     if (emitted.layer === 'utilities') {
       utilityChunks.push(emitted.css);
@@ -964,6 +1320,7 @@ export function compileStarfall(
     css: sections.join('\n\n'),
     layers,
     templates: [...ast.templateOrder],
+    emittedTemplates: emittedTemplateNames,
     matchedUtilities,
     diagnostics,
   };

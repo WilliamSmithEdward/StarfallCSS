@@ -1,4 +1,7 @@
+import { evaluateValueExpression } from '../../src/core/filters.js';
+import { sf } from '../../src/helper/sf.js';
 import { initStarfallRuntime } from '../../src/runtime/index.js';
+import { escapeHtml, highlightStarfallCode } from './highlight.js';
 
 interface PalettePreset {
   name: string;
@@ -21,39 +24,29 @@ const RADIUS_SCALES: Record<string, string> = {
 };
 
 const STUDIO_TEMPLATES = `
-@template studio-card {
-  @apply col gap:3.5 p:5 transition;
-  background: $color.surface;
-  border: 1px solid $color.border;
-  border-radius: var(--studio-radius, 1rem);
+@import "starfall:ui";
 
-  @slot header {
-    @apply row between center pb:2.5;
-    border-bottom: 1px solid $color.border;
+@template studio-card extends ui-card {
+  @block layout {
+    @apply col gap:3.5 p:5;
   }
-
-  @slot footer {
-    @apply row between center pt:2.5;
-    border-top: 1px solid $color.border;
+  @block surface {
+    @parent;
+    border-radius: var(--studio-radius, 1rem);
   }
 }
 
-@template studio-btn {
-  @apply inline-row middle gap:2 px:4 py:2 text:sm font:semibold transition select:none;
-  cursor: pointer;
+@template studio-btn extends ui-btn {
+  @block surface {
+    background: $color.primary | darken(42%);
+    color: #eef2ff;
+    border: 1px solid $color.primary | alpha(55%);
+  }
   border-radius: calc(var(--studio-radius, 0.75rem) * 0.75);
-  background: $color.primary | darken(42%);
-  color: #eef2ff;
-  border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
     background: $color.primary | darken(34%);
     transform: translateY(-1px);
-  }
-
-  @state busy {
-    opacity: 0.72;
-    cursor: progress;
   }
 
   @variant soft {
@@ -86,17 +79,8 @@ const STUDIO_TEMPLATES = `
   }
 }
 
-@template studio-input {
-  @apply w:full px:3.5 py:2 text:sm transition;
+@template studio-input extends ui-input {
   border-radius: calc(var(--studio-radius, 0.75rem) * 0.65);
-  background: $color.surface-2;
-  color: $color.fg;
-  border: 1px solid $color.border-strong;
-
-  @state invalid {
-    border-color: $color.danger;
-    background: $color.danger | alpha(10%);
-  }
 }
 
 @template swatch-chip {
@@ -114,17 +98,6 @@ const STUDIO_TEMPLATES = `
   }
 }
 
-@template sw-base {
-  background: $color.primary;
-}
-@template sw-alpha15 {
-  background: $color.primary | alpha(15%);
-  border-color: $color.primary | alpha(35%);
-}
-@template sw-alpha35 {
-  background: $color.primary | alpha(35%);
-  border-color: $color.primary | alpha(55%);
-}
 @template sw-lighten {
   background: $color.primary | lighten(20%);
 }
@@ -145,12 +118,13 @@ export function mountThemeStudio(
   let radiusKey = 'rounded';
   let progressPct = 72;
   let isInvalid = false;
+  let motionSpeed = 1.25;
+  let minTrackPx = 210;
   let mode: 'dark' | 'light' =
     document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 
   container.innerHTML = `
     <div data-sf="col gap:5">
-      <!-- Top Studio Controls Bar -->
       <div data-sf="glass-panel | gap:4">
         <div data-sf="row wrap between center gap:4">
           <div data-sf="row wrap center gap:2" id="ts-palettes"></div>
@@ -188,8 +162,75 @@ export function mountThemeStudio(
         </div>
       </div>
 
-      <!-- Isolated Live Shadow-DOM Bento Showcase driven by Browser Micro-Runtime -->
       <div id="ts-shadow-host" data-sf="w:full radius:2xl overflow:hidden border"></div>
+
+      <div data-sf="glass-panel | gap:4">
+        <div data-sf="row wrap between center gap:3">
+          <div data-sf="col gap:0.5">
+            <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
+              Beyond Color: Non-Color Pipe Pipelines
+            </span>
+            <h3 data-sf="m:0 text:base @md:text:lg font:extrabold">
+              Motion Choreography, Intrinsic Grids, Bounded Math &amp; The 3-Pipe Rule
+            </h3>
+          </div>
+          <span data-sf="badge primary | mono">0.0 KB Build-Time Evaluation</span>
+        </div>
+
+        <div data-sf="grid cols:1 @md:cols:2 gap:3">
+          <label data-sf="row between center gap:3 p:3 radius:xl bg:surface-2 border">
+            <div data-sf="row center gap:2">
+              <span data-sf="text:xs font:semibold">$speed multiplier</span>
+              <code id="ts-nc-speed-val" data-sf="mono text:xs text:accent">1.25x</code>
+            </div>
+            <input
+              id="ts-nc-speed"
+              type="range"
+              min="0.6"
+              max="2.0"
+              step="0.05"
+              value="1.25"
+              data-sf="w:36 accent:primary pointer"
+            />
+          </label>
+
+          <label data-sf="row between center gap:3 p:3 radius:xl bg:surface-2 border">
+            <div data-sf="row center gap:2">
+              <span data-sf="text:xs font:semibold">$track min width</span>
+              <code id="ts-nc-track-val" data-sf="mono text:xs text:primary">210px</code>
+            </div>
+            <input
+              id="ts-nc-track"
+              type="range"
+              min="150"
+              max="280"
+              step="10"
+              value="210"
+              data-sf="w:36 accent:primary pointer"
+            />
+          </label>
+        </div>
+
+        <div id="ts-nc-grid" data-sf="grid cols:1 @lg:cols:2 gap:3.5"></div>
+
+        <div data-sf="grid cols:1 @lg:cols:2 gap:3.5 p:3.5 radius:xl bg:bg/65 border">
+          <div data-sf="col gap:1.5">
+            <div data-sf="row center gap:2">
+              <span data-sf="badge warning | mono">Avoid 6+ Pipe One-Liners</span>
+              <span data-sf="text:xs text:muted">Harder to scan when over-chained</span>
+            </div>
+            <pre data-sf="m:0 p:2.5 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#cbd5e1 overflow-x:auto"><code>${highlightStarfallCode('// Too dense on one line:\ngrid-template-columns: $base | scale(1.1) | add(12px) | fluid(280px) | autofit;')}</code></pre>
+          </div>
+
+          <div data-sf="col gap:1.5">
+            <div data-sf="row center gap:2">
+              <span data-sf="badge success | mono">The 3-Pipe Rule: Promote to @vars</span>
+              <span data-sf="text:xs text:muted">Linear 2-to-3 stage pipelines</span>
+            </div>
+            <pre data-sf="m:0 p:2.5 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#cbd5e1 overflow-x:auto"><code>${highlightStarfallCode('@vars {\n  $card-min: 210px | fluid(270px);\n}\ngrid-template-columns: $card-min | autofit;')}</code></pre>
+          </div>
+        </div>
+      </div>
     </div>
   `;
 
@@ -201,11 +242,15 @@ export function mountThemeStudio(
   const radiiEl = container.querySelector<HTMLElement>('#ts-radii')!;
   const copyBtn = container.querySelector<HTMLButtonElement>('#ts-copy-theme')!;
   const shadowHost = container.querySelector<HTMLElement>('#ts-shadow-host')!;
+  const ncSpeedInput = container.querySelector<HTMLInputElement>('#ts-nc-speed')!;
+  const ncTrackInput = container.querySelector<HTMLInputElement>('#ts-nc-track')!;
+  const ncSpeedVal = container.querySelector<HTMLElement>('#ts-nc-speed-val')!;
+  const ncTrackVal = container.querySelector<HTMLElement>('#ts-nc-track-val')!;
+  const ncGrid = container.querySelector<HTMLElement>('#ts-nc-grid')!;
 
   const shadow = shadowHost.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <div id="ts-root" data-theme="${mode}" data-sf="col gap:5 p:5 bg:bg text:fg">
-      <!-- Live Twig Pipe-Filter Swatches -->
       <div data-sf="col gap:2.5">
         <div data-sf="row between center">
           <span data-sf="text:xs font:bold uppercase tracking:wider text:muted">
@@ -213,15 +258,15 @@ export function mountThemeStudio(
           </span>
         </div>
         <div data-sf="grid cols:2 @sm:cols:3 @lg:cols:6 gap:3">
-          <div data-sf="swatch-chip sw-base">
+          <div data-sf="swatch-chip | bg:primary">
             <span>$color.primary</span>
             <span>Base</span>
           </div>
-          <div data-sf="swatch-chip sw-alpha15">
+          <div data-sf="swatch-chip | bg:primary/15 border:primary/35">
             <span>| alpha(15%)</span>
             <span>Surface tint</span>
           </div>
-          <div data-sf="swatch-chip sw-alpha35">
+          <div data-sf="swatch-chip | bg:primary/35 border:primary/55">
             <span>| alpha(35%)</span>
             <span>Border glow</span>
           </div>
@@ -240,9 +285,7 @@ export function mountThemeStudio(
         </div>
       </div>
 
-      <!-- Interactive Bento Cards -->
       <div data-sf="grid cols:1 @md:cols:3 gap:4">
-        <!-- Card 1: Zero-JS ARIA Busy State -->
         <div data-sf="studio-card">
           <header>
             <span data-sf="text:sm font:bold">Zero-JS ARIA States</span>
@@ -261,7 +304,6 @@ export function mountThemeStudio(
           </div>
         </div>
 
-        <!-- Card 2: Single-Attribute Live Dynamic Value -->
         <div data-sf="studio-card">
           <header>
             <span data-sf="text:sm font:bold">Single-Attribute Reactivity</span>
@@ -273,13 +315,12 @@ export function mountThemeStudio(
           <div data-sf="w:full h:3 pill bg:surface-2 overflow:hidden">
             <div id="ts-bar" data-sf="h:full pill bg:primary transition w:72%"></div>
           </div>
-          <input id="ts-slider" class="sf-range" type="range" min="5" max="100" value="72" />
+          <input id="ts-slider" data-sf="accent:primary pointer" type="range" min="5" max="100" value="72" />
         </div>
 
-        <!-- Card 3: ARIA Invalid Form State & @slot Footer -->
         <div data-sf="studio-card">
           <header>
-            <span data-sf="text:sm font:bold">Semantic @slot & Validation</span>
+            <span data-sf="text:sm font:bold">Semantic @slot &amp; Validation</span>
           </header>
           <input
             id="ts-email-input"
@@ -300,8 +341,7 @@ export function mountThemeStudio(
     </div>
   `;
 
-  // Boot our real browser micro-runtime inside the ShadowRoot!
-  const runtime = initStarfallRuntime({
+  initStarfallRuntime({
     root: shadow,
     templates: STUDIO_TEMPLATES,
   });
@@ -317,14 +357,75 @@ export function mountThemeStudio(
 
   const syncCustomVars = () => {
     shadowHost.setAttribute('data-theme', mode);
-    tsRoot.setAttribute('data-theme', mode);
-    tsRoot.style.setProperty('--sf-color-primary', primary);
-    tsRoot.style.setProperty('--sf-color-accent', accent);
+    sf.brand(primary, accent, { target: tsRoot, mode });
     tsRoot.style.setProperty('--studio-radius', RADIUS_SCALES[radiusKey] ?? '1rem');
     primaryHex.textContent = primary;
     accentHex.textContent = accent;
     primaryPicker.value = primary;
     accentPicker.value = accent;
+  };
+
+  const renderNonColorPipes = () => {
+    const speedStr = motionSpeed.toFixed(2).replace(/\.?0+$/, '');
+    const trackStr = `${minTrackPx}px`;
+    const maxTrackStr = `${minTrackPx + 60}px`;
+    ncSpeedVal.textContent = `${speedStr}x`;
+    ncTrackVal.textContent = trackStr;
+
+    const scope = { speed: speedStr, track: trackStr };
+    const pipelines = [
+      {
+        domain: '1. Motion Choreography (transition)',
+        prop: 'transition',
+        expr: `160ms | scale($speed) | ease(spring) | delay(20ms) | for(transform, opacity)`,
+      },
+      {
+        domain: '2. Intrinsic Responsive Grid (autofit)',
+        prop: 'grid-template-columns',
+        expr: `${trackStr} | fluid(${maxTrackStr}) | autofit`,
+      },
+      {
+        domain: '3. Bounded Layout Math (clamp)',
+        prop: 'width',
+        expr: `$track | scale(1.25) | add(1.5rem) | clamp(15rem, 42vw)`,
+      },
+      {
+        domain: '4. Optical Glass & Specular Bevel',
+        prop: 'backdrop-filter',
+        expr: `12px | fluid(20px) | blur | saturate(165%) | contrast(104%)`,
+      },
+    ];
+
+    ncGrid.innerHTML = pipelines
+      .map((item) => {
+        const compiledCss = `${item.prop}: ${evaluateValueExpression(item.expr, scope)};`;
+        const sourceLine = `${item.prop}: ${item.expr};`;
+        return `
+          <button
+            type="button"
+            data-copy-pipe="${escapeHtml(sourceLine)}"
+            data-sf="col gap:2 p:3.5 radius:xl bg:surface-2/80 border hover:border:primary/55 pointer transition align:left"
+            title="Click to copy Starfall pipe expression"
+          >
+            <div data-sf="row between center gap:2 w:full">
+              <span data-sf="text:xs font:bold text:fg">${escapeHtml(item.domain)}</span>
+              <span data-sf="mono text:xs text:accent">Copy</span>
+            </div>
+            <code data-sf="mono text:xs text:primary break-all">${escapeHtml(sourceLine)}</code>
+            <div data-sf="p:2 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#93a5c2 break-all w:full">
+              -&gt; ${escapeHtml(compiledCss)}
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+
+    ncGrid.querySelectorAll<HTMLButtonElement>('button[data-copy-pipe]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const line = btn.getAttribute('data-copy-pipe') ?? '';
+        onCopy(line, 'non-color pipe expression');
+      });
+    });
   };
 
   palettesEl.innerHTML = PALETTES.map(
@@ -389,7 +490,6 @@ export function mountThemeStudio(
     const widthToken = `w:${progressPct}%`;
     pctBadge.textContent = widthToken;
     bar.setAttribute('data-sf', `h:full pill bg:primary transition ${widthToken}`);
-    runtime.ensureTokens([widthToken]);
   });
 
   toggleInvalidBtn.addEventListener('click', () => {
@@ -403,7 +503,18 @@ export function mountThemeStudio(
     onCopy(snippet, '@theme snippet');
   });
 
+  ncSpeedInput.addEventListener('input', () => {
+    motionSpeed = Number(ncSpeedInput.value);
+    renderNonColorPipes();
+  });
+
+  ncTrackInput.addEventListener('input', () => {
+    minTrackPx = Number(ncTrackInput.value);
+    renderNonColorPipes();
+  });
+
   syncCustomVars();
+  renderNonColorPipes();
 
   return {
     syncTheme(nextMode) {

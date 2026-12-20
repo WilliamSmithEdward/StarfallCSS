@@ -1,3 +1,5 @@
+import { isEscapedAt, splitTopLevel } from './filters.js';
+
 /**
  * Splits a raw `data-sf` attribute string into clean Starfall tokens,
  * keeping parenthesized template calls like `card(pad: 8, radius: 2xl)` intact
@@ -41,6 +43,37 @@ export function tokenizeAttributeValue(value: string): string[] {
       t !== 'undefined' &&
       !t.includes('${')
   );
+}
+
+const GROUPED_MODIFIER_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(([\s\S]+)\)$/;
+
+/**
+ * Returns true when `token` uses grouped modifier shorthand, such as
+ * `hover:(lift border:primary/60)` or `@md:(row between pad:6)`.
+ */
+export function isGroupedModifierToken(token: string): boolean {
+  return GROUPED_MODIFIER_RE.test(token.trim());
+}
+
+/**
+ * Expands a grouped modifier token like `hover:(lift ring:accent)` or nested
+ * `@md:(row hover:(lift ring:accent))` into flat atomic Starfall utility tokens.
+ */
+export function expandGroupedTokens(rawToken: string): string[] {
+  const trimmed = rawToken.trim();
+  const match = trimmed.match(GROUPED_MODIFIER_RE);
+  if (!match) return [trimmed];
+
+  const prefix = match[1];
+  const innerRaw = match[2].replace(/,/g, ' ');
+  const innerTokens = tokenizeAttributeValue(innerRaw);
+  const out: string[] = [];
+  for (const sub of innerTokens) {
+    for (const expandedSub of expandGroupedTokens(sub)) {
+      out.push(`${prefix}${expandedSub}`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -197,19 +230,160 @@ function extractFromJsExpression(expr: string, out: Set<string>): void {
   }
 }
 
-function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
-  // First extract any quoted keys or string values inside the object body
-  extractFromJsExpression(objBody, out);
+function findTopLevelChar(input: string, targetChar: string, startFrom: number = 0): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = startFrom; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(input, i)) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0 && ch === targetChar) {
+      return i;
+    }
+  }
+  return -1;
+}
 
-  // Also capture unquoted identifier keys like `{ elevated: active, loading }`
-  const entries = objBody.split(',');
+function unquoteLiteral(raw: string): string | null {
+  if (
+    (raw.startsWith("'") && raw.endsWith("'")) ||
+    (raw.startsWith('"') && raw.endsWith('"'))
+  ) {
+    return raw.slice(1, -1);
+  }
+  return null;
+}
+
+function extractKeyValueExpr(key: string, rawVal: string, out: Set<string>): void {
+  const val = rawVal.trim();
+  if (!val) return;
+
+  // Nested ternary: `pad: compact ? 4 : 8` or `hover: active ? ['lift', 'ring'] : ['lift']`
+  const qIdx = findTopLevelChar(val, '?');
+  if (qIdx > 0) {
+    const cIdx = findTopLevelChar(val, ':', qIdx + 1);
+    if (cIdx > qIdx) {
+      extractKeyValueExpr(key, val.slice(qIdx + 1, cIdx), out);
+      extractKeyValueExpr(key, val.slice(cIdx + 1), out);
+      return;
+    }
+  }
+
+  // Numeric literal: `{ pad: 8, cols: 3, gap: 2.5 }`
+  if (/^-?\d+(?:\.\d+)?$/.test(val)) {
+    out.add(`${key}:${val}`);
+    return;
+  }
+
+  // Quoted string literal: `{ radius: '2xl', '@md': '(hstack between pad:8)' }`
+  const strLit = unquoteLiteral(val);
+  if (strLit !== null) {
+    const clean = strLit.trim();
+    if (!clean) return;
+    if (clean.startsWith('(') && clean.endsWith(')')) {
+      out.add(`${key}:${clean.replace(/\s+/g, ' ')}`);
+    } else if (!/\s/.test(clean)) {
+      out.add(`${key}:${clean}`);
+    }
+    return;
+  }
+
+  // Grouped modifier array literal: `{ hover: ['lift', 'border:primary/60'] }`
+  if (val.startsWith('[') && val.endsWith(']') && !val.startsWith('[{')) {
+    const innerItems = new Set<string>();
+    extractFromJsExpression(val, innerItems);
+    if (innerItems.size > 0) {
+      out.add(`${key}:(${[...innerItems].join(' ')})`);
+    }
+    return;
+  }
+
+  // Boolean flag expression: `{ featured: isFeatured, loading: busy }`
+  if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(key) && val !== 'false' && val !== 'null' && val !== 'undefined') {
+    out.add(key);
+  }
+}
+
+function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
+  // Extract all string literals inside variants (array items, string shorthands, object-map values)
+  extractFromJsExpression(variantsBody, out);
+
+  // Also extract boolean shorthand keys: `variants: { pill: true, glass: true }`
+  for (const entry of splitTopLevel(variantsBody, ',')) {
+    const trimmed = entry.trim();
+    const colonIdx = findTopLevelChar(trimmed, ':');
+    if (colonIdx === -1) continue;
+    const rawKey = trimmed.slice(0, colonIdx).trim();
+    const rawVal = trimmed.slice(colonIdx + 1).trim();
+    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    if (rawVal === 'true' && cleanKey) {
+      for (const tok of tokenizeAttributeValue(cleanKey)) {
+        out.add(tok);
+      }
+    }
+  }
+}
+
+function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
+  const entries = splitTopLevel(objBody, ',');
   for (const entry of entries) {
     const trimmed = entry.trim();
     if (!trimmed) continue;
-    const colonIdx = trimmed.indexOf(':');
-    const keyCandidate = (colonIdx >= 0 ? trimmed.slice(0, colonIdx) : trimmed).trim();
-    if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(keyCandidate)) {
-      out.add(keyCandidate);
+    if (trimmed.startsWith('...')) {
+      extractFromJsExpression(trimmed.slice(3), out);
+      continue;
+    }
+
+    const colonIdx = findTopLevelChar(trimmed, ':');
+    if (colonIdx === -1) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(trimmed)) {
+        out.add(trimmed);
+      }
+      continue;
+    }
+
+    const rawKey = trimmed.slice(0, colonIdx).trim();
+    const rawVal = trimmed.slice(colonIdx + 1).trim();
+    if (!rawVal) continue;
+
+    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
+
+    // `sf.create()` recipe configuration blocks:
+    if (cleanKey === 'variants' && rawVal.startsWith('{') && rawVal.endsWith('}')) {
+      extractVariantMapTokens(rawVal.slice(1, -1), out);
+      continue;
+    }
+    if (
+      (cleanKey === 'defaults' || cleanKey === 'when') &&
+      rawVal.startsWith('{') &&
+      rawVal.endsWith('}')
+    ) {
+      continue;
+    }
+
+    // Extract quoted keys, standalone strings, and nested objects/arrays
+    extractFromJsExpression(trimmed, out);
+
+    if (rawVal.startsWith('{') || rawVal.startsWith('[{')) {
+      continue;
+    }
+
+    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(cleanKey)) {
+      extractKeyValueExpr(cleanKey, rawVal, out);
     }
   }
 }
@@ -235,7 +409,7 @@ export function extractTokensFromContent(
   let match: RegExpExecArray | null;
   while ((match = plainAttrRegex.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
-    if (raw.includes('${')) {
+    if (raw.includes('{') || raw.includes('<%')) {
       let staticBuf = '';
       let idx = 0;
       while (idx < raw.length) {
@@ -243,6 +417,33 @@ export function extractTokensFromContent(
           staticBuf += ' ';
           const interp = readBalancedSlice(raw, idx + 1, '{', '}');
           if (interp) {
+            extractFromJsExpression(interp.content, tokens);
+            idx = interp.endIndex;
+            continue;
+          }
+        }
+        if (raw[idx] === '{' && raw[idx + 1] === '{') {
+          const closeIdx = raw.indexOf('}}', idx + 2);
+          if (closeIdx !== -1) {
+            staticBuf += ' ';
+            extractFromJsExpression(raw.slice(idx + 2, closeIdx), tokens);
+            idx = closeIdx + 2;
+            continue;
+          }
+        }
+        if (raw[idx] === '<' && raw[idx + 1] === '%') {
+          const closeIdx = raw.indexOf('%>', idx + 2);
+          if (closeIdx !== -1) {
+            staticBuf += ' ';
+            extractFromJsExpression(raw.slice(idx + 2, closeIdx), tokens);
+            idx = closeIdx + 2;
+            continue;
+          }
+        }
+        if (raw[idx] === '{') {
+          const interp = readBalancedSlice(raw, idx, '{', '}');
+          if (interp) {
+            staticBuf += ' ';
             extractFromJsExpression(interp.content, tokens);
             idx = interp.endIndex;
             continue;
@@ -281,8 +482,8 @@ export function extractTokensFromContent(
     }
   }
 
-  // 3. Balanced `sf(...)` helper calls anywhere in JS/TS/JSX/Vue/Svelte
-  const sfCallPrefix = /\bsf\s*\(/g;
+  // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
+  const sfCallPrefix = /\bsf(?:\.(?:create|set|toggle|state|stagger))?\s*\(/g;
   while ((match = sfCallPrefix.exec(content)) !== null) {
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');

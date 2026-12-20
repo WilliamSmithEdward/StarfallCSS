@@ -1,0 +1,169 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { stripComments } from '../core/parser.js';
+import { generateStarfallTypes, type StarfallTypegenResult } from '../core/typegen.js';
+
+export const MARKUP_EXTENSIONS = new Set([
+  '.html',
+  '.htm',
+  '.jsx',
+  '.tsx',
+  '.js',
+  '.ts',
+  '.vue',
+  '.svelte',
+  '.astro',
+  '.twig',
+  '.php',
+  '.erb',
+]);
+
+const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
+
+export function isStarfallTemplateFile(filePath: string): boolean {
+  const lower = filePath.toLowerCase();
+  return lower.endsWith('.sf.css') || lower.endsWith('.sf');
+}
+
+export function collectProjectFiles(
+  targets: string[],
+  predicate: (filePath: string) => boolean
+): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+
+  const addIfMatch = (candidatePath: string) => {
+    const resolved = path.resolve(candidatePath);
+    if (!seen.has(resolved) && predicate(resolved)) {
+      seen.add(resolved);
+      found.push(resolved);
+    }
+  };
+
+  const walk = (targetPath: string) => {
+    if (!fs.existsSync(targetPath)) return;
+    if (fs.statSync(targetPath).isFile()) {
+      addIfMatch(targetPath);
+      return;
+    }
+
+    for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+      if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      const full = path.join(targetPath, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else {
+        addIfMatch(full);
+      }
+    }
+  };
+
+  for (const target of targets) {
+    walk(target);
+  }
+  return found;
+}
+
+function resolveLocalImportPath(baseDir: string, spec: string): string | null {
+  if (spec === 'starfall:ui' || /^https?:\/\//i.test(spec) || spec.startsWith('url(')) {
+    return null;
+  }
+  const candidates = [
+    path.resolve(baseDir, spec),
+    path.resolve(baseDir, `${spec}.sf.css`),
+    path.resolve(baseDir, `${spec}.sf`),
+  ];
+  for (const cand of candidates) {
+    if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads a `.sf` / `.sf.css` file and recursively inlines local `@import "./buttons.sf.css"`
+ * or extensionless `@import "./buttons"` directives while preserving `@import "starfall:ui";`
+ * and standard CSS url()/http imports.
+ */
+export function readTemplateWithLocalImports(
+  filePath: string,
+  visited: Set<string> = new Set()
+): string {
+  const abs = path.resolve(filePath);
+  if (visited.has(abs) || !fs.existsSync(abs)) return '';
+  visited.add(abs);
+
+  const raw = stripComments(fs.readFileSync(abs, 'utf8'));
+  const baseDir = path.dirname(abs);
+
+  return raw.replace(
+    /^\s*@(?:import|use)\s+['"]([^'"]+)['"]\s*;/gm,
+    (fullMatch, rawTarget: string) => {
+      const resolved = resolveLocalImportPath(baseDir, rawTarget.trim());
+      if (resolved) {
+        return readTemplateWithLocalImports(resolved, visited);
+      }
+      return fullMatch;
+    }
+  );
+}
+
+/**
+ * Loads explicitly configured `.sf.css` files, or auto-discovers all `.sf` / `.sf.css`
+ * files under `rootDir` when `configuredTemplates` is omitted.
+ */
+export function loadStarfallTemplates(
+  rootDir: string,
+  configuredTemplates?: string[]
+): { files: string[]; source: string } {
+  const files =
+    configuredTemplates && configuredTemplates.length > 0
+      ? configuredTemplates
+          .map((p) => path.resolve(rootDir, p))
+          .filter((p) => fs.existsSync(p))
+      : collectProjectFiles([rootDir], isStarfallTemplateFile);
+
+  const visited = new Set<string>();
+  const source = files
+    .map((f) => readTemplateWithLocalImports(f, visited))
+    .filter(Boolean)
+    .join('\n\n');
+
+  return { files, source };
+}
+
+export function loadScannedMarkup(
+  rootDir: string,
+  scanDirs?: string[]
+): Array<{ filePath: string; content: string }> {
+  const dirs = (scanDirs && scanDirs.length > 0 ? scanDirs : [rootDir]).map((d) =>
+    path.resolve(rootDir, d)
+  );
+  const files = collectProjectFiles(dirs, (f) => {
+    if (f.endsWith('.d.ts')) return false;
+    return MARKUP_EXTENSIONS.has(path.extname(f).toLowerCase());
+  });
+  return files.map((filePath) => ({
+    filePath,
+    content: fs.readFileSync(filePath, 'utf8'),
+  }));
+}
+
+export function writeStarfallTypesIfChanged(
+  rootDir: string,
+  dtsOption: string | boolean | undefined,
+  templateSource: string,
+  attribute?: string
+): StarfallTypegenResult | null {
+  if (!dtsOption) return null;
+  const relPath = typeof dtsOption === 'string' ? dtsOption : 'starfall-env.d.ts';
+  const outPath = path.resolve(rootDir, relPath);
+  const typegen = generateStarfallTypes(templateSource, { attribute });
+  if (fs.existsSync(outPath) && fs.readFileSync(outPath, 'utf8') === typegen.dts) {
+    return typegen;
+  }
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, typegen.dts, 'utf8');
+  return typegen;
+}

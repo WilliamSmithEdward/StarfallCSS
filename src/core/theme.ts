@@ -1,3 +1,5 @@
+export { deriveAccessibleBrandTokens } from '../helper/sf.js';
+
 export const DEFAULT_BREAKPOINTS: Record<string, string> = {
   sm: '640px',
   md: '768px',
@@ -137,4 +139,47 @@ export function tokenToCssVarName(rawKey: string): string {
 export function tokenToCssVar(rawKey: string, fallback?: string): string {
   const varName = tokenToCssVarName(rawKey);
   return fallback ? `var(${varName}, ${fallback})` : `var(${varName})`;
+}
+
+/**
+ * Shared Levenshtein edit distance & closest-token suggestion helper
+ * used by both `.sf.css` template compilation and `data-sf` attribute validation.
+ */
+export function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+export function suggestClosest(
+  target: string,
+  candidates: Iterable<string>,
+  maxDist?: number
+): string | null {
+  const limit = maxDist ?? Math.max(2, Math.min(4, Math.floor(target.length * 0.4)));
+  const targetLower = target.toLowerCase();
+  const targetBase = targetLower.includes(':') ? `${targetLower.split(':')[0]}:` : targetLower;
+  let best: string | null = null;
+  let bestDist = limit + 1;
+
+  for (const cand of candidates) {
+    if (Math.abs(cand.length - target.length) > limit + 1) continue;
+    const candLower = cand.toLowerCase();
+    const candBase = candLower.includes(':') ? `${candLower.split(':')[0]}:` : candLower;
+    const d = Math.min(levenshtein(targetLower, candLower), levenshtein(targetBase, candBase));
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return bestDist <= limit ? best : null;
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { compileStarfall } from '../src/core/compiler.js';
+import { fromTailwind } from '../src/core/converter.js';
 import { evaluateValueExpression } from '../src/core/filters.js';
-import { resolveUtilityToken } from '../src/core/utilities.js';
+import { resolveUtilityToken, suggestUtilityFix } from '../src/core/utilities.js';
 
 describe('Twig-Style Pipe Filters', () => {
   it('evaluates alpha, lighten, darken, mix, scale, and fallback filters', () => {
@@ -46,6 +48,22 @@ describe('Twig-Style Pipe Filters', () => {
     expect(evaluateValueExpression('$space(pad)', { pad: '6' })).toBe('var(--sf-space-6)');
     expect(evaluateValueExpression('$space(pad)', { pad: '28px' })).toBe('28px');
     expect(evaluateValueExpression('$radius(r)', { r: 'xl' })).toBe('var(--sf-radius-xl)');
+  });
+
+  it('evaluates fluid() clamp slopes, elevation(), glow(), and important pipe filters', () => {
+    expect(evaluateValueExpression('1rem | fluid(2.5rem)')).toBe(
+      'clamp(1rem, 0.413rem + 2.609vw, 2.5rem)'
+    );
+    expect(evaluateValueExpression('$text.lg | fluid($text.4xl)')).toBe(
+      'clamp(var(--sf-text-lg), 0.685rem + 1.957vw, var(--sf-text-4xl))'
+    );
+    expect(evaluateValueExpression('$color.primary | glow(32px, 40%)')).toBe(
+      '0 0 32px -4px color-mix(in oklab, var(--sf-color-primary) 40%, transparent)'
+    );
+    expect(evaluateValueExpression('$color.primary | elevation(lg)')).toContain(
+      '0 18px 40px -10px color-mix(in oklab, var(--sf-color-primary) 32%'
+    );
+    expect(evaluateValueExpression('flex | important')).toBe('flex !important');
   });
 });
 
@@ -96,7 +114,7 @@ describe('Inline Utility Resolver', () => {
     expect(overrideUtil?.declarations).toEqual([['padding', '0px']]);
   });
 
-  it('supports inline CSS custom properties and arbitrary property brackets', () => {
+  it('supports inline CSS custom properties, fluid utilities, and ignores @slot role tokens', () => {
     expect(resolveUtilityToken('--progress:73%')?.declarations).toEqual([
       ['--progress', '73%'],
     ]);
@@ -106,5 +124,294 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('[grid-template-columns:1fr_2fr]')?.declarations).toEqual([
       ['grid-template-columns', '1fr 2fr'],
     ]);
+    expect(resolveUtilityToken('fluid-text:lg:4xl')?.declarations[0][1]).toBe(
+      'clamp(var(--sf-text-lg), 0.685rem + 1.957vw, var(--sf-text-4xl))'
+    );
+    expect(resolveUtilityToken('@item')).toBeNull();
+    expect(resolveUtilityToken('@chevron')).toBeNull();
+  });
+
+  it('compiles grouped modifiers, human-first shorthands (auto-grid, stagger, divide-y, circle, hstack), and starfall:ui compound templates', () => {
+    const sfCss = `
+      @import "starfall:ui";
+
+      @template bento-grid {
+        @apply auto-grid:200px fluid-gap:3:6 stagger:75ms hover:(border:primary/60 shadow:lg);
+      }
+    `;
+    const html = `
+      <div data-sf="bento-grid | @md:(pad:8 radius:2xl) hover:(lift ring:accent)">
+        <details data-sf="ui-accordion" open>
+          <summary data-sf="@trigger">Title <span data-sf="@chevron">v</span></summary>
+          <div data-sf="@panel | truncate:2">Accordion body</div>
+        </details>
+        <div data-sf="ui-alert success"><span data-sf="@icon">ok</span><p data-sf="@body">Live</p></div>
+        <div data-sf="col divide-y"><span data-sf="hstack gap:2"><i data-sf="ui-avatar sm">A</i>Row 1</span><span>Row 2</span></div>
+      </div>
+    `;
+
+    const compiled = compileStarfall(sfCss, { content: [html] });
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('repeat(auto-fit, minmax(200px, 1fr))');
+    expect(compiled.layers.templates).toContain('--sf-stagger: 75ms;');
+    expect(compiled.layers.templates).toContain('> :nth-child(2)');
+    expect(compiled.layers.templates).toContain('[data-sf~="ui-accordion"]');
+    expect(compiled.layers.slots).toContain('summary, [data-sf~="@summary"]');
+    expect(compiled.layers.variants).toContain('[data-sf~="ui-alert"]');
+    expect(compiled.layers.states).toContain('[data-sf*="@md:(pad:8 radius:2xl)"]');
+    expect(compiled.layers.states).toContain('[data-sf*="hover:(lift ring:accent)"]:hover');
+    expect(compiled.layers.utilities).toContain('> :where(* + *)');
+    expect(compiled.layers.utilities).toContain('-webkit-line-clamp: 2;');
+  });
+
+  it('supports drop-shadow pipe filter, pipe-filter typo diagnostics, space-y, border:2, and ring:4', () => {
+    expect(evaluateValueExpression('$color.accent | drop-shadow(10px, 40%)')).toBe(
+      'drop-shadow(0 0 10px color-mix(in oklab, var(--sf-color-accent) 40%, transparent))'
+    );
+
+    const typoResult = compileStarfall(`
+      @template bad-pipe {
+        background: $color.primary | alpa(20%);
+      }
+    `);
+    expect(typoResult.diagnostics).toHaveLength(1);
+    expect(typoResult.diagnostics[0].message).toContain('Did you mean "alpha"?');
+
+    expect(resolveUtilityToken('border:2')?.declarations).toEqual([
+      ['border', '2px solid var(--sf-color-border)'],
+    ]);
+    expect(resolveUtilityToken('ring:4')?.declarations).toEqual([
+      ['box-shadow', '0 0 0 4px var(--sf-color-primary)'],
+    ]);
+    expect(resolveUtilityToken('ring:0')?.declarations).toEqual([['box-shadow', 'none']]);
+    expect(resolveUtilityToken('space-y:4')?.extraSelectorRules?.[0]).toEqual({
+      suffix: ' > :where(* + *)',
+      declarations: [['margin-top', 'var(--sf-space-4)']],
+    });
+  });
+
+  it('compiles relational :has() modifiers, @starting-style blocks, and zero-JS HTML5 ui-popover, ui-dialog, and ui-switch primitives', () => {
+    const compiled = compileStarfall(
+      `
+        @import "starfall:ui";
+        @template choice-card {
+          @state has-checked {
+            border-color: $color.primary;
+          }
+        }
+      `,
+      {
+        content: [
+          `<label data-sf="choice-card | has-checked:(bg:primary/12 ring:primary)">
+             <input type="checkbox" data-sf="ui-switch" />
+           </label>
+           <div popover data-sf="ui-popover">Tip</div>
+           <dialog data-sf="ui-dialog"><div data-sf="@body">Modal</div></dialog>`,
+        ],
+      }
+    );
+
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('[data-sf~="ui-popover"]');
+    expect(compiled.layers.templates).toContain('[data-sf~="ui-dialog"]');
+    expect(compiled.layers.templates).toContain('[data-sf~="ui-switch"]');
+    expect(compiled.layers.templates).toContain('@starting-style');
+    expect(compiled.layers.templates).toContain(':has(:is(:checked');
+    expect(compiled.layers.states).toContain('[data-sf*="has-checked:(bg:primary/12 ring:primary)"]:has(');
+  });
+
+  it('compiles peer-* sibling modifiers, group-open:, @print/@motion-safe media guards, balance/pretty, cover, and subgrid', () => {
+    const compiled = compileStarfall('', {
+      content: [
+        `<div data-sf="group">
+           <input data-sf="peer" />
+           <p data-sf="hidden peer-invalid:(block animate:fade) group-open:rotate:180 @print:hidden @motion-safe:lift balance tabular-nums subgrid row-span:3 cover">Error</p>
+         </div>`,
+      ],
+    });
+
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.states).toContain(':where([data-sf~="peer"]:is(:invalid');
+    expect(compiled.layers.states).toContain('~ [data-sf*="peer-invalid:(block animate:fade)"]');
+    expect(compiled.layers.states).toContain(':where([data-sf~="group"]:is([open]');
+    expect(compiled.layers.states).toContain('@media print');
+    expect(compiled.layers.states).toContain('@media (prefers-reduced-motion: no-preference)');
+    expect(compiled.layers.utilities).toContain('text-wrap: balance;');
+    expect(compiled.layers.utilities).toContain('font-variant-numeric: tabular-nums;');
+    expect(compiled.layers.utilities).toContain('grid-template-rows: subgrid;');
+    expect(compiled.layers.utilities).toContain('object-fit: cover;');
+  });
+
+  it('resolves not-* negated states, directional width:color borders, attached radii, rows/order, leading-minus negatives, and @cq-md:lift', () => {
+    const compiled = compileStarfall(
+      `
+        @template action-item {
+          @state not-disabled {
+            cursor: pointer;
+          }
+        }
+      `,
+      {
+        content: [
+          `<div data-sf="action-item | border-l:3:accent radius-l:none not-last:border-b not-disabled:hover:lift @cq-md:lift group-hover:lift -mt:2 rows:3 order:first ring:3:accent/40">Row</div>`,
+        ],
+      }
+    );
+
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain(
+      '[data-sf~="action-item"]:not(:is(:disabled, [aria-disabled="true"], [data-disabled]))'
+    );
+    expect(compiled.layers.utilities).toContain('border-left: 3px solid var(--sf-color-accent);');
+    expect(compiled.layers.utilities).toContain('border-top-left-radius: var(--sf-radius-none);');
+    expect(compiled.layers.utilities).toContain('border-bottom-left-radius: var(--sf-radius-none);');
+    expect(compiled.layers.utilities).toContain('margin-top: calc(var(--sf-space-2) * -1);');
+    expect(compiled.layers.utilities).toContain('grid-template-rows: repeat(3, minmax(0, 1fr));');
+    expect(compiled.layers.utilities).toContain('order: -9999;');
+    expect(compiled.layers.utilities).toContain(
+      'box-shadow: 0 0 0 3px color-mix(in oklab, var(--sf-color-accent) 40%, transparent);'
+    );
+    expect(compiled.layers.states).toContain('[data-sf~="not-last:border-b"]:not(:last-child)');
+    expect(compiled.layers.states).toContain(
+      '[data-sf~="not-disabled:hover:lift"]:not(:is(:disabled, [aria-disabled="true"], [data-disabled])):hover'
+    );
+    expect(compiled.layers.states).toContain('@container (min-width: 480px)');
+    expect(compiled.layers.states).toContain(':where([data-sf~="group"]:hover) [data-sf~="group-hover:lift"]');
+  });
+
+  it('preserves modifier prefixes, numeric args, and /alpha suffixes in suggestUtilityFix and supports fluid-px / fluid-py', () => {
+    expect(suggestUtilityFix('hver:lift')).toBe('hover:lift');
+    expect(suggestUtilityFix('@md:colls:4')).toBe('@md:cols:4');
+    expect(suggestUtilityFix('padd:8')).toBe('pad:8');
+    expect(suggestUtilityFix('raduis:2xl')).toBe('radius:2xl');
+    expect(suggestUtilityFix('bg:primry/20')).toBe('bg:primary/20');
+    expect(suggestUtilityFix('animate:flaot')).toBe('animate:float');
+
+    expect(resolveUtilityToken('fluid-px:4:12')?.declarations[0][0]).toBe('padding-inline');
+    expect(resolveUtilityToken('fluid-px:4:12')?.declarations[0][1]).toContain('clamp(');
+    expect(resolveUtilityToken('fluid-py:8:20')?.declarations[0][0]).toBe('padding-block');
+
+    expect(resolveUtilityToken('outline:none')?.declarations).toEqual([['outline', 'none']]);
+    expect(resolveUtilityToken('outline:2:primary')?.declarations).toEqual([
+      ['outline', '2px solid var(--sf-color-primary)'],
+    ]);
+    expect(resolveUtilityToken('accent:primary')?.declarations).toEqual([
+      ['accent-color', 'var(--sf-color-primary)'],
+    ]);
+    expect(resolveUtilityToken('caret:accent')?.declarations).toEqual([
+      ['caret-color', 'var(--sf-color-accent)'],
+    ]);
+    expect(resolveUtilityToken('resize:y')?.declarations).toEqual([['resize', 'vertical']]);
+    expect(resolveUtilityToken('isolate')?.declarations).toEqual([['isolation', 'isolate']]);
+  });
+
+  it('evaluates non-color multi-filter chains for motion choreography, intrinsic autofit grids, bounded geometry, optical filters, and specular bevels', () => {
+    // 1. Motion choreography chain: duration -> scale -> spring curve -> delay -> multi-property transition expansion
+    const motion = evaluateValueExpression(
+      '160ms | scale($speed) | ease(spring) | delay(25ms) | for(transform, opacity, border-color)',
+      { speed: '1.25' }
+    );
+    expect(motion).toBe(
+      'transform calc(160ms * 1.25) cubic-bezier(0.22, 1, 0.36, 1) 25ms, opacity calc(160ms * 1.25) cubic-bezier(0.22, 1, 0.36, 1) 25ms, border-color calc(160ms * 1.25) cubic-bezier(0.22, 1, 0.36, 1) 25ms'
+    );
+
+    // 2. Intrinsic responsive CSS Grid track pipeline with mobile min(100%, ...) guard
+    const tracks = evaluateValueExpression('220px | fluid(280px) | autofit');
+    expect(tracks).toBe(
+      'repeat(auto-fit, minmax(min(100%, clamp(220px, 12.283rem + 6.522vw, 280px)), 1fr))'
+    );
+
+    // 3. Bounded layout math (`div`, `add`, `min`, `max`, `clamp`)
+    expect(
+      evaluateValueExpression('$panel | scale(1.15) | add(1.5rem) | clamp(16rem, 42vw)', {
+        panel: '20rem',
+      })
+    ).toBe('clamp(16rem, calc(calc(20rem * 1.15) + 1.5rem), 42vw)');
+    expect(evaluateValueExpression('24rem | div(3) | max(6rem) | min(100%)')).toBe(
+      'min(max(calc(24rem / 3), 6rem), 100%)'
+    );
+
+    // 4. Optical backdrop-filter chain
+    const glass = evaluateValueExpression(
+      '12px | fluid(20px) | blur | saturate(165%) | contrast(104%)'
+    );
+    expect(glass).toBe(
+      'blur(clamp(12px, 0.554rem + 0.87vw, 20px)) saturate(165%) contrast(104%)'
+    );
+
+    // 5. Composite specular depth (`elevation` + `bevel` + `ring`)
+    const shadow = evaluateValueExpression(
+      '$color.primary | elevation(md, 28%) | bevel(white, 10%) | ring($color.primary, 22%)'
+    );
+    expect(shadow).toContain('inset 0 1px 0 0 color-mix(in oklab, white 10%, transparent)');
+    expect(shadow).toContain('0 0 0 1px color-mix(in oklab, var(--sf-color-primary) 22%, transparent)');
+
+    // 6. Accessibility, table, list, whitespace, break, and appearance utilities + Tailwind parity
+    expect(resolveUtilityToken('focus:not-sr-only')?.pseudoSuffix).toBe(':focus-visible');
+    expect(resolveUtilityToken('border-collapse')?.declarations).toEqual([
+      ['border-collapse', 'collapse'],
+    ]);
+    expect(resolveUtilityToken('table-fixed')?.declarations).toEqual([
+      ['table-layout', 'fixed'],
+    ]);
+    expect(resolveUtilityToken('list-none')?.declarations).toEqual([
+      ['list-style-type', 'none'],
+    ]);
+    expect(resolveUtilityToken('appearance:none')?.declarations).toContainEqual([
+      'appearance',
+      'none',
+    ]);
+    expect(resolveUtilityToken('whitespace:nowrap')?.declarations).toEqual([
+      ['white-space', 'nowrap'],
+    ]);
+    expect(resolveUtilityToken('break-words')?.declarations).toEqual([
+      ['overflow-wrap', 'break-word'],
+    ]);
+
+    const tw = fromTailwind(
+      'sr-only focus:not-sr-only border-collapse table-fixed list-none appearance-none break-words whitespace-pre-line'
+    );
+    expect(tw.unmapped).toEqual([]);
+    expect(tw.attribute).toContain('border-collapse');
+    expect(tw.attribute).toContain('table-fixed');
+    expect(tw.attribute).toContain('focus:not-sr-only');
+    expect(tw.attribute).toContain('appearance:none');
+
+    // 7. 2-token order-independent oklab inline gradients, place-center, Tailwind gradient migration, and starfall:ui form kit
+    const grad = compileStarfall('@import "starfall:ui";', {
+      content: [
+        `<div data-sf="place-center from:primary/20 via:secondary/15 to:accent/10">
+           <select data-sf="ui-select"><option>Edge</option></select>
+           <textarea data-sf="ui-textarea"></textarea>
+           <input type="checkbox" data-sf="ui-checkbox" />
+           <button data-sf="ui-btn icon xs">+</button>
+         </div>`,
+      ],
+    });
+    expect(grad.diagnostics).toHaveLength(0);
+    expect(grad.layers.utilities).toContain('place-items: center;');
+    expect(grad.layers.utilities).toContain('linear-gradient(in oklab var(--sf-grad-dir, 135deg)');
+    expect(grad.layers.utilities).toContain('--sf-grad-stops:');
+    expect(grad.layers.templates).toContain('[data-sf~="ui-select"]');
+    expect(grad.layers.templates).toContain('[data-sf~="ui-textarea"]');
+    expect(grad.layers.templates).toContain('[data-sf~="ui-checkbox"]');
+    expect(grad.layers.variants).toContain('[data-sf~="ui-btn"][data-sf~="icon"]');
+
+    const twGrad = fromTailwind(
+      'place-items-center bg-gradient-to-r from-indigo-500/20 via-purple-500/15 to-cyan-400/10'
+    );
+    expect(twGrad.unmapped).toEqual([]);
+    expect(twGrad.attribute).toBe(
+      'place-center | gradient:to-r from:primary/20 via:secondary/15 to:accent/10'
+    );
+
+    // 8. Entrance animations use `backwards` fill-mode so completed entrance animations never freeze hover:lift transforms
+    const entranceAndHover = compileStarfall('', {
+      content: ['<button data-sf="animate:pop animate:rise hover:lift">Launch</button>'],
+    });
+    expect(entranceAndHover.layers.utilities).toContain('sf-pop 380ms var(--sf-ease-spring) backwards');
+    expect(entranceAndHover.layers.utilities).toContain('sf-rise 520ms var(--sf-ease-out) backwards');
+    expect(entranceAndHover.layers.states).toContain(':where([data-sf~="hover:lift"])');
+    expect(entranceAndHover.layers.states).toContain('[data-sf~="hover:lift"]:hover');
   });
 });

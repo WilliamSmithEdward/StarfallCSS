@@ -1,17 +1,43 @@
 export { compileStarfall, emitUtilityRule } from './core/compiler.js';
 export {
+  convertTailwindMarkup,
   fromTailwind,
   tailwindToTemplate,
   type TailwindConversionResult,
+  type TailwindMarkupMigrationResult,
 } from './core/converter.js';
-export { extractTokensFromContent, tokenizeAttributeValue } from './core/extractor.js';
-export { evaluateValueExpression, splitTopLevel, type ParamScope } from './core/filters.js';
+export {
+  expandGroupedTokens,
+  extractTokensFromContent,
+  isGroupedModifierToken,
+  tokenizeAttributeValue,
+} from './core/extractor.js';
+export {
+  buildFluidClamp,
+  evaluateValueExpression,
+  splitTopLevel,
+  type ParamScope,
+} from './core/filters.js';
 export { parseStarfall, stripComments } from './core/parser.js';
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
+export {
+  explainStarfall,
+  fixStarfallAttribute,
+  generateStarfallTypes,
+  validateStarfallAttribute,
+  type StarfallExplainedToken,
+  type StarfallFixResult,
+  type StarfallTypegenOptions,
+  type StarfallTypegenResult,
+  type TemplateSchemaEntry,
+} from './core/typegen.js';
 export {
   DEFAULT_BREAKPOINTS,
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
+  deriveAccessibleBrandTokens,
+  levenshtein,
+  suggestClosest,
   tokenToCssVar,
   tokenToCssVarName,
 } from './core/theme.js';
@@ -25,6 +51,7 @@ export type {
   SlotNode,
   StarfallAST,
   StarfallDiagnostic,
+  StarfallImportResolver,
   StateNode,
   TemplateNode,
   TemplateParam,
@@ -39,19 +66,35 @@ export {
   resolveCoreUtility,
   resolveSizeValue,
   resolveSpaceValue,
+  resolveStateSelector,
   resolveUtilityToken,
+  STATE_PSEUDO_MAP,
+  suggestUtilityFix,
   type ResolvedUtility,
 } from './core/utilities.js';
 export {
   sf,
+  type SfBrandOptions,
+  type SfCompoundRule,
   type SfDictionary,
+  type SfDictionaryValue,
   type SfHelper,
+  type SfInferVariants,
   type SfInput,
   type SfPointerController,
   type SfPointerOptions,
+  type SfRecipeConfig,
+  type SfRecipeFn,
   type SfScrollController,
   type SfScrollOptions,
   type SfSpringController,
   type SfSpringOptions,
+  type SfStaggerOptions,
+  type SfThemeHandle,
+  type SfThemeInput,
+  type SfThemeOptions,
+  type SfVariantEntry,
+  type SfVariantMap,
+  type SfVariantProps,
   type WidenSfState,
 } from './helper/sf.js';

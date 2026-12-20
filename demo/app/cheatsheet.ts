@@ -8,6 +8,156 @@ export interface CheatItem {
 const CHEAT_ITEMS: CheatItem[] = [
   // Templates & Blocks
   {
+    category: 'Surface & States',
+    syntax: "sf.brand('#34d399', '#38bdf8')  /  from:primary/20 to:accent/10",
+    output: '1-line WCAG AA live brand switcher (.reset()) + 2-token oklab inline gradients',
+    note: 'Gradients support optional via:*, gradient:to-r / gradient:radial, and full Tailwind migration.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'ui-select / ui-textarea / ui-checkbox / ui-btn xs / ui-btn icon',
+    output: 'Zero-JS tree-shaken form controls & compact/icon button variants in starfall:ui',
+    note: 'Unused starfall:ui templates compile to 0.0 bytes in production CSS.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'npx starfall check --fix  /  npx starfall build --watch',
+    output: '1-command auto-repair for data-sf typos + zero-config live watch rebuilds',
+    note: 'Also exported programmatically as fixStarfallAttribute(attr, sfSource).',
+  },
+  {
+    category: 'Layout & Spacing',
+    syntax: 'sr-only / focus:not-sr-only / border-collapse / table-fixed / list-none',
+    output: 'Accessible skip-links, bracket-free table layouts, list resets, and appearance:none',
+    note: 'Also mapped automatically in fromTailwind() and npx starfall migrate.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@slot cell { @block spacing { ... } @block typography { ... } }',
+    output: 'Surgical slot-level @block inheritance across multi-tier extends chains',
+    note: 'Child templates can override @block typography inside @slot cell while keeping sibling @block spacing and all other @slots intact.',
+  },
+  {
+    category: 'Pipe Filters & Tokens',
+    syntax: '160ms | scale($speed) | ease(spring) | delay(20ms) | for(transform, opacity)',
+    output: 'Expands multi-property CSS transition tuples without repeating calc() or curves',
+    note: 'Named curves: spring, snappy, bounce, out, in-out, linear (or custom cubic-bezier).',
+  },
+  {
+    category: 'Pipe Filters & Tokens',
+    syntax: '210px | fluid(270px) | autofit  /  $w | add(1.5rem) | clamp(16rem, 42vw)',
+    output: 'repeat(auto-fit, minmax(min(100%, clamp(...)), 1fr)) & bounded CSS math',
+    note: 'Also supports autofill, div(n), min(bound), max(bound). Follow the 3-Pipe Rule (@vars) for longer expressions.',
+  },
+  {
+    category: 'Pipe Filters & Tokens',
+    syntax: '12px | fluid(20px) | blur | saturate(165%)  /  $color.primary | elevation(lg) | bevel',
+    output: 'Chainable optical filter/backdrop-filter & multi-layer specular box-shadow',
+    note: 'Also supports contrast(pct), brightness(pct), and ring(color, pct, width).',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@default primary, sm; (inside @template)',
+    output: 'Applies default @variant rules & @slots in sf.templates / sf.slots with 0 JS',
+    note: 'Explicit variants in HTML live in sf.variants, overriding @default naturally via @layer.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'outline:none / outline:2:primary / accent:primary / caret:accent / resize:y',
+    output: 'Zero-style-hack native input, range, radio, checkbox, and textarea utilities',
+    note: 'Also mapped automatically in fromTailwind() and npx starfall migrate.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'ui-table (striped, compact) / ui-progress ($value:78% + @bar)',
+    output: 'Tree-shaken data table & reactive progress bar inside @import "starfall:ui"',
+    note: 'Also adds ui-btn outline and ui-badge danger; unused primitives compile to 0 bytes.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'not-disabled:hover:lift / not-last:border-b / border-l:3:accent / radius-l:none',
+    output: ':not(...) negated states + 1-token directional width:color borders & attached radii',
+    note: 'Also supports leading-minus negative tokens (-mt:2, -mx:4) and @state not-disabled.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@variant outline + primary { ... }',
+    output: '@layer sf.variants { [data-sf~="tpl"][data-sf~="outline"][data-sf~="primary"] }',
+    note: 'Zero-JS CSS compound variants (including nested @slot overrides) in one block.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: "sf('ui-card', { pad: compact ? 4 : 8, hover: ['lift', 'ring:accent'] })",
+    output: 'Emits "ui-card pad:4 hover:(lift ring:accent)" & extracts all branches statically',
+    note: '0 KB build-time extractor captures object key:value pairs, ternaries, and modifier arrays.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'npx starfall migrate src --write / convertTailwindMarkup(jsx)',
+    output: 'Rewrites class/className="..." to piped data-sf across HTML, JSX, Vue & Twig',
+    note: 'Preserves custom non-Tailwind class hooks (like .js-trigger) automatically.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'peer + peer-invalid:(block animate:fade) / peer-checked:...',
+    output: 'Sibling CSS ~ combinator without JS form-error state boilerplate',
+    note: 'Completes the relational triad alongside group-* and has-*.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'npx starfall explain "btn primary | px:8 hover:lift"',
+    output: 'Prints exact @layer tier and CSS resolution for every token',
+    note: 'Also exported programmatically via explainStarfall(attr, source).',
+  },
+  {
+    category: 'Layout & Spacing',
+    syntax: 'balance / pretty / tabular-nums / subgrid / cover / @print:hidden',
+    output: 'Headline text-wrap balance, CSS subgrid, object-fit, and print/motion guards',
+    note: 'Also supports @motion-safe:(...) and @motion-reduce:(...) modifiers.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'has-checked:(border:primary bg:primary/12) / has-focus:... / has-invalid:...',
+    output: 'Relational CSS :has() parent styling without React/Vue state boilerplate',
+    note: 'Also works inside .sf.css templates via @state has-checked { ... }.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'ui-popover / ui-dialog / ui-switch + @starting { ... }',
+    output: 'Zero-JS native HTML5 [popover], <dialog>, and toggle switch primitives',
+    note: 'Includes smooth @starting-style entry transitions and frosted ::backdrop.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: 'hover:(lift border:primary/60) @md:(hstack between pad:8)',
+    output: 'Grouped state & breakpoint modifiers without repeating prefixes',
+    note: 'Works identically in static HTML data-sf, JSX sf(), and .sf.css @apply.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: "sf.create('ui-btn', { variants: { tone: ['primary', 'danger'], pill: true } })",
+    output: 'Zero-stutter variant recipe factory + SfVariantProps<typeof btn>',
+    note: 'Supports arrays, booleans, token strings, and object maps; replaces cva + tailwind-merge.',
+  },
+  {
+    category: 'Surface & States',
+    syntax: "sf.theme({ color: { primary: '#34d399' } }) / sf.stagger(els, ...)",
+    output: '1-line nested CSS token updater with .reset() + staggered choreography',
+    note: 'Applies tokens globally or scoped to any container element.',
+  },
+  {
+    category: 'Layout & Spacing',
+    syntax: 'auto-grid:240px / stagger:70ms / divide-y / hstack / circle:10',
+    output: 'Auto-fit responsive CSS Grid, pure-CSS child stagger, dividers & stacks',
+    note: 'Replaces repeat(auto-fit, minmax(...)) and JS delay loops in one word.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'ui-accordion / ui-tabs / ui-alert / ui-avatar',
+    output: 'Built-in compound @slot templates inside @import "starfall:ui"',
+    note: 'ui-accordion works on native HTML5 <details> with 0 bytes of JavaScript.',
+  },
+  {
     category: 'Templates & Blocks',
     syntax: '@import "starfall:ui";',
     output: 'Loads extendable ui-card, ui-btn, ui-badge, ui-input, ui-prose, ui-skeleton',
@@ -45,6 +195,42 @@ const CHEAT_ITEMS: CheatItem[] = [
   },
   {
     category: 'Templates & Blocks',
+    syntax: '@slot item { ... } -> data-sf="@item | bold"',
+    output: '@scope ([data-sf~="tpl"]) to ([data-sf~="tpl"]) { [data-sf~="@item"] }',
+    note: 'Single-attribute compound child slot with full @layer inline override support.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@variant collapsed { @slot label { @apply hidden; } }',
+    output: 'Donut-scoped @scope variant/state rules inside @layer sf.variants',
+    note: 'Parent variants and @state blocks restyle inner @slots and inherit via extends.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: "starfallVite({ dts: 'src/starfall-env.d.ts' })",
+    output: 'Generates TypeScript JSX data-sf autocomplete & StarfallTemplateRegistry',
+    note: 'Also available on CLI via starfall build --types starfall-env.d.ts.',
+  },
+  {
+    category: 'Pipe Filters',
+    syntax: '$text.base | fluid($text.3xl, 360px, 1280px)',
+    output: 'clamp(1rem, calc(... + ... * 100vw), 1.875rem)',
+    note: 'Zero-breakpoint fluid viewport interpolation for typography and spacing tokens.',
+  },
+  {
+    category: 'Pipe Filters',
+    syntax: '$color.primary | elevation(lg) / glow(14px, 45%)',
+    output: 'Multi-layer oklab tinted box-shadow or drop-shadow()',
+    note: 'Reacts dynamically to theme variables and live color mood changes.',
+  },
+  {
+    category: 'Layout & Spacing',
+    syntax: 'fluid-text:lg:4xl / fluid-pad:4:10 / fluid-py:8:20 / fluid-px:4:12',
+    output: 'Inline CSS clamp() fluid typography, section padding, and gap utilities',
+    note: 'Responsive fluid scaling right inside data-sf without breakpoint prefixes.',
+  },
+  {
+    category: 'Templates & Blocks',
     syntax: '@slot header { ... }',
     output: '@scope ([data-sf~="tpl"]) to ([data-sf~="tpl"]) { header }',
     note: 'Donut-scoped child styling that never leaks into nested components.',
@@ -60,6 +246,24 @@ const CHEAT_ITEMS: CheatItem[] = [
     syntax: 'data-sf="card(pad: 8, radius: 2xl)"',
     output: 'Inline parameterized template invocation',
     note: 'Applies the template with custom argument overrides right in HTML.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@theme { $color.primary: #10b981; }',
+    output: 'Auto-derives WCAG AA Light & Dark primary, brand, and on-brand tokens',
+    note: 'Set one brand seed hex color to theme buttons, badges, rings, and glows safely.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: '@md { ... } / @cq-md { ... } / @dark { ... }',
+    output: 'Unified breakpoint, container-query, and theme blocks inside @template',
+    note: 'Identical @md, @cq-md, and @dark names in both HTML data-sf and .sf.css.',
+  },
+  {
+    category: 'Templates & Blocks',
+    syntax: 'starfallVite({ dts: true }) / npx starfall check',
+    output: 'Zero-config .sf.css auto-discovery, .d.ts typegen, and CI typo linter',
+    note: 'Also includes npx starfall init to scaffold a starter file in one second.',
   },
   {
     category: 'Templates & Blocks',
@@ -256,7 +460,7 @@ export function mountCheatSheet(
             id="cs-search"
             type="search"
             placeholder="Search syntax, filters, @block, glass..."
-            data-sf="input-field"
+            data-sf="ui-input"
             aria-label="Filter cheat sheet"
           />
         </div>

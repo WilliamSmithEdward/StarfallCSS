@@ -1,0 +1,553 @@
+import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
+import { parseStarfall } from './parser.js';
+import { suggestClosest, tokenToCssVarName } from './theme.js';
+import type { StarfallDiagnostic, StarfallImportResolver, TemplateNode } from './types.js';
+import { KNOWN_UTILITY_EXAMPLES, resolveUtilityToken, suggestUtilityFix } from './utilities.js';
+
+export interface TemplateSchemaEntry {
+  name: string;
+  extends?: string;
+  blocks: string[];
+  variants: string[];
+  slots: string[];
+  vars: string[];
+  params: string[];
+}
+
+export interface StarfallTypegenOptions {
+  /** HTML attribute name to augment in JSX HTMLAttributes. Defaults to 'data-sf'. */
+  attribute?: string;
+  /** Emit React/JSX HTMLAttributes module augmentation. Defaults to true. */
+  augmentJsx?: boolean;
+  /** Optional virtual file map or resolver for `@import "./other.sf.css";`. */
+  imports?: StarfallImportResolver;
+}
+
+export interface StarfallTypegenResult {
+  /** Ready-to-write `.d.ts` TypeScript declaration source. */
+  dts: string;
+  /** Resolved per-template schema (including inherited variants, slots, blocks, and vars). */
+  schema: TemplateSchemaEntry[];
+  /** Flat sorted list of suggested autocomplete tokens for IDE / Playground completion. */
+  completionItems: Array<{
+    token: string;
+    kind: 'template' | 'variant' | 'slot' | 'var' | 'utility';
+    detail: string;
+  }>;
+}
+
+function formatUnion(values: string[]): string {
+  if (values.length === 0) return 'never';
+  return values.map((v) => `'${v.replace(/'/g, "\\'")}'`).join(' | ');
+}
+
+function normalizeSlotToken(rawTarget: string): string[] {
+  return rawTarget
+    .split(',')
+    .map((s) => s.trim().match(/^(@?[a-zA-Z][a-zA-Z0-9_-]*)/)?.[1] ?? '')
+    .filter(Boolean)
+    .map((s) => (s.startsWith('@') ? s : `@${s}`));
+}
+
+/**
+ * Inspects `.sf` / `.sf.css` source code (or array of sources) and generates both
+ * structured template metadata and a `.d.ts` TypeScript autocomplete declaration file.
+ */
+export function generateStarfallTypes(
+  starfallSource: string | string[],
+  options: StarfallTypegenOptions = {}
+): StarfallTypegenResult {
+  const attribute = options.attribute ?? 'data-sf';
+  const augmentJsx = options.augmentJsx ?? true;
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+
+  const schemaMap = new Map<string, TemplateSchemaEntry>();
+  const visiting = new Set<string>();
+
+  const resolveEntry = (name: string): TemplateSchemaEntry | null => {
+    if (schemaMap.has(name)) return schemaMap.get(name)!;
+    const node: TemplateNode | undefined = ast.templates[name];
+    if (!node || visiting.has(name)) return null;
+
+    visiting.add(name);
+
+    const blocks = new Set<string>();
+    const variants = new Set<string>();
+    const slots = new Set<string>();
+    const vars = new Set<string>();
+    const params = new Set<string>();
+
+    const mergeInherited = (parentName: string | undefined) => {
+      if (!parentName) return;
+      const parentEntry = resolveEntry(parentName);
+      if (!parentEntry) return;
+      parentEntry.blocks.forEach((b) => blocks.add(b));
+      parentEntry.variants.forEach((v) => variants.add(v));
+      parentEntry.slots.forEach((s) => slots.add(s));
+      parentEntry.vars.forEach((vr) => vars.add(vr));
+      parentEntry.params.forEach((p) => params.add(p));
+    };
+
+    mergeInherited(node.extends);
+    for (const trait of node.uses) {
+      mergeInherited(trait);
+    }
+
+    node.blockOrder.forEach((b) => blocks.add(b));
+    node.params.forEach((p) => params.add(p.name));
+    Object.keys(node.vars).forEach((vk) => vars.add(`$${vk}`));
+
+    for (const sl of node.slots) {
+      normalizeSlotToken(sl.target).forEach((tok) => slots.add(tok));
+      const cleanTarget = sl.target.split(',')[0].trim().replace(/^@/, '');
+      for (const sb of sl.blockOrder ?? []) {
+        blocks.add(`@${cleanTarget}.${sb}`);
+      }
+    }
+
+    for (const v of node.variants) {
+      if (v.name.includes('+')) {
+        variants.add(v.name);
+        for (const sub of v.name.split('+').map((s) => s.trim()).filter(Boolean)) {
+          variants.add(sub);
+          const colonIdx = sub.indexOf(':');
+          if (colonIdx > 0) variants.add(sub.slice(colonIdx + 1).trim());
+        }
+      } else {
+        variants.add(v.name);
+        if (v.group) {
+          variants.add(`${v.group}:${v.name}`);
+        }
+      }
+      for (const vSlot of v.slots ?? []) {
+        normalizeSlotToken(vSlot.target).forEach((tok) => slots.add(tok));
+      }
+    }
+
+    for (const st of node.states) {
+      for (const sSlot of st.slots ?? []) {
+        normalizeSlotToken(sSlot.target).forEach((tok) => slots.add(tok));
+      }
+    }
+
+    visiting.delete(name);
+
+    const entry: TemplateSchemaEntry = {
+      name,
+      extends: node.extends,
+      blocks: [...blocks],
+      variants: [...variants],
+      slots: [...slots],
+      vars: [...vars],
+      params: [...params],
+    };
+    schemaMap.set(name, entry);
+    return entry;
+  };
+
+  for (const name of ast.templateOrder) {
+    resolveEntry(name);
+  }
+
+  const schema = [...schemaMap.values()];
+  const allTemplateNames = schema.map((s) => s.name);
+  const allVariantCombos: string[] = [];
+  const allSlots = new Set<string>();
+  const allVars = new Set<string>();
+
+  const completionItems: StarfallTypegenResult['completionItems'] = [];
+
+  for (const entry of schema) {
+    const extNote = entry.extends ? ` (extends ${entry.extends})` : '';
+    completionItems.push({
+      token: entry.name,
+      kind: 'template',
+      detail: `@template${extNote}${entry.blocks.length ? ` [${entry.blocks.join(', ')}]` : ''}`,
+    });
+
+    for (const v of entry.variants) {
+      const displayVariant = v.includes('+') ? v.replace(/\+/g, ' ') : v;
+      const combo = `${entry.name} ${displayVariant}`;
+      allVariantCombos.push(combo);
+      completionItems.push({
+        token: combo,
+        kind: 'variant',
+        detail: v.includes('+') ? `Compound @variant on ${entry.name}` : `@variant on ${entry.name}`,
+      });
+    }
+
+    for (const sl of entry.slots) {
+      if (!allSlots.has(sl)) {
+        allSlots.add(sl);
+        completionItems.push({
+          token: sl,
+          kind: 'slot',
+          detail: `@slot child token (scoped to ${entry.name})`,
+        });
+      }
+    }
+
+    for (const vr of entry.vars) {
+      if (!allVars.has(vr)) {
+        allVars.add(vr);
+        completionItems.push({
+          token: `${vr}:`,
+          kind: 'var',
+          detail: `Reactive @vars custom property (${entry.name})`,
+        });
+      }
+    }
+  }
+
+  for (const util of KNOWN_UTILITY_EXAMPLES) {
+    completionItems.push({
+      token: util,
+      kind: 'utility',
+      detail: 'Built-in Starfall utility',
+    });
+  }
+
+  const registryLines = schema.map((entry) => {
+    return [
+      `  '${entry.name}': {`,
+      `    blocks: ${formatUnion(entry.blocks)};`,
+      `    variants: ${formatUnion(entry.variants)};`,
+      `    slots: ${formatUnion(entry.slots)};`,
+      `    vars: ${formatUnion(entry.vars)};`,
+      `    params: ${formatUnion(entry.params)};`,
+      `  };`,
+    ].join('\n');
+  });
+
+  const dtsLines: string[] = [
+    '// Auto-generated by StarfallCSS Typegen. Do not edit manually.',
+    '/* eslint-disable */',
+    '',
+    `type StarfallTemplateName = ${formatUnion(allTemplateNames)};`,
+    '',
+    `type StarfallVariantCombo = ${formatUnion(allVariantCombos)};`,
+    '',
+    `type StarfallSlotToken = ${formatUnion([...allSlots])};`,
+    '',
+    `type StarfallVarKey = ${formatUnion([...allVars])};`,
+    '',
+    `type StarfallCoreUtility = ${formatUnion(KNOWN_UTILITY_EXAMPLES)};`,
+    '',
+    'interface StarfallTemplateRegistry {',
+    ...(registryLines.length > 0 ? registryLines : ['  [key: string]: never;']),
+    '}',
+    '',
+    'type StarfallSuggestedToken =',
+    '  | StarfallTemplateName',
+    '  | StarfallVariantCombo',
+    '  | StarfallSlotToken',
+    '  | StarfallCoreUtility',
+    '  | (string & {});',
+  ];
+
+  if (augmentJsx) {
+    dtsLines.push(
+      '',
+      "declare module 'starfall.css' {}",
+      "declare module 'virtual:starfall.css' {}",
+      "declare module '*.sf.css' {}",
+      "declare module '*.sf' {}",
+      "declare module '*.sf.css?raw' {",
+      '  const src: string;',
+      '  export default src;',
+      '}',
+      '',
+      'declare namespace React {',
+      '  interface HTMLAttributes<T> {',
+      `    '${attribute}'?: StarfallSuggestedToken;`,
+      '  }',
+      '}',
+      '',
+      'declare namespace JSX {',
+      '  interface HTMLAttributes {',
+      `    '${attribute}'?: StarfallSuggestedToken;`,
+      '  }',
+      '}',
+      '',
+      'declare namespace svelteHTML {',
+      '  interface HTMLProps {',
+      `    '${attribute}'?: StarfallSuggestedToken;`,
+      '  }',
+      '}'
+    );
+  }
+
+  return {
+    dts: `${dtsLines.join('\n')}\n`,
+    schema,
+    completionItems,
+  };
+}
+
+export interface StarfallExplainedToken {
+  token: string;
+  layer:
+    | 'sf.templates'
+    | 'sf.slots'
+    | 'sf.variants'
+    | 'sf.utilities'
+    | 'sf.states'
+    | 'sf.overrides'
+    | 'marker'
+    | 'unknown';
+  detail: string;
+  suggestion?: string;
+}
+
+/**
+ * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
+ * template inheritance chain, or CSS declarations each token resolves to.
+ */
+export function explainStarfall(
+  attrValue: string,
+  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+): StarfallExplainedToken[] {
+  const typegen =
+    typeof sourceOrTypegen === 'string' || Array.isArray(sourceOrTypegen)
+      ? generateStarfallTypes(sourceOrTypegen)
+      : sourceOrTypegen;
+
+  const tokens = tokenizeAttributeValue(attrValue).flatMap(expandGroupedTokens);
+  if (tokens.length === 0) return [];
+
+  const templateMap = new Map<string, TemplateSchemaEntry>();
+  const variantOwners = new Map<string, string[]>();
+  const slotOwners = new Map<string, string[]>();
+
+  for (const entry of typegen.schema) {
+    templateMap.set(entry.name, entry);
+    for (const v of entry.variants) {
+      const list = variantOwners.get(v) ?? [];
+      list.push(entry.name);
+      variantOwners.set(v, list);
+    }
+    for (const s of entry.slots) {
+      const list = slotOwners.get(s) ?? [];
+      list.push(entry.name);
+      slotOwners.set(s, list);
+    }
+  }
+
+  const candidatePool = [
+    ...templateMap.keys(),
+    ...variantOwners.keys(),
+    ...slotOwners.keys(),
+    ...KNOWN_UTILITY_EXAMPLES,
+  ];
+
+  const results: StarfallExplainedToken[] = [];
+
+  for (const tok of tokens) {
+    if (!tok || tok === '|') continue;
+
+    if (tok === 'group' || tok === 'peer') {
+      results.push({
+        token: tok,
+        layer: 'marker',
+        detail: `Relational ${tok} state marker`,
+      });
+      continue;
+    }
+
+    const tpl = templateMap.get(tok);
+    if (tpl) {
+      results.push({
+        token: tok,
+        layer: 'sf.templates',
+        detail: tpl.extends ? `@template (extends ${tpl.extends})` : '@template',
+      });
+      continue;
+    }
+
+    const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+    if (callMatch && templateMap.has(callMatch[1])) {
+      const base = templateMap.get(callMatch[1])!;
+      results.push({
+        token: tok,
+        layer: 'sf.templates',
+        detail: base.extends
+          ? `Parameterized @template (extends ${base.extends})`
+          : 'Parameterized @template',
+      });
+      continue;
+    }
+
+    if (slotOwners.has(tok)) {
+      results.push({
+        token: tok,
+        layer: 'sf.slots',
+        detail: `Donut-scoped @slot (${slotOwners.get(tok)!.join(', ')})`,
+      });
+      continue;
+    }
+
+    if (variantOwners.has(tok)) {
+      results.push({
+        token: tok,
+        layer: 'sf.variants',
+        detail: `@variant (${variantOwners.get(tok)!.join(', ')})`,
+      });
+      continue;
+    }
+
+    if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*:.+$/.test(tok)) {
+      const colonIdx = tok.indexOf(':');
+      const key = tok.slice(1, colonIdx);
+      const val = tok.slice(colonIdx + 1);
+      results.push({
+        token: tok,
+        layer: 'sf.utilities',
+        detail: `${tokenToCssVarName(key)}: ${val}`,
+      });
+      continue;
+    }
+
+    const util = resolveUtilityToken(tok);
+    if (util) {
+      const declSummary =
+        util.declarations.length > 0
+          ? util.declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
+          : 'Child combinator rule';
+      results.push({
+        token: tok,
+        layer: `sf.${util.layer}`,
+        detail: declSummary,
+      });
+      continue;
+    }
+
+    // Standard semantic HTML slot names starting with `@` (e.g. `@header`, `@summary`)
+    if (/^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(tok) && typegen.schema.length === 0) {
+      results.push({
+        token: tok,
+        layer: 'sf.slots',
+        detail: 'Single-attribute @slot token',
+      });
+      continue;
+    }
+
+    const schemaPool = [
+      ...templateMap.keys(),
+      ...variantOwners.keys(),
+      ...slotOwners.keys(),
+    ];
+    const best =
+      (tok.includes(':')
+        ? suggestUtilityFix(tok) ?? suggestClosest(tok, candidatePool)
+        : suggestClosest(tok, schemaPool) ??
+          suggestUtilityFix(tok) ??
+          suggestClosest(tok, KNOWN_UTILITY_EXAMPLES)) ?? undefined;
+    results.push({
+      token: tok,
+      layer: 'unknown',
+      suggestion: best,
+      detail: best ? `Unknown token "${tok}". Did you mean "${best}"?` : `Unknown token "${tok}".`,
+    });
+  }
+
+  return results;
+}
+
+export interface StarfallFixResult {
+  /** Repaired `data-sf` attribute string (identical to input when no fixes apply). */
+  fixed: string;
+  /** Applied token replacements in source order. */
+  replacements: Array<{ from: string; to: string }>;
+  /** Remaining unknown tokens that had no unambiguous suggestion. */
+  unresolved: string[];
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function candidateGroupedPrefixes(a: string, b: string): string[] {
+  const prefixes: string[] = [];
+  let acc = '';
+  let restA = a;
+  let restB = b;
+  while (true) {
+    const colonA = restA.indexOf(':');
+    const colonB = restB.indexOf(':');
+    if (colonA <= 0 || colonA !== colonB) break;
+    const headA = restA.slice(0, colonA + 1);
+    const headB = restB.slice(0, colonB + 1);
+    if (headA !== headB) break;
+    acc += headA;
+    prefixes.push(acc);
+    restA = restA.slice(colonA + 1);
+    restB = restB.slice(colonB + 1);
+  }
+  return prefixes;
+}
+
+/**
+ * Automatically repairs typo tokens inside a `data-sf` attribute string using
+ * context-aware `explainStarfall` suggestions while preserving `|` dividers,
+ * whitespace, and grouped modifier parentheses like `hover:(lfit padd:6)`.
+ */
+export function fixStarfallAttribute(
+  attrValue: string,
+  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+): StarfallFixResult {
+  const explained = explainStarfall(attrValue, sourceOrTypegen);
+  let fixed = attrValue;
+  const replacements: Array<{ from: string; to: string }> = [];
+  const unresolved: string[] = [];
+
+  for (const item of explained) {
+    if (item.layer !== 'unknown') continue;
+    if (!item.suggestion) {
+      unresolved.push(item.token);
+      continue;
+    }
+
+    const directRe = new RegExp(
+      `(^|[\\s(|,])${escapeRegExp(item.token)}(?=$|[\\s)|,])`
+    );
+    if (directRe.test(fixed)) {
+      fixed = fixed.replace(directRe, (_m, p1: string) => `${p1}${item.suggestion}`);
+      replacements.push({ from: item.token, to: item.suggestion });
+      continue;
+    }
+
+    // Handle typos nested inside grouped modifiers e.g. `hover:(lfit bg:primry/20)` or `@md:(hover:(lfit))`
+    let matchedGrouped = false;
+    for (const modPrefix of candidateGroupedPrefixes(item.token, item.suggestion)) {
+      const bareFrom = item.token.slice(modPrefix.length);
+      const bareTo = item.suggestion.slice(modPrefix.length);
+      const groupedRe = new RegExp(
+        `(^|[\\s(|,])${escapeRegExp(bareFrom)}(?=$|[\\s)|,])`
+      );
+      if (groupedRe.test(fixed)) {
+        fixed = fixed.replace(groupedRe, (_m, p1: string) => `${p1}${bareTo}`);
+        replacements.push({ from: item.token, to: item.suggestion });
+        matchedGrouped = true;
+        break;
+      }
+    }
+    if (matchedGrouped) continue;
+
+    unresolved.push(item.token);
+  }
+
+  return { fixed, replacements, unresolved };
+}
+
+/**
+ * Validates a single `data-sf` attribute string against a generated Starfall schema
+ * and built-in utilities, returning Levenshtein "Did you mean?" warnings for typos.
+ */
+export function validateStarfallAttribute(
+  attrValue: string,
+  typegen: StarfallTypegenResult
+): StarfallDiagnostic[] {
+  return explainStarfall(attrValue, typegen)
+    .filter((item) => item.layer === 'unknown')
+    .map((item) => ({ level: 'warning', message: item.detail }));
+}

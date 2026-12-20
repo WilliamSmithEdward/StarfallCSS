@@ -1,4 +1,11 @@
-export type SfDictionary = Record<string, boolean | string | number | null | undefined>;
+export type SfDictionaryValue =
+  | boolean
+  | string
+  | number
+  | ReadonlyArray<string | false | null | undefined>
+  | null
+  | undefined;
+export type SfDictionary = Record<string, SfDictionaryValue>;
 export type SfInput =
   | string
   | number
@@ -15,6 +22,8 @@ export interface SfSpringOptions {
   damping?: number;
   /** Settlement threshold. Defaults to 0.05. */
   precision?: number;
+  /** Optional fixed decimal places (e.g. `1` formats `503` as `'503.0'` to prevent readout width jitter). */
+  decimals?: number;
   /** Optional unit suffixes per key, e.g. `{ $rx: 'deg', $mx: 'px' }`. */
   units?: Record<string, string>;
   /** Target attribute name. Defaults to 'data-sf'. */
@@ -43,6 +52,8 @@ export interface SfPointerOptions {
   stiffness?: number;
   /** Spring damping. Defaults to 18. */
   damping?: number;
+  /** Fixed decimal places for formatted coordinates/angles. Defaults to 1 (tenths place). */
+  decimals?: number;
   /** Target attribute name. Defaults to 'data-sf'. */
   attribute?: string;
   /** Callback fired on each spring frame. */
@@ -73,8 +84,53 @@ export interface SfScrollController {
   destroy(): void;
 }
 
-function formatSfPair(key: string, val: string | number): string {
-  return `${key}:${String(val).trim().replace(/\s+/g, '_')}`;
+function splitSfTokens(value: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let depth = 0;
+
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === '(' || ch === '[') {
+      depth++;
+      current += ch;
+      continue;
+    }
+    if (ch === ')' || ch === ']') {
+      depth = Math.max(0, depth - 1);
+      current += ch;
+      continue;
+    }
+    if (depth === 0 && /\s/.test(ch)) {
+      const trimmed = current.trim();
+      if (trimmed) tokens.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+
+  const trailing = current.trim();
+  if (trailing) tokens.push(trailing);
+  return tokens;
+}
+
+function formatSfPair(
+  key: string,
+  val: string | number | ReadonlyArray<string | false | null | undefined>
+): string | null {
+  if (Array.isArray(val)) {
+    const active = val
+      .map((v) => (typeof v === 'string' ? v.trim() : ''))
+      .filter(Boolean);
+    return active.length > 0 ? `${key}:(${active.join(' ')})` : null;
+  }
+  const str = String(val).trim();
+  if (!str) return null;
+  if (str.startsWith('(') && str.endsWith(')')) {
+    return `${key}:${str.replace(/\s+/g, ' ')}`;
+  }
+  return `${key}:${str.replace(/\s+/g, '_')}`;
 }
 
 function sfJoin(...inputs: SfInput[]): string {
@@ -111,7 +167,8 @@ function sfJoin(...inputs: SfInput[]): string {
         if (val === true) {
           out.push(key);
         } else {
-          out.push(formatSfPair(key, val));
+          const formatted = formatSfPair(key, val);
+          if (formatted) out.push(formatted);
         }
       }
     }
@@ -133,17 +190,23 @@ function sfVars(vars: Record<string, string | number | null | undefined>): strin
   for (const [rawKey, val] of Object.entries(vars)) {
     if (val === null || val === undefined || val === '') continue;
     const key = rawKey.startsWith('$') || rawKey.startsWith('--') ? rawKey : `$${rawKey}`;
-    parts.push(formatSfPair(key, val));
+    const pair = formatSfPair(key, val);
+    if (pair) parts.push(pair);
   }
   return parts.join(' ');
+}
+
+function toSfCssVar(rawKey: string): string {
+  const trimmed = rawKey.trim();
+  if (trimmed.startsWith('--')) return trimmed;
+  const clean = trimmed.replace(/^\$/, '');
+  return `--sf-${clean.replace(/(\d)\.(\d)/g, '$1_$2').replace(/\./g, '-')}`;
 }
 
 function syncInlineCustomProperty(el: Element, key: string, value: string | null): void {
   if (typeof HTMLElement === 'undefined' || !(el instanceof HTMLElement)) return;
   if (!key.startsWith('$') && !key.startsWith('--')) return;
-  const cssVar = key.startsWith('--')
-    ? key
-    : `--sf-${key.slice(1).replace(/\./g, '-')}`;
+  const cssVar = toSfCssVar(key);
   if (value === null) {
     el.style.removeProperty(cssVar);
   } else {
@@ -162,33 +225,51 @@ function sfSet(
   attribute: string = 'data-sf'
 ): string {
   const current = el.getAttribute(attribute) ?? '';
-  const tokens = current
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
+  const tokens = splitSfTokens(current);
 
   for (const [key, val] of Object.entries(updates)) {
     if (typeof val === 'boolean' || val === null || val === undefined || val === '') {
+      const keyParts = splitSfTokens(key).filter((t) => t !== '|');
+      if (keyParts.length > 1) {
+        for (const part of keyParts) {
+          const pIdx = tokens.indexOf(part);
+          if (val === true) {
+            if (pIdx === -1) tokens.push(part);
+          } else if (pIdx !== -1) {
+            tokens.splice(pIdx, 1);
+          }
+        }
+        continue;
+      }
+
+      const singleKey = keyParts[0] ?? key;
       const idx = tokens.findIndex(
-        (t) => t === key || t.startsWith(`${key}:`)
+        (t) => t === singleKey || t.startsWith(`${singleKey}:`)
       );
       if (val === true) {
-        if (idx === -1) tokens.push(key);
-        else tokens[idx] = key;
+        if (idx === -1) tokens.push(singleKey);
+        else tokens[idx] = singleKey;
       } else {
         if (idx !== -1) tokens.splice(idx, 1);
-        syncInlineCustomProperty(el, key, null);
+        syncInlineCustomProperty(el, singleKey, null);
       }
     } else {
       const formatted = formatSfPair(key, val);
       const prefix = `${key}:`;
       const idx = tokens.findIndex((t) => t === key || t.startsWith(prefix));
-      if (idx === -1) {
-        tokens.push(formatted);
+      if (!formatted) {
+        if (idx !== -1) tokens.splice(idx, 1);
+        syncInlineCustomProperty(el, key, null);
       } else {
-        tokens[idx] = formatted;
+        if (idx === -1) {
+          tokens.push(formatted);
+        } else {
+          tokens[idx] = formatted;
+        }
+        if (!Array.isArray(val)) {
+          syncInlineCustomProperty(el, key, String(val));
+        }
       }
-      syncInlineCustomProperty(el, key, String(val));
     }
   }
 
@@ -198,8 +279,8 @@ function sfSet(
 }
 
 /**
- * Toggles a single flag or variant token on an element's `data-sf` attribute,
- * returning `true` if the token is now present and `false` otherwise.
+ * Toggles a single flag, grouped modifier, or space-separated token list on an element's
+ * `data-sf` attribute, returning `true` if active and `false` otherwise.
  */
 function sfToggle(
   el: Element,
@@ -208,19 +289,27 @@ function sfToggle(
   attribute: string = 'data-sf'
 ): boolean {
   const current = el.getAttribute(attribute) ?? '';
-  const tokens = current
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const exists = tokens.includes(token);
-  const shouldHave = force !== undefined ? force : !exists;
+  const tokens = splitSfTokens(current);
+  const targets = splitSfTokens(token).filter((t) => t !== '|');
+  if (targets.length === 0) return false;
 
-  if (shouldHave && !exists) {
-    tokens.push(token);
-    el.setAttribute(attribute, tokens.join(' '));
-  } else if (!shouldHave && exists) {
-    const filtered = tokens.filter((t) => t !== token);
-    el.setAttribute(attribute, filtered.join(' '));
+  const allExist = targets.every((t) => tokens.includes(t));
+  const shouldHave = force !== undefined ? force : !allExist;
+
+  if (shouldHave) {
+    let changed = false;
+    for (const t of targets) {
+      if (!tokens.includes(t)) {
+        tokens.push(t);
+        changed = true;
+      }
+    }
+    if (changed) el.setAttribute(attribute, tokens.join(' '));
+  } else {
+    const filtered = tokens.filter((t) => !targets.includes(t));
+    if (filtered.length !== tokens.length) {
+      el.setAttribute(attribute, filtered.join(' '));
+    }
   }
 
   return shouldHave;
@@ -279,6 +368,8 @@ function sfSpring<T extends Record<string, number>>(
   let stiffness = options.stiffness ?? 190;
   let damping = options.damping ?? 20;
   const precision = options.precision ?? 0.05;
+  const decimals = options.decimals;
+  const roundFactor = 10 ** (decimals ?? 1);
   const units = options.units ?? {};
   const attribute = options.attribute ?? 'data-sf';
 
@@ -295,8 +386,10 @@ function sfSpring<T extends Record<string, number>>(
   const commitToDom = () => {
     const formatted: Record<string, string> = {};
     for (const k of keys) {
-      const rounded = Math.round(current[k] * 10) / 10;
-      formatted[k] = `${rounded}${units[k] ?? ''}`;
+      const rounded = Math.round(current[k] * roundFactor) / roundFactor;
+      const safeNum = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+      const numStr = decimals !== undefined ? safeNum.toFixed(decimals) : String(safeNum);
+      formatted[k] = `${numStr}${units[k] ?? ''}`;
     }
     const nextAttr = sfSet(el, formatted, attribute);
     options.onUpdate?.(formatted, nextAttr);
@@ -415,6 +508,7 @@ function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerContro
   const spring = sfSpring(el, initial, {
     stiffness: options.stiffness ?? 165,
     damping: options.damping ?? 18,
+    decimals: options.decimals ?? 1,
     units,
     attribute,
     onUpdate: options.onUpdate,
@@ -574,6 +668,469 @@ function sfMorph(
   return Promise.resolve();
 }
 
+export type SfVariantEntry = Record<string, string> | readonly string[] | boolean | string;
+
+export type SfVariantMap = Record<string, SfVariantEntry>;
+
+export type SfResolveVariantProp<E extends SfVariantEntry> = E extends readonly (infer Item extends string)[]
+  ? Item
+  : E extends boolean | string
+    ? boolean
+    : E extends Record<string, string>
+      ? 'true' extends keyof E
+        ? 'false' extends keyof E
+          ? boolean | Extract<keyof E, string>
+          : boolean | Exclude<Extract<keyof E, string>, 'true'>
+        : Extract<keyof E, string>
+      : never;
+
+export type SfInferVariants<V extends SfVariantMap> = {
+  [K in keyof V]?: SfResolveVariantProp<V[K]> | null | undefined;
+};
+
+export interface SfCompoundRule<V extends SfVariantMap> {
+  when: Partial<SfInferVariants<V>>;
+  apply: string;
+}
+
+export interface SfRecipeConfig<V extends SfVariantMap> {
+  variants?: V;
+  defaults?: Partial<SfInferVariants<V>>;
+  compound?: Array<SfCompoundRule<V>>;
+}
+
+export interface SfRecipeFn<V extends SfVariantMap> {
+  (props?: SfInferVariants<V>, ...overrides: SfInput[]): string;
+  readonly base: string;
+  readonly config: SfRecipeConfig<V>;
+}
+
+/** Extracts the strongly-typed variant props object from an `sf.create(...)` component recipe. */
+export type SfVariantProps<R> = R extends SfRecipeFn<infer V> ? SfInferVariants<V> : never;
+
+/**
+ * Type-safe component variant recipe factory that replaces `cva` + `clsx` + `tailwind-merge`.
+ * Supports concise array (`tone: ['primary', 'danger']`), boolean (`pill: true`), and
+ * token-string (`elevated: 'shadow:lg hover:lift'`) shorthands alongside key-to-token object maps.
+ * Caller overrides appended as extra arguments automatically win via Starfall's native `@layer` ladder.
+ */
+function sfCreate<const V extends SfVariantMap = Record<string, never>>(
+  base: string,
+  config: SfRecipeConfig<V> = {}
+): SfRecipeFn<V> {
+  const variants = (config.variants ?? {}) as V;
+  const defaults = (config.defaults ?? {}) as Partial<SfInferVariants<V>>;
+  const compound = config.compound ?? [];
+
+  const fn = (props?: SfInferVariants<V>, ...overrides: SfInput[]): string => {
+    const resolvedProps: Record<string, unknown> = {
+      ...defaults,
+    };
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v !== undefined && v !== null) {
+          resolvedProps[k] = v;
+        }
+      }
+    }
+
+    const segments: string[] = [];
+    if (base.trim()) segments.push(base.trim());
+
+    for (const [variantKey, entry] of Object.entries(variants)) {
+      const rawChoice = resolvedProps[variantKey];
+      if (rawChoice === undefined || rawChoice === null) continue;
+
+      if (Array.isArray(entry)) {
+        const strChoice = String(rawChoice).trim();
+        if (strChoice && entry.includes(strChoice)) {
+          segments.push(strChoice);
+        }
+      } else if (typeof entry === 'boolean') {
+        if (entry && rawChoice === true && variantKey.trim()) {
+          segments.push(variantKey.trim());
+        }
+      } else if (typeof entry === 'string') {
+        if (rawChoice === true && entry.trim()) {
+          segments.push(entry.trim());
+        }
+      } else if (typeof entry === 'object' && entry !== null) {
+        const mapped = (entry as Record<string, string>)[String(rawChoice)];
+        if (mapped && mapped.trim()) {
+          segments.push(mapped.trim());
+        }
+      }
+    }
+
+    for (const rule of compound) {
+      const matchesAll = Object.entries(rule.when).every(
+        ([k, expected]) => resolvedProps[k] === expected
+      );
+      if (matchesAll && rule.apply.trim()) {
+        segments.push(rule.apply.trim());
+      }
+    }
+
+    const overrideStr = sfJoin(...overrides);
+    if (overrideStr) {
+      return segments.length > 0 ? `${segments.join(' ')} | ${overrideStr}` : overrideStr;
+    }
+    return segments.join(' ');
+  };
+
+  return Object.assign(fn, { base, config });
+}
+
+export interface SfThemeInput {
+  [key: string]: string | number | SfThemeInput | null | undefined;
+}
+
+export interface SfThemeOptions {
+  /** Element to apply CSS custom properties onto. Defaults to `document.documentElement`. */
+  target?: HTMLElement;
+  /** Optional `data-theme` mode ('dark' | 'light') to set on the target element. */
+  mode?: 'dark' | 'light';
+  /** Optional opt-in to auto-derive WCAG AA `color.brand` & `color.on-brand` from `color.primary`. Defaults to false (use `sf.brand()` for 1-line seed derivation). */
+  autoBrand?: boolean;
+}
+
+export interface SfBrandOptions extends SfThemeOptions {
+  /** Optional `$color.secondary` seed hex (auto-adjusted for foreground contrast when provided). */
+  secondary?: string;
+}
+
+export interface SfThemeHandle {
+  applied: Record<string, string>;
+  reset(): void;
+}
+
+export type SfRgbTuple = [number, number, number];
+
+export function parseHexRgb(hex: string): SfRgbTuple | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function rgbToHex([r, g, b]: SfRgbTuple): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r), clamp(g), clamp(b)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function relativeLuminance([r, g, b]: SfRgbTuple): number {
+  const chan = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
+}
+
+export function wcagContrastRatio(a: SfRgbTuple, b: SfRgbTuple): number {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+export function ensureWcagContrast(
+  fg: SfRgbTuple,
+  bg: SfRgbTuple,
+  minRatio: number,
+  preferLighter: boolean
+): string {
+  if (wcagContrastRatio(fg, bg) >= minRatio) return rgbToHex(fg);
+  const pole: SfRgbTuple = preferLighter ? [255, 255, 255] : [0, 0, 0];
+  let lo = 0;
+  let hi = 1;
+  let best = pole;
+  for (let step = 0; step < 14; step++) {
+    const mid = (lo + hi) / 2;
+    const candidate: SfRgbTuple = [
+      fg[0] + (pole[0] - fg[0]) * mid,
+      fg[1] + (pole[1] - fg[1]) * mid,
+      fg[2] + (pole[2] - fg[2]) * mid,
+    ];
+    if (wcagContrastRatio(candidate, bg) >= minRatio) {
+      best = candidate;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return rgbToHex(best);
+}
+
+/**
+ * Derives WCAG 2.1 AA-compliant foreground `primary`, solid button `brand`, and `onBrand` tokens
+ * from a single brand seed color against either Light or Dark surfaces.
+ */
+export function deriveAccessibleBrandTokens(
+  seedColor: string,
+  surfaceHex: string,
+  mode: 'light' | 'dark',
+  adjustPrimaryForSurface: boolean = true
+): { primary: string; brand: string; onBrand: string } {
+  const seedRgb = parseHexRgb(seedColor);
+  // Default fallback surfaces use surface-2 (brightest dark card / darkest light card) so >= 4.7:1 holds across bg, surface, and surface-2!
+  const surfRgb =
+    parseHexRgb(surfaceHex) ?? (mode === 'dark' ? [20, 30, 54] : [233, 239, 250]);
+
+  if (!seedRgb) {
+    return {
+      primary: seedColor,
+      brand: `color-mix(in oklab, ${seedColor}, black 28%)`,
+      onBrand: '#f8fafc',
+    };
+  }
+
+  const primary = adjustPrimaryForSurface
+    ? ensureWcagContrast(seedRgb, surfRgb, 4.7, mode === 'dark')
+    : rgbToHex(seedRgb);
+
+  const lightInk: SfRgbTuple = [248, 250, 252];
+  const brand = ensureWcagContrast(seedRgb, lightInk, 4.85, false);
+
+  return {
+    primary,
+    brand,
+    onBrand: rgbToHex(lightInk),
+  };
+}
+
+function detectActiveThemeMode(
+  target: HTMLElement | null,
+  explicitMode?: 'dark' | 'light'
+): 'dark' | 'light' {
+  if (explicitMode) return explicitMode;
+  const attr =
+    target?.getAttribute('data-theme') ??
+    target?.closest?.('[data-theme]')?.getAttribute('data-theme') ??
+    (typeof document !== 'undefined'
+      ? document.documentElement.getAttribute('data-theme')
+      : null);
+  if (attr === 'light') return 'light';
+  if (attr === 'dark') return 'dark';
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+function readReferenceSurfaceHex(target: HTMLElement | null, mode: 'dark' | 'light'): string {
+  if (
+    target &&
+    typeof Element !== 'undefined' &&
+    target instanceof Element &&
+    typeof getComputedStyle === 'function'
+  ) {
+    try {
+      const s2 = getComputedStyle(target).getPropertyValue('--sf-color-surface-2').trim();
+      if (parseHexRgb(s2)) return s2;
+    } catch {
+      // Fallback to canonical default surface-2 reference
+    }
+  }
+  return mode === 'dark' ? '#141e36' : '#e9effa';
+}
+
+function flattenThemeTokens(
+  obj: SfThemeInput,
+  prefix: string = '',
+  out: Record<string, string | null> = {}
+): Record<string, string | null> {
+  for (const [rawKey, val] of Object.entries(obj)) {
+    const cleanKey = rawKey.replace(/^\$/, '');
+    if (val && typeof val === 'object') {
+      flattenThemeTokens(val, prefix ? `${prefix}.${cleanKey}` : cleanKey, out);
+      continue;
+    }
+    const fullPath = prefix ? `${prefix}.${cleanKey}` : cleanKey;
+    const cssVar = toSfCssVar(fullPath);
+    out[cssVar] = val === null || val === undefined || val === '' ? null : String(val);
+  }
+  return out;
+}
+
+/**
+ * Applies flat (`'color.primary'`) or nested (`{ color: { primary: '#34d399' } }`) Starfall design tokens
+ * live onto `:root` (or any scoped DOM container), returning a one-call `.reset()` handle.
+ */
+function sfTheme(tokens: SfThemeInput, options: SfThemeOptions = {}): SfThemeHandle {
+  const target =
+    options.target ??
+    (typeof document !== 'undefined' ? document.documentElement : null);
+  const prevMode = target?.getAttribute('data-theme') ?? null;
+  const flat = flattenThemeTokens(tokens);
+
+  // Optional opt-in WCAG AA solid brand + foreground derivation when `autoBrand: true`
+  if (
+    options.autoBrand === true &&
+    flat['--sf-color-primary'] &&
+    parseHexRgb(flat['--sf-color-primary']) &&
+    !('--sf-color-brand' in flat)
+  ) {
+    const activeMode = detectActiveThemeMode(target, options.mode);
+    const refSurface = readReferenceSurfaceHex(target, activeMode);
+    const derived = deriveAccessibleBrandTokens(
+      flat['--sf-color-primary'],
+      refSurface,
+      activeMode,
+      true
+    );
+    flat['--sf-color-primary'] = derived.primary;
+    flat['--sf-color-brand'] = derived.brand;
+    if (!('--sf-color-on-brand' in flat)) {
+      flat['--sf-color-on-brand'] = derived.onBrand;
+    }
+  }
+
+  const prevValues: Record<string, string> = {};
+  const applied: Record<string, string> = {};
+
+  if (target) {
+    if (options.mode) {
+      target.setAttribute('data-theme', options.mode);
+    }
+    for (const [cssVar, nextVal] of Object.entries(flat)) {
+      prevValues[cssVar] = target.style.getPropertyValue(cssVar);
+      if (nextVal === null) {
+        target.style.removeProperty(cssVar);
+      } else {
+        target.style.setProperty(cssVar, nextVal);
+        applied[cssVar] = nextVal;
+      }
+    }
+  } else {
+    for (const [cssVar, nextVal] of Object.entries(flat)) {
+      if (nextVal !== null) applied[cssVar] = nextVal;
+    }
+  }
+
+  return {
+    applied,
+    reset() {
+      if (!target) return;
+      if (options.mode) {
+        if (prevMode === null) target.removeAttribute('data-theme');
+        else target.setAttribute('data-theme', prevMode);
+      }
+      for (const [cssVar, oldVal] of Object.entries(prevValues)) {
+        if (oldVal) target.style.setProperty(cssVar, oldVal);
+        else target.style.removeProperty(cssVar);
+      }
+    },
+  };
+}
+
+/**
+ * One-line WCAG 2.1 AA live brand & accent palette applicator.
+ * Pass 1 or 2 seed hex colors (`sf.brand('#34d399', '#38bdf8')`) and Starfall automatically derives
+ * accessible foreground `primary`, `accent`, solid button `brand`, and `on-brand` tokens for the
+ * active Light or Dark surface, returning a `.reset()` handle.
+ */
+function sfBrand(
+  primaryHex: string,
+  accentHex?: string | SfBrandOptions,
+  maybeOptions?: SfBrandOptions
+): SfThemeHandle {
+  const accent = typeof accentHex === 'string' ? accentHex : undefined;
+  const opts: SfBrandOptions =
+    (typeof accentHex === 'object' && accentHex !== null ? accentHex : maybeOptions) ?? {};
+
+  const target =
+    opts.target ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  const mode = detectActiveThemeMode(target, opts.mode);
+  const refSurface = readReferenceSurfaceHex(target, mode);
+  const surfRgb: SfRgbTuple =
+    parseHexRgb(refSurface) ?? (mode === 'dark' ? [20, 30, 54] : [233, 239, 250]);
+
+  const derived = deriveAccessibleBrandTokens(primaryHex, refSurface, mode, true);
+  const colorPatch: Record<string, string> = {
+    primary: derived.primary,
+    brand: derived.brand,
+    'on-brand': derived.onBrand,
+  };
+
+  if (accent) {
+    const accRgb = parseHexRgb(accent);
+    colorPatch.accent = accRgb
+      ? ensureWcagContrast(accRgb, surfRgb, 4.7, mode === 'dark')
+      : accent;
+  }
+
+  if (opts.secondary) {
+    const secRgb = parseHexRgb(opts.secondary);
+    colorPatch.secondary = secRgb
+      ? ensureWcagContrast(secRgb, surfRgb, 4.7, mode === 'dark')
+      : opts.secondary;
+  }
+
+  return sfTheme({ color: colorPatch }, { ...opts, autoBrand: false });
+}
+export interface SfStaggerOptions {
+  /** Delay increment per element in milliseconds. Defaults to 60. */
+  stepMs?: number;
+  /** Starting delay in milliseconds. Defaults to 0. */
+  initialMs?: number;
+  /** Target attribute name. Defaults to 'data-sf'. */
+  attribute?: string;
+}
+
+/**
+ * Choreographs a list of elements (or CSS selector) with staggered entrance tokens and delays.
+ */
+function sfStagger(
+  elementsOrSelector: string | Iterable<Element> | ArrayLike<Element>,
+  tokens: string,
+  options: SfStaggerOptions = {}
+): Element[] {
+  const stepMs = options.stepMs ?? 60;
+  const initialMs = options.initialMs ?? 0;
+  const attribute = options.attribute ?? 'data-sf';
+
+  const list: Element[] =
+    typeof elementsOrSelector === 'string'
+      ? typeof document !== 'undefined'
+        ? Array.from(document.querySelectorAll(elementsOrSelector))
+        : []
+      : Array.from(elementsOrSelector);
+
+  const flagUpdates: SfDictionary = {};
+  for (const tok of splitSfTokens(tokens)) {
+    if (tok === '|') continue;
+    const colon = tok.indexOf(':');
+    const paren = tok.indexOf('(');
+    if (colon > 0 && (paren === -1 || colon < paren)) {
+      flagUpdates[tok.slice(0, colon)] = tok.slice(colon + 1);
+    } else {
+      flagUpdates[tok] = true;
+    }
+  }
+
+  list.forEach((el, idx) => {
+    const delayMs = initialMs + idx * stepMs;
+    sfSet(el, { ...flagUpdates, delay: `${delayMs}ms` }, attribute);
+  });
+
+  return list;
+}
+
 export interface SfHelper {
   (...inputs: SfInput[]): string;
   vars: typeof sfVars;
@@ -584,6 +1141,10 @@ export interface SfHelper {
   pointer: typeof sfPointer;
   scroll: typeof sfScroll;
   morph: typeof sfMorph;
+  create: typeof sfCreate;
+  theme: typeof sfTheme;
+  brand: typeof sfBrand;
+  stagger: typeof sfStagger;
 }
 
 export const sf: SfHelper = Object.assign(sfJoin, {
@@ -595,4 +1156,8 @@ export const sf: SfHelper = Object.assign(sfJoin, {
   pointer: sfPointer,
   scroll: sfScroll,
   morph: sfMorph,
+  create: sfCreate,
+  theme: sfTheme,
+  brand: sfBrand,
+  stagger: sfStagger,
 });

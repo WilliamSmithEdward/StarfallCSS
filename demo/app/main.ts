@@ -1,123 +1,55 @@
 import { sf } from '../../src/helper/sf.js';
+import { explainStarfall, generateStarfallTypes } from '../../src/index.js';
 import '../styles/starfall-site.sf.css';
+import siteSfRaw from '../styles/starfall-site.sf.css?raw';
 import { mountCheatSheet } from './cheatsheet.js';
 import { mountCommandPalette, type PaletteCommand } from './command-palette.js';
+import { mountCompoundLab } from './compound-lab.js';
 import { mountDynamicLab } from './dynamic-lab.js';
 import { mountFrameworkHub } from './frameworks.js';
-import { highlightStarfallCode } from './highlight.js';
+import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { mountPlayground } from './playground.js';
 import { SHOWDOWN_APPROACHES } from './presets.js';
 import { mountRefactorizer } from './refactorizer.js';
 import { mountStarfield, type StarfieldController } from './starfield.js';
 import { mountThemeStudio } from './theme-studio.js';
+import { mountTutorial } from './tutorial.js';
 import { mountCascadeVisualizer } from './visualizer.js';
 
 export interface SiteMood {
   id: string;
   label: string;
   swatch: string;
-  dark: { primary: string; brand: string; onBrand: string; accent: string; secondary: string };
-  light: { primary: string; brand: string; onBrand: string; accent: string; secondary: string };
+  accent: string;
+  secondary: string;
 }
 
 export const SITE_MOODS: SiteMood[] = [
-  {
-    id: 'indigo',
-    label: 'Cosmic Indigo',
-    swatch: '#8f98fb',
-    dark: {
-      primary: '#8f98fb',
-      brand: '#3f36b8',
-      onBrand: '#eef2ff',
-      accent: '#2ad6ee',
-      secondary: '#c084fc',
-    },
-    light: {
-      primary: '#3f34c2',
-      brand: '#3f34c2',
-      onBrand: '#eef2ff',
-      accent: '#0c637d',
-      secondary: '#6624cc',
-    },
-  },
-  {
-    id: 'emerald',
-    label: 'Emerald Aurora',
-    swatch: '#34d399',
-    dark: {
-      primary: '#34d399',
-      brand: '#06664b',
-      onBrand: '#ecfdf5',
-      accent: '#38bdf8',
-      secondary: '#8f98fb',
-    },
-    light: {
-      primary: '#066a4e',
-      brand: '#06664b',
-      onBrand: '#ecfdf5',
-      accent: '#036094',
-      secondary: '#3f34c2',
-    },
-  },
-  {
-    id: 'sakura',
-    label: 'Cyber Sakura',
-    swatch: '#f472b6',
-    dark: {
-      primary: '#f472b6',
-      brand: '#a31b5a',
-      onBrand: '#fdf2f8',
-      accent: '#c084fc',
-      secondary: '#2ad6ee',
-    },
-    light: {
-      primary: '#ad1657',
-      brand: '#a31b5a',
-      onBrand: '#fdf2f8',
-      accent: '#6f1eb8',
-      secondary: '#0c637d',
-    },
-  },
-  {
-    id: 'solar',
-    label: 'Solar Gold',
-    swatch: '#fbbf24',
-    dark: {
-      primary: '#fbbf24',
-      brand: '#8c4d05',
-      onBrand: '#fffbeb',
-      accent: '#fb7185',
-      secondary: '#f97316',
-    },
-    light: {
-      primary: '#944305',
-      brand: '#8c4d05',
-      onBrand: '#fffbeb',
-      accent: '#ab1036',
-      secondary: '#a83808',
-    },
-  },
+  { id: 'indigo', label: 'Cosmic Indigo', swatch: '#8f98fb', accent: '#2ad6ee', secondary: '#c084fc' },
+  { id: 'emerald', label: 'Emerald Aurora', swatch: '#34d399', accent: '#38bdf8', secondary: '#8f98fb' },
+  { id: 'sakura', label: 'Cyber Sakura', swatch: '#f472b6', accent: '#c084fc', secondary: '#2ad6ee' },
+  { id: 'solar', label: 'Solar Gold', swatch: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
 ];
 
 const HERO_MORPH_RECIPES: Array<{ label: string; attr: string; layers: string }> = [
   {
     label: 'Starlight CTA',
-    attr: 'btn primary lg | hover:lift animate:pop',
+    attr: sf('btn primary lg | hover:lift animate:pop'),
     layers: 'sf.templates -> sf.variants -> sf.states',
   },
   {
     label: 'Frosted Glass Pill',
-    attr: 'morph-glass lg | pill px:8 hover:lift animate:pop',
+    attr: sf('morph-glass lg | pill px:8 hover:lift animate:pop'),
     layers: 'extends btn -> sf.utilities (pill px:8)',
   },
   {
     label: 'Aurora Gradient',
-    attr: 'morph-aurora lg | radius:2xl px:8 hover:lift animate:pop',
+    attr: sf('morph-aurora lg | radius:2xl px:8 hover:lift animate:pop'),
     layers: 'extends btn -> oklab 3-stop gradient',
   },
   {
     label: 'Cyber Brutalist',
-    attr: 'morph-cyber lg | !radius:none uppercase tracking:wider animate:pop',
+    attr: sf('morph-cyber lg | !radius:none uppercase tracking:wider hover:lift animate:pop'),
     layers: 'extends btn -> sf.overrides (!radius:none)',
   },
 ];
@@ -128,13 +60,11 @@ function showCopyToast(label: string): void {
   if (!toast || !toastText) return;
 
   toastText.textContent = `Copied ${label} to clipboard`;
-  toast.style.opacity = '1';
-  toast.style.transform = 'translateY(0)';
+  toast.setAttribute('data-open', 'true');
 
   window.clearTimeout((toast as unknown as { _timer?: number })._timer);
   (toast as unknown as { _timer?: number })._timer = window.setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(12px)';
+    toast.removeAttribute('data-open');
   }, 2000);
 }
 
@@ -161,16 +91,14 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
   const htmlEl = document.documentElement;
   let activeMood = SITE_MOODS[0];
 
-  // 1. Site Mood Switcher
+  // 1. Site Mood Switcher (1-line WCAG 2.1 AA live derivation via sf.brand!)
   const moodStrip = document.getElementById('hero-mood-strip');
   const applyMoodTokens = () => {
-    const isLight = htmlEl.getAttribute('data-theme') === 'light';
-    const palette = isLight ? activeMood.light : activeMood.dark;
-    htmlEl.style.setProperty('--sf-color-primary', palette.primary);
-    htmlEl.style.setProperty('--sf-color-brand', palette.brand);
-    htmlEl.style.setProperty('--sf-color-on-brand', palette.onBrand);
-    htmlEl.style.setProperty('--sf-color-accent', palette.accent);
-    htmlEl.style.setProperty('--sf-color-secondary', palette.secondary);
+    const mode = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    sf.brand(activeMood.swatch, activeMood.accent, {
+      mode,
+      secondary: activeMood.secondary,
+    });
   };
 
   const setMoodById = (id: string) => {
@@ -224,6 +152,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
   }
 
   // 3. Hero Single-Element Instant Morph Machine
+  const morphPanel = document.getElementById('hero-morph-panel');
   const morphTarget = document.getElementById('hero-morph-target');
   const morphRecipesEl = document.getElementById('hero-morph-recipes');
   const morphLayersEl = document.getElementById('hero-morph-layers');
@@ -271,7 +200,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
 
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     window.setInterval(() => {
-      if (userTouchedMorph) return;
+      if (userTouchedMorph || morphPanel?.matches(':hover')) return;
       activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
       renderMorphRecipes();
     }, 3400);
@@ -296,7 +225,6 @@ function mountShowdown(container: HTMLElement): void {
       <div id="sd-tabs" data-sf="row wrap gap:2" role="tablist" aria-label="CSS architecture comparison"></div>
 
       <div data-sf="grid cols:1 @lg:cols:12 gap:5">
-        <!-- Metrics & Verdict -->
         <div data-sf="glass-panel | justify:between @lg:span:5">
           <div data-sf="col gap:3">
             <div data-sf="row between center">
@@ -325,10 +253,9 @@ function mountShowdown(container: HTMLElement): void {
             </div>
           </div>
 
-          <!-- Live Override Test -->
           <div data-sf="col gap:2.5 p:3.5 radius:xl bg:surface-2 border">
             <div data-sf="row between center gap:2">
-              <span data-sf="text:xs font:bold">Live @layer Override Check</span>
+              <span data-sf="text:xs font:bold">Live @layer Precedence Demo</span>
               <button id="sd-toggle-px" type="button" data-sf="btn xs accent">
                 Toggle | px:10
               </button>
@@ -344,13 +271,12 @@ function mountShowdown(container: HTMLElement): void {
           </div>
         </div>
 
-        <!-- Code Window -->
         <div data-sf="code-window | @lg:span:7">
           <header>
             <span id="sd-lang"></span>
             <button id="sd-copy" type="button" data-sf="btn xs ghost">Copy</button>
           </header>
-          <pre id="sd-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto [min-height:290px] text:#c7d3e6"></pre>
+          <pre id="sd-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:290px text:#c7d3e6"></pre>
         </div>
       </div>
     </div>
@@ -472,14 +398,36 @@ function bootstrap(): void {
   const showdownRoot = document.getElementById('showdown-root');
   if (showdownRoot) mountShowdown(showdownRoot);
 
-  const refactorRoot = document.getElementById('refactor-root');
-  const refactorCtrl = refactorRoot
-    ? mountRefactorizer(refactorRoot, (t, l) => void copyToClipboard(t, l))
-    : null;
-
   const playgroundRoot = document.getElementById('playground-root');
   const pgCtrl = playgroundRoot
     ? mountPlayground(playgroundRoot, (t, l) => void copyToClipboard(t, l))
+    : null;
+
+  const refactorRoot = document.getElementById('refactor-root');
+  const refactorCtrl = refactorRoot
+    ? mountRefactorizer(
+        refactorRoot,
+        (t, l) => void copyToClipboard(t, l),
+        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
+      )
+    : null;
+
+  const tutorialRoot = document.getElementById('tutorial-root');
+  const tutorialCtrl = tutorialRoot
+    ? mountTutorial(
+        tutorialRoot,
+        (t, l) => void copyToClipboard(t, l),
+        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
+      )
+    : null;
+
+  const compoundRoot = document.getElementById('compound-lab-root');
+  const compoundCtrl = compoundRoot
+    ? mountCompoundLab(
+        compoundRoot,
+        (t, l) => void copyToClipboard(t, l),
+        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
+      )
     : null;
 
   const dynamicLabRoot = document.getElementById('dynamic-lab-root');
@@ -516,7 +464,9 @@ function bootstrap(): void {
     }
     heroCtrl.applyMoodForTheme();
     refactorCtrl?.syncTheme(nextTheme);
+    tutorialCtrl?.syncTheme(nextTheme);
     pgCtrl?.syncTheme(nextTheme);
+    compoundCtrl?.syncTheme(nextTheme);
     dynCtrl?.syncTheme(nextTheme);
     vizCtrl?.syncTheme(nextTheme);
     studioCtrl?.syncTheme(nextTheme);
@@ -528,18 +478,96 @@ function bootstrap(): void {
   };
   themeToggleBtn?.addEventListener('click', flipTheme);
 
-  // X-Ray data-sf Inspector Toggle
+  // X-Ray data-sf Inspector Toggle + Live Unclipped @layer Breakdown HUD
   const xrayBtn = document.getElementById('site-xray-toggle');
+  const siteSchema = generateStarfallTypes(siteSfRaw);
+
+  const xrayHud = document.createElement('aside');
+  xrayHud.id = 'sf-xray-hud';
+  xrayHud.setAttribute('aria-live', 'polite');
+  xrayHud.setAttribute(
+    'data-sf',
+    'code-window | fixed bottom:5 left:5 z:50 hidden w:full max-w:md shadow:xl'
+  );
+  xrayHud.innerHTML = `
+    <header>
+      <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:#38d9f0">X-Ray @layer Inspector</span>
+      <span data-sf="mono text:xs text:#93a5c2">Hover any element (ESC to exit)</span>
+    </header>
+    <div id="sf-xray-body" data-sf="col gap:2 p:3.5 text:xs">
+      <span data-sf="text:#93a5c2">Move your cursor over any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
+    </div>
+  `;
+  document.body.appendChild(xrayHud);
+
+  const xrayTagEl = xrayHud.querySelector<HTMLElement>('#sf-xray-tag')!;
+  const xrayBodyEl = xrayHud.querySelector<HTMLElement>('#sf-xray-body')!;
+
   const flipXray = () => {
     const isOn = htmlEl.getAttribute('data-xray') === 'on';
     const next = isOn ? 'off' : 'on';
     htmlEl.setAttribute('data-xray', next);
+    sf.set(xrayHud, { hidden: next === 'off' });
     if (xrayBtn) {
       xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
       xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray';
     }
   };
   xrayBtn?.addEventListener('click', flipXray);
+
+  document.addEventListener('mouseover', (e) => {
+    if (htmlEl.getAttribute('data-xray') !== 'on') return;
+    const target = (e.target as Element | null)?.closest?.('[data-sf]');
+    if (!target || target === xrayHud || xrayHud.contains(target)) return;
+    const rawAttr = target.getAttribute('data-sf') ?? '';
+    const explained = explainStarfall(rawAttr, siteSchema);
+    xrayTagEl.textContent = `<${target.tagName.toLowerCase()}>`;
+
+    const groupedByLayer = new Map<string, string[]>();
+    for (const item of explained) {
+      const list = groupedByLayer.get(item.layer) ?? [];
+      list.push(item.token);
+      groupedByLayer.set(item.layer, list);
+    }
+
+    const layerRows = [...groupedByLayer.entries()]
+      .map(
+        ([layer, toks]) => `
+          <div data-sf="hstack between gap:2 py:0.5">
+            <span data-sf="badge primary | mono !px:2 !py:0.5">${escapeHtml(layer)}</span>
+            <code data-sf="mono text:xs text:#d5dfef truncate">${escapeHtml(toks.join(' '))}</code>
+          </div>
+        `
+      )
+      .join('');
+
+    xrayBodyEl.innerHTML = `
+      <code data-sf="p:2 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#38d9f0 truncate">data-sf="${escapeHtml(rawAttr)}"</code>
+      <div data-sf="col gap:1">${layerRows}</div>
+      <span data-sf="text:xs text:#93a5c2">Click element to copy recipe</span>
+    `;
+  });
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (htmlEl.getAttribute('data-xray') !== 'on') return;
+      const el = e.target as Element | null;
+      if (!el || el.closest('#site-xray-toggle') || el.closest('#sf-xray-hud')) return;
+      const sfTarget = el.closest('[data-sf]');
+      if (sfTarget && sfTarget !== document.body) {
+        const attrVal = sfTarget.getAttribute('data-sf') ?? '';
+        void copyToClipboard(`data-sf="${attrVal}"`, `<${sfTarget.tagName.toLowerCase()}> data-sf`);
+      }
+    },
+    true
+  );
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && htmlEl.getAttribute('data-xray') === 'on') {
+      flipXray();
+    }
+  });
 
   // Hero install snippet copy
   const heroCopyBtn = document.getElementById('hero-copy-install');
@@ -554,6 +582,14 @@ function bootstrap(): void {
 
   const commands: PaletteCommand[] = [
     {
+      id: 'nav-tut',
+      group: 'Navigate',
+      title: 'Start 8-Chapter Zero-to-Master Tutorial',
+      subtitle: '#tutorial (step-by-step interactive walkthrough + Tutorial.md)',
+      badge: 'Learn',
+      run: () => jumpTo('#tutorial'),
+    },
+    {
       id: 'nav-rf',
       group: 'Navigate',
       title: 'Jump to Tailwind-to-Starfall Refactorizer',
@@ -565,9 +601,25 @@ function bootstrap(): void {
       id: 'nav-pg',
       group: 'Navigate',
       title: 'Jump to Live Starfall Studio Playground',
-      subtitle: '#playground (7 presets + Shadow-DOM compiler)',
+      subtitle: '#playground (10 presets + Share Link + Shadow-DOM compiler)',
       badge: 'Jump',
       run: () => jumpTo('#playground'),
+    },
+    {
+      id: 'nav-cl',
+      group: 'Navigate',
+      title: 'Jump to Compound @slot & Typegen .d.ts Lab',
+      subtitle: '#compound-lab (single-attribute @slots, variant slots, IDE autocomplete)',
+      badge: 'Jump',
+      run: () => jumpTo('#compound-lab'),
+    },
+    {
+      id: 'nav-arch',
+      group: 'Navigate',
+      title: 'Jump to Adoption Ladder & 0 KB vs. 2 KB Boundary',
+      subtitle: '#architecture (progressive learning curve & static CSS boundary)',
+      badge: 'Jump',
+      run: () => jumpTo('#architecture'),
     },
     {
       id: 'nav-dyn',
@@ -614,7 +666,7 @@ function bootstrap(): void {
         id: `mood-${m.id}`,
         group: 'Theme & Tools',
         title: `Switch Site Mood: ${m.label}`,
-        subtitle: `Primary ${m.dark.primary} / Accent ${m.dark.accent}`,
+        subtitle: `1-line sf.brand('${m.swatch}', '${m.accent}')`,
         badge: 'Mood',
         run: () => heroCtrl.setMoodById(m.id),
       })
@@ -670,6 +722,66 @@ function bootstrap(): void {
         void copyToClipboard(
           'const ui = sf.state(el, { glass: true, $pct: "75%" });',
           'sf.state() snippet'
+        ),
+    },
+    {
+      id: 'copy-create',
+      group: 'Copy Syntax',
+      title: 'Copy sf.create() Type-Safe Variant Recipe (Replaces cva)',
+      subtitle: "const btn = sf.create('ui-btn', { variants: { tone: ['primary', 'danger'], pill: true } })",
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          "const btn = sf.create('ui-btn', {\n  variants: { tone: ['primary', 'outline', 'danger'], size: ['sm', 'lg'], pill: true },\n  defaults: { tone: 'primary', size: 'sm' },\n});",
+          'sf.create() recipe'
+        ),
+    },
+    {
+      id: 'copy-grouped',
+      group: 'Copy Syntax',
+      title: 'Copy Grouped State & Responsive Modifiers',
+      subtitle: 'data-sf="ui-card | @md:(hstack between pad:8) hover:(lift border:primary/60)"',
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          'data-sf="ui-card | @md:(hstack between pad:8) hover:(lift border:primary/60)"',
+          'grouped modifier attribute'
+        ),
+    },
+    {
+      id: 'copy-theme',
+      group: 'Copy Syntax',
+      title: 'Copy 1-Line sf.brand() Accessible Live Brand Switcher',
+      subtitle: "sf.brand('#34d399', '#38bdf8')",
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          "const brand = sf.brand('#34d399', '#38bdf8');",
+          'sf.brand() snippet'
+        ),
+    },
+    {
+      id: 'copy-dts',
+      group: 'Copy Syntax',
+      title: 'Copy Vite .d.ts TypeScript Autocomplete Config',
+      subtitle: "starfallVite({ dts: 'src/starfall-env.d.ts' })",
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          "starfallVite({ templates: ['src/styles/app.sf.css'], dts: 'src/starfall-env.d.ts' })",
+          'starfallVite dts config'
+        ),
+    },
+    {
+      id: 'copy-fluid',
+      group: 'Copy Syntax',
+      title: 'Copy Fluid clamp() Typography Pipe Filter',
+      subtitle: 'font-size: $text.base | fluid($text.3xl);',
+      badge: 'Copy',
+      run: () =>
+        void copyToClipboard(
+          'font-size: $text.base | fluid($text.3xl);',
+          'fluid() pipe-filter expression'
         ),
     },
     {
