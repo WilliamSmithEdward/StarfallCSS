@@ -1093,23 +1093,40 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     }
   };
 
+  let resizeRafId = 0;
+  const onResize = () => {
+    if (resizeRafId) return;
+    resizeRafId = window.requestAnimationFrame(() => {
+      resizeRafId = 0;
+      resize();
+    });
+  };
+
+  const showerTimers: number[] = [];
+
   resize();
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', onResize, { passive: true });
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
-  rafId = window.requestAnimationFrame(drawFrame);
+  if (!document.hidden) {
+    rafId = window.requestAnimationFrame(drawFrame);
+  }
 
   return {
     triggerShower(count = 5) {
       if (reducedMotion) return;
       for (let i = 0; i < count; i++) {
-        window.setTimeout(() => spawnMeteor(false), i * 135);
+        const id = window.setTimeout(() => spawnMeteor(false), i * 135);
+        showerTimers.push(id);
       }
     },
     destroy() {
       window.cancelAnimationFrame(rafId);
+      if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
+      for (const id of showerTimers) window.clearTimeout(id);
+      showerTimers.length = 0;
       themeObserver.disconnect();
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     },

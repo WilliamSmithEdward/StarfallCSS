@@ -466,4 +466,15 @@ describe('Inline Utility Resolver', () => {
     expect(quotedContent).toBe('"($color.primary | notafilter)"');
     expect(diagnostics).toHaveLength(0);
   });
+
+  it('converts post-prefix ! important modifiers and negative margins/positions/z-index in fromTailwind', () => {
+    const res = fromTailwind('md:!p-8 hover:!bg-red-500 -mt-2 -mx-4 -top-2 -z-10');
+    expect(res.unmapped).toEqual([]);
+    expect(res.attribute).toContain('!@md:pad:8');
+    expect(res.attribute).toContain('!hover:bg:danger');
+    expect(res.attribute).toContain('-mt:2');
+    expect(res.attribute).toContain('-mx:4');
+    expect(res.attribute).toContain('-top:2');
+    expect(res.attribute).toContain('-z:10');
+  });
 });
