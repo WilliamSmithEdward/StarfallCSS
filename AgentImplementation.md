@@ -400,7 +400,31 @@ const tpl = tailwindToTemplate('header-bar', 'flex items-center justify-between 
 
 ---
 
-## 8. Mandatory Agent Verification Loop & Anti-Patterns
+## 8. Mobile, Tablet & iOS Safari Engineering Rules
+
+When building responsive apps or demo pages with StarfallCSS, apply these rules by default to prevent horizontal scroll, tablet card bleeds, and iOS Safari glitches:
+
+1. **Prevent CSS Grid Track Blowouts:** CSS Grid items default to `min-width: auto`, allowing long `<code>` strings or scrollable tab bars to push a grid column wider than `390px`. Always guard grid children and card/code containers:
+   ```css
+   html, body {
+     overflow-x: clip;
+     overscroll-behavior-x: none;
+     scroll-padding-top: 72px;
+   }
+   [data-sf*="grid"] > * { min-width: 0; }
+   ```
+   Give custom card/panel templates `min-width: 0; max-width: 100%;` and wrap flex header rows (`row wrap between center gap:2`) on code windows and cards.
+2. **Make Badges Shrinkable Inside Narrow Headers:** `ui-badge` ships with `nowrap-text shrink:0`. When placing a badge next to a heading inside a card, use `row wrap @sm:nowrap between center gap:2 min-w:0` on the header row and add `!shrink:1 min-w:0 max-w:full truncate` on the badge (and keep dynamic badge labels uniform in length so cycling states never shifts card height).
+3. **Avoid 3-Column Button Cards at `@md` (`768px`):** On iPad Portrait (`768px`), `@md:cols:3` narrows each card to ~`210px`, causing action buttons and controls to bleed past card borders. Use `cols:1 @lg:cols:3` (or `cols:1 @md:cols:2 @lg:cols:3`) for control-heavy cards.
+4. **Compact Mobile Top Navigation (`< 640px`):** Hide decorative version pills (`hidden @sm:inline-row`) and desktop shortcut keycaps (`hidden @sm:inline-block`) below `@sm`, and use `px:3 @md:px:6` on the header container so primary actions fit inside `360px` to `390px` phones without clipping.
+5. **iOS Safari Fixed Headers & Full-Viewport Canvases:**
+   - Prefer `fixed top:0 left:0 right:0` + `transform: translateZ(0)` (paired with matching `padding-top` on the main shell and `scroll-padding-top` on `html`) over `sticky top:0` so the top bar stays locked during iOS rubber-band overscroll.
+   - Use `height: 100vh; height: 100lvh;` on full-viewport fixed backgrounds/canvases and ignore same-width vertical-only `resize` events (`< 160px` delta) so collapsing the iOS address bar never clears or flickers `<canvas>` buffers.
+6. **Touch-Friendly Springs (`sf.pointer()`):** Never put `touch-action: none` on large hero cards (it traps vertical page scrolling on iOS). `sf.pointer()` automatically listens to `pointerdown` and ignores synthetic touch `pointerleave`, so tapping anywhere on mobile smoothly launches the spring aurora without fighting scroll.
+
+---
+
+## 9. Mandatory Agent Verification Loop & Anti-Patterns
 
 ### Verification Loop
 
@@ -427,7 +451,7 @@ npx tsc --noEmit
 
 ---
 
-## 9. Copy-Paste Drop-In Block for Downstream `AGENTS.md` / `CLAUDE.md`
+## 10. Copy-Paste Drop-In Block for Downstream `AGENTS.md` / `CLAUDE.md`
 
 When installing StarfallCSS into an application repository, append the block below to that repository's `AGENTS.md` or `CLAUDE.md`:
 
@@ -439,5 +463,6 @@ When installing StarfallCSS into an application repository, append the block bel
 - Group repeated modifiers cleanly (`@md:(hstack between pad:6)`, `hover:(lift border:primary/50)`), and use 2-token oklab inline gradients (`from:primary/20 to:accent/10`) when needed.
 - Use `sf()`, `sf.create()`, `sf.brand(primaryHex, accentHex?)`, `sf.dialog()`, `sf.toast()`, and `sf.tooltip()` from `starfallcss/helper` for conditional props, typed component recipes, WCAG AA live brand switching, and overlays (use `tip-accent` on `ui-tooltip` to avoid colliding with `ui-btn accent`).
 - Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips.
+- Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
 - Always run `npx starfall check` after editing `.sf.css` or `data-sf` attributes to catch typos before finishing.
 ```

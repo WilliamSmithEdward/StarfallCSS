@@ -22,7 +22,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch1-first-60s',
     shortLabel: '1. First 60s',
     title: 'Your First 60 Seconds: One Attribute, Zero Setup',
-    badge: 'Chapter 1 of 9',
+    badge: 'Chapter 1 of 10',
     summary:
       'Every element in StarfallCSS is styled through a single valid HTML5 data-sf attribute. Import the built-in starfall:ui starter kit (or drop one CDN script tag) and use optional | pipe dividers to keep layout and state tweaks scannable.',
     takeaways: [
@@ -51,7 +51,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch2-templates-layers',
     shortLabel: '2. @template & @layer',
     title: 'Reusable @templates & Guaranteed @layer Overrides',
-    badge: 'Chapter 2 of 9',
+    badge: 'Chapter 2 of 10',
     summary:
       'When a pattern repeats, promote it into a parameterized @template with named @block sections. Because Starfall compiles into 8 native CSS @layer tiers (sf.templates < sf.utilities < sf.states < sf.overrides), inline tweaks always win without tailwind-merge.',
     takeaways: [
@@ -88,7 +88,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch3-twig-inheritance',
     shortLabel: '3. Twig Inheritance',
     title: 'Twig-Style Inheritance: extends, @block, @parent; & @use',
-    badge: 'Chapter 3 of 9',
+    badge: 'Chapter 3 of 10',
     summary:
       'Extend any template and override only the @block you want to customize. Call @parent; inside a block to keep inherited rules and layer new declarations on top, or omit @parent; to replace that block cleanly without touching layout or focus rings.',
     takeaways: [
@@ -141,7 +141,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch4-variants-states',
     shortLabel: '4. Variants & States',
     title: 'Scoped @variants, @default, Compound a + b & Zero-JS States',
-    badge: 'Chapter 4 of 9',
+    badge: 'Chapter 4 of 10',
     summary:
       'Define template-scoped @variants, zero-JS compound @variant outline + primary blocks, and @default fallbacks. Pair them with native HTML5, ARIA, and relational :has() / peer-* states so interactive UI runs with 0 bytes of JavaScript.',
     takeaways: [
@@ -201,7 +201,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch5-compound-slots',
     shortLabel: '5. Compound @slots',
     title: 'Multi-Part Compound Shells with Donut-Scoped @slots',
-    badge: 'Chapter 5 of 9',
+    badge: 'Chapter 5 of 10',
     summary:
       'Style multi-part components from one parent template using @slot. Starfall emits native CSS @scope (parent) to (parent) rules so styles never leak into nested components, and parent @variants or @states can restyle inner @slots directly.',
     takeaways: [
@@ -254,7 +254,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch6-theme-pipes',
     shortLabel: '6. @theme & Pipes',
     title: '1-Line WCAG @theme & Oklab / Fluid Pipe Filters (|)',
-    badge: 'Chapter 6 of 9',
+    badge: 'Chapter 6 of 10',
     summary:
       'Set a single brand hex in @theme and Starfall auto-derives WCAG 2.1 AA Light and Dark foreground (primary) and solid fill (brand + on-brand) tokens. Pipe any token through oklab color-mix, elevation, and viewport-fluid clamp() filters.',
     takeaways: [
@@ -300,7 +300,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch7-reactive-sf',
     shortLabel: '7. @vars & sf()',
     title: 'Reactive @vars, Typed sf.create() Recipes & 120fps Springs',
-    badge: 'Chapter 7 of 9',
+    badge: 'Chapter 7 of 10',
     summary:
       'Declare reactive @vars inside templates and drive them straight from HTML ($value:82%) or via starfallcss/helper (~1 KB, 0 deps): sf() dictionary shorthands, sf.create() typed variant recipes (replacing cva + tailwind-merge), and sf.pointer() / sf.spring().',
     takeaways: [
@@ -342,7 +342,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch8-modals-overlays',
     shortLabel: '8. Modals, Toasts & Tips',
     title: 'Modals, Toasts & Tooltips: ui-dialog, ui-toast & ui-tooltip',
-    badge: 'Chapter 8 of 9',
+    badge: 'Chapter 8 of 10',
     summary:
       'Ship complete overlay UX with zero third-party UI libraries: ui-dialog (sm/lg/xl/full/drawer/sheet/glass/danger + sf.dialog()), ui-toast (sf.toast() & sf.toast.promise() with pause-on-hover and Undo actions), and ui-tooltip (0 KB hover/focus tooltips plus sf.tooltip() event popups).',
     takeaways: [
@@ -430,7 +430,7 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
     id: 'ch9-production-cli',
     shortLabel: '9. Production & CLI',
     title: 'Multi-File @import, .d.ts Autocomplete, CLI & Tailwind Migration',
-    badge: 'Chapter 9 of 9',
+    badge: 'Chapter 9 of 10',
     summary:
       'Split design systems across partial .sf.css files with @import, generate starfall-env.d.ts for JSX IDE autocomplete, lint templates and HTML attributes in CI with npx starfall check, and batch-migrate Tailwind folders with npx starfall migrate.',
     takeaways: [
@@ -465,6 +465,42 @@ export const TUTORIAL_CHAPTERS: TutorialChapter[] = [
   </table>
 </div>`,
   },
+  {
+    num: 10,
+    id: 'ch10-mobile-ios',
+    shortLabel: '10. Mobile & iOS',
+    title: 'Mobile, Tablet & iOS Safari Ergonomics',
+    badge: 'Chapter 10 of 10',
+    summary:
+      'Keep mobile and tablet layouts overflow-free with min-w:0 grid guards, shrinkable header badges (!shrink:1 max-w:full truncate), @lg:cols:3 for button-heavy cards, fixed iOS headers (instead of sticky overscroll bounce), 100lvh canvases, and touch-tap sf.pointer() springs.',
+    takeaways: [
+      'Guard grid children with min-w:0 and add !shrink:1 min-w:0 max-w:full truncate on long card-header badges.',
+      'Prefer cols:1 @lg:cols:3 for button-heavy cards and hide version/Ctrl+K pills below @sm on phones.',
+      'Use fixed top:0 (with shell padding-top) and 100lvh on iOS Safari; sf.pointer() handles touch taps natively.',
+    ],
+    sfSource: `@import "starfall:ui";
+
+@template mobile-safe-card extends ui-card {
+  min-width: 0;
+  max-width: 100%;
+}`,
+    htmlSource: `<div data-sf="col gap:3 p:4 min-w:0">
+  <div data-sf="mobile-safe-card | gap:3">
+    <div data-sf="row wrap @sm:nowrap between center gap:2 min-w:0">
+      <strong data-sf="text:xs uppercase tracking:wider text:primary shrink:0">Mobile-Safe Header</strong>
+      <code data-sf="ui-badge accent | mono !shrink:1 min-w:0 max-w:full truncate">extends ui-card -&gt; min-w:0</code>
+    </div>
+    <p data-sf="m:0 text:xs text:muted leading:relaxed">
+      No horizontal viewport blowout on 390px iPhone, no button bleeds on 768px iPad, and touch-tap friendly sf.pointer() springs.
+    </p>
+    <div data-sf="row wrap gap:2">
+      <span data-sf="ui-badge primary">overflow-x: clip</span>
+      <span data-sf="ui-badge success">100lvh canvas</span>
+      <span data-sf="ui-badge | hidden @sm:inline-row">@sm+ only pill</span>
+    </div>
+  </div>
+</div>`,
+  },
 ];
 
 export function mountTutorial(
@@ -495,7 +531,7 @@ export function mountTutorial(
               style="z-index:0;background:color-mix(in oklab, var(--sf-color-primary) 17%, transparent);border:1px solid color-mix(in oklab, var(--sf-color-primary) 46%, transparent);box-shadow:0 0 18px -4px color-mix(in oklab, var(--sf-color-primary) 34%, transparent);transition:transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), height 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;"
             ></div>
           </div>
-          <span id="tut-progress-label" data-sf="mono text:xs font:bold text:primary shrink:0 tabular-nums">1 / 9 (11%)</span>
+          <span id="tut-progress-label" data-sf="mono text:xs font:bold text:primary shrink:0 tabular-nums">1 / 10 (10%)</span>
         </div>
         <div id="tut-progress-bar" data-sf="ui-progress sm">
           <div data-sf="@bar"></div>
