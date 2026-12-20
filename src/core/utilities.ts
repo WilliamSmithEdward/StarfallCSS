@@ -104,6 +104,8 @@ function buildStaggerRules(): Array<{ suffix: string; declarations: Array<[strin
   return rules;
 }
 
+const STAGGER_RULES = buildStaggerRules();
+
 const NAMED_COLORS = new Set([
   'primary',
   'brand',
@@ -765,7 +767,7 @@ export function resolveCoreUtility(
     case 'stagger':
       return {
         declarations: [['--sf-stagger', '65ms']],
-        extraSelectorRules: buildStaggerRules(),
+        extraSelectorRules: STAGGER_RULES,
       };
     case 'border':
       return { declarations: [['border', '1px solid var(--sf-color-border)']] };
@@ -1028,7 +1030,7 @@ export function resolveCoreUtility(
       const step = /^\d+$/.test(val) ? `${val}ms` : val;
       return {
         declarations: [['--sf-stagger', step]],
-        extraSelectorRules: buildStaggerRules(),
+        extraSelectorRules: STAGGER_RULES,
       };
     }
     case 'span':
@@ -1603,7 +1605,7 @@ export function resolveCoreUtility(
     case 'left':
       return { declarations: [[key, resolveSpaceValue(val)]] };
     case 'z':
-      return { declarations: [['z-index', val]] };
+      return /^(?:auto|-?\d+)$/.test(val) ? { declarations: [['z-index', val]] } : null;
     default:
       return null;
   }
@@ -1638,6 +1640,9 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
   let themeScope: 'dark' | 'light' | undefined;
   let groupState: string | undefined;
   let peerState: string | undefined;
+
+  const appendQuery = (prev: string | undefined, next: string) =>
+    prev ? `${prev} and ${next}` : next;
 
   // Ignore single-attribute slot role tokens like `@item`, `@label`, `@chevron`
   if (/^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(token)) {
@@ -1692,31 +1697,31 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
           continue;
         }
         if (mod === 'print') {
-          mediaQuery = 'print';
+          mediaQuery = appendQuery(mediaQuery, 'print');
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
         }
         if (mod === 'motion-safe') {
-          mediaQuery = '(prefers-reduced-motion: no-preference)';
+          mediaQuery = appendQuery(mediaQuery, '(prefers-reduced-motion: no-preference)');
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
         }
         if (mod === 'motion-reduce') {
-          mediaQuery = '(prefers-reduced-motion: reduce)';
+          mediaQuery = appendQuery(mediaQuery, '(prefers-reduced-motion: reduce)');
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
         }
         if (DEFAULT_BREAKPOINTS[mod]) {
-          mediaQuery = `(min-width: ${DEFAULT_BREAKPOINTS[mod]})`;
+          mediaQuery = appendQuery(mediaQuery, `(min-width: ${DEFAULT_BREAKPOINTS[mod]})`);
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
         }
         if (DEFAULT_CONTAINERS[mod]) {
-          containerQuery = `(min-width: ${DEFAULT_CONTAINERS[mod]})`;
+          containerQuery = appendQuery(containerQuery, `(min-width: ${DEFAULT_CONTAINERS[mod]})`);
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
@@ -1812,6 +1817,10 @@ const KNOWN_MODIFIERS = [
   'peer-focus',
 ];
 
+const KNOWN_MODIFIER_SET = new Set(KNOWN_MODIFIERS);
+const KNOWN_UTILITY_KEY_SET = new Set(KNOWN_UTILITY_KEYS);
+const SINGLE_WORD_UTILITIES = KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':'));
+
 const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   bg: [...NAMED_COLORS, 'transparent', 'current'],
   text: [
@@ -1866,7 +1875,7 @@ export function suggestUtilityFix(rawToken: string): string | null {
   }
 
   const isKnownModifier = (mod: string): boolean => {
-    if (KNOWN_MODIFIERS.includes(mod)) return true;
+    if (KNOWN_MODIFIER_SET.has(mod)) return true;
     if (mod.startsWith('not-') && resolveStateSelector(mod)) return true;
     if (mod.startsWith('group-') && resolveStateSelector(mod.slice(6))) return true;
     if (mod.startsWith('peer-') && resolveStateSelector(mod.slice(5))) return true;
@@ -1897,7 +1906,7 @@ export function suggestUtilityFix(rawToken: string): string | null {
     const key = rem.slice(0, colonIdx);
     const val = rem.slice(colonIdx + 1);
 
-    if (!KNOWN_UTILITY_KEYS.includes(key)) {
+    if (!KNOWN_UTILITY_KEY_SET.has(key)) {
       const fixedKey = suggestClosest(key, KNOWN_UTILITY_KEYS, 2);
       if (fixedKey) {
         const cand = `${prefixAcc}${fixedKey}:${val}`;
@@ -1914,8 +1923,7 @@ export function suggestUtilityFix(rawToken: string): string | null {
       }
     }
   } else {
-    const singleWords = KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':'));
-    const fixedWord = suggestClosest(rem, singleWords, 2);
+    const fixedWord = suggestClosest(rem, SINGLE_WORD_UTILITIES, 2);
     if (fixedWord) {
       const cand = `${prefixAcc}${fixedWord}`;
       if (resolveUtilityToken(cand)) return cand;

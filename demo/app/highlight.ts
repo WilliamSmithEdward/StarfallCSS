@@ -10,7 +10,7 @@ export function escapeHtml(raw: string): string {
 }
 
 const TOKEN_REGEX =
-  /(\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*|&lt;!--[\s\S]*?--&gt;|\{#[\s\S]*?#\})|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(@[a-zA-Z_-]+|\bextends\b)|(\$[a-zA-Z_][a-zA-Z0-9_.-]*|--sf-[a-zA-Z0-9_-]+)|(\|\s*[a-zA-Z_][a-zA-Z0-9_-]*(?=\s*\())|\b(data-sf|sf)\b/g;
+  /(\/\*[\s\S]*?\*\/|(?<![:(])\/\/[^\n]*|&lt;!--[\s\S]*?--&gt;|\{#[\s\S]*?#\})|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(@[a-zA-Z_-]+|\bextends\b)|(\$[a-zA-Z_][a-zA-Z0-9_.-]*|--sf-[a-zA-Z0-9_-]+)|(\|\s*[a-zA-Z_][a-zA-Z0-9_-]*(?=\s*\())|\b(data-sf|sf)\b/g;
 
 /**
  * Single-pass syntax highlighter for Starfall `.sf.css`, compiled `@layer` CSS,
