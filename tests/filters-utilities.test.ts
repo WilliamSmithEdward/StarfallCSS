@@ -152,7 +152,7 @@ describe('Inline Utility Resolver', () => {
 
     const compiled = compileStarfall(sfCss, { content: [html] });
     expect(compiled.diagnostics).toHaveLength(0);
-    expect(compiled.layers.templates).toContain('repeat(auto-fit, minmax(200px, 1fr))');
+    expect(compiled.layers.templates).toContain('repeat(auto-fit, minmax(min(100%, 200px), 1fr))');
     expect(compiled.layers.templates).toContain('--sf-stagger: 75ms;');
     expect(compiled.layers.templates).toContain('> :nth-child(2)');
     expect(compiled.layers.templates).toContain('[data-sf~="ui-accordion"]');
@@ -509,5 +509,28 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('duration:abc')).toBeNull();
     expect(resolveUtilityToken('line-clamp:abc')).toBeNull();
     expect(resolveUtilityToken('isolation:bogus')).toBeNull();
+  });
+
+  it('guards auto-grid against mobile overflow and strictly validates flex/grid alignment utilities', () => {
+    expect(resolveUtilityToken('auto-grid')?.declarations).toContainEqual([
+      'grid-template-columns',
+      'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+    ]);
+    expect(resolveUtilityToken('auto-grid:260px')?.declarations).toContainEqual([
+      'grid-template-columns',
+      'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+    ]);
+
+    expect(resolveUtilityToken('justify:betwen')).toBeNull();
+    expect(suggestUtilityFix('justify:betwen')).toBe('justify:between');
+    expect(resolveUtilityToken('items:centr')).toBeNull();
+    expect(suggestUtilityFix('items:centr')).toBe('items:center');
+    expect(resolveUtilityToken('fit:covr')).toBeNull();
+    expect(suggestUtilityFix('fit:covr')).toBe('fit:cover');
+    expect(resolveUtilityToken('order:abc')).toBeNull();
+    expect(resolveUtilityToken('span:abc')).toBeNull();
+    expect(resolveUtilityToken('grow:abc')).toBeNull();
+    expect(resolveUtilityToken('self:auto')?.declarations).toEqual([['align-self', 'auto']]);
+    expect(resolveUtilityToken('self:baseline')?.declarations).toEqual([['align-self', 'baseline']]);
   });
 });

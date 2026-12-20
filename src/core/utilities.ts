@@ -505,6 +505,40 @@ const GRADIENT_DIR_MAP: Record<string, string> = {
   'to-br': 'to bottom right',
   'to-bl': 'to bottom left',
 };
+const ITEMS_MAP: Record<string, string> = {
+  start: 'flex-start',
+  end: 'flex-end',
+  center: 'center',
+  stretch: 'stretch',
+  baseline: 'baseline',
+};
+const JUSTIFY_MAP: Record<string, string> = {
+  start: 'flex-start',
+  end: 'flex-end',
+  center: 'center',
+  between: 'space-between',
+  around: 'space-around',
+  evenly: 'space-evenly',
+  stretch: 'stretch',
+};
+const CONTENT_MAP: Record<string, string> = {
+  start: 'flex-start',
+  end: 'flex-end',
+  center: 'center',
+  between: 'space-between',
+  around: 'space-around',
+  evenly: 'space-evenly',
+  stretch: 'stretch',
+};
+const SELF_MAP: Record<string, string> = {
+  auto: 'auto',
+  start: 'flex-start',
+  end: 'flex-end',
+  center: 'center',
+  stretch: 'stretch',
+  baseline: 'baseline',
+};
+const ALLOWED_OBJECT_FITS = new Set(['contain', 'cover', 'fill', 'none', 'scale-down']);
 
 export function resolveColorValue(raw: string): string | null {
   if (!raw) return null;
@@ -732,7 +766,7 @@ export function resolveCoreUtility(
       return {
         declarations: [
           ['display', 'grid'],
-          ['grid-template-columns', 'repeat(auto-fit, minmax(220px, 1fr))'],
+          ['grid-template-columns', 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'],
         ],
       };
     case 'collapse-rows':
@@ -1021,13 +1055,13 @@ export function resolveCoreUtility(
       if (val === 'first') return { declarations: [['order', '-9999']] };
       if (val === 'last') return { declarations: [['order', '9999']] };
       if (val === 'none') return { declarations: [['order', '0']] };
-      return { declarations: [['order', val]] };
+      return /^-?\d+$/.test(val) ? { declarations: [['order', val]] } : null;
     case 'auto-grid': {
       const minW = resolveSizeValue(val, 'w');
       return {
         declarations: [
           ['display', 'grid'],
-          ['grid-template-columns', `repeat(auto-fit, minmax(${minW}, 1fr))`],
+          ['grid-template-columns', `repeat(auto-fit, minmax(min(100%, ${minW}), 1fr))`],
         ],
       };
     }
@@ -1040,13 +1074,13 @@ export function resolveCoreUtility(
     }
     case 'span':
       if (val === 'full') return { declarations: [['grid-column', '1 / -1']] };
-      return { declarations: [['grid-column', `span ${val} / span ${val}`]] };
+      return /^\d+$/.test(val) ? { declarations: [['grid-column', `span ${val} / span ${val}`]] } : null;
     case 'row-span':
       if (val === 'full') return { declarations: [['grid-row', '1 / -1']] };
-      return { declarations: [['grid-row', `span ${val} / span ${val}`]] };
+      return /^\d+$/.test(val) ? { declarations: [['grid-row', `span ${val} / span ${val}`]] } : null;
     case 'fit':
     case 'object':
-      return { declarations: [['object-fit', val]] };
+      return ALLOWED_OBJECT_FITS.has(val) ? { declarations: [['object-fit', val]] } : null;
     case 'gap':
       return { declarations: [['gap', resolveSpaceValue(val)]] };
     case 'gap-x':
@@ -1073,59 +1107,25 @@ export function resolveCoreUtility(
           },
         ],
       };
-    case 'items': {
-      const map: Record<string, string> = {
-        start: 'flex-start',
-        end: 'flex-end',
-        center: 'center',
-        stretch: 'stretch',
-        baseline: 'baseline',
-      };
-      return { declarations: [['align-items', map[val] ?? val]] };
-    }
-    case 'justify': {
-      const map: Record<string, string> = {
-        start: 'flex-start',
-        end: 'flex-end',
-        center: 'center',
-        between: 'space-between',
-        around: 'space-around',
-        evenly: 'space-evenly',
-      };
-      return { declarations: [['justify-content', map[val] ?? val]] };
-    }
-    case 'content': {
-      const map: Record<string, string> = {
-        start: 'flex-start',
-        end: 'flex-end',
-        center: 'center',
-        between: 'space-between',
-        around: 'space-around',
-        evenly: 'space-evenly',
-        stretch: 'stretch',
-      };
-      return { declarations: [['align-content', map[val] ?? val]] };
-    }
+    case 'items':
+      return ITEMS_MAP[val] ? { declarations: [['align-items', ITEMS_MAP[val]]] } : null;
+    case 'justify':
+      return JUSTIFY_MAP[val] ? { declarations: [['justify-content', JUSTIFY_MAP[val]]] } : null;
+    case 'content':
+      return CONTENT_MAP[val] ? { declarations: [['align-content', CONTENT_MAP[val]]] } : null;
     case 'place-items':
       return { declarations: [['place-items', val]] };
-    case 'self': {
-      const map: Record<string, string> = {
-        start: 'flex-start',
-        end: 'flex-end',
-        center: 'center',
-        stretch: 'stretch',
-      };
-      return { declarations: [['align-self', map[val] ?? val]] };
-    }
+    case 'self':
+      return SELF_MAP[val] ? { declarations: [['align-self', SELF_MAP[val]]] } : null;
     case 'flex':
       if (val === '1') return { declarations: [['flex', '1 1 0%']] };
       if (val === 'auto') return { declarations: [['flex', '1 1 auto']] };
       if (val === 'none') return { declarations: [['flex', 'none']] };
       return { declarations: [['flex', val.replace(/_/g, ' ')]] };
     case 'grow':
-      return { declarations: [['flex-grow', val]] };
+      return /^\d+(?:\.\d+)?$/.test(val) ? { declarations: [['flex-grow', val]] } : null;
     case 'shrink':
-      return { declarations: [['flex-shrink', val]] };
+      return /^\d+(?:\.\d+)?$/.test(val) ? { declarations: [['flex-shrink', val]] } : null;
 
     // Padding
     case 'p':
@@ -1891,6 +1891,12 @@ const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   animate: ['rise', 'fade', 'pop', 'float', 'pulse', 'spin', 'shimmer'],
   leading: ['none', 'tight', 'snug', 'normal', 'relaxed', 'loose'],
   tracking: ['tighter', 'tight', 'normal', 'wide', 'wider', 'widest'],
+  items: Object.keys(ITEMS_MAP),
+  justify: Object.keys(JUSTIFY_MAP),
+  content: Object.keys(CONTENT_MAP),
+  self: Object.keys(SELF_MAP),
+  fit: [...ALLOWED_OBJECT_FITS],
+  object: [...ALLOWED_OBJECT_FITS],
 };
 
 /**
