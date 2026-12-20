@@ -10,6 +10,7 @@ import {
   validateStarfallAttribute,
 } from '../core/typegen.js';
 import {
+  IGNORED_DIRS,
   isStarfallTemplateFile,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -108,8 +109,12 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
 }
 
 function lineNumberAt(source: string, index: number): number {
+  let start = index;
+  while (start < source.length && /\s/.test(source[start])) {
+    start++;
+  }
   let line = 1;
-  for (let i = 0; i < index && i < source.length; i++) {
+  for (let i = 0; i < start && i < source.length; i++) {
     if (source.charCodeAt(i) === 10) line++;
   }
   return line;
@@ -254,6 +259,7 @@ export function runCli(
         continue;
       }
 
+      staticAttrRe.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = staticAttrRe.exec(content)) !== null) {
         const rawAttr = m[2] ?? m[3] ?? '';
@@ -334,7 +340,10 @@ export function runCli(
       if (!filename) return;
       const absChanged = path.resolve(rootDir, filename);
       if (absChanged === resolvedOut || (resolvedDts && absChanged === resolvedDts)) return;
-      if (filename.includes('node_modules') || filename.startsWith('.git')) return;
+      const pathParts = filename.split(/[\\/]/);
+      if (pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))) {
+        return;
+      }
       const ext = path.extname(filename).toLowerCase();
       if (!isStarfallTemplateFile(filename) && !MARKUP_EXTENSIONS.has(ext)) return;
 
