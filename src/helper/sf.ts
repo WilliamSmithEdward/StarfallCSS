@@ -483,6 +483,18 @@ function sfSpring<T extends Record<string, number>>(
           velocity[k] = 0;
         }
       }
+      if (running) {
+        const allSettled = keys.every(
+          (k) => Math.abs(velocity[k]) <= precision && Math.abs(target[k] - current[k]) <= precision
+        );
+        if (allSettled) {
+          if (typeof cancelAnimationFrame !== 'undefined') {
+            cancelAnimationFrame(rafId);
+          }
+          running = false;
+          lastTime = 0;
+        }
+      }
       commitToDom();
     },
     setConfig(cfg) {
@@ -587,6 +599,7 @@ function sfScroll(el: Element, options: SfScrollOptions = {}): SfScrollControlle
   const attribute = options.attribute ?? 'data-sf';
   let rafId = 0;
   let scheduled = false;
+  let lastPct = '';
 
   const computeAndApply = () => {
     scheduled = false;
@@ -604,6 +617,8 @@ function sfScroll(el: Element, options: SfScrollOptions = {}): SfScrollControlle
     }
 
     const pct = `${Math.round(ratio * 1000) / 10}%`;
+    if (pct === lastPct) return;
+    lastPct = pct;
     const nextAttr = sfSet(el, { [varName]: pct }, attribute);
     if (options.bindWidth && typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) {
       el.style.width = pct;

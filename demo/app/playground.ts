@@ -209,35 +209,41 @@ export function mountPlayground(
   enableTabKey(sfEditor);
   enableTabKey(htmlEditor);
 
-  const renderPresetButtons = () => {
-    presetsEl.innerHTML = PLAYGROUND_PRESETS.map(
-      (p) => `
-        <button
-          type="button"
-          role="tab"
-          data-preset-id="${p.id}"
-          data-sf="tab-pill"
-          aria-selected="${p.id === activePreset.id}"
-          title="${p.tagline}"
-        >
-          ${p.title}
-        </button>
-      `
-    ).join('');
+  presetsEl.innerHTML = PLAYGROUND_PRESETS.map(
+    (p) => `
+      <button
+        type="button"
+        role="tab"
+        data-preset-id="${p.id}"
+        data-sf="tab-pill"
+        aria-selected="${p.id === activePreset.id}"
+        title="${p.tagline}"
+      >
+        ${p.title}
+      </button>
+    `
+  ).join('');
 
+  const renderPresetButtons = () => {
     presetsEl.querySelectorAll<HTMLButtonElement>('button[data-preset-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const found = PLAYGROUND_PRESETS.find((p) => p.id === btn.dataset.presetId);
-        if (found) {
-          activePreset = found;
-          sfEditor.value = found.sfSource;
-          htmlEditor.value = found.htmlSource;
-          renderPresetButtons();
-          compileAndRender();
-        }
-      });
+      btn.setAttribute('aria-selected', String(btn.dataset.presetId === activePreset.id));
     });
   };
+
+  presetsEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-preset-id]'
+    );
+    if (!btn) return;
+    const found = PLAYGROUND_PRESETS.find((p) => p.id === btn.dataset.presetId);
+    if (found) {
+      activePreset = found;
+      sfEditor.value = found.sfSource;
+      htmlEditor.value = found.htmlSource;
+      renderPresetButtons();
+      compileAndRender();
+    }
+  });
 
   const formatBytes = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;

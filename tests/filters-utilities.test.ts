@@ -445,4 +445,25 @@ describe('Inline Utility Resolver', () => {
     expect(twArbitrary.attribute).toContain('peer-checked:text:accent');
     expect(twArbitrary.attribute).toContain('@print:hidden');
   });
+
+  it('guards against mutual parameter recursion and preserves parenthesized pipes inside CSS strings', () => {
+    const diagnostics: string[] = [];
+    const cyclic = evaluateValueExpression('$a', { a: '$b', b: '$a' }, (m) => diagnostics.push(m));
+    expect(cyclic).toBe('var(--sf-a)');
+
+    const selfPipe = evaluateValueExpression(
+      '$a',
+      { a: '$a | alpha(50%)' },
+      (m) => diagnostics.push(m)
+    );
+    expect(selfPipe).toBe('color-mix(in oklab, var(--sf-a) 50%, transparent)');
+
+    const quotedContent = evaluateValueExpression(
+      '"($color.primary | notafilter)"',
+      {},
+      (m) => diagnostics.push(m)
+    );
+    expect(quotedContent).toBe('"($color.primary | notafilter)"');
+    expect(diagnostics).toHaveLength(0);
+  });
 });
