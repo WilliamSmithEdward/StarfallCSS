@@ -350,12 +350,17 @@ html, body {
   min-width: 0;
 }
 
-// Ambient aurora mesh & Starfall canvas layer
+// Ambient aurora mesh & Starfall canvas layer (100lvh prevents iOS Safari address-bar resize flicker on scroll)
 #sf-starfield {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
+  transform: translateZ(0);
 }
 
 .sf-site-shell {

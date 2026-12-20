@@ -614,15 +614,23 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     ];
   };
 
+  let pendingResize = false;
+
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextWidth = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+    const nextHeight = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+
+    // Ignore iOS Safari toolbar collapse/expand height jitter during vertical scroll
+    if (width > 0 && nextWidth === width && Math.abs(nextHeight - height) < 160) {
+      return;
+    }
+
     const prevWidth = width;
-    width = window.innerWidth;
-    height = window.innerHeight;
+    width = nextWidth;
+    height = nextHeight;
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const nextR = Math.round(Math.min(220, Math.max(136, Math.min(width, height) * 0.225)));
@@ -965,6 +973,10 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
   };
 
   const drawFrame = (now: number) => {
+    if (pendingResize) {
+      pendingResize = false;
+      resize();
+    }
     const dt = Math.min(0.05, lastFrameTime > 0 ? (now - lastFrameTime) / 1000 : 1 / 60);
     lastFrameTime = now;
 
@@ -1095,11 +1107,16 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
   let resizeRafId = 0;
   const onResize = () => {
-    if (resizeRafId) return;
-    resizeRafId = window.requestAnimationFrame(() => {
-      resizeRafId = 0;
-      resize();
-    });
+    if (reducedMotion) {
+      if (resizeRafId) return;
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = 0;
+        resize();
+        drawFrame(performance.now());
+      });
+      return;
+    }
+    pendingResize = true;
   };
 
   const showerTimers: number[] = [];
