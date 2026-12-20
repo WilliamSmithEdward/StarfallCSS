@@ -460,4 +460,25 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(runtime.getCss()).toContain('[data-sf~="child-pill"]');
     expect(runtime.getCss()).toContain('"$& $$ literal"');
   });
+
+  it('preserves multiple tokens sharing a modifier prefix in sf.stagger()', () => {
+    const stores = [
+      new Map([['data-sf', 'card @md:row']]),
+      new Map([['data-sf', 'card @md:row']]),
+    ];
+    const els = stores.map(
+      (s) =>
+        ({
+          getAttribute: (k: string) => s.get(k) ?? null,
+          setAttribute: (k: string, v: string) => s.set(k, v),
+        }) as unknown as Element
+    );
+    sf.stagger(els, 'hover:lift hover:border:primary/50 animate:rise', { stepMs: 50 });
+    expect(stores[0].get('data-sf')).toBe(
+      'card @md:row hover:lift hover:border:primary/50 animate:rise delay:0ms'
+    );
+    expect(stores[1].get('data-sf')).toBe(
+      'card @md:row hover:lift hover:border:primary/50 animate:rise delay:50ms'
+    );
+  });
 });

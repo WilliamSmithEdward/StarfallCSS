@@ -1158,7 +1158,11 @@ function sfStagger(
     if (tok === '|') continue;
     const colon = tok.indexOf(':');
     const paren = tok.indexOf('(');
-    if (colon > 0 && (paren === -1 || colon < paren)) {
+    if (
+      (tok.startsWith('$') || tok.startsWith('--')) &&
+      colon > 1 &&
+      (paren === -1 || colon < paren)
+    ) {
       flagUpdates[tok.slice(0, colon)] = tok.slice(colon + 1);
     } else {
       flagUpdates[tok] = true;
