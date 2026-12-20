@@ -299,21 +299,19 @@ export interface StarfallExplainedToken {
   suggestion?: string;
 }
 
-/**
- * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
- * template inheritance chain, or CSS declarations each token resolves to.
- */
-export function explainStarfall(
-  attrValue: string,
-  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
-): StarfallExplainedToken[] {
-  const typegen =
-    typeof sourceOrTypegen === 'string' || Array.isArray(sourceOrTypegen)
-      ? generateStarfallTypes(sourceOrTypegen)
-      : sourceOrTypegen;
+interface TypegenLookupIndex {
+  templateMap: Map<string, TemplateSchemaEntry>;
+  variantOwners: Map<string, string[]>;
+  slotOwners: Map<string, string[]>;
+  schemaPool: string[];
+  candidatePool: string[];
+}
 
-  const tokens = tokenizeAttributeValue(attrValue).flatMap(expandGroupedTokens);
-  if (tokens.length === 0) return [];
+const TYPEGEN_INDEX_CACHE = new WeakMap<StarfallTypegenResult, TypegenLookupIndex>();
+
+function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
+  const cached = TYPEGEN_INDEX_CACHE.get(typegen);
+  if (cached) return cached;
 
   const templateMap = new Map<string, TemplateSchemaEntry>();
   const variantOwners = new Map<string, string[]>();
@@ -333,12 +331,42 @@ export function explainStarfall(
     }
   }
 
-  const candidatePool = [
+  const schemaPool = [
     ...templateMap.keys(),
     ...variantOwners.keys(),
     ...slotOwners.keys(),
-    ...KNOWN_UTILITY_EXAMPLES,
   ];
+  const candidatePool = [...schemaPool, ...KNOWN_UTILITY_EXAMPLES];
+
+  const index: TypegenLookupIndex = {
+    templateMap,
+    variantOwners,
+    slotOwners,
+    schemaPool,
+    candidatePool,
+  };
+  TYPEGEN_INDEX_CACHE.set(typegen, index);
+  return index;
+}
+
+/**
+ * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
+ * template inheritance chain, or CSS declarations each token resolves to.
+ */
+export function explainStarfall(
+  attrValue: string,
+  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+): StarfallExplainedToken[] {
+  const typegen =
+    typeof sourceOrTypegen === 'string' || Array.isArray(sourceOrTypegen)
+      ? generateStarfallTypes(sourceOrTypegen)
+      : sourceOrTypegen;
+
+  const tokens = tokenizeAttributeValue(attrValue).flatMap(expandGroupedTokens);
+  if (tokens.length === 0) return [];
+
+  const { templateMap, variantOwners, slotOwners, schemaPool, candidatePool } =
+    getTypegenIndex(typegen);
 
   const results: StarfallExplainedToken[] = [];
 
@@ -431,11 +459,6 @@ export function explainStarfall(
       continue;
     }
 
-    const schemaPool = [
-      ...templateMap.keys(),
-      ...variantOwners.keys(),
-      ...slotOwners.keys(),
-    ];
     const best =
       (tok.includes(':')
         ? suggestUtilityFix(tok) ?? suggestClosest(tok, candidatePool)

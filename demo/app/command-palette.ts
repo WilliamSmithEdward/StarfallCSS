@@ -70,7 +70,10 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     const rows = listEl.querySelectorAll<HTMLButtonElement>('button[data-cmd-idx]');
     rows.forEach((btn, idx) => {
       const active = idx === activeIndex;
-      btn.setAttribute('data-sf', rowClassFor(active));
+      const nextAttr = rowClassFor(active);
+      if (btn.getAttribute('data-sf') !== nextAttr) {
+        btn.setAttribute('data-sf', nextAttr);
+      }
       if (active && scrollIntoView) {
         btn.scrollIntoView({ block: 'nearest' });
       }
@@ -120,24 +123,27 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
       `
       )
       .join('');
-
-    listEl.querySelectorAll<HTMLButtonElement>('button[data-cmd-idx]').forEach((btn) => {
-      btn.addEventListener('mouseenter', () => {
-        const nextIdx = Number(btn.dataset.cmdIdx);
-        if (nextIdx !== activeIndex) {
-          activeIndex = nextIdx;
-          syncActiveRow(false);
-        }
-      });
-      btn.addEventListener('click', () => {
-        const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
-        if (targetCmd) {
-          close();
-          targetCmd.run();
-        }
-      });
-    });
   };
+
+  listEl.addEventListener('mouseover', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-cmd-idx]');
+    if (!btn) return;
+    const nextIdx = Number(btn.dataset.cmdIdx);
+    if (nextIdx !== activeIndex) {
+      activeIndex = nextIdx;
+      syncActiveRow(false);
+    }
+  });
+
+  listEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-cmd-idx]');
+    if (!btn) return;
+    const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
+    if (targetCmd) {
+      close();
+      targetCmd.run();
+    }
+  });
 
   const open = () => {
     isOpen = true;

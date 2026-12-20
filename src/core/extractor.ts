@@ -93,6 +93,18 @@ function readBalancedSlice(
   while (i < source.length && depth > 0) {
     const ch = source[i];
 
+    // Skip JS line comments `// ...` and block comments `/* ... */`
+    if (ch === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i + 2);
+      i = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? source.length : end + 2;
+      continue;
+    }
+
     if (ch === "'" || ch === '"') {
       const quote = ch;
       i++;
@@ -159,6 +171,18 @@ function extractFromJsExpression(expr: string, out: Set<string>): void {
 
   while (i < expr.length) {
     const ch = expr[i];
+
+    // Skip JS line comments `// ...` and block comments `/* ... */`
+    if (ch === '/' && expr[i + 1] === '/') {
+      const nl = expr.indexOf('\n', i + 2);
+      i = nl === -1 ? expr.length : nl + 1;
+      continue;
+    }
+    if (ch === '/' && expr[i + 1] === '*') {
+      const end = expr.indexOf('*/', i + 2);
+      i = end === -1 ? expr.length : end + 2;
+      continue;
+    }
 
     // Single or double-quoted string literal
     if (ch === "'" || ch === '"') {

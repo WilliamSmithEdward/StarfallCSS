@@ -141,33 +141,37 @@ export function mountRefactorizer(
   let latestTplCode = '';
   let latestPgHtml = '';
 
-  const renderSamples = () => {
-    samplesEl.innerHTML = SAMPLES.map(
-      (s) => `
-        <button
-          type="button"
-          role="tab"
-          data-sample="${s.id}"
-          data-sf="tab-pill"
-          aria-selected="${s.id === activeSample.id}"
-        >
-          ${s.label}
-        </button>
-      `
-    ).join('');
-
+  const syncSampleSelection = () => {
     samplesEl.querySelectorAll<HTMLButtonElement>('button[data-sample]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const found = SAMPLES.find((s) => s.id === btn.dataset.sample);
-        if (found) {
-          activeSample = found;
-          inputEl.value = found.tailwind;
-          renderSamples();
-          convertAndRender();
-        }
-      });
+      btn.setAttribute('aria-selected', String(btn.dataset.sample === activeSample.id));
     });
   };
+
+  samplesEl.innerHTML = SAMPLES.map(
+    (s) => `
+      <button
+        type="button"
+        role="tab"
+        data-sample="${s.id}"
+        data-sf="tab-pill"
+        aria-selected="${s.id === activeSample.id}"
+      >
+        ${s.label}
+      </button>
+    `
+  ).join('');
+
+  samplesEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sample]');
+    if (!btn) return;
+    const found = SAMPLES.find((s) => s.id === btn.dataset.sample);
+    if (found) {
+      activeSample = found;
+      inputEl.value = found.tailwind;
+      syncSampleSelection();
+      convertAndRender();
+    }
+  });
 
   const convertAndRender = () => {
     const rawText = inputEl.value.trim();
@@ -230,8 +234,17 @@ export function mountRefactorizer(
     shadow.innerHTML = `<style>${compiled.css}</style>${stageHtml}`;
   };
 
+  let convertRafId = 0;
+  const scheduleConvert = () => {
+    if (convertRafId) return;
+    convertRafId = window.requestAnimationFrame(() => {
+      convertRafId = 0;
+      convertAndRender();
+    });
+  };
+
   inputEl.value = activeSample.tailwind;
-  inputEl.addEventListener('input', convertAndRender);
+  inputEl.addEventListener('input', scheduleConvert);
 
   copyAttrBtn.addEventListener('click', () =>
     onCopy(latestAttrCode, 'converted data-sf output')
@@ -243,7 +256,6 @@ export function mountRefactorizer(
     onOpenInPlayground?.(latestTplCode, latestPgHtml);
   });
 
-  renderSamples();
   convertAndRender();
 
   return {

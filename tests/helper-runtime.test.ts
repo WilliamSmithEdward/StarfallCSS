@@ -401,4 +401,63 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     );
     expect(compiled.emittedTemplates).toEqual(['ui-card']);
   });
+
+  it('ignores JS line and block comments (including apostrophes and braces) inside JSX and sf() extraction', () => {
+    const jsxWithComments = `
+      export function Card({ active }: { active: boolean }) {
+        return (
+          <div
+            data-sf={sf(
+              'ui-card',
+              // don't break on apostrophe or stray }
+              /* 'ignored-token' "also-ignored" ( */
+              active && 'hover:lift pad:6'
+            )}
+          />
+        );
+      }
+    `;
+    const tokens = extractTokensFromContent(jsxWithComments);
+    expect(tokens.has('ui-card')).toBe(true);
+    expect(tokens.has('hover:lift')).toBe(true);
+    expect(tokens.has('pad:6')).toBe(true);
+    expect(tokens.has('ignored-token')).toBe(false);
+    expect(tokens.has('also-ignored')).toBe(false);
+  });
+
+  it('accumulates templates across addTemplates/load and safely expands nested imports in headless runtime', async () => {
+    const files: Record<string, string> = {
+      '/styles/main.sf.css': `
+        // @import "./ignored.sf.css";
+        @import "./child.sf.css";
+        @template main-card { padding: 12px; }
+      `,
+      '/styles/child.sf.css': `
+        @template child-pill {
+          content: "$& $$ literal";
+          border-radius: 9999px;
+        }
+      `,
+    };
+    const fetchedUrls: string[] = [];
+    const runtime = initStarfallRuntime({
+      templates: '@template initial-box { display: grid; }',
+      fetcher: async (url) => {
+        fetchedUrls.push(url);
+        return files[url] ?? '';
+      },
+    });
+
+    runtime.addTemplates('@template added-box { display: flex; }');
+    expect(runtime.getCss()).toContain('[data-sf~="initial-box"]');
+    expect(runtime.getCss()).toContain('[data-sf~="added-box"]');
+
+    await runtime.load('/styles/main.sf.css');
+    expect(fetchedUrls).toEqual(['/styles/main.sf.css', '/styles/child.sf.css']);
+    expect(runtime.getCss()).toContain('[data-sf~="initial-box"]');
+    expect(runtime.getCss()).toContain('[data-sf~="added-box"]');
+    expect(runtime.getCss()).toContain('[data-sf~="main-card"]');
+    expect(runtime.getCss()).toContain('[data-sf~="child-pill"]');
+    expect(runtime.getCss()).toContain('"$& $$ literal"');
+  });
 });
