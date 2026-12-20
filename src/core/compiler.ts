@@ -1058,10 +1058,7 @@ function emitUtilityRule(attribute: string, rawToken: string): EmittedUtilityRul
 function wrapLayer(layerName: string, content: string): string {
   const trimmed = content.trim();
   if (!trimmed) return '';
-  const indented = trimmed
-    .split('\n')
-    .map((line) => (line.length > 0 ? `  ${line}` : ''))
-    .join('\n');
+  const indented = trimmed.replace(/^(?=.)/gm, '  ');
   return `@layer ${layerName} {\n${indented}\n}`;
 }
 
@@ -1361,7 +1358,18 @@ export function compileStarfall(
   const layerOrderHeader =
     '@layer sf.reset, sf.tokens, sf.templates, sf.slots, sf.variants, sf.utilities, sf.states, sf.overrides;';
 
+  const rawImports: string[] = [];
+  const trailingRawCss: string[] = [];
+  for (const chunk of ast.rawCss) {
+    if (/^\s*@import\b/i.test(chunk)) {
+      rawImports.push(chunk);
+    } else {
+      trailingRawCss.push(chunk);
+    }
+  }
+
   const sections = [
+    ...rawImports,
     layerOrderHeader,
     wrapLayer('sf.reset', layers.reset),
     wrapLayer('sf.tokens', layers.tokens),
@@ -1372,7 +1380,7 @@ export function compileStarfall(
     wrapLayer('sf.states', layers.states),
     wrapLayer('sf.overrides', layers.overrides),
     ...keyframeChunks,
-    ...ast.rawCss,
+    ...trailingRawCss,
   ].filter(Boolean);
 
   return {
