@@ -91,6 +91,57 @@ function parseFilterCall(raw: string): ParsedFilter {
 }
 
 /**
+ * Replaces `$group(arg)` dynamic token lookups outside quoted CSS strings in linear time.
+ */
+function replaceDynamicLookupsOutsideStrings(
+  segment: string,
+  replacer: (group: string, argName: string) => string
+): string {
+  const lookupRe = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/;
+  let result = '';
+  let i = 0;
+  let quote: '"' | "'" | null = null;
+
+  while (i < segment.length) {
+    const ch = segment[i];
+    if (quote) {
+      result += ch;
+      if (ch === '\\' && i + 1 < segment.length) {
+        result += segment[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      result += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '$') {
+      const m = lookupRe.exec(segment.slice(i));
+      if (m) {
+        result += replacer(m[1], m[2]);
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    result += ch;
+    i += 1;
+  }
+
+  return result;
+}
+
+/**
  * Resolves token references (`$color.primary`, `$space(pad)`, `$size`) inside an atomic CSS fragment.
  */
 function resolveTokensInSegment(
@@ -100,10 +151,9 @@ function resolveTokensInSegment(
   activeParams: Set<string> = new Set()
 ): string {
   // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone) (skipping quoted CSS strings)
-  let out = segment.replace(
-    /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\$(color|space|radius|shadow|font|text|ease)\(\s*([a-zA-Z0-9_.-]+)\s*\)/g,
-    (match, group?: string, argName?: string) => {
-      if (!group || !argName) return match;
+  let out = replaceDynamicLookupsOutsideStrings(
+    segment,
+    (group: string, argName: string) => {
       const cleanArg = argName.replace(/^\$/, '');
       const bound = params[cleanArg] ?? cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
