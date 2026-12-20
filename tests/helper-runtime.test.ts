@@ -137,6 +137,16 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(store.get('data-sf')).toContain('$mx:200.0px');
     expect(store.get('data-sf')).toContain('$ry:10.0deg');
 
+    // Touch tap triggers pointerdown and keeps aurora position across synthetic touch pointerleave
+    listeners.get('pointerdown')?.({ clientX: 40, clientY: 20, pointerType: 'touch' });
+    expect(store.get('data-sf')).toContain('$mx:40.0px');
+    expect(store.get('data-sf')).toContain('$my:20.0px');
+    listeners.get('pointerleave')?.({ pointerType: 'touch' });
+    expect(store.get('data-sf')).toContain('$mx:40.0px');
+    listeners.get('pointerup')?.({ pointerType: 'touch' });
+    expect(store.get('data-sf')).toContain('$rx:0.0deg');
+    expect(store.get('data-sf')).toContain('$ry:0.0deg');
+
     // Near-zero negative spring values normalize to '0.0' (never '-0.0')
     ptr.spring.snap({ $rx: -0.02, $mx: 503 });
     expect(store.get('data-sf')).toContain('$rx:0.0deg');

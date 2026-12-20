@@ -559,7 +559,10 @@ function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerContro
     spring.to(next);
   };
 
-  const onLeave = () => {
+  const onLeave = (ev?: Event) => {
+    if ((ev as PointerEvent | undefined)?.pointerType === 'touch') {
+      return;
+    }
     const r = el.getBoundingClientRect();
     const next: Record<string, number> = {
       $mx: Math.round(r.width * 0.5),
@@ -572,9 +575,19 @@ function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerContro
     spring.to(next);
   };
 
+  const onTouchRelease = (ev: Event) => {
+    if (tilt <= 0 || (ev as PointerEvent).pointerType !== 'touch') return;
+    spring.to({ $rx: 0, $ry: 0 });
+  };
+
   if (typeof el.addEventListener === 'function') {
+    el.addEventListener('pointerdown', onMove);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerleave', onLeave);
+    if (tilt > 0) {
+      el.addEventListener('pointerup', onTouchRelease);
+      el.addEventListener('pointercancel', onTouchRelease);
+    }
   }
 
   return {
@@ -582,8 +595,13 @@ function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerContro
     setConfig: (cfg) => spring.setConfig(cfg),
     destroy() {
       if (typeof el.removeEventListener === 'function') {
+        el.removeEventListener('pointerdown', onMove);
         el.removeEventListener('pointermove', onMove);
         el.removeEventListener('pointerleave', onLeave);
+        if (tilt > 0) {
+          el.removeEventListener('pointerup', onTouchRelease);
+          el.removeEventListener('pointercancel', onTouchRelease);
+        }
       }
       spring.destroy();
     },
