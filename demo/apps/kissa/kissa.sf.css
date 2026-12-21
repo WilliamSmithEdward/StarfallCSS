@@ -79,28 +79,41 @@
   }
 
   @state hover {
-    background: $color.surface-3;
+    background-color: $color.surface-3;
     border-color: $color.fg;
   }
 
-  @variant primary {
+  @variant xs {
     @parent;
+    border-radius: 3px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 3px;
+  }
+
+  @variant primary {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.brand;
     border-radius: 3px;
 
     &:hover {
-      background: $color.brand | lighten(6%);
-      border-color: $color.brand;
+      background-color: $color.brand | lighten(7%);
+      border-color: $color.brand | lighten(7%);
     }
   }
 
   @variant accent {
     @parent;
-    background: $color.accent | alpha(13%);
+    background-color: $color.accent | alpha(13%);
     color: $color.accent;
     border-color: $color.accent | alpha(55%);
 
     &:hover {
-      background: $color.accent | alpha(22%);
+      background-color: $color.accent | alpha(22%);
     }
   }
 
@@ -110,7 +123,7 @@
 
     &:hover {
       color: $color.fg;
-      background: $color.fg | alpha(6%);
+      background-color: $color.fg | alpha(6%);
       border-color: $color.border;
     }
   }
@@ -601,11 +614,12 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-primary) 70%, transparent);
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-primary) 72%, transparent);
   outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-primary);
+  outline-offset: 2px;
 }

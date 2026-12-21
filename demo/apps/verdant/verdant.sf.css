@@ -88,23 +88,48 @@
   }
 
   @state hover {
-    background: $color.surface-3;
+    background-color: $color.surface-3;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 9999px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 9999px;
   }
 
   @variant primary {
-    @parent;
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.brand;
+
     &:hover {
-      background: $color.brand | lighten(6%);
+      background-color: $color.brand | lighten(8%);
+      border-color: $color.brand | lighten(8%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand | darken(10%);
+      border-color: $color.primary;
+      box-shadow: 0 0 0 2px ($color.primary | alpha(35%));
     }
   }
 
   @variant clay {
-    background: $color.accent | alpha(14%);
-    color: $color.accent;
+    background-color: $color.accent | alpha(14%);
+    color: $color.accent | darken(8%);
     border-color: $color.accent | alpha(45%);
 
     &:hover {
-      background: $color.accent | alpha(22%);
+      background-color: $color.accent | alpha(22%);
+    }
+
+    @dark {
+      color: $color.accent;
     }
   }
 
@@ -113,7 +138,7 @@
     border-color: transparent;
 
     &:hover {
-      background: $color.primary | alpha(9%);
+      background-color: $color.primary | alpha(9%);
       color: $color.fg;
     }
   }
@@ -156,6 +181,13 @@
     linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
   border: 1px solid $color.border-strong;
   box-shadow: 0 20px 44px -26px ($color.fg | alpha(18%));
+
+  @dark {
+    background:
+      radial-gradient(460px circle at $mx $my, rgba(160, 232, 196, 0.14), transparent 62%),
+      radial-gradient(500px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
+      linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
+  }
 
   @slot skylight {
     position: absolute;
@@ -240,9 +272,9 @@
   }
 
   @state hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
     border-color: $color.primary | alpha(55%);
-    box-shadow: 0 20px 36px -20px ($color.primary | alpha(28%));
+    box-shadow: 0 18px 34px -20px ($color.primary | alpha(28%));
 
     @slot dome-art {
       border-color: $color.primary | alpha(45%);
@@ -350,11 +382,12 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 68%, transparent);
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 72%, transparent);
   outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-primary);
+  outline-offset: 2px;
 }

@@ -51,15 +51,15 @@
 // Panoramic Sunlit Aegean Hero Banner with interactive GPU Time-of-Day Sun Arc!
 @template horizon-banner {
   @vars {
-    $sun-x: 68%;
-    $sun-y: 18%;
+    $sun-x: 88%;
+    $sun-y: 44%;
   }
 
   @apply relative overflow:hidden w:full px:4 @md:px:8 pt:8 pb:20 @md:pb:24;
   background:
-    radial-gradient(ellipse 68% 72% at $sun-x $sun-y, rgba(251, 191, 36, 0.34), transparent 62%),
-    radial-gradient(ellipse 75% 70% at 16% 88%, rgba(168, 71, 34, 0.22), transparent 64%),
-    linear-gradient(155deg, #0b3c5d 0%, #105b8a 46%, #1f7a9e 82%, #e6b87a 100%);
+    radial-gradient(ellipse 56% 64% at $sun-x $sun-y, rgba(251, 191, 36, 0.24), transparent 62%),
+    radial-gradient(ellipse 75% 70% at 16% 88%, rgba(168, 71, 34, 0.2), transparent 64%),
+    linear-gradient(155deg, #092c47 0%, #0d4b73 54%, #175c7a 100%);
   color: #fffaf2;
   transition: background 700ms ease;
 
@@ -67,38 +67,39 @@
     position: absolute;
     left: $sun-x;
     top: $sun-y;
-    width: 120px;
-    height: 120px;
+    width: 112px;
+    height: 112px;
     border-radius: 9999px;
     pointer-events: none;
-    background: radial-gradient(circle at 38% 36%, #fff8dc 0%, #fde68a 45%, rgba(251, 191, 36, 0) 74%);
-    filter: blur(2px);
+    opacity: 0.42;
+    background: radial-gradient(circle at 38% 36%, #fff8dc 0%, #fde68a 42%, rgba(251, 191, 36, 0) 74%);
+    filter: blur(4px);
     transform: translate3d(-50%, -50%, 0);
     transition: left 950ms cubic-bezier(0.25, 0.1, 0.2, 1), top 950ms cubic-bezier(0.25, 0.1, 0.2, 1), opacity 600ms ease;
   }
 
   @variant morning {
     background:
-      radial-gradient(ellipse 64% 68% at 24% 24%, rgba(254, 240, 138, 0.36), transparent 60%),
-      linear-gradient(155deg, #1b658c 0%, #3b93b8 54%, #bae6fd 100%);
+      radial-gradient(ellipse 56% 62% at 12% 58%, rgba(254, 240, 138, 0.22), transparent 60%),
+      linear-gradient(155deg, #0e3d5c 0%, #165a7d 54%, #1d6b85 100%);
   }
 
   @variant golden {
     background:
-      radial-gradient(ellipse 72% 72% at 78% 64%, rgba(251, 146, 60, 0.48), transparent 62%),
-      linear-gradient(155deg, #1a365d 0%, #7c3b2c 54%, #e59a54 100%);
+      radial-gradient(ellipse 64% 66% at 86% 74%, rgba(251, 146, 60, 0.3), transparent 62%),
+      linear-gradient(155deg, #16294a 0%, #5c2820 54%, #7a3e22 100%);
   }
 
   @variant dusk {
     background:
-      radial-gradient(ellipse 68% 68% at 86% 82%, rgba(244, 114, 182, 0.28), transparent 60%),
+      radial-gradient(ellipse 64% 64% at 88% 82%, rgba(244, 114, 182, 0.24), transparent 60%),
       linear-gradient(155deg, #071224 0%, #132544 54%, #2d2a4a 100%);
   }
 
   @dark {
     background:
-      radial-gradient(ellipse 68% 72% at $sun-x $sun-y, rgba(242, 154, 114, 0.28), transparent 62%),
-      radial-gradient(ellipse 75% 70% at 16% 88%, rgba(99, 197, 245, 0.22), transparent 64%),
+      radial-gradient(ellipse 64% 68% at $sun-x $sun-y, rgba(242, 154, 114, 0.22), transparent 62%),
+      radial-gradient(ellipse 75% 70% at 16% 88%, rgba(99, 197, 245, 0.2), transparent 64%),
       linear-gradient(155deg, #071221 0%, #0e2440 52%, #193a5c 100%);
   }
 }
@@ -114,22 +115,25 @@
 
 @template horizon-pill extends ui-focus {
   @apply inline-row center gap:1.5 px:3.5 py:1.5 pill text:xs font:semibold no-underline pointer transition;
-  background: rgba(255, 255, 255, 0.14);
+  background-color: rgba(8, 25, 44, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: #fffaf2;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 250, 242, 0.32);
+  box-shadow: 0 4px 14px rgba(5, 16, 30, 0.24);
 
   @state hover {
-    background: rgba(255, 255, 255, 0.24);
-    border-color: rgba(255, 255, 255, 0.52);
+    background-color: rgba(8, 25, 44, 0.86);
+    border-color: rgba(255, 250, 242, 0.58);
   }
 
   @variant lit {
-    background: #fde68a;
+    background-color: #fde68a;
     color: #102a43;
     border-color: #fde68a;
 
     &:hover {
-      background: #fef3c7;
+      background-color: #fef3c7;
     }
   }
 }
@@ -148,7 +152,7 @@
   }
 
   @state hover {
-    background: $color.surface-2;
+    background-color: $color.surface-2;
   }
 
   @state disabled {
@@ -157,23 +161,49 @@
     pointer-events: none;
   }
 
+  @variant xs {
+    @parent;
+    border-radius: 9999px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 9999px;
+  }
+
   @variant azure {
-    background: $color.brand;
+    background-color: $color.brand;
     color: $color.on-brand;
     border-color: $color.brand;
 
     &:hover {
-      background: $color.brand | lighten(6%);
+      background-color: $color.brand | lighten(6%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.brand;
     }
   }
 
   @variant terracotta {
-    background: $color.accent | alpha(13%);
-    color: $color.accent;
+    background-color: $color.accent | alpha(13%);
+    color: $color.accent | darken(8%);
     border-color: $color.accent | alpha(45%);
 
     &:hover {
-      background: $color.accent | alpha(22%);
+      background-color: $color.accent | alpha(22%);
+    }
+
+    @dark {
+      color: $color.accent;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.accent;
+      color: $color.on-brand;
+      border-color: $color.accent;
     }
   }
 
@@ -182,8 +212,14 @@
     border-color: transparent;
 
     &:hover {
-      background: $color.fg | alpha(6%);
+      background-color: $color.fg | alpha(6%);
       color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.brand;
     }
   }
 
@@ -294,11 +330,20 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 72%, transparent);
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 78%, transparent);
   outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-primary);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline-color: rgba(253, 230, 138, 0.72);
+}
+
+html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline-color: #fde68a;
 }

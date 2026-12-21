@@ -85,6 +85,16 @@
     color: $color.primary;
   }
 
+  @variant xs {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 2px;
+  }
+
   @variant nominal {
     background: $color.brand;
     color: $color.on-brand;
@@ -93,6 +103,21 @@
     &:hover {
       background: $color.brand | lighten(6%);
       color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background: $color.brand | lighten(8%);
+      color: $color.on-brand;
+      border-color: $color.primary;
+      box-shadow: 0 0 14px ($color.primary | alpha(35%));
+    }
+
+    &[aria-busy="true"] {
+      cursor: progress;
+      background: $color.warning | alpha(24%);
+      color: $color.warning;
+      border-color: $color.warning;
+      box-shadow: 0 0 18px ($color.warning | alpha(35%));
     }
   }
 
@@ -106,6 +131,11 @@
       border-color: $color.warning;
       box-shadow: 0 0 14px ($color.warning | alpha(35%));
     }
+
+    &[aria-busy="true"] {
+      cursor: progress;
+      border-color: $color.warning;
+    }
   }
 
   @variant abort {
@@ -117,6 +147,11 @@
       background: $color.danger | alpha(28%);
       border-color: $color.danger;
       box-shadow: 0 0 14px ($color.danger | alpha(35%));
+    }
+
+    &[aria-busy="true"] {
+      cursor: progress;
+      border-color: $color.danger;
     }
   }
 
@@ -261,13 +296,18 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
   outline: 1px dashed var(--sf-color-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-warning);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf~="hud-module"] {
+  outline-offset: -2px;
 }
 
 @keyframes orb-radar-spin {

@@ -92,7 +92,7 @@ const STUDIO_TEMPLATES = `
     padding: 2px 6px;
     border-radius: 5px;
     width: fit-content;
-    background: rgb(6 10 22 / 0.62);
+    background: rgb(6 10 22 / 0.74);
     color: #dce4f2;
     backdrop-filter: blur(4px);
   }
