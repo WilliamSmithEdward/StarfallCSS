@@ -734,9 +734,9 @@ npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 npx starfall build --json
 
-# 3. Lint (or auto-repair!) templates, JSX/sf()/sf.create() calls & data-sf attributes (supports --json)
+# 3. Lint (or auto-repair!) templates, JSX/sf()/sf.create() calls & data-sf attributes (supports --json / --strict)
 npx starfall check
-npx starfall check --json
+npx starfall check --strict --json
 npx starfall check --fix --json
 
 # 4. Inspect project templates, one template + CSS, or built-in compiler capabilities

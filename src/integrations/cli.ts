@@ -52,8 +52,8 @@ function printHelp(): void {
       'Commands:',
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch] [--json]    Compile .sf.css templates & markup tokens (zero-config ready)',
-      '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
-      '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts & compiled CSS',
+      '  starfall check [--fix] [--strict] [--json] Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
       '',
@@ -65,6 +65,7 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
+      '      --strict             Fail `starfall check` when same-scope CSS property conflicts exist',
       '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
@@ -83,6 +84,7 @@ interface ParsedCliFlags {
   attribute: string;
   watch: boolean;
   fix: boolean;
+  strict: boolean;
   json: boolean;
   stdlib: boolean;
   css: boolean;
@@ -97,6 +99,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let attribute = 'data-sf';
   let watch = false;
   let fix = false;
+  let strict = false;
   let json = false;
   let stdlib = false;
   let css = false;
@@ -123,6 +126,8 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       watch = true;
     } else if (arg === '--fix') {
       fix = true;
+    } else if (arg === '--strict') {
+      strict = true;
     } else if (arg === '--json') {
       json = true;
     } else if (arg === '--stdlib') {
@@ -132,7 +137,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     }
   }
 
-  return { templates, content, out, types, attribute, watch, fix, json, stdlib, css, rootDir };
+  return { templates, content, out, types, attribute, watch, fix, strict, json, stdlib, css, rootDir };
 }
 
 function lineNumberAt(source: string, index: number): number {
@@ -147,381 +152,378 @@ function lineNumberAt(source: string, index: number): number {
   return line;
 }
 
-export function runCli(
-  argv: string[] = process.argv.slice(2),
-  rootDir: string = process.cwd()
-): number {
-  if (argv.includes('-h') || argv.includes('--help')) {
-    printHelp();
-    return 0;
-  }
-
-  const subcommand = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'build';
-  const flagArgs = argv[0] && !argv[0].startsWith('-') ? argv.slice(1) : argv;
-
-  if (subcommand === 'init') {
-    const relTarget = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : 'starfall.sf.css';
-    const absTarget = path.resolve(rootDir, relTarget);
-    fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-    try {
-      fs.writeFileSync(absTarget, STARTER_TEMPLATE, { encoding: 'utf8', flag: 'wx' });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-        console.log(`Starter file already exists: ${relTarget}`);
-        return 0;
-      }
-      throw err;
-    }
-    console.log(`Created ${relTarget} (run "npx starfall build" or add starfallVite() to compile).`);
-    return 0;
-  }
-
-  if (subcommand === 'explain') {
-    const attrString = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
-    const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
-    const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
-    const analysis = analyzeStarfallAttribute(attrString, source, {
-      attribute: restFlags.attribute,
-    });
-    if (restFlags.json) {
-      console.log(JSON.stringify(analysis, null, 2));
-    } else {
-      for (const item of analysis.tokens) {
-        console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
-      }
-      for (const conflict of analysis.conflicts) {
-        console.warn(
-          `[conflict] ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
-        );
-      }
-      if (restFlags.css && analysis.css) {
-        console.log(`\n${analysis.css}`);
-      }
-    }
-    return analysis.ok ? 0 : 1;
-  }
-
-  if (subcommand === 'schema') {
-    const wantsCapabilities = flagArgs.includes('--capabilities');
-    const targetName = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
-    const schemaFlags = parseFlags(flagArgs.slice(targetName ? 1 : 0), rootDir);
-    if (wantsCapabilities && !targetName) {
-      const caps = inspectStarfallCapabilities();
-      if (schemaFlags.json) {
-        console.log(JSON.stringify(caps, null, 2));
-      } else {
-        console.log(`Layers: ${caps.layers.join(' -> ')}`);
-        console.log(`Breakpoints: ${Object.keys(caps.breakpoints).map((b) => `@${b}`).join(', ')}`);
-        console.log(`Containers: ${Object.keys(caps.containers).map((c) => `@${c}`).join(', ')}`);
-        console.log(`States (${caps.states.length}): ${caps.states.join(', ')}`);
-        console.log(`Pipe filters (${caps.pipes.length}): ${caps.pipes.join(', ')}`);
-        console.log(`Utility keys (${caps.utilityKeys.length}): ${caps.utilityKeys.join(', ')}`);
-      }
+function runInitCommand(flagArgs: string[], rootDir: string): number {
+  const relTarget = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : 'starfall.sf.css';
+  const absTarget = path.resolve(rootDir, relTarget);
+  fs.mkdirSync(path.dirname(absTarget), { recursive: true });
+  try {
+    fs.writeFileSync(absTarget, STARTER_TEMPLATE, { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      console.log(`Starter file already exists: ${relTarget}`);
       return 0;
     }
-    const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
-    if (targetName) {
-      const inspected = inspectStarfallTemplate(targetName, source, {
-        attribute: schemaFlags.attribute,
-      });
-      if (schemaFlags.json) {
-        console.log(JSON.stringify(inspected, null, 2));
-      } else if (!inspected.found) {
-        console.error(
-          `Unknown template "${targetName}".${inspected.suggestion ? ` Did you mean "${inspected.suggestion}"?` : ''}`
-        );
-      } else {
-        const tpl = inspected.template!;
-        console.log(`Template: ${tpl.name}${tpl.extends ? ` extends ${tpl.extends}` : ''}`);
-        if (tpl.params.length > 0) console.log(`  params: ${tpl.params.join(', ')}`);
-        if (tpl.variants.length > 0) console.log(`  variants: ${tpl.variants.join(', ')}`);
-        if (tpl.blocks.length > 0) console.log(`  blocks: ${tpl.blocks.join(', ')}`);
-        if (tpl.slots.length > 0) console.log(`  slots: ${tpl.slots.join(', ')}`);
-        if (tpl.vars.length > 0) console.log(`  vars: ${tpl.vars.join(', ')}`);
-        if (inspected.css) console.log(`\n${inspected.css}`);
-      }
-      return inspected.found ? 0 : 1;
+    throw err;
+  }
+  console.log(`Created ${relTarget} (run "npx starfall build" or add starfallVite() to compile).`);
+  return 0;
+}
+
+function runExplainCommand(flagArgs: string[], rootDir: string): number {
+  const attrString = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
+  const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
+  const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
+  const analysis = analyzeStarfallAttribute(attrString, source, {
+    attribute: restFlags.attribute,
+  });
+  if (restFlags.json) {
+    console.log(JSON.stringify(analysis, null, 2));
+  } else {
+    for (const item of analysis.tokens) {
+      console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
     }
-    const schema = inspectStarfallSchema(source, { includeStdlib: schemaFlags.stdlib });
+    for (const conflict of analysis.conflicts) {
+      console.warn(
+        `[conflict] ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
+      );
+    }
+    if (analysis.fixed) {
+      console.log(`Suggested fix: ${analysis.fixed}`);
+    }
+    if (restFlags.css && analysis.css) {
+      console.log(`\n${analysis.css}`);
+    }
+  }
+  return analysis.ok ? 0 : 1;
+}
+
+function runSchemaCommand(flagArgs: string[], rootDir: string): number {
+  const wantsCapabilities = flagArgs.includes('--capabilities');
+  const targetName = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
+  const schemaFlags = parseFlags(flagArgs.slice(targetName ? 1 : 0), rootDir);
+
+  if (wantsCapabilities && !targetName) {
+    const caps = inspectStarfallCapabilities();
     if (schemaFlags.json) {
-      console.log(JSON.stringify(schema, null, 2));
+      console.log(JSON.stringify(caps, null, 2));
     } else {
-      console.log(
-        `Templates (${schema.templates.length}${schemaFlags.stdlib ? ', including starfall:ui' : ', project only; pass --stdlib for starfall:ui'}):`
-      );
-      for (const tpl of schema.templates) {
-        const parts: string[] = [];
-        if (tpl.extends) parts.push(`extends ${tpl.extends}`);
-        if (tpl.params.length > 0) parts.push(`params(${tpl.params.join(', ')})`);
-        if (tpl.variants.length > 0) parts.push(`variants: ${tpl.variants.join(', ')}`);
-        if (tpl.blocks.length > 0) parts.push(`blocks: ${tpl.blocks.join(', ')}`);
-        if (tpl.slots.length > 0) parts.push(`slots: ${tpl.slots.join(', ')}`);
-        console.log(`  - ${tpl.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
-      }
-      if (schema.macros.length > 0) {
-        console.log(`Macros (${schema.macros.length}):`);
-        for (const m of schema.macros) {
-          const sig = m.params
-            .map((p) => (p.defaultValue ? `${p.name}: ${p.defaultValue}` : p.name))
-            .join(', ');
-          console.log(`  - ${m.name}(${sig})`);
-        }
-      }
-      const defaultTokens = Object.keys(schema.themeTokens.default).length;
-      const lightTokens = Object.keys(schema.themeTokens.light).length;
-      const darkTokens = Object.keys(schema.themeTokens.dark).length;
-      console.log(
-        `Theme tokens: ${defaultTokens} default, ${lightTokens} light, ${darkTokens} dark`
-      );
-      console.log(`Layers: ${schema.layers.join(' -> ')}`);
+      console.log(`Layers: ${caps.layers.join(' -> ')}`);
+      console.log(`Breakpoints: ${Object.keys(caps.breakpoints).map((b) => `@${b}`).join(', ')}`);
+      console.log(`Containers: ${Object.keys(caps.containers).map((c) => `@${c}`).join(', ')}`);
+      console.log(`States (${caps.states.length}): ${caps.states.join(', ')}`);
+      console.log(`Pipe filters (${caps.pipes.length}): ${caps.pipes.join(', ')}`);
+      console.log(`Utility keys (${caps.utilityKeys.length}): ${caps.utilityKeys.join(', ')}`);
     }
     return 0;
   }
 
-  if (subcommand === 'migrate') {
-    const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
-    const jsonOutput = flagArgs.includes('--json');
-    const tplFlagIdx = flagArgs.indexOf('--template');
-    if (tplFlagIdx !== -1) {
-      const tplName = flagArgs[tplFlagIdx + 1] ?? '';
-      const rawClasses = flagArgs
-        .filter((_, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1)
-        .filter((a) => !a.startsWith('-'))
-        .join(' ')
-        .trim();
-      if (!tplName || !rawClasses) {
-        console.error('Usage: starfall migrate --template <name> "<tailwind-classes>" [--json]');
-        return 1;
-      }
-      const refactored = tailwindToTemplate(tplName, rawClasses);
-      if (jsonOutput) {
-        console.log(
-          JSON.stringify(
-            {
-              name: tplName,
-              templateCss: refactored.templateCss,
-              usageHtml: refactored.usageHtml,
-              unmapped: refactored.conversion.unmapped,
-            },
-            null,
-            2
-          )
-        );
-      } else {
-        console.log(refactored.templateCss);
-        console.log(`\n// Usage:\n// ${refactored.usageHtml}`);
-      }
-      return 0;
+  const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
+  if (targetName) {
+    const inspected = inspectStarfallTemplate(targetName, source, {
+      attribute: schemaFlags.attribute,
+    });
+    if (schemaFlags.json) {
+      console.log(JSON.stringify(inspected, null, 2));
+    } else if (!inspected.found) {
+      console.error(
+        `Unknown template "${targetName}".${inspected.suggestion ? ` Did you mean "${inspected.suggestion}"?` : ''}`
+      );
+    } else {
+      const tpl = inspected.template!;
+      console.log(`Template: ${tpl.name}${tpl.extends ? ` extends ${tpl.extends}` : ''}`);
+      if (tpl.params.length > 0) console.log(`  params: ${tpl.params.join(', ')}`);
+      if (tpl.variants.length > 0) console.log(`  variants: ${tpl.variants.join(', ')}`);
+      if (tpl.blocks.length > 0) console.log(`  blocks: ${tpl.blocks.join(', ')}`);
+      if (tpl.slots.length > 0) console.log(`  slots: ${tpl.slots.join(', ')}`);
+      if (tpl.vars.length > 0) console.log(`  vars: ${tpl.vars.join(', ')}`);
+      if (inspected.css) console.log(`\n${inspected.css}`);
     }
-    const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
-    const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
-    let touchedFiles = 0;
-    let totalAttrs = 0;
-    let totalClassesBefore = 0;
-    let totalTokensAfter = 0;
-    const migratedFiles: Array<{
-      file: string;
-      convertedAttributes: number;
-      classesBefore: number;
-      tokensAfter: number;
-      unmapped: string[];
-    }> = [];
+    return inspected.found ? 0 : 1;
+  }
 
-    for (const { filePath, content } of scanned) {
-      const ext = path.extname(filePath).toLowerCase();
-      if (ext === '.ts' || ext === '.js') continue;
-      const migrated = convertTailwindMarkup(content);
-      if (migrated.convertedAttributes > 0) {
-        touchedFiles++;
-        totalAttrs += migrated.convertedAttributes;
-        totalClassesBefore += migrated.classesBefore;
-        totalTokensAfter += migrated.tokensAfter;
-        const relFile = path.relative(rootDir, filePath);
-        migratedFiles.push({
-          file: relFile,
-          convertedAttributes: migrated.convertedAttributes,
-          classesBefore: migrated.classesBefore,
-          tokensAfter: migrated.tokensAfter,
-          unmapped: migrated.unmapped,
-        });
-        if (writeInPlace) {
-          fs.writeFileSync(filePath, migrated.code, 'utf8');
-        }
-        if (!jsonOutput) {
-          console.log(
-            `${writeInPlace ? 'Migrated' : 'Would migrate'} ${relFile} (${migrated.convertedAttributes} attribute(s): ${migrated.classesBefore} classes -> ${migrated.tokensAfter} tokens)`
-          );
-        }
+  const schema = inspectStarfallSchema(source, { includeStdlib: schemaFlags.stdlib });
+  if (schemaFlags.json) {
+    console.log(JSON.stringify(schema, null, 2));
+  } else {
+    console.log(
+      `Templates (${schema.templates.length}${schemaFlags.stdlib ? ', including starfall:ui' : ', project only; pass --stdlib for starfall:ui'}):`
+    );
+    for (const tpl of schema.templates) {
+      const parts: string[] = [];
+      if (tpl.extends) parts.push(`extends ${tpl.extends}`);
+      if (tpl.params.length > 0) parts.push(`params(${tpl.params.join(', ')})`);
+      if (tpl.variants.length > 0) parts.push(`variants: ${tpl.variants.join(', ')}`);
+      if (tpl.blocks.length > 0) parts.push(`blocks: ${tpl.blocks.join(', ')}`);
+      if (tpl.slots.length > 0) parts.push(`slots: ${tpl.slots.join(', ')}`);
+      console.log(`  - ${tpl.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
+    }
+    if (schema.macros.length > 0) {
+      console.log(`Macros (${schema.macros.length}):`);
+      for (const m of schema.macros) {
+        const sig = m.params
+          .map((p) => (p.defaultValue ? `${p.name}: ${p.defaultValue}` : p.name))
+          .join(', ');
+        console.log(`  - ${m.name}(${sig})`);
       }
     }
+    const defaultTokens = Object.keys(schema.themeTokens.default).length;
+    const lightTokens = Object.keys(schema.themeTokens.light).length;
+    const darkTokens = Object.keys(schema.themeTokens.dark).length;
+    console.log(
+      `Theme tokens: ${defaultTokens} default, ${lightTokens} light, ${darkTokens} dark`
+    );
+    console.log(`Layers: ${schema.layers.join(' -> ')}`);
+  }
+  return 0;
+}
 
+function runMigrateCommand(flagArgs: string[], rootDir: string): number {
+  const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
+  const jsonOutput = flagArgs.includes('--json');
+  const tplFlagIdx = flagArgs.indexOf('--template');
+  if (tplFlagIdx !== -1) {
+    const tplName = flagArgs[tplFlagIdx + 1] ?? '';
+    const rawClasses = flagArgs
+      .filter((_, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1)
+      .filter((a) => !a.startsWith('-'))
+      .join(' ')
+      .trim();
+    if (!tplName || !rawClasses) {
+      console.error('Usage: starfall migrate --template <name> "<tailwind-classes>" [--json]');
+      return 1;
+    }
+    const refactored = tailwindToTemplate(tplName, rawClasses);
     if (jsonOutput) {
       console.log(
         JSON.stringify(
           {
-            dryRun: !writeInPlace,
-            touchedFiles,
-            convertedAttributes: totalAttrs,
-            classesBefore: totalClassesBefore,
-            tokensAfter: totalTokensAfter,
-            files: migratedFiles,
+            name: tplName,
+            templateCss: refactored.templateCss,
+            usageHtml: refactored.usageHtml,
+            unmapped: refactored.conversion.unmapped,
           },
           null,
           2
         )
       );
-      return 0;
-    }
-
-    if (touchedFiles === 0) {
-      console.log('No Tailwind class/className attributes found to migrate.');
-    } else if (!writeInPlace) {
-      console.log(`Dry run complete (${totalAttrs} attribute(s) across ${touchedFiles} file(s)). Re-run with --write to save changes.`);
+    } else {
+      console.log(refactored.templateCss);
+      console.log(`\n// Usage:\n// ${refactored.usageHtml}`);
     }
     return 0;
   }
 
-  if (subcommand !== 'build' && subcommand !== 'check') {
-    console.error(
-      `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", or "migrate".`
-    );
-    printHelp();
-    return 1;
-  }
+  const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
+  const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
+  let touchedFiles = 0;
+  let totalAttrs = 0;
+  let totalClassesBefore = 0;
+  let totalTokensAfter = 0;
+  const migratedFiles: Array<{
+    file: string;
+    convertedAttributes: number;
+    classesBefore: number;
+    tokensAfter: number;
+    unmapped: string[];
+  }> = [];
 
-  const flags = parseFlags(flagArgs, rootDir);
-
-  if (subcommand === 'check') {
-    const { files: templateFiles, source: templateSource } = loadStarfallTemplates(
-      rootDir,
-      flags.templates
-    );
-    const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
-    const compiled = compileStarfall(templateSource, {
-      attribute: flags.attribute,
-      content: scannedMarkup.map((m) => m.content),
-    });
-    const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
-
-    const collectedDiagnostics: StarfallDiagnostic[] = [];
-    const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
-    const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
-    let fixedCount = 0;
-    let fixedFiles = 0;
-
-    for (const diag of compiled.diagnostics) {
-      const normalized: StarfallDiagnostic = {
-        ...diag,
-        file: normalizeDiagnosticFile(diag.file, rootDir),
-      };
-      collectedDiagnostics.push(normalized);
-      if (!flags.json) {
-        console.warn(formatDiagnostic(diag, rootDir, 'template'));
-      }
-    }
-
-    const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const staticAttrRe = new RegExp(
-      `((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`,
-      'g'
-    );
-
-    for (const { filePath, content } of scannedMarkup) {
-      const ext = path.extname(filePath).toLowerCase();
-      const isScriptOnly = ext === '.ts' || ext === '.js';
+  for (const { filePath, content } of scanned) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.ts' || ext === '.js') continue;
+    const migrated = convertTailwindMarkup(content);
+    if (migrated.convertedAttributes > 0) {
+      touchedFiles++;
+      totalAttrs += migrated.convertedAttributes;
+      totalClassesBefore += migrated.classesBefore;
+      totalTokensAfter += migrated.tokensAfter;
       const relFile = path.relative(rootDir, filePath);
-      let activeContent = content;
-
-      if (flags.fix && !isScriptOnly) {
-        let fileChanged = false;
-        const updatedContent = activeContent.replace(
-          staticAttrRe,
-          (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
-            const quote = dqVal !== undefined ? '"' : "'";
-            const rawAttr = dqVal ?? sqVal ?? '';
-            if (rawAttr.includes('{') || rawAttr.includes('<%')) return fullMatch;
-
-            const repaired = fixStarfallAttribute(rawAttr, typegen);
-            if (repaired.replacements.length > 0) {
-              fileChanged = true;
-              fixedCount += repaired.replacements.length;
-              const ln = lineNumberAt(activeContent, typeof offset === 'number' ? offset : 0);
-              for (const r of repaired.replacements) {
-                appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
-              }
-              return `${prefix}${quote}${repaired.fixed}${quote}`;
-            }
-            return fullMatch;
-          }
+      migratedFiles.push({
+        file: relFile,
+        convertedAttributes: migrated.convertedAttributes,
+        classesBefore: migrated.classesBefore,
+        tokensAfter: migrated.tokensAfter,
+        unmapped: migrated.unmapped,
+      });
+      if (writeInPlace) {
+        fs.writeFileSync(filePath, migrated.code, 'utf8');
+      }
+      if (!jsonOutput) {
+        console.log(
+          `${writeInPlace ? 'Migrated' : 'Would migrate'} ${relFile} (${migrated.convertedAttributes} attribute(s): ${migrated.classesBefore} classes -> ${migrated.tokensAfter} tokens)`
         );
-
-        if (fileChanged) {
-          fixedFiles++;
-          activeContent = updatedContent;
-          fs.writeFileSync(filePath, updatedContent, 'utf8');
-        }
-      }
-
-      const seenFileLineToken = new Set<string>();
-      const spans = extractCheckableSpans(activeContent, flags.attribute);
-      for (const span of spans) {
-        const ln = lineNumberAt(activeContent, span.offset);
-        const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
-          file: relFile,
-          line: ln,
-        });
-        for (const d of attrDiags) {
-          const dedupeKey = `${ln}:${d.token ?? d.message}`;
-          if (seenFileLineToken.has(dedupeKey)) continue;
-          seenFileLineToken.add(dedupeKey);
-          collectedDiagnostics.push(d);
-          if (!flags.json) {
-            console.warn(`[${relFile}:${ln}] ${d.message}`);
-          }
-        }
-        if (span.isStaticAttribute) {
-          for (const conflict of findAttributeConflicts(span.attrValue)) {
-            collectedConflicts.push({ file: relFile, line: ln, ...conflict });
-          }
-        }
       }
     }
-
-    const issueCount = collectedDiagnostics.length;
-
-    if (flags.json) {
-      console.log(
-        JSON.stringify(
-          {
-            ok: issueCount === 0,
-            templateFiles: templateFiles.length,
-            scannedFiles: scannedMarkup.length,
-            fixedCount,
-            fixedFiles,
-            replacements: appliedReplacements,
-            conflicts: collectedConflicts,
-            diagnostics: collectedDiagnostics,
-          },
-          null,
-          2
-        )
-      );
-      return issueCount === 0 ? 0 : 1;
-    }
-
-    if (flags.fix && fixedCount > 0) {
-      console.log(`Auto-fixed ${fixedCount} typo(s) across ${fixedFiles} file(s).`);
-    }
-
-    if (issueCount === 0) {
-      console.log(
-        `Starfall check passed: 0 warnings across ${templateFiles.length} template file(s) and ${scannedMarkup.length} scanned file(s).`
-      );
-      return 0;
-    }
-    return 1;
   }
 
+  if (jsonOutput) {
+    console.log(
+      JSON.stringify(
+        {
+          dryRun: !writeInPlace,
+          touchedFiles,
+          convertedAttributes: totalAttrs,
+          classesBefore: totalClassesBefore,
+          tokensAfter: totalTokensAfter,
+          files: migratedFiles,
+        },
+        null,
+        2
+      )
+    );
+    return 0;
+  }
+
+  if (touchedFiles === 0) {
+    console.log('No Tailwind class/className attributes found to migrate.');
+  } else if (!writeInPlace) {
+    console.log(
+      `Dry run complete (${totalAttrs} attribute(s) across ${touchedFiles} file(s)). Re-run with --write to save changes.`
+    );
+  }
+  return 0;
+}
+
+function runCheckCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { files: templateFiles, source: templateSource } = loadStarfallTemplates(
+    rootDir,
+    flags.templates
+  );
+  const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
+  const compiled = compileStarfall(templateSource, {
+    attribute: flags.attribute,
+    content: scannedMarkup.map((m) => m.content),
+  });
+  const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
+
+  const collectedDiagnostics: StarfallDiagnostic[] = [];
+  const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
+  const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
+  let fixedCount = 0;
+  let fixedFiles = 0;
+
+  for (const diag of compiled.diagnostics) {
+    const normalized: StarfallDiagnostic = {
+      ...diag,
+      file: normalizeDiagnosticFile(diag.file, rootDir),
+    };
+    collectedDiagnostics.push(normalized);
+    if (!flags.json) {
+      console.warn(formatDiagnostic(diag, rootDir, 'template'));
+    }
+  }
+
+  const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const staticAttrRe = new RegExp(
+    `((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`,
+    'g'
+  );
+
+  for (const { filePath, content } of scannedMarkup) {
+    const ext = path.extname(filePath).toLowerCase();
+    const isScriptOnly = ext === '.ts' || ext === '.js';
+    const relFile = path.relative(rootDir, filePath);
+    let activeContent = content;
+
+    if (flags.fix && !isScriptOnly) {
+      let fileChanged = false;
+      const updatedContent = activeContent.replace(
+        staticAttrRe,
+        (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
+          const quote = dqVal !== undefined ? '"' : "'";
+          const rawAttr = dqVal ?? sqVal ?? '';
+          if (rawAttr.includes('{') || rawAttr.includes('<%')) return fullMatch;
+
+          const repaired = fixStarfallAttribute(rawAttr, typegen);
+          if (repaired.replacements.length > 0) {
+            fileChanged = true;
+            fixedCount += repaired.replacements.length;
+            const ln = lineNumberAt(activeContent, typeof offset === 'number' ? offset : 0);
+            for (const r of repaired.replacements) {
+              appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
+            }
+            return `${prefix}${quote}${repaired.fixed}${quote}`;
+          }
+          return fullMatch;
+        }
+      );
+
+      if (fileChanged) {
+        fixedFiles++;
+        activeContent = updatedContent;
+        fs.writeFileSync(filePath, updatedContent, 'utf8');
+      }
+    }
+
+    const seenFileLineToken = new Set<string>();
+    const spans = extractCheckableSpans(activeContent, flags.attribute);
+    for (const span of spans) {
+      const ln = lineNumberAt(activeContent, span.offset);
+      const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
+        file: relFile,
+        line: ln,
+      });
+      for (const d of attrDiags) {
+        const dedupeKey = `${ln}:${d.token ?? d.message}`;
+        if (seenFileLineToken.has(dedupeKey)) continue;
+        seenFileLineToken.add(dedupeKey);
+        collectedDiagnostics.push(d);
+        if (!flags.json) {
+          console.warn(`[${relFile}:${ln}] ${d.message}`);
+        }
+      }
+      if (span.isStaticAttribute) {
+        for (const conflict of findAttributeConflicts(span.attrValue)) {
+          collectedConflicts.push({ file: relFile, line: ln, ...conflict });
+          if (flags.strict && !flags.json) {
+            console.warn(
+              `[${relFile}:${ln}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const issueCount = collectedDiagnostics.length;
+  const failedStrict = flags.strict && collectedConflicts.length > 0;
+  const ok = issueCount === 0 && !failedStrict;
+
+  if (flags.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ok,
+          templateFiles: templateFiles.length,
+          scannedFiles: scannedMarkup.length,
+          fixedCount,
+          fixedFiles,
+          replacements: appliedReplacements,
+          conflicts: collectedConflicts,
+          diagnostics: collectedDiagnostics,
+        },
+        null,
+        2
+      )
+    );
+    return ok ? 0 : 1;
+  }
+
+  if (flags.fix && fixedCount > 0) {
+    console.log(`Auto-fixed ${fixedCount} typo(s) across ${fixedFiles} file(s).`);
+  }
+
+  if (ok) {
+    console.log(
+      `Starfall check passed: 0 warnings across ${templateFiles.length} template file(s) and ${scannedMarkup.length} scanned file(s).`
+    );
+    return 0;
+  }
+  return 1;
+}
+
+function runBuildCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
   const resolvedOut = path.resolve(rootDir, flags.out);
   const resolvedDts = flags.types ? path.resolve(rootDir, flags.types) : '';
 
@@ -624,6 +626,40 @@ export function runCli(
   }
 
   return 0;
+}
+
+export function runCli(
+  argv: string[] = process.argv.slice(2),
+  rootDir: string = process.cwd()
+): number {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    printHelp();
+    return 0;
+  }
+
+  const subcommand = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'build';
+  const flagArgs = argv[0] && !argv[0].startsWith('-') ? argv.slice(1) : argv;
+
+  switch (subcommand) {
+    case 'init':
+      return runInitCommand(flagArgs, rootDir);
+    case 'explain':
+      return runExplainCommand(flagArgs, rootDir);
+    case 'schema':
+      return runSchemaCommand(flagArgs, rootDir);
+    case 'migrate':
+      return runMigrateCommand(flagArgs, rootDir);
+    case 'check':
+      return runCheckCommand(parseFlags(flagArgs, rootDir));
+    case 'build':
+      return runBuildCommand(parseFlags(flagArgs, rootDir));
+    default:
+      console.error(
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", or "migrate".`
+      );
+      printHelp();
+      return 1;
+  }
 }
 
 const invokedFile = process.argv[1] ? path.basename(process.argv[1]) : '';

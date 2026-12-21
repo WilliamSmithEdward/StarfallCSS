@@ -767,8 +767,9 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 
 ```bash
 npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
+npx starfall check --strict --json   # also fail on same-scope CSS property conflicts (e.g. pad:4 pad:8)
 npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
-npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts & compiled CSS
+npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
 npx starfall migrate src --json      # machine-readable Tailwind migration dry-run with unmapped classes
 npx tsc --noEmit
 ```
