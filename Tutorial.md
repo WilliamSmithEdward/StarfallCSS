@@ -736,13 +736,17 @@ npx starfall build --watch
 # 3. Lint (or auto-repair!) templates, JSX/sf()/sf.create() calls & data-sf attributes (supports --json)
 npx starfall check
 npx starfall check --json
-npx starfall check --fix
+npx starfall check --fix --json
 
-# 4. Inspect which @layer tier and CSS declarations any data-sf string resolves to (supports --json)
+# 4. Inspect project templates, variants, slots, params, macros & theme tokens in one command
+npx starfall schema --json
+npx starfall schema --stdlib --json
+
+# 5. Inspect which @layer tier and CSS declarations any data-sf string resolves to (supports --json)
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)"
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --json
 
-# 5. Migrate an existing Tailwind HTML/JSX/Vue/Svelte/Twig folder to piped data-sf attributes
+# 6. Migrate an existing Tailwind HTML/JSX/Vue/Svelte/Twig folder to piped data-sf attributes
 npx starfall migrate src          # dry run preview
 npx starfall migrate src --write  # rewrite files in place (preserves custom class hooks!)
 ```

@@ -14,6 +14,7 @@ import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
   deriveAccessibleBrandTokens,
+  isUnsafeKey,
   suggestClosest,
   tokenToCssVarName,
 } from './theme.js';
@@ -475,6 +476,173 @@ function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] = []): S
   return merged;
 }
 
+function validateLeafOverrides(
+  node: TemplateNode,
+  resolvedBlocks: Record<string, RuleStatement[]>,
+  slots: SlotNode[],
+  variants: VariantNode[],
+  states: StateNode[],
+  diagnostics: StarfallDiagnostic[]
+): void {
+  const orphanBaseParent = node.baseStatements.find((s) => s.kind === 'parent');
+  if (orphanBaseParent) {
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_ORPHAN_PARENT',
+      token: '@parent',
+      ...(getAstLocation(orphanBaseParent) ?? getAstLocation(node) ?? {}),
+      message: `"@parent;" at the root of "@template ${node.name}" has no enclosing @block, @slot, @variant, or @state.`,
+    });
+  }
+
+  if (!node.extends) return;
+
+  const ancestorBlockNames = Object.keys(resolvedBlocks);
+  for (const bName of node.blockOrder) {
+    const blk = node.blocks[bName];
+    if (!blk || resolvedBlocks[bName]) continue;
+    const hasParent = blk.statements.some((s) => s.kind === 'parent');
+    if (hasParent) {
+      const hint = suggestClosest(bName, ancestorBlockNames);
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_ORPHAN_PARENT',
+        token: bName,
+        suggestion: hint ?? undefined,
+        ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
+        message: `"@parent;" in "@block ${bName}" of template "${node.name}" has no matching parent @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
+      });
+    } else if (ancestorBlockNames.length > 0 && bName.length >= 4) {
+      const hint = suggestClosest(
+        bName,
+        ancestorBlockNames.filter((c) => c.length >= 4),
+        2
+      );
+      if (hint) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_SUSPICIOUS_BLOCK',
+          token: bName,
+          suggestion: hint,
+          ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
+          message: `Template "${node.name}" defines new "@block ${bName}", which does not match any block on "${node.extends}". Did you mean "@block ${hint}"?`,
+        });
+      }
+    }
+  }
+
+  const ancestorSlotTargets = slots.map((s) => s.target);
+  for (const sl of node.slots) {
+    const prevSlot = slots.find((s) => s.target === sl.target);
+    if (!prevSlot) {
+      if (sl.statements.some((s) => s.kind === 'parent')) {
+        const hint = suggestClosest(sl.target, ancestorSlotTargets);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_ORPHAN_PARENT',
+          token: sl.target,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
+          message: `"@parent;" in "@slot ${sl.target}" of template "${node.name}" has no matching parent @slot.${hint ? ` Did you mean "@slot ${hint}"?` : ''}`,
+        });
+      } else if (
+        ancestorSlotTargets.length > 0 &&
+        sl.target.length >= 4 &&
+        !STANDARD_HTML_TAGS.has(sl.target)
+      ) {
+        const hint = suggestClosest(
+          sl.target,
+          ancestorSlotTargets.filter((c) => c.length >= 4),
+          1
+        );
+        if (hint) {
+          diagnostics.push({
+            level: 'warning',
+            code: 'SF_SUSPICIOUS_SLOT',
+            token: sl.target,
+            suggestion: hint,
+            ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
+            message: `Template "${node.name}" defines new "@slot ${sl.target}", which is 1 edit away from inherited "@slot ${hint}". Did you mean "@slot ${hint}"?`,
+          });
+        }
+      }
+      continue;
+    }
+
+    const prevSlotBlocks = prevSlot.blockOrder ?? [];
+    for (const sbName of sl.blockOrder ?? []) {
+      const sb = sl.blocks?.[sbName];
+      if (!sb || prevSlotBlocks.includes(sbName)) continue;
+      if (sb.statements.some((s) => s.kind === 'parent')) {
+        const hint = suggestClosest(sbName, prevSlotBlocks);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_ORPHAN_PARENT',
+          token: sbName,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
+          message: `"@parent;" in "@slot ${sl.target} -> @block ${sbName}" of template "${node.name}" has no matching parent slot @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
+        });
+      } else if (prevSlotBlocks.length > 0 && sbName.length >= 4) {
+        const hint = suggestClosest(
+          sbName,
+          prevSlotBlocks.filter((c) => c.length >= 4),
+          2
+        );
+        if (hint) {
+          diagnostics.push({
+            level: 'warning',
+            code: 'SF_SUSPICIOUS_BLOCK',
+            token: sbName,
+            suggestion: hint,
+            ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
+            message: `"@slot ${sl.target}" in template "${node.name}" defines new "@block ${sbName}" instead of overriding inherited "@block ${hint}". Did you mean "@block ${hint}"?`,
+          });
+        }
+      }
+    }
+  }
+
+  for (const v of node.variants) {
+    if (!v.statements.some((s) => s.kind === 'parent')) continue;
+    const exists = variants.some((ev) => ev.name === v.name && ev.group === v.group);
+    if (!exists) {
+      const vLabel = v.group ? `${v.group}:${v.name}` : v.name;
+      const varPool = variants.flatMap((ev) =>
+        ev.group ? [ev.name, `${ev.group}:${ev.name}`] : [ev.name]
+      );
+      const hint = suggestClosest(vLabel, varPool);
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_ORPHAN_PARENT',
+        token: vLabel,
+        suggestion: hint ?? undefined,
+        ...(getAstLocation(v) ?? getAstLocation(node) ?? {}),
+        message: `"@parent;" in "@variant ${vLabel}" of template "${node.name}" has no matching parent @variant.${hint ? ` Did you mean "${hint}"?` : ''}`,
+      });
+    }
+  }
+
+  for (const st of node.states) {
+    if (!st.statements.some((s) => s.kind === 'parent')) continue;
+    const exists = states.some((es) => es.name === st.name);
+    if (!exists) {
+      const hint = suggestClosest(
+        st.name,
+        states.map((es) => es.name)
+      );
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_ORPHAN_PARENT',
+        token: st.name,
+        suggestion: hint ?? undefined,
+        ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
+        message: `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`,
+      });
+    }
+  }
+}
+
 function resolveTemplateGraph(
   name: string,
   ast: StarfallAST,
@@ -693,162 +861,7 @@ function resolveTemplateGraph(
 
     // Validate leaf override targets (orphaned @parent; and near-miss @block / @slot names) against accumulated ancestors
     if (chainNode === node && !node.isStdlib) {
-      const orphanBaseParent = node.baseStatements.find((s) => s.kind === 'parent');
-      if (orphanBaseParent) {
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_ORPHAN_PARENT',
-          token: '@parent',
-          ...(getAstLocation(orphanBaseParent) ?? getAstLocation(node) ?? {}),
-          message: `"@parent;" at the root of "@template ${node.name}" has no enclosing @block, @slot, @variant, or @state.`,
-        });
-      }
-
-      if (node.extends) {
-        const ancestorBlockNames = Object.keys(resolvedBlocks);
-        for (const bName of node.blockOrder) {
-          const blk = node.blocks[bName];
-          if (!blk || resolvedBlocks[bName]) continue;
-          const hasParent = blk.statements.some((s) => s.kind === 'parent');
-          if (hasParent) {
-            const hint = suggestClosest(bName, ancestorBlockNames);
-            diagnostics.push({
-              level: 'warning',
-              code: 'SF_ORPHAN_PARENT',
-              token: bName,
-              suggestion: hint ?? undefined,
-              ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
-              message: `"@parent;" in "@block ${bName}" of template "${node.name}" has no matching parent @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
-            });
-          } else if (ancestorBlockNames.length > 0 && bName.length >= 4) {
-            const hint = suggestClosest(
-              bName,
-              ancestorBlockNames.filter((c) => c.length >= 4),
-              2
-            );
-            if (hint) {
-              diagnostics.push({
-                level: 'warning',
-                code: 'SF_SUSPICIOUS_BLOCK',
-                token: bName,
-                suggestion: hint,
-                ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
-                message: `Template "${node.name}" defines new "@block ${bName}", which does not match any block on "${node.extends}". Did you mean "@block ${hint}"?`,
-              });
-            }
-          }
-        }
-
-        const ancestorSlotTargets = slots.map((s) => s.target);
-        for (const sl of node.slots) {
-          const prevSlot = slots.find((s) => s.target === sl.target);
-          if (!prevSlot) {
-            if (sl.statements.some((s) => s.kind === 'parent')) {
-              const hint = suggestClosest(sl.target, ancestorSlotTargets);
-              diagnostics.push({
-                level: 'warning',
-                code: 'SF_ORPHAN_PARENT',
-                token: sl.target,
-                suggestion: hint ?? undefined,
-                ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
-                message: `"@parent;" in "@slot ${sl.target}" of template "${node.name}" has no matching parent @slot.${hint ? ` Did you mean "@slot ${hint}"?` : ''}`,
-              });
-            } else if (
-              ancestorSlotTargets.length > 0 &&
-              sl.target.length >= 4 &&
-              !STANDARD_HTML_TAGS.has(sl.target)
-            ) {
-              const hint = suggestClosest(
-                sl.target,
-                ancestorSlotTargets.filter((c) => c.length >= 4),
-                1
-              );
-              if (hint) {
-                diagnostics.push({
-                  level: 'warning',
-                  code: 'SF_SUSPICIOUS_SLOT',
-                  token: sl.target,
-                  suggestion: hint,
-                  ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
-                  message: `Template "${node.name}" defines new "@slot ${sl.target}", which is 1 edit away from inherited "@slot ${hint}". Did you mean "@slot ${hint}"?`,
-                });
-              }
-            }
-          } else {
-            const prevSlotBlocks = prevSlot.blockOrder ?? [];
-            for (const sbName of sl.blockOrder ?? []) {
-              const sb = sl.blocks?.[sbName];
-              if (!sb || prevSlotBlocks.includes(sbName)) continue;
-              if (sb.statements.some((s) => s.kind === 'parent')) {
-                const hint = suggestClosest(sbName, prevSlotBlocks);
-                diagnostics.push({
-                  level: 'warning',
-                  code: 'SF_ORPHAN_PARENT',
-                  token: sbName,
-                  suggestion: hint ?? undefined,
-                  ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
-                  message: `"@parent;" in "@slot ${sl.target} -> @block ${sbName}" of template "${node.name}" has no matching parent slot @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
-                });
-              } else if (prevSlotBlocks.length > 0 && sbName.length >= 4) {
-                const hint = suggestClosest(
-                  sbName,
-                  prevSlotBlocks.filter((c) => c.length >= 4),
-                  2
-                );
-                if (hint) {
-                  diagnostics.push({
-                    level: 'warning',
-                    code: 'SF_SUSPICIOUS_BLOCK',
-                    token: sbName,
-                    suggestion: hint,
-                    ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
-                    message: `"@slot ${sl.target}" in template "${node.name}" defines new "@block ${sbName}" instead of overriding inherited "@block ${hint}". Did you mean "@block ${hint}"?`,
-                  });
-                }
-              }
-            }
-          }
-        }
-
-        for (const v of node.variants) {
-          if (!v.statements.some((s) => s.kind === 'parent')) continue;
-          const exists = variants.some((ev) => ev.name === v.name && ev.group === v.group);
-          if (!exists) {
-            const vLabel = v.group ? `${v.group}:${v.name}` : v.name;
-            const varPool = variants.flatMap((ev) =>
-              ev.group ? [ev.name, `${ev.group}:${ev.name}`] : [ev.name]
-            );
-            const hint = suggestClosest(vLabel, varPool);
-            diagnostics.push({
-              level: 'warning',
-              code: 'SF_ORPHAN_PARENT',
-              token: vLabel,
-              suggestion: hint ?? undefined,
-              ...(getAstLocation(v) ?? getAstLocation(node) ?? {}),
-              message: `"@parent;" in "@variant ${vLabel}" of template "${node.name}" has no matching parent @variant.${hint ? ` Did you mean "${hint}"?` : ''}`,
-            });
-          }
-        }
-
-        for (const st of node.states) {
-          if (!st.statements.some((s) => s.kind === 'parent')) continue;
-          const exists = states.some((es) => es.name === st.name);
-          if (!exists) {
-            const hint = suggestClosest(
-              st.name,
-              states.map((es) => es.name)
-            );
-            diagnostics.push({
-              level: 'warning',
-              code: 'SF_ORPHAN_PARENT',
-              token: st.name,
-              suggestion: hint ?? undefined,
-              ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
-              message: `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`,
-            });
-          }
-        }
-      }
+      validateLeafOverrides(node, resolvedBlocks, slots, variants, states, diagnostics);
     }
 
     mergeFromNode(chainNode);
@@ -918,7 +931,7 @@ function bindMacroParams(
 ): ParamScope {
   const boundMap = new Map<string, string>();
   for (const p of macro.params) {
-    if (p.name === '__proto__' || p.name === 'constructor' || p.name === 'prototype') continue;
+    if (isUnsafeKey(p.name)) continue;
     boundMap.set(
       p.name,
       p.defaultValue
@@ -931,7 +944,7 @@ function bindMacroParams(
     const namedMatch = rawArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*(?::|=)\s*(.+)$/);
     if (namedMatch) {
       const key = namedMatch[1].replace(/^\$/, '').trim();
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      if (isUnsafeKey(key)) return;
       boundMap.set(
         key,
         evaluateValueExpression(
@@ -944,7 +957,7 @@ function bindMacroParams(
       );
     } else if (macro.params[idx]) {
       const paramName = macro.params[idx].name;
-      if (paramName === '__proto__' || paramName === 'constructor' || paramName === 'prototype') {
+      if (isUnsafeKey(paramName)) {
         return;
       }
       boundMap.set(
@@ -1293,7 +1306,6 @@ function formatSingleResolvedUtility(
 type EmittedUtilityRule = {
   layer: 'utilities' | 'states' | 'overrides';
   css: string;
-  keyframeName?: string;
   keyframeNames?: string[];
 };
 
@@ -1329,7 +1341,6 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
     return {
       layer,
       css: cssChunks.join('\n'),
-      keyframeName: keyframes[0],
       keyframeNames: keyframes.length > 0 ? keyframes : undefined,
     };
   }
@@ -1343,7 +1354,6 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
   return {
     layer: util.layer,
     css,
-    keyframeName: util.keyframeName,
     keyframeNames: util.keyframeName ? [util.keyframeName] : undefined,
   };
 }
@@ -1725,7 +1735,7 @@ export function compileStarfall(
         const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
         if (kv) {
           const key = kv[1].replace(/^\$/, '').trim();
-          if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+          if (isUnsafeKey(key)) return;
           const val = kv[2].trim();
           if (key in baseTpl.vars && !(key in baseTpl.params)) {
             varMap.set(key, val);
@@ -1735,7 +1745,7 @@ export function compileStarfall(
           }
         } else if (baseTpl.paramOrder[idx]) {
           const paramKey = baseTpl.paramOrder[idx];
-          if (paramKey !== '__proto__' && paramKey !== 'constructor' && paramKey !== 'prototype') {
+          if (!isUnsafeKey(paramKey)) {
             paramMap.set(paramKey, trimmedArg);
           }
         }
@@ -1756,7 +1766,7 @@ export function compileStarfall(
     const emitted = emitUtilityRule(attribute, tok);
     if (!emitted) continue;
     matchedUtilities.push(tok);
-    for (const kf of emitted.keyframeNames ?? (emitted.keyframeName ? [emitted.keyframeName] : [])) {
+    for (const kf of emitted.keyframeNames ?? []) {
       usedKeyframes.add(kf);
     }
     if (emitted.layer === 'utilities') {

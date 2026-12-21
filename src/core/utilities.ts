@@ -618,6 +618,37 @@ function resolveRadiusValue(val: string): string | null {
   return isRawCssUnit(val) ? val : null;
 }
 
+function tryResolveLengthOrNumberPx(val: string): string | null {
+  if (/^-?\d+(?:\.\d+)?$/.test(val)) return `${val}px`;
+  if (isRawCssUnit(val) && val !== 'auto') return val;
+  if (isCssMathOrVarFunction(val)) return decodeArbitraryCssValue(val);
+  if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) return tokenToCssVar(val);
+  return null;
+}
+
+function isColorLikeValue(val: string): boolean {
+  return (
+    val.startsWith('#') ||
+    val.startsWith('rgb') ||
+    val.startsWith('hsl') ||
+    val.startsWith('okl') ||
+    val.startsWith('color-mix(') ||
+    val.startsWith('var(--sf-color-') ||
+    val === 'currentColor' ||
+    val === 'transparent'
+  );
+}
+
+const BORDER_SIDE_PROPS = new Map<string, string[]>([
+  ['border', ['border']],
+  ['border-t', ['border-top']],
+  ['border-b', ['border-bottom']],
+  ['border-l', ['border-left']],
+  ['border-r', ['border-right']],
+  ['border-x', ['border-left', 'border-right']],
+  ['border-y', ['border-top', 'border-bottom']],
+]);
+
 function resolveBorderDeclarations(
   props: string[],
   val: string
@@ -1390,16 +1421,7 @@ export function resolveCoreUtility(
       return decls ? { declarations: decls } : null;
     }
     case 'border-w': {
-      const bw =
-        /^-?\d+(?:\.\d+)?$/.test(val)
-          ? `${val}px`
-          : isRawCssUnit(val) && val !== 'auto'
-            ? val
-            : isCssMathOrVarFunction(val)
-              ? decodeArbitraryCssValue(val)
-              : /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)
-                ? tokenToCssVar(val)
-                : null;
+      const bw = tryResolveLengthOrNumberPx(val);
       return bw ? { declarations: [['border-width', bw]] } : null;
     }
     case 'radius':
@@ -1754,16 +1776,7 @@ export function resolveCoreUtility(
       return c ? { declarations: [['outline', `2px solid ${c}`]] } : null;
     }
     case 'outline-offset': {
-      const off =
-        /^-?\d+(?:\.\d+)?$/.test(val)
-          ? `${val}px`
-          : isRawCssUnit(val) && val !== 'auto'
-            ? val
-            : isCssMathOrVarFunction(val)
-              ? decodeArbitraryCssValue(val)
-              : /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)
-                ? tokenToCssVar(val)
-                : null;
+      const off = tryResolveLengthOrNumberPx(val);
       return off ? { declarations: [['outline-offset', off]] } : null;
     }
     case 'accent': {
@@ -1985,18 +1998,8 @@ function resolveBracketedUtilityKey(
         declarations: [],
         extraSelectorRules: [{ suffix: ' > :where(* + *)', declarations: [['margin-left', arb]] }],
       };
-    case 'text': {
-      const isColorLike =
-        arb.startsWith('#') ||
-        arb.startsWith('rgb') ||
-        arb.startsWith('hsl') ||
-        arb.startsWith('okl') ||
-        arb.startsWith('color-mix(') ||
-        arb.startsWith('var(--sf-color-') ||
-        arb === 'currentColor' ||
-        arb === 'transparent';
-      return { declarations: [[isColorLike ? 'color' : 'font-size', arb]] };
-    }
+    case 'text':
+      return { declarations: [[isColorLikeValue(arb) ? 'color' : 'font-size', arb]] };
     case 'font':
       return { declarations: [[/^\d+$/.test(arb) ? 'font-weight' : 'font-family', arb]] };
     case 'border':
@@ -2006,32 +2009,13 @@ function resolveBracketedUtilityKey(
     case 'border-r':
     case 'border-x':
     case 'border-y': {
-      const props =
-        key === 'border'
-          ? ['border']
-          : key === 'border-t'
-            ? ['border-top']
-            : key === 'border-b'
-              ? ['border-bottom']
-              : key === 'border-l'
-                ? ['border-left']
-                : key === 'border-r'
-                  ? ['border-right']
-                  : key === 'border-x'
-                    ? ['border-left', 'border-right']
-                    : ['border-top', 'border-bottom'];
+      const props = BORDER_SIDE_PROPS.get(key) ?? ['border'];
       if (arb.includes(' ')) {
         return { declarations: props.map((p) => [p, arb]) };
       }
-      const isColor =
-        arb.startsWith('#') ||
-        arb.startsWith('rgb') ||
-        arb.startsWith('hsl') ||
-        arb.startsWith('okl') ||
-        arb.startsWith('color-mix(') ||
-        arb.startsWith('var(--sf-color-');
+      const suffix = isColorLikeValue(arb) ? 'color' : 'width';
       return {
-        declarations: props.map((p) => [`${p}-${isColor ? 'color' : 'width'}`, arb]),
+        declarations: props.map((p) => [`${p}-${suffix}`, arb]),
       };
     }
     case 'radius-t':

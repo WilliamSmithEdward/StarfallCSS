@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stripComments } from '../core/parser.js';
+import type { StarfallDiagnostic } from '../core/types.js';
 import { generateStarfallTypes, type StarfallTypegenResult } from '../core/typegen.js';
 
 export const MARKUP_EXTENSIONS = new Set([
@@ -191,4 +192,28 @@ export function writeStarfallTypesIfChanged(
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, typegen.dts, 'utf8');
   return typegen;
+}
+
+export function normalizeDiagnosticFile(
+  file: string | undefined,
+  rootDir: string
+): string | undefined {
+  if (!file || file === 'starfall:ui') return file;
+  return path.isAbsolute(file) ? path.relative(rootDir, file) : file;
+}
+
+export function formatDiagnostic(
+  diag: StarfallDiagnostic,
+  rootDir: string,
+  fallbackPrefix?: string
+): string {
+  const rel = normalizeDiagnosticFile(diag.file, rootDir);
+  const lineSuffix = diag.line ? `:${diag.line}` : '';
+  if (rel && rel !== 'starfall:ui') {
+    return `[${rel}${lineSuffix}] ${diag.message}`;
+  }
+  if (fallbackPrefix) {
+    return `[${fallbackPrefix}${lineSuffix}] ${diag.message}`;
+  }
+  return diag.message;
 }

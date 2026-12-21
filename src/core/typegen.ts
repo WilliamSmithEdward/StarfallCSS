@@ -1,7 +1,14 @@
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
+import { splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
 import { suggestClosest, tokenToCssVarName } from './theme.js';
-import type { StarfallDiagnostic, StarfallImportResolver, TemplateNode } from './types.js';
+import type {
+  StarfallDiagnostic,
+  StarfallDiagnosticCode,
+  StarfallImportResolver,
+  StarfallLayerTier,
+  TemplateNode,
+} from './types.js';
 import { KNOWN_UTILITY_EXAMPLES, resolveUtilityToken, suggestUtilityFix } from './utilities.js';
 
 export interface TemplateSchemaEntry {
@@ -12,6 +19,21 @@ export interface TemplateSchemaEntry {
   slots: string[];
   vars: string[];
   params: string[];
+  isStdlib?: boolean;
+}
+
+export interface StarfallProjectSchema {
+  templates: TemplateSchemaEntry[];
+  macros: Array<{
+    name: string;
+    params: Array<{ name: string; defaultValue: string }>;
+  }>;
+  themeTokens: {
+    default: Record<string, string>;
+    dark: Record<string, string>;
+    light: Record<string, string>;
+  };
+  layers: StarfallLayerTier[];
 }
 
 export interface StarfallTypegenOptions {
@@ -140,6 +162,7 @@ export function generateStarfallTypes(
       slots: [...slots],
       vars: [...vars],
       params: [...params],
+      ...(node.isStdlib ? { isStdlib: true } : {}),
     };
     schemaMap.set(name, entry);
     return entry;
@@ -284,6 +307,46 @@ export function generateStarfallTypes(
   };
 }
 
+/**
+ * Returns a compact, machine-readable manifest of a StarfallCSS project's templates
+ * (including inherited blocks, variants, slots, vars, and params), macros, and custom `@theme` tokens.
+ */
+export function inspectStarfallSchema(
+  starfallSource: string | string[],
+  options: { imports?: StarfallImportResolver; includeStdlib?: boolean } = {}
+): StarfallProjectSchema {
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  const typegen = generateStarfallTypes(starfallSource, {
+    imports: options.imports,
+    augmentJsx: false,
+  });
+
+  const themeTokens = {
+    default: {} as Record<string, string>,
+    dark: {} as Record<string, string>,
+    light: {} as Record<string, string>,
+  };
+  for (const block of ast.themes) {
+    Object.assign(themeTokens[block.mode], block.tokens);
+  }
+
+  const templates = options.includeStdlib
+    ? typegen.schema
+    : typegen.schema.filter((entry) => !entry.isStdlib);
+
+  const macros = Object.values(ast.macros).map((m) => ({
+    name: m.name,
+    params: m.params.map((p) => ({ name: p.name, defaultValue: p.defaultValue })),
+  }));
+
+  return {
+    templates,
+    macros,
+    themeTokens,
+    layers: ['reset', 'tokens', 'templates', 'slots', 'variants', 'utilities', 'states', 'overrides'],
+  };
+}
+
 export interface StarfallExplainedToken {
   token: string;
   layer:
@@ -297,6 +360,7 @@ export interface StarfallExplainedToken {
     | 'unknown';
   detail: string;
   suggestion?: string;
+  code?: StarfallDiagnosticCode;
 }
 
 interface TypegenLookupIndex {
@@ -368,6 +432,28 @@ export function explainStarfall(
   const { templateMap, variantOwners, slotOwners, schemaPool, candidatePool } =
     getTypegenIndex(typegen);
 
+  const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
+
+  // Collect templates active on this element so variant ownership can be verified in context
+  const activeTemplates: TemplateSchemaEntry[] = [];
+  for (const tok of tokens) {
+    if (!tok || tok === '|') continue;
+    const direct = templateMap.get(tok);
+    if (direct) {
+      activeTemplates.push(direct);
+      continue;
+    }
+    const callMatch = PARAM_CALL_RE.exec(tok);
+    if (callMatch) {
+      const base = templateMap.get(callMatch[1]);
+      if (base) activeTemplates.push(base);
+    }
+  }
+
+  const activeVariantPool = [
+    ...new Set(activeTemplates.flatMap((t) => t.variants)),
+  ];
+
   const results: StarfallExplainedToken[] = [];
 
   for (const tok of tokens) {
@@ -392,9 +478,46 @@ export function explainStarfall(
       continue;
     }
 
-    const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+    const callMatch = PARAM_CALL_RE.exec(tok);
     if (callMatch && templateMap.has(callMatch[1])) {
       const base = templateMap.get(callMatch[1])!;
+      const validParamKeys = [
+        ...base.params,
+        ...base.vars.map((v) => v.replace(/^\$/, '')),
+      ];
+      const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
+      let unknownParam: { key: string; hint?: string } | null = null;
+      if (validParamKeys.length > 0) {
+        for (const rawArg of rawArgs) {
+          const kv = rawArg.trim().match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
+          if (kv) {
+            const argKey = kv[1].replace(/^\$/, '').trim();
+            if (!validParamKeys.includes(argKey)) {
+              const hint = suggestClosest(argKey, validParamKeys) ?? undefined;
+              unknownParam = { key: argKey, hint };
+              break;
+            }
+          }
+        }
+      }
+      if (unknownParam) {
+        let suggestedCall: string | undefined;
+        if (unknownParam.hint) {
+          const openParen = tok.indexOf('(');
+          const keyIdx = tok.indexOf(unknownParam.key, openParen + 1);
+          if (keyIdx > openParen) {
+            suggestedCall = `${tok.slice(0, keyIdx)}${unknownParam.hint}${tok.slice(keyIdx + unknownParam.key.length)}`;
+          }
+        }
+        results.push({
+          token: tok,
+          layer: 'unknown',
+          code: 'SF_UNKNOWN_PARAM',
+          suggestion: suggestedCall,
+          detail: `Unknown parameter "${unknownParam.key}" in "${tok}".${unknownParam.hint ? ` Did you mean "${unknownParam.hint}"?` : ''}`,
+        });
+        continue;
+      }
       results.push({
         token: tok,
         layer: 'sf.templates',
@@ -415,10 +538,46 @@ export function explainStarfall(
     }
 
     if (variantOwners.has(tok)) {
+      if (activeTemplates.length === 0 || activeVariantPool.includes(tok)) {
+        const owners =
+          activeTemplates.length > 0
+            ? activeTemplates.filter((t) => t.variants.includes(tok)).map((t) => t.name)
+            : variantOwners.get(tok)!;
+        results.push({
+          token: tok,
+          layer: 'sf.variants',
+          detail: `@variant (${owners.join(', ')})`,
+        });
+        continue;
+      }
+
+      // If it's also a valid built-in utility (e.g. `sm` is not, `glass` is!), allow utility resolution
+      const fallbackUtil = resolveUtilityToken(tok);
+      if (fallbackUtil) {
+        const declSummary =
+          fallbackUtil.declarations.length > 0
+            ? fallbackUtil.declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
+            : 'Child combinator rule';
+        results.push({
+          token: tok,
+          layer: `sf.${fallbackUtil.layer}`,
+          detail: declSummary,
+        });
+        continue;
+      }
+
+      const activeNames = activeTemplates.map((t) => t.name).join(', ');
+      const hint = suggestClosest(tok, activeVariantPool) ?? undefined;
+      const availableNote =
+        activeVariantPool.length > 0
+          ? ` Available variants: ${activeVariantPool.join(', ')}.`
+          : ` Template "${activeNames}" defines no variants.`;
       results.push({
         token: tok,
-        layer: 'sf.variants',
-        detail: `@variant (${variantOwners.get(tok)!.join(', ')})`,
+        layer: 'unknown',
+        code: 'SF_MISMATCHED_VARIANT',
+        suggestion: hint,
+        detail: `Variant "${tok}" is not defined on "${activeNames}".${hint ? ` Did you mean "${hint}"?` : availableNote}`,
       });
       continue;
     }
@@ -462,12 +621,14 @@ export function explainStarfall(
     const best =
       (tok.includes(':')
         ? suggestUtilityFix(tok) ?? suggestClosest(tok, candidatePool)
-        : suggestClosest(tok, schemaPool) ??
+        : (activeVariantPool.length > 0 ? suggestClosest(tok, activeVariantPool) : null) ??
+          suggestClosest(tok, schemaPool) ??
           suggestUtilityFix(tok) ??
           suggestClosest(tok, KNOWN_UTILITY_EXAMPLES)) ?? undefined;
     results.push({
       token: tok,
       layer: 'unknown',
+      code: 'SF_UNKNOWN_UTILITY',
       suggestion: best,
       detail: best ? `Unknown token "${tok}". Did you mean "${best}"?` : `Unknown token "${tok}".`,
     });
@@ -575,7 +736,7 @@ export function validateStarfallAttribute(
     .filter((item) => item.layer === 'unknown')
     .map((item) => ({
       level: 'warning',
-      code: 'SF_UNKNOWN_UTILITY',
+      code: item.code ?? 'SF_UNKNOWN_UTILITY',
       token: item.token,
       suggestion: item.suggestion,
       ...(location ?? {}),

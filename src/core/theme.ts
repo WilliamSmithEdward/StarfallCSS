@@ -1,5 +1,12 @@
 export { deriveAccessibleBrandTokens } from '../helper/sf.js';
 
+/**
+ * Guards against prototype-pollution keys when indexing plain JS objects.
+ */
+export function isUnsafeKey(key: string): boolean {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
 export const DEFAULT_BREAKPOINTS: Record<string, string> = {
   sm: '640px',
   md: '768px',

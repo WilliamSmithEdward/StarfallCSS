@@ -96,7 +96,9 @@ export type StarfallDiagnosticCode =
   | 'SF_UNKNOWN_DEFAULT'
   | 'SF_ORPHAN_PARENT'
   | 'SF_SUSPICIOUS_BLOCK'
-  | 'SF_SUSPICIOUS_SLOT';
+  | 'SF_SUSPICIOUS_SLOT'
+  | 'SF_MISMATCHED_VARIANT'
+  | 'SF_UNKNOWN_PARAM';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;
