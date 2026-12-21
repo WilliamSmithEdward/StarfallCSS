@@ -754,7 +754,8 @@ npx starfall migrate src --json   # machine-readable dry run preview (includes u
 npx starfall migrate src --write  # rewrite files in place (preserves custom class hooks!)
 npx starfall migrate --template promo-card "flex flex-col gap-4 p-6 rounded-2xl" --json
 
-# 7. Verify WCAG 2.1 AA color contrast or preview 1-line brand seed derivation
+# 7. Audit @theme WCAG 2.1 AA contrast, check any color pair, or preview 1-line brand seed derivation
+npx starfall contrast --theme --json
 npx starfall contrast "#6366f1" "#0d1426" --json
 npx starfall contrast --brand "#10b981" --json
 ```

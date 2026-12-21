@@ -279,32 +279,41 @@ function applyThemeTokensToPalette(
   }
 }
 
-function buildThemeTokensCss(ast: StarfallAST, options: CompileOptions): string {
-  const lightTokens: Record<string, string> = { ...DEFAULT_THEME_LIGHT };
-  const darkTokens: Record<string, string> = { ...DEFAULT_THEME_DARK };
+export function resolveThemePalettes(
+  ast: StarfallAST,
+  options: Pick<CompileOptions, 'themeOverrides'> = {}
+): { light: Record<string, string>; dark: Record<string, string> } {
+  const light: Record<string, string> = { ...DEFAULT_THEME_LIGHT };
+  const dark: Record<string, string> = { ...DEFAULT_THEME_DARK };
 
   for (const block of ast.themes) {
     if (block.mode === 'dark') {
-      applyThemeTokensToPalette(darkTokens, block.tokens, 'dark', false);
+      applyThemeTokensToPalette(dark, block.tokens, 'dark', false);
     } else if (block.mode === 'light') {
-      applyThemeTokensToPalette(lightTokens, block.tokens, 'light', false);
+      applyThemeTokensToPalette(light, block.tokens, 'light', false);
     } else {
       const definesExplicitSurface = Object.keys(block.tokens).some((k) =>
         SURFACE_ONLY_TOKENS.has(k)
       );
-      applyThemeTokensToPalette(lightTokens, block.tokens, 'light', !definesExplicitSurface);
+      applyThemeTokensToPalette(light, block.tokens, 'light', !definesExplicitSurface);
       if (!definesExplicitSurface) {
-        applyThemeTokensToPalette(darkTokens, block.tokens, 'dark', true);
+        applyThemeTokensToPalette(dark, block.tokens, 'dark', true);
       }
     }
   }
 
   if (options.themeOverrides?.default) {
-    applyThemeTokensToPalette(lightTokens, options.themeOverrides.default, 'light', false);
+    applyThemeTokensToPalette(light, options.themeOverrides.default, 'light', false);
   }
   if (options.themeOverrides?.dark) {
-    applyThemeTokensToPalette(darkTokens, options.themeOverrides.dark, 'dark', false);
+    applyThemeTokensToPalette(dark, options.themeOverrides.dark, 'dark', false);
   }
+
+  return { light, dark };
+}
+
+function buildThemeTokensCss(ast: StarfallAST, options: CompileOptions): string {
+  const { light: lightTokens, dark: darkTokens } = resolveThemePalettes(ast, options);
 
   const formatVars = (map: Record<string, string>, indent: string): string => {
     return Object.entries(map)
