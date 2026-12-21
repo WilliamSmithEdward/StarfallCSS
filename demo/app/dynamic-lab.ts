@@ -339,7 +339,7 @@ const tracker = sf.pointer(pass, {
           <span data-sf="px:2.5 py:1 pill text:xs bold bg:primary/20 text:primary">
             STARFALL // SPRING ENGINE
           </span>
-          <span data-sf="mono text:xs text:muted">v1.1 PHYSICS</span>
+          <span data-sf="mono text:xs text:muted">v1.2 PHYSICS</span>
         </div>
 
         <div data-sf="col gap:1 my:3">
@@ -549,14 +549,17 @@ const tracker = sf.pointer(pass, {
             <span data-sf="text:xs text:muted">Uses grouped <code>@cq-md:(row between center)</code></span>
           </div>
         </div>
-        <button type="button" data-sf="px:4 py:2 radius:lg bg:primary/20 text:primary border border:primary/45 text:xs semibold shrink:0">
-          Inspect Slot
+        <button id="dl-cq-inspect" type="button" data-sf="px:4 py:2 radius:lg bg:primary/20 text:primary border border:primary/45 text:xs semibold shrink:0 pointer transition hover:bg:primary/30">
+          Copy @cq-md: Recipe
         </button>
       </div>
     </div>
   `;
   initStarfallRuntime({ root: cqShadow, templates: DYNAMIC_LAB_TEMPLATES });
   const cqWrap = cqShadow.querySelector<HTMLElement>('#cq-wrap')!;
+  cqShadow.querySelector<HTMLButtonElement>('#dl-cq-inspect')?.addEventListener('click', () => {
+    onCopy('cq-card | col @cq-md:(row between center)', '@cq-md: container query recipe');
+  });
 
   const syncCqWidth = () => {
     cqHost.style.maxWidth = `${cqWidth}px`;
