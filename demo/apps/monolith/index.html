@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MONOLITH | Swiss Brutalist Architectural Archive — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: a stark Swiss International Style brutalist architectural index with 0px corners, exposed structural grid rules, and interactive elevation plates."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#monolith-main"
+      data-sf="mono-btn signal sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to architectural archive
+    </a>
+
+    <!-- Stark Exposed Top Structural Bar -->
+    <header data-sf="sticky top:0 z:40 w:full bg:bg border-b">
+      <div data-sf="row wrap between center gap:3 w:full px:4 @md:px:8 py:3">
+        <div data-sf="row center gap:3">
+          <a href="../../index.html#showcase" data-sf="mono-btn xs flat | no-underline">
+            &larr; STARFALLCSS
+          </a>
+          <span data-sf="text:xs mono font:bold uppercase tracking:wider text:primary">
+            INDEX 03 // MONOLITH ARCHIVE
+          </span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button id="mn-view-source" type="button" data-sf="mono-btn xs signal">
+            VIEW MONOLITH.SF.CSS
+          </button>
+          <button id="mn-xray-btn" type="button" aria-pressed="false" data-sf="mono-btn xs flat">
+            X-RAY
+          </button>
+          <button id="mn-theme-btn" type="button" data-sf="mono-btn xs flat">
+            ALABASTER
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="monolith-main" data-sf="col w:full">
+      <!-- Full-Width Swiss Poster Band (Zero Margins / Pure Exposed Grid!) -->
+      <section data-sf="grid cols:1 @lg:cols:12 border-b bg:surface">
+        <div data-sf="col between gap:6 p:6 @md:p:10 @lg:span:8 border-b @lg:border-b:0 @lg:border-r">
+          <div data-sf="row wrap between center gap:2 text:xs mono uppercase tracking:wider text:muted">
+            <span>INTERNATIONAL BRUTALIST REGISTRY</span>
+            <span>0PX RADIUS &middot; 2PX STRUCTURAL RULES</span>
+          </div>
+          <h1 data-sf="mono-display | m:0 text:5xl @md:text:6xl font:bold uppercase leading:none">
+            MONOLITH<span data-sf="text:primary">.</span>
+          </h1>
+          <p data-sf="m:0 text:sm @md:text:base text:muted max-w:xl leading:relaxed">
+            Zero rounded cards. Zero frosted glass. A museum-grade Swiss architectural index styled
+            strictly through StarfallCSS <code>@theme</code>, <code>@variant</code> blueprint overlays,
+            and deterministic <code>@layer sf.overrides</code>.
+          </p>
+        </div>
+
+        <div data-sf="col between gap:4 p:6 @md:p:10 @lg:span:4 bg:surface-2">
+          <div data-sf="col gap:1">
+            <span data-sf="text:xs mono uppercase text:muted">ACTIVE PLATE</span>
+            <strong id="mn-hero-num" data-sf="mono-display | text:6xl font:bold leading:none text:primary tabular-nums">01</strong>
+          </div>
+          <div data-sf="col gap:1 text:xs mono">
+            <div data-sf="row between py:1 border-b">
+              <span data-sf="text:muted">LANDMARKS</span>
+              <strong id="mn-total-count" data-sf="tabular-nums">06</strong>
+            </div>
+            <div data-sf="row between py:1 border-b">
+              <span data-sf="text:muted">COORDINATES</span>
+              <strong id="mn-hero-coords" data-sf="tabular-nums">51.5236°N, 0.2055°W</strong>
+            </div>
+            <div data-sf="row between py:1">
+              <span data-sf="text:muted">MATERIAL</span>
+              <strong id="mn-hero-mat">BOARD-FORMED CONCRETE</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architectural Elevation Plate Viewer + Dossier -->
+      <section data-sf="grid cols:1 @lg:cols:12 border-b">
+        <div data-sf="col gap:4 p:5 @md:p:8 @lg:span:7 border-b @lg:border-b:0 @lg:border-r bg:bg">
+          <div data-sf="row wrap between center gap:2">
+            <span id="mn-plate-id" data-sf="text:xs mono font:bold uppercase tracking:wider">PLATE 01 // TRELLICK TOWER</span>
+            <div data-sf="row wrap gap:1.5" role="group" aria-label="Blueprint overlay toggles">
+              <button id="mn-toggle-grid" type="button" data-sf="mono-btn xs flat" aria-pressed="true">
+                GRID: ON
+              </button>
+              <button id="mn-toggle-section" type="button" data-sf="mono-btn xs flat" aria-pressed="false">
+                SECTION CUT
+              </button>
+            </div>
+          </div>
+
+          <div id="mn-stage" data-sf="elevation-stage show-grid">
+            <div data-sf="@grid-mesh" aria-hidden="true"></div>
+            <div data-sf="@section-line" aria-hidden="true"></div>
+            <div id="mn-svg-wrap" data-sf="relative middle py:4" style="min-height:260px;"></div>
+          </div>
+        </div>
+
+        <aside data-sf="col between gap:6 p:5 @md:p:8 @lg:span:5 bg:surface">
+          <div data-sf="col gap:4">
+            <div data-sf="row between center pb:2 border-b">
+              <span id="mn-decade-tag" data-sf="text:xs mono font:bold uppercase text:primary">1970S MONOGRAPH</span>
+              <span id="mn-year" data-sf="text:xs mono font:bold tabular-nums">1972</span>
+            </div>
+
+            <div data-sf="col gap:1">
+              <h2 id="mn-title" data-sf="mono-display | m:0 text:3xl font:bold uppercase leading:tight">
+                Trellick Tower
+              </h2>
+              <span id="mn-architect" data-sf="text:sm mono text:muted">Ernő Goldfinger &middot; London, UK</span>
+            </div>
+
+            <p id="mn-summary" data-sf="m:0 text:sm text:muted leading:relaxed"></p>
+
+            <div data-sf="grid cols:2 border-t border-l">
+              <div data-sf="col gap:0.5 p:3 border-r border-b">
+                <span data-sf="text:xs mono text:subtle">HEIGHT</span>
+                <strong id="mn-height" data-sf="mono text:lg tabular-nums">98 M</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3 border-r border-b">
+                <span data-sf="text:xs mono text:subtle">STORIES</span>
+                <strong id="mn-stories" data-sf="mono text:lg tabular-nums">31</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3 border-r border-b">
+                <span data-sf="text:xs mono text:subtle">SYSTEM</span>
+                <strong id="mn-system" data-sf="mono text:xs uppercase">DETACHED SERVICE CORE</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3 border-r border-b">
+                <span data-sf="text:xs mono text:subtle">STATUS</span>
+                <strong id="mn-status" data-sf="mono text:xs uppercase text:primary">GRADE II* LISTED</strong>
+              </div>
+            </div>
+          </div>
+
+          <div data-sf="row wrap gap:2 pt:2">
+            <button id="mn-callout-source" type="button" data-sf="mono-btn sm signal">
+              INSPECT MONOLITH.SF.CSS
+            </button>
+            <a href="../../index.html#showcase" data-sf="mono-btn sm flat | no-underline">
+              RETURN TO GALLERY
+            </a>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Full-Width Tabular Swiss Registry Table -->
+      <section data-sf="col bg:surface">
+        <div data-sf="row wrap between center gap:3 px:5 @md:px:8 py:4 border-b bg:surface-2">
+          <span data-sf="text:xs mono font:bold uppercase tracking:wider">ARCHITECTURAL INDEX // FILTER BY DECADE</span>
+          <div id="mn-filters" data-sf="row wrap gap:1.5" role="group" aria-label="Filter archive by decade"></div>
+        </div>
+
+        <div data-sf="hidden @md:grid cols:12 gap:2 px:4 py:2.5 border-b text:xs mono uppercase text:subtle bg:bg">
+          <span data-sf="span:1">NO.</span>
+          <span data-sf="span:3">STRUCTURE</span>
+          <span data-sf="span:3">ARCHITECT</span>
+          <span data-sf="span:2">CITY</span>
+          <span data-sf="span:2">MATERIAL</span>
+          <span data-sf="span:1 align:right">YEAR</span>
+        </div>
+
+        <div id="mn-table-body" data-sf="col"></div>
+      </section>
+    </main>
+
+    <dialog id="mn-source-dialog" data-sf="ui-dialog xl" aria-labelledby="mn-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="mn-source-title" data-sf="mono-display | m:0 text:2xl uppercase">monolith.sf.css — Swiss Grid Source</h2>
+          <span id="mn-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="mn-copy-source" type="button" data-sf="mono-btn xs signal">COPY</button>
+          <button id="mn-close-source" type="button" data-sf="mono-btn xs flat" aria-label="Close source dialog">CLOSE</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="mono-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/monolith/monolith.sf.css</span>
+            <span>0px radius + exposed grid + @variant blueprint overlays</span>
+          </div>
+          <pre id="mn-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

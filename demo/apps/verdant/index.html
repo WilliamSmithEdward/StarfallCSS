@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VERDANT | Botanical Conservatory &amp; Glasshouse Studio — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: a sunlit botanical conservatory with persistent sidebar navigation, Roman-arch specimen frames, and reactive skylight louvers."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#verdant-main"
+      data-sf="vd-btn primary sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to conservatory atrium
+    </a>
+
+    <div data-sf="conservatory-shell">
+      <!-- Persistent Left Botanical Wing Sidebar Rail -->
+      <aside data-sf="conservatory-rail" aria-label="Conservatory wings and controls">
+        <div data-sf="col gap:6">
+          <div data-sf="col gap:3">
+            <a
+              href="../../index.html#showcase"
+              data-sf="vd-btn xs ghost | no-underline self:start"
+            >
+              &larr; StarfallCSS Gallery
+            </a>
+            <div data-sf="col gap:0.5">
+              <span data-sf="text:xs mono uppercase tracking:wider text:accent">SUB-APP 02 &middot; GLASSHOUSE</span>
+              <span data-sf="vd-serif | text:3xl font:semibold tracking:tight text:fg">Verdant</span>
+              <span data-sf="text:xs text:muted">Botanical Conservatory &amp; Microclimate Atlas</span>
+            </div>
+          </div>
+
+          <nav data-sf="col gap:1.5" aria-label="Conservatory biome zones">
+            <span data-sf="text:xs mono uppercase tracking:wider text:subtle px:2 pb:1">Climate Wings</span>
+            <div id="vd-zone-list" data-sf="col gap:1"></div>
+          </nav>
+
+          <!-- Live Atrium Environmental Controls -->
+          <div data-sf="col gap:3 p:4 radius:2xl bg:surface-2 border">
+            <span data-sf="text:xs mono uppercase tracking:wider text:subtle">Atrium Systems</span>
+            <button id="vd-mist-toggle" type="button" data-sf="vd-btn sm primary | w:full" aria-pressed="false">
+              Start Mist Cycle
+            </button>
+            <label data-sf="col gap:1.5 text:xs font:semibold text:muted">
+              <span data-sf="row between">
+                <span>Roof Louvers (Sun)</span>
+                <span id="vd-sun-val" data-sf="mono text:primary tabular-nums">72%</span>
+              </span>
+              <input id="vd-sun-slider" type="range" min="15" max="100" value="72" aria-label="Conservatory skylight louver opening" />
+            </label>
+          </div>
+        </div>
+
+        <div data-sf="col gap:2 pt:4 border-t">
+          <button id="vd-view-source" type="button" data-sf="vd-btn xs clay | w:full mono">
+            View verdant.sf.css
+          </button>
+          <div data-sf="grid cols:2 gap:2">
+            <button id="vd-xray-btn" type="button" aria-pressed="false" data-sf="vd-btn xs ghost">
+              X-Ray
+            </button>
+            <button id="vd-theme-btn" type="button" data-sf="vd-btn xs">
+              Dew Day
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Sunlit Greenhouse Floorplan -->
+      <main id="verdant-main" data-sf="col gap:10 p:5 @md:p:8 @lg:p:10 max-w:72rem w:full mx:auto">
+        <!-- Living Skylight Atrium Banner -->
+        <section id="vd-atrium" data-sf="glasshouse-atrium">
+          <div data-sf="@skylight" aria-hidden="true"></div>
+          <div data-sf="@mist-veil" aria-hidden="true"></div>
+
+          <div data-sf="relative col gap:6">
+            <div data-sf="row wrap between center gap:3">
+              <span id="vd-zone-badge" data-sf="ui-badge primary | mono">WING A &middot; CLOUD FOREST</span>
+              <span id="vd-mist-status" data-sf="text:xs mono text:muted">MIST NOZZLES: STANDBY</span>
+            </div>
+
+            <div data-sf="col gap:2 max-w:2xl">
+              <h1 id="vd-zone-title" data-sf="vd-serif | m:0 text:4xl @md:text:5xl leading:tight tracking:tight">
+                Cloud Forest Dome
+              </h1>
+              <p id="vd-zone-desc" data-sf="m:0 text:sm @md:text:base text:muted leading:relaxed">
+                Filtered morning sun, cool mountain vapor, and epiphytic ferns suspended beneath arched glass ribs.
+              </p>
+            </div>
+
+            <!-- 4 Live Biome Climate Readouts -->
+            <div data-sf="grid cols:2 @md:cols:4 gap:3">
+              <div data-sf="col gap:0.5 p:3.5 radius:2xl bg:surface/85 border">
+                <span data-sf="text:xs mono text:subtle">TEMPERATURE</span>
+                <strong id="vd-temp" data-sf="vd-serif | text:2xl text:fg tabular-nums">21.4&deg;C</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3.5 radius:2xl bg:surface/85 border">
+                <span data-sf="text:xs mono text:subtle">HUMIDITY</span>
+                <strong id="vd-humidity" data-sf="vd-serif | text:2xl text:primary tabular-nums">84%</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3.5 radius:2xl bg:surface/85 border">
+                <span data-sf="text:xs mono text:subtle">VPD INDEX</span>
+                <strong id="vd-vpd" data-sf="vd-serif | text:2xl text:secondary tabular-nums">0.46 kPa</strong>
+              </div>
+              <div data-sf="col gap:0.5 p:3.5 radius:2xl bg:surface/85 border">
+                <span data-sf="text:xs mono text:subtle">CANOPY LUX</span>
+                <strong id="vd-lux" data-sf="vd-serif | text:2xl text:accent tabular-nums">6,400 lx</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Roman-Arch Botanical Specimens Grid -->
+        <section data-sf="col gap:5">
+          <div data-sf="row wrap between items:end gap:3">
+            <div data-sf="col gap:1">
+              <span data-sf="text:xs mono uppercase tracking:wider text:accent">Arched Specimen Collection</span>
+              <h2 data-sf="vd-serif | m:0 text:3xl leading:tight">Living Conservatory Specimens</h2>
+            </div>
+            <button id="vd-water-all" type="button" data-sf="vd-btn sm clay">
+              Hydrate All Low Moisture
+            </button>
+          </div>
+
+          <div id="vd-specimen-grid" data-sf="grid cols:1 @sm:cols:2 @lg:cols:3 gap:6"></div>
+        </section>
+
+        <!-- Zero-JS :has(:checked) Care Rituals & StarfallCSS Note -->
+        <section data-sf="grid cols:1 @lg:cols:12 gap:6">
+          <div data-sf="col gap:3.5 @lg:span:7">
+            <div data-sf="row between center">
+              <h2 data-sf="vd-serif | m:0 text:2xl">Morning Care Rituals</h2>
+              <span data-sf="text:xs mono text:subtle">Zero-JS @state has-checked</span>
+            </div>
+            <div id="vd-care-list" data-sf="col gap:2.5"></div>
+          </div>
+
+          <div data-sf="col between gap:4 p:6 radius:2xl bg:surface border @lg:span:5">
+            <div data-sf="col gap:2">
+              <span data-sf="text:xs mono uppercase tracking:wider text:primary">Botanical StarfallCSS</span>
+              <h3 data-sf="vd-serif | m:0 text:2xl leading:tight">Same engine, totally organic silhouette</h3>
+              <p data-sf="m:0 text:sm text:muted leading:relaxed">
+                Notice how <code>verdant.sf.css</code> shifts from top-bar cards to a persistent sidebar rail,
+                Roman-arch specimen domes, reactive <code>$sunlight</code> skylights, and zero-JS
+                <code>@state has-checked</code> care cards.
+              </p>
+            </div>
+            <div data-sf="row wrap gap:2">
+              <button id="vd-callout-source" type="button" data-sf="vd-btn sm primary">
+                Inspect verdant.sf.css
+              </button>
+              <a href="../../index.html#showcase" data-sf="vd-btn sm ghost | no-underline">
+                Back to Gallery
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="vd-source-dialog" data-sf="ui-dialog xl" aria-labelledby="vd-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="vd-source-title" data-sf="vd-serif | m:0 text:2xl">verdant.sf.css — Conservatory Theme Source</h2>
+          <span id="vd-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="vd-copy-source" type="button" data-sf="vd-btn xs primary">Copy Source</button>
+          <button id="vd-close-source" type="button" data-sf="vd-btn xs ghost" aria-label="Close source dialog">Close</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="vd-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/verdant/verdant.sf.css</span>
+            <span>Sidebar Rail + Roman-Arch @slots + @state has-checked</span>
+          </div>
+          <pre id="vd-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

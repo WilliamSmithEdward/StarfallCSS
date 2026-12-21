@@ -8,8 +8,7 @@ export interface ShowcaseSlideItem {
   category: string;
   headline: string;
   description: string;
-  status: 'live' | 'soon';
-  href?: string;
+  href: string;
   ctaLabel: string;
   accent: string;
   glow: string;
@@ -26,19 +25,18 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     id: 'kissa',
     indexLabel: '01',
     name: 'KISSA',
-    category: 'Analog Vinyl & Hi-Fi Bar',
-    headline: 'Warm walnut & washi listening room',
+    category: 'Kyoto Print Vinyl & Hi-Fi Bar',
+    headline: 'Daylight washi print & turntable deck',
     description:
-      'A tactile Japanese jazz kissa built from a single kissa.sf.css stylesheet: reactive @vars turntable deck, spring VU needles, donut-scoped vinyl sleeves, and instant Washi Day / Night Room switching.',
-    status: 'live',
+      'A sunlit Kyoto jazz kissa styled like an archival print magazine: hairline ink rules, walnut turntable plinth, spring VU needles, and Japanese obi-strip record sleeves.',
     href: './apps/kissa/index.html',
-    ctaLabel: 'Launch KISSA App',
+    ctaLabel: 'Launch KISSA',
     accent: '#f08b57',
     glow: '#e5b25d',
     bg: '#140e0a',
     backdropGradient:
       'radial-gradient(ellipse 75% 80% at 84% 38%, rgba(240, 139, 87, 0.34), transparent 62%), radial-gradient(ellipse 55% 65% at 18% 84%, rgba(229, 178, 93, 0.22), transparent 66%), linear-gradient(135deg, #21150e 0%, #120c09 58%, #1d140f 100%)',
-    highlights: ['1 .sf.css file', 'sf.spring() VU deck', 'Donut @slot crate', 'WCAG AA light/dark'],
+    highlights: ['Washi print light default', 'sf.spring() VU deck', 'Obi-strip @slots'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="14" y="14" width="212" height="212" rx="28" fill="#1b130e" stroke="rgba(229,178,93,0.34)" stroke-width="1.5"/>
@@ -65,18 +63,18 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     id: 'verdant',
     indexLabel: '02',
     name: 'VERDANT',
-    category: 'Botanical Conservatory & Telemetry',
-    headline: 'Living glasshouse climate studio',
+    category: 'Botanical Conservatory & Greenhouse',
+    headline: 'Organic sidebar rail & arched glass domes',
     description:
-      'Sunlit moss surfaces, container-query plant care cards, fluid() editorial typography, and live humidity gauges powered by reactive @vars.',
-    status: 'soon',
-    ctaLabel: 'In Preparation',
+      'A sunlit botanical conservatory with a persistent left climate rail, Roman-arch specimen silhouettes, reactive skylight louvers, and zero-JS :has(:checked) care logs.',
+    href: './apps/verdant/index.html',
+    ctaLabel: 'Launch VERDANT',
     accent: '#4ade80',
     glow: '#a3e635',
     bg: '#0a1611',
     backdropGradient:
       'radial-gradient(ellipse 70% 75% at 80% 35%, rgba(74, 222, 128, 0.28), transparent 64%), radial-gradient(ellipse 50% 60% at 22% 85%, rgba(163, 230, 53, 0.16), transparent 66%), linear-gradient(135deg, #10241b 0%, #09130f 58%, #0e1e17 100%)',
-    highlights: ['@cq-md cards', 'fluid() type', 'oklab botanical tints'],
+    highlights: ['Left sidebar layout', 'Roman-arch frames', '@state has-checked'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <path d="M44 214 V104 C44 58 78 24 120 24 C162 24 196 58 196 104 V214 Z" fill="rgba(16,38,28,0.8)" stroke="rgba(74,222,128,0.42)" stroke-width="1.5"/>
@@ -90,18 +88,18 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     id: 'monolith',
     indexLabel: '03',
     name: 'MONOLITH',
-    category: 'Swiss Architectural Archive',
-    headline: 'Precision grid & brutalist index',
+    category: 'Swiss Brutalist Architectural Archive',
+    headline: '0px corners, stark rules & elevation plates',
     description:
-      'High-contrast editorial blueprints, zero-JS :has() filter matrices, tabular coordinates, and razor-sharp @layer sf.overrides geometry.',
-    status: 'soon',
-    ctaLabel: 'In Preparation',
+      'Zero frosted glass, zero rounded cards: a full-bleed Swiss International architectural monograph with exposed 2px grid lines, hard offset shadows, and live blueprint cuts.',
+    href: './apps/monolith/index.html',
+    ctaLabel: 'Launch MONOLITH',
     accent: '#fb7185',
     glow: '#f43f5e',
     bg: '#121215',
     backdropGradient:
       'radial-gradient(ellipse 65% 75% at 84% 28%, rgba(244, 63, 94, 0.28), transparent 62%), linear-gradient(135deg, #1b1b20 0%, #0f0f12 60%, #17171c 100%)',
-    highlights: [':has() filter grid', 'tabular-nums', 'sf.overrides'],
+    highlights: ['0px brutalist grid', 'Blueprint @variants', 'Tabular Swiss index'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="24" y="24" width="192" height="192" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
@@ -118,18 +116,18 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     id: 'solarium',
     indexLabel: '04',
     name: 'SOLARIUM',
-    category: 'Mediterranean Boutique Resort',
-    headline: 'Aegean limestone & sunset booking',
+    category: 'Aegean Limestone Resort & Thermal Spa',
+    headline: 'Panoramic coastal sanctuary & live folio',
     description:
-      'Sun-drenched hospitality suite cards, oklab mix() horizon gradients, and native <dialog> reservations with zero external UI libraries.',
-    status: 'soon',
-    ctaLabel: 'In Preparation',
+      'Sun-drenched Mediterranean hospitality with a full-bleed Aegean masthead, floating stay rate configurator, wide cliffside suite spreads, and native <dialog> booking.',
+    href: './apps/solarium/index.html',
+    ctaLabel: 'Launch SOLARIUM',
     accent: '#38bdf8',
     glow: '#fbbf24',
     bg: '#0c1524',
     backdropGradient:
       'radial-gradient(ellipse 75% 75% at 80% 30%, rgba(56, 189, 248, 0.3), transparent 62%), radial-gradient(ellipse 55% 60% at 24% 85%, rgba(251, 191, 36, 0.2), transparent 65%), linear-gradient(135deg, #13233b 0%, #0b1322 58%, #101d33 100%)',
-    highlights: ['oklab mix() sun', 'native ui-dialog', 'suite @templates'],
+    highlights: ['Panoramic hero', 'Live suite folio', 'Native ui-dialog'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <circle cx="154" cy="78" r="34" fill="rgba(251,191,36,0.28)" stroke="#fbbf24" stroke-width="1.5"/>
@@ -143,25 +141,25 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     id: 'orbital',
     indexLabel: '05',
     name: 'ORBITAL',
-    category: 'Mission Control Avionics HUD',
-    headline: '120fps telemetry & trajectory deck',
+    category: 'Deep-Space Mission Control HUD',
+    headline: 'Chamfered cockpit console & RCS telemetry',
     description:
-      'High-density avionics consoles using sf.pointer() HUD tilt, sf.state() reactive proxies, and @state busy hardware lockouts.',
-    status: 'soon',
-    ctaLabel: 'In Preparation',
+      'A dense 3-column aerospace instrument deck featuring chamfered HUD brackets, live orbital transfer radar, reactive pitch/roll vectors, and @state busy thruster lockouts.',
+    href: './apps/orbital/index.html',
+    ctaLabel: 'Launch ORBITAL',
     accent: '#22d3ee',
-    glow: '#818cf8',
+    glow: '#34d399',
     bg: '#070f1a',
     backdropGradient:
-      'radial-gradient(ellipse 72% 72% at 82% 40%, rgba(34, 211, 238, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 20% 82%, rgba(129, 140, 248, 0.22), transparent 64%), linear-gradient(135deg, #0d1a2e 0%, #060b14 58%, #0a1426 100%)',
-    highlights: ['sf.pointer() HUD', 'sf.state() proxy', '@state busy'],
+      'radial-gradient(ellipse 72% 72% at 82% 40%, rgba(34, 211, 238, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 20% 82%, rgba(52, 211, 153, 0.2), transparent 64%), linear-gradient(135deg, #0d1a2e 0%, #060b14 58%, #0a1426 100%)',
+    highlights: ['Chamfered HUD bays', '@state busy burn', 'Live orbital radar'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <circle cx="120" cy="120" r="84" stroke="rgba(34,211,238,0.26)" stroke-width="1.2" stroke-dasharray="4 6"/>
-        <circle cx="120" cy="120" r="56" stroke="rgba(129,140,248,0.34)" stroke-width="1.2"/>
+        <circle cx="120" cy="120" r="56" stroke="rgba(52,211,153,0.34)" stroke-width="1.2"/>
         <ellipse cx="120" cy="120" rx="92" ry="34" transform="rotate(-24 120 120)" stroke="#22d3ee" stroke-width="1.5"/>
-        <circle cx="182" cy="86" r="6" fill="#22d3ee"/>
-        <circle cx="120" cy="120" r="14" fill="rgba(129,140,248,0.28)" stroke="#818cf8" stroke-width="1.5"/>
+        <circle cx="182" cy="86" r="6" fill="#34d399"/>
+        <circle cx="120" cy="120" r="14" fill="rgba(52,211,153,0.24)" stroke="#34d399" stroke-width="1.5"/>
       </svg>
     `,
   },
@@ -176,7 +174,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   let activeIndex = 0;
   let isPaused = reducedMotion;
   let isPointerInside = false;
-  let isFocusInside = false;
   let elapsedMs = 0;
   let lastTickAt = 0;
   let rafId = 0;
@@ -187,8 +184,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       <div data-sf="row wrap between items:end gap:3">
         <div data-sf="col gap:1">
           <div data-sf="row wrap center gap:2">
-            <span data-sf="badge primary | mono">LIVE SUB-APP SHOWCASE</span>
-            <span data-sf="text:xs text:muted">Explore full themed apps styled cleanly with StarfallCSS</span>
+            <span data-sf="badge primary | mono">5 LIVE SUB-APP THEMES</span>
+            <span data-sf="text:xs text:muted">Five radically different design systems built cleanly with StarfallCSS</span>
           </div>
           <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
             One attribute. Infinite design systems.
@@ -234,7 +231,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
         aria-label="StarfallCSS themed sub-application gallery"
       >
         ${SHOWCASE_SLIDES.map((slide, idx) => {
-          const isLive = slide.status === 'live';
           const slideStyle = `--sf-slide-bg:${slide.bg};--sf-slide-accent:${slide.accent};--sf-slide-glow:${slide.glow};--sf-progress:0;`;
           return `
             <article
@@ -253,7 +249,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                 <span data-sf="@spine-title">${escapeHtml(slide.name)}</span>
                 <span
                   data-sf="circle shrink:0"
-                  style="width:8px;height:8px;background:${isLive ? slide.accent : 'rgba(255,255,255,0.28)'};box-shadow:${isLive ? `0 0 10px ${slide.accent}` : 'none'};"
+                  style="width:8px;height:8px;background:${slide.accent};box-shadow:0 0 10px ${slide.accent};"
                 ></span>
               </div>
 
@@ -267,9 +263,9 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                     <span data-sf="text:xs mono font:bold text:#e2e8f0">${slide.indexLabel}</span>
                     <span
                       data-sf="px:2.5 py:0.5 pill text:xs mono font:semibold"
-                      style="background:${isLive ? `${slide.accent}2e` : 'rgba(255,255,255,0.08)'};color:${isLive ? slide.accent : '#cbd5e1'};border:1px solid ${isLive ? `${slide.accent}7a` : 'rgba(255,255,255,0.16)'};"
+                      style="background:${slide.accent}2e;color:${slide.accent};border:1px solid ${slide.accent}7a;"
                     >
-                      ${isLive ? 'LIVE SUB-APP' : 'COMING SOON'}
+                      LIVE SUB-APP
                     </span>
                   </div>
                   <span data-sf="text:xs mono text:#cbd5e1 hidden @sm:inline">${escapeHtml(slide.category)}</span>
@@ -296,19 +292,12 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                 </div>
 
                 <div data-sf="row wrap center gap:3 pt:1">
-                  ${
-                    isLive && slide.href
-                      ? `<a
-                          href="${slide.href}"
-                          data-sf="btn sm | font:bold no-underline hover:lift"
-                          style="background:${slide.accent};color:#160d08;border-color:${slide.accent};box-shadow:0 10px 26px -8px ${slide.accent}88;"
-                        >${escapeHtml(slide.ctaLabel)} &rarr;</a>
-                        <span data-sf="text:xs mono text:#cbd5e1">Standalone route &middot; Zero class soup</span>`
-                      : `<span
-                          data-sf="inline-row center gap:1.5 px:3.5 py:2 radius:lg text:xs mono font:semibold text:#cbd5e1"
-                          style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);"
-                        >${escapeHtml(slide.ctaLabel)}</span>`
-                  }
+                  <a
+                    href="${slide.href}"
+                    data-sf="btn sm | font:bold no-underline hover:lift"
+                    style="background:${slide.accent};color:#0a0c12;border-color:${slide.accent};box-shadow:0 10px 26px -8px ${slide.accent}88;"
+                  >${escapeHtml(slide.ctaLabel)} &rarr;</a>
+                  <span data-sf="text:xs mono text:#cbd5e1">Standalone route &middot; 1 .sf.css file</span>
                 </div>
               </div>
 
@@ -333,7 +322,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
             >
               <span>${slide.indexLabel}</span>
               <span>${escapeHtml(slide.name)}</span>
-              ${slide.status === 'live' ? `<span data-sf="circle" style="width:6px;height:6px;background:${slide.accent};"></span>` : ''}
+              <span data-sf="circle" style="width:6px;height:6px;background:${slide.accent};"></span>
             </button>
           `
         ).join('')}
@@ -352,9 +341,10 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   const dotEls = Array.from(dotsEl.querySelectorAll<HTMLButtonElement>('button[data-sc-dot]'));
 
   const setActiveSlide = (nextIdx: number): void => {
-    const normalized = (nextIdx + SHOWCASE_SLIDES.length) % SHOWCASE_SLIDES.length;
-    activeIndex = normalized;
+    const total = SHOWCASE_SLIDES.length;
+    activeIndex = ((nextIdx % total) + total) % total;
     elapsedMs = 0;
+    lastTickAt = 0;
 
     slideEls.forEach((el, idx) => {
       const active = idx === activeIndex;
@@ -366,7 +356,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       btn.setAttribute('aria-pressed', String(idx === activeIndex));
     });
 
-    counterEl.textContent = `${SHOWCASE_SLIDES[activeIndex].indexLabel} / 0${SHOWCASE_SLIDES.length}`;
+    counterEl.textContent = `${SHOWCASE_SLIDES[activeIndex].indexLabel} / 0${total}`;
   };
 
   const syncPlayButton = (): void => {
@@ -378,13 +368,23 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     );
   };
 
+  const hasKeyboardFocus = (): boolean => {
+    const activeEl = document.activeElement;
+    if (!activeEl || !container.contains(activeEl)) return false;
+    try {
+      return activeEl.matches(':focus-visible');
+    } catch {
+      return false;
+    }
+  };
+
   const stepLoop = (now: number): void => {
     rafId = 0;
     if (document.hidden) return;
-    const dt = lastTickAt > 0 ? Math.min(80, now - lastTickAt) : 0;
+    const dt = lastTickAt > 0 ? Math.max(0, Math.min(80, now - lastTickAt)) : 0;
     lastTickAt = now;
 
-    if (!isPaused && !isPointerInside && !isFocusInside) {
+    if (!isPaused && !isPointerInside && !hasKeyboardFocus()) {
       elapsedMs += dt;
       const ratio = Math.min(1, elapsedMs / SLIDE_DURATION_MS);
       slideEls[activeIndex]?.style.setProperty('--sf-progress', ratio.toFixed(4));
@@ -461,19 +461,15 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     setActiveSlide(Number(btn.dataset.scDot));
   });
 
-  const onMouseEnter = () => {
-    isPointerInside = true;
+  // Only pause hover on actual desktop mouse pointers (never stick on touch taps!)
+  const onPointerEnter = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') isPointerInside = true;
   };
-  const onMouseLeave = () => {
-    isPointerInside = false;
-    lastTickAt = 0;
-  };
-  const onFocusIn = () => {
-    isFocusInside = true;
-  };
-  const onFocusOut = () => {
-    isFocusInside = container.contains(document.activeElement);
-    lastTickAt = 0;
+  const onPointerLeave = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') {
+      isPointerInside = false;
+      lastTickAt = 0;
+    }
   };
   const onVisibilityChange = () => {
     if (document.hidden) {
@@ -483,10 +479,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     }
   };
 
-  trackEl.addEventListener('mouseenter', onMouseEnter);
-  trackEl.addEventListener('mouseleave', onMouseLeave);
-  container.addEventListener('focusin', onFocusIn);
-  container.addEventListener('focusout', onFocusOut);
+  trackEl.addEventListener('pointerenter', onPointerEnter);
+  trackEl.addEventListener('pointerleave', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   startLoop();
@@ -494,10 +488,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   return {
     destroy() {
       stopLoop();
-      trackEl.removeEventListener('mouseenter', onMouseEnter);
-      trackEl.removeEventListener('mouseleave', onMouseLeave);
-      container.removeEventListener('focusin', onFocusIn);
-      container.removeEventListener('focusout', onFocusOut);
+      trackEl.removeEventListener('pointerenter', onPointerEnter);
+      trackEl.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     },
   };

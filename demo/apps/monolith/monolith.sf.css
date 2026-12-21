@@ -1,0 +1,222 @@
+// MONOLITH — Swiss International Style Brutalist Architectural Archive
+// Zero rounded corners, zero frosted glass, exposed 2px structural grid rules, Signal Red accent!
+@import "starfall:ui";
+
+@theme {
+  $font.swiss: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  $color.primary: #c21d1d;
+  $color.brand: #c21d1d;
+  $color.on-brand: #ffffff;
+  $color.accent: #1846a3;
+  $color.secondary: #474742;
+  $color.success: #166534;
+  $color.warning: #8a4b08;
+  $color.danger: #c21d1d;
+  $color.bg: #f2f2ed;
+  $color.surface: #fafaf7;
+  $color.surface-2: #e6e6df;
+  $color.surface-3: #d8d8ce;
+  $color.fg: #0d0d0d;
+  $color.muted: #474742;
+  $color.subtle: #595953;
+  $color.border: #0d0d0d;
+  $color.border-strong: #0d0d0d;
+}
+
+@theme dark {
+  $font.swiss: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  $color.primary: #ff6b6b;
+  $color.brand: #c21d1d;
+  $color.on-brand: #ffffff;
+  $color.accent: #7ab3ff;
+  $color.secondary: #c2c2ba;
+  $color.success: #4ade80;
+  $color.warning: #fbbf24;
+  $color.danger: #ff6b6b;
+  $color.bg: #0b0b0c;
+  $color.surface: #131316;
+  $color.surface-2: #1c1c21;
+  $color.surface-3: #27272e;
+  $color.fg: #f2f2ed;
+  $color.muted: #b5b5ae;
+  $color.subtle: #96968e;
+  $color.border: #3c3c46;
+  $color.border-strong: #f2f2ed;
+}
+
+@template mono-display {
+  font-family: $font.swiss;
+  letter-spacing: -0.04em;
+}
+
+// Strict 0px brutalist buttons with hard offset shadow on hover
+@template mono-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-family: $font.mono;
+  }
+
+  @block surface {
+    background: $color.surface;
+    color: $color.fg;
+    border: 2px solid $color.border-strong;
+    border-radius: 0;
+    box-shadow: 3px 3px 0 $color.border-strong;
+  }
+
+  @state hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 $color.border-strong;
+  }
+
+  @variant signal {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.border-strong;
+
+    &:hover {
+      background: $color.brand | darken(6%);
+    }
+  }
+
+  @variant flat {
+    background: transparent;
+    border-width: 1px;
+    box-shadow: none;
+
+    &:hover {
+      background: $color.fg;
+      color: $color.bg;
+      transform: none;
+      box-shadow: none;
+    }
+  }
+
+  @state pressed {
+    background: $color.fg;
+    color: $color.bg;
+    box-shadow: none;
+    transform: translate(2px, 2px);
+  }
+}
+
+// Exposed architectural blueprint viewer with pure-CSS @variant grid & section overlays!
+@template elevation-stage {
+  @apply relative overflow:hidden p:6 @md:p:8;
+  background: $color.surface;
+  border: 2px solid $color.border-strong;
+
+  @slot grid-mesh {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background-image:
+      linear-gradient(to right, ($color.accent | alpha(18%)) 1px, transparent 1px),
+      linear-gradient(to bottom, ($color.accent | alpha(18%)) 1px, transparent 1px);
+    background-size: 28px 28px;
+    transition: opacity 200ms ease;
+  }
+
+  @slot section-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 52%;
+    height: 2px;
+    background: $color.primary;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+
+  @variant show-grid {
+    @slot grid-mesh {
+      opacity: 1;
+    }
+  }
+
+  @variant show-section {
+    @slot section-line {
+      opacity: 1;
+    }
+  }
+}
+
+// Exposed tabular Swiss index row (zero rounded borders, instant stark invert on selection!)
+@template archive-row extends ui-focus {
+  @apply grid cols:1 @md:cols:12 gap:2 items:center w:full px:4 py:3.5 pointer transition;
+  background: $color.surface;
+  color: $color.fg;
+  border: none;
+  border-bottom: 1px solid $color.border;
+  text-align: left;
+
+  @state hover {
+    background: $color.surface-2;
+  }
+
+  @state pressed {
+    background: $color.fg;
+    color: $color.bg;
+  }
+}
+
+@template mono-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden;
+  border-radius: 0;
+  background: #0b0b0c;
+  color: #f2f2ed;
+  border: 2px solid #f2f2ed;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono uppercase;
+    background: #17171b;
+    color: #b5b5ae;
+    border-bottom: 1px solid #3c3c46;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  .hl-comment {
+    color: #888882;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #ff6b6b;
+    font-weight: 700;
+  }
+  .hl-var {
+    color: #7ab3ff;
+  }
+  .hl-pipe {
+    color: #fbbf24;
+    font-weight: 700;
+  }
+  .hl-str {
+    color: #86efac;
+  }
+  .hl-sf {
+    color: #ffffff;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf] {
+  outline: 1px solid var(--sf-color-primary);
+  outline-offset: -1px;
+}

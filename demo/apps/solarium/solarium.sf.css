@@ -1,0 +1,229 @@
+// SOLARIUM — Aegean Limestone Boutique Hotel & Thermal Spa
+// Architecture: Full-Bleed Panoramic Horizon Masthead + Floating Stay Bar + Luxury Suite Editorial Spreads.
+@import "starfall:ui";
+
+@theme {
+  $font.luxury: "Cormorant Garamond", Georgia, serif;
+  $color.primary: #0b5b8a;
+  $color.brand: #0b5b8a;
+  $color.on-brand: #ffffff;
+  $color.accent: #a84722;
+  $color.secondary: #7d5d1a;
+  $color.success: #1d6346;
+  $color.warning: #8a4b08;
+  $color.danger: #a82424;
+  $color.bg: #faf5ec;
+  $color.surface: #ffffff;
+  $color.surface-2: #f1e9dc;
+  $color.surface-3: #e5dac7;
+  $color.fg: #102a43;
+  $color.muted: #3f5870;
+  $color.subtle: #4d667d;
+  $color.border: #dfd4c2;
+  $color.border-strong: #c7b89f;
+}
+
+@theme dark {
+  $font.luxury: "Cormorant Garamond", Georgia, serif;
+  $color.primary: #63c5f5;
+  $color.brand: #0b5b8a;
+  $color.on-brand: #ffffff;
+  $color.accent: #f29a72;
+  $color.secondary: #e8c674;
+  $color.success: #5ee2a8;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #0a1524;
+  $color.surface: #102035;
+  $color.surface-2: #172c47;
+  $color.surface-3: #203a5c;
+  $color.fg: #f6efe4;
+  $color.muted: #aec3d9;
+  $color.subtle: #90aac4;
+  $color.border: #223a59;
+  $color.border-strong: #34547d;
+}
+
+@template sol-serif {
+  font-family: $font.luxury;
+}
+
+// Panoramic Sunlit Aegean Hero Banner
+@template horizon-banner {
+  @apply relative overflow:hidden w:full px:4 @md:px:8 pt:8 pb:20 @md:pb:24;
+  background:
+    radial-gradient(ellipse 68% 72% at 78% 18%, rgba(251, 191, 36, 0.32), transparent 62%),
+    radial-gradient(ellipse 75% 70% at 16% 88%, rgba(168, 71, 34, 0.24), transparent 64%),
+    linear-gradient(155deg, #0b3c5d 0%, #105b8a 46%, #1f7a9e 82%, #e6b87a 100%);
+  color: #fffaf2;
+
+  @dark {
+    background:
+      radial-gradient(ellipse 68% 72% at 78% 18%, rgba(242, 154, 114, 0.28), transparent 62%),
+      radial-gradient(ellipse 75% 70% at 16% 88%, rgba(99, 197, 245, 0.22), transparent 64%),
+      linear-gradient(155deg, #071221 0%, #0e2440 52%, #193a5c 100%);
+  }
+}
+
+// Floating Stay & Season Bar overlapping the Horizon Hero
+@template stay-bar {
+  @apply relative z:10 row wrap between center gap:4 w:full max-w:72rem mx:auto px:5 @md:px:7 py:4 radius:2xl;
+  margin-top: -3.25rem;
+  background: $color.surface;
+  border: 1px solid $color.border-strong;
+  box-shadow: 0 24px 52px -24px ($color.fg | alpha(24%));
+}
+
+@template sol-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 9999px;
+    letter-spacing: 0.04em;
+  }
+
+  @block surface {
+    @parent;
+    border-radius: 9999px;
+    border-color: $color.border-strong;
+  }
+
+  @state hover {
+    background: $color.surface-2;
+  }
+
+  @variant azure {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+
+    &:hover {
+      background: $color.brand | lighten(6%);
+    }
+  }
+
+  @variant terracotta {
+    background: $color.accent | alpha(13%);
+    color: $color.accent;
+    border-color: $color.accent | alpha(45%);
+
+    &:hover {
+      background: $color.accent | alpha(22%);
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background: $color.fg | alpha(6%);
+      color: $color.fg;
+    }
+  }
+
+  @state pressed {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+  }
+}
+
+// Wide Luxury Suite Editorial Spread Card
+@template suite-spread {
+  @apply grid cols:1 @md:cols:12 overflow:hidden radius:2xl transition;
+  background: $color.surface;
+  border: 1px solid $color.border;
+  box-shadow: 0 14px 36px -22px ($color.fg | alpha(20%));
+
+  @slot vista {
+    @apply relative middle p:6 @md:span:5;
+    min-height: 210px;
+  }
+
+  @state hover {
+    transform: translateY(-3px);
+    border-color: $color.primary | alpha(55%);
+  }
+
+  @state pressed {
+    border-color: $color.primary;
+    box-shadow: 0 0 0 2px ($color.primary | alpha(30%)), 0 20px 44px -22px ($color.primary | alpha(35%));
+  }
+}
+
+// Thermal Spa Ritual Selectable Card
+@template ritual-tile extends ui-focus {
+  @apply col between gap:2.5 p:5 radius:2xl pointer transition;
+  background: $color.surface;
+  border: 1px solid $color.border;
+  text-align: left;
+
+  @state hover {
+    border-color: $color.accent | alpha(60%);
+    transform: translateY(-2px);
+  }
+
+  @state pressed {
+    background: $color.accent | alpha(10%);
+    border-color: $color.accent;
+  }
+}
+
+@template sol-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden radius:2xl;
+  background: #0b1626;
+  color: #edf3fa;
+  border: 1px solid #264060;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #102035;
+    color: #aec3d9;
+    border-bottom: 1px solid #264060;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  .hl-comment {
+    color: #829db8;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #63c5f5;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #f29a72;
+  }
+  .hl-pipe {
+    color: #e8c674;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #86efac;
+  }
+  .hl-sf {
+    color: #93c5fd;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf] {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:hover {
+  outline: 2px solid var(--sf-color-primary);
+}

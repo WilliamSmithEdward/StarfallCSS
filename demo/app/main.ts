@@ -647,11 +647,51 @@ function bootstrap(): void {
     {
       id: 'launch-kissa',
       group: 'Navigate',
-      title: 'Launch KISSA — Analog Vinyl & Hi-Fi Sub-App',
-      subtitle: './apps/kissa/index.html (standalone StarfallCSS themed application)',
+      title: 'Launch KISSA — Kyoto Print Vinyl & Hi-Fi App',
+      subtitle: './apps/kissa/index.html (daylight washi print + turntable deck)',
       badge: 'App',
       run: () => {
         window.location.href = './apps/kissa/index.html';
+      },
+    },
+    {
+      id: 'launch-verdant',
+      group: 'Navigate',
+      title: 'Launch VERDANT — Botanical Conservatory App',
+      subtitle: './apps/verdant/index.html (sidebar rail + Roman-arch specimens)',
+      badge: 'App',
+      run: () => {
+        window.location.href = './apps/verdant/index.html';
+      },
+    },
+    {
+      id: 'launch-monolith',
+      group: 'Navigate',
+      title: 'Launch MONOLITH — Swiss Brutalist Archive App',
+      subtitle: './apps/monolith/index.html (0px corners + exposed architectural grid)',
+      badge: 'App',
+      run: () => {
+        window.location.href = './apps/monolith/index.html';
+      },
+    },
+    {
+      id: 'launch-solarium',
+      group: 'Navigate',
+      title: 'Launch SOLARIUM — Aegean Resort & Spa App',
+      subtitle: './apps/solarium/index.html (panoramic horizon + live booking folio)',
+      badge: 'App',
+      run: () => {
+        window.location.href = './apps/solarium/index.html';
+      },
+    },
+    {
+      id: 'launch-orbital',
+      group: 'Navigate',
+      title: 'Launch ORBITAL — Mission Control Avionics HUD',
+      subtitle: './apps/orbital/index.html (chamfered cockpit bays + RCS burn lockout)',
+      badge: 'App',
+      run: () => {
+        window.location.href = './apps/orbital/index.html';
       },
     },
     {

@@ -1,0 +1,222 @@
+// ORBITAL — Deep-Space Mission Control & Avionics Telemetry HUD
+// Architecture: Full-Viewport 3-Column Aerospace Console with Chamfered Corner Brackets & @state busy Lockouts.
+@import "starfall:ui";
+
+@theme {
+  $font.hud: "Space Grotesk", "Inter", sans-serif;
+  $color.primary: #0b6647;
+  $color.brand: #0b6647;
+  $color.on-brand: #f7fffb;
+  $color.accent: #0c5a8a;
+  $color.secondary: #8a4f08;
+  $color.success: #0b6647;
+  $color.warning: #8a4f08;
+  $color.danger: #a82424;
+  $color.bg: #eef3f5;
+  $color.surface: #f9fbfc;
+  $color.surface-2: #e1eaee;
+  $color.surface-3: #d2e0e6;
+  $color.fg: #0b1924;
+  $color.muted: #3a5263;
+  $color.subtle: #4b6475;
+  $color.border: #c1d2dc;
+  $color.border-strong: #8ea8b8;
+}
+
+@theme dark {
+  $font.hud: "Space Grotesk", "Inter", sans-serif;
+  $color.primary: #34d399;
+  $color.brand: #0d6b4b;
+  $color.on-brand: #ecfdf5;
+  $color.accent: #38bdf8;
+  $color.secondary: #fbbf24;
+  $color.success: #34d399;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #05090d;
+  $color.surface: #0b121a;
+  $color.surface-2: #111c27;
+  $color.surface-3: #192838;
+  $color.fg: #dcf2e7;
+  $color.muted: #8cb2a1;
+  $color.subtle: #759b8a;
+  $color.border: #1c3245;
+  $color.border-strong: #2d4d68;
+}
+
+@template hud-title {
+  font-family: $font.hud;
+  letter-spacing: 0.04em;
+}
+
+// Chamfered Avionics Instrument Module (distinct aerospace HUD frame, zero glassmorphism blur!)
+@template hud-module {
+  @apply relative col gap:4 p:4;
+  background: $color.surface;
+  border: 1px solid $color.border;
+  clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+
+  @slot cap {
+    @apply row between center gap:2 pb:2 text:xs mono uppercase tracking:wider;
+    border-bottom: 1px solid $color.border;
+    color: $color.accent;
+  }
+}
+
+// Tactile Aerospace Console Switch (supports @state busy hardware burn lockout!)
+@template hud-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 2px;
+    font-family: $font.mono;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  @block surface {
+    background: $color.surface-2;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 2px;
+  }
+
+  @state hover {
+    border-color: $color.primary;
+    color: $color.primary;
+  }
+
+  @variant nominal {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.primary;
+
+    &:hover {
+      background: $color.brand | lighten(6%);
+      color: $color.on-brand;
+    }
+  }
+
+  @variant caution {
+    background: $color.warning | alpha(15%);
+    color: $color.warning;
+    border-color: $color.warning | alpha(60%);
+  }
+
+  @variant abort {
+    background: $color.danger | alpha(15%);
+    color: $color.danger;
+    border-color: $color.danger | alpha(60%);
+  }
+
+  @state pressed {
+    background: $color.primary | alpha(16%);
+    color: $color.primary;
+    border-color: $color.primary;
+  }
+
+  @state busy {
+    cursor: progress;
+    background: $color.warning | alpha(22%);
+    color: $color.warning;
+    border-color: $color.warning;
+    box-shadow: 0 0 18px ($color.warning | alpha(35%));
+  }
+}
+
+// Center Radar Trajectory Display driven by reactive @vars { $pitch; $roll; }
+@template radar-bay extends hud-module {
+  @vars {
+    $pitch: 0deg;
+    $roll: 0deg;
+  }
+
+  @slot scope {
+    @apply relative middle overflow:hidden p:4;
+    min-height: 290px;
+    background:
+      radial-gradient(circle at center, ($color.primary | alpha(12%)), transparent 64%),
+      linear-gradient(to right, ($color.border | alpha(35%)) 1px, transparent 1px),
+      linear-gradient(to bottom, ($color.border | alpha(35%)) 1px, transparent 1px),
+      $color.bg;
+    background-size: 100% 100%, 32px 32px, 32px 32px, 100% 100%;
+    border: 1px solid $color.border-strong;
+  }
+
+  @slot reticle {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform: rotate($roll) skewY($pitch);
+  }
+
+  @variant burning {
+    border-color: $color.warning;
+
+    @slot scope {
+      border-color: $color.warning;
+      box-shadow: inset 0 0 36px ($color.warning | alpha(22%));
+    }
+  }
+}
+
+@template hud-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden;
+  background: #05090d;
+  color: #dcf2e7;
+  border: 1px solid #2d4d68;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono uppercase;
+    background: #0b121a;
+    color: #8cb2a1;
+    border-bottom: 1px solid #1c3245;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  input[type="range"] {
+    accent-color: var(--sf-color-primary);
+    cursor: pointer;
+  }
+
+  .hl-comment {
+    color: #6d9182;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #34d399;
+    font-weight: 700;
+  }
+  .hl-var {
+    color: #38bdf8;
+  }
+  .hl-pipe {
+    color: #fbbf24;
+    font-weight: 700;
+  }
+  .hl-str {
+    color: #a7f3d0;
+  }
+  .hl-sf {
+    color: #6ee7b7;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf] {
+  outline: 1px dashed var(--sf-color-accent);
+  outline-offset: 1px;
+}
+
+html[data-xray="on"] [data-sf]:hover {
+  outline: 2px solid var(--sf-color-warning);
+}

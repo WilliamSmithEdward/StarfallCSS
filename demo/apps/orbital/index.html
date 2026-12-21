@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ORBITAL | Mission Control Avionics HUD — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: a high-density aerospace mission control console with chamfered HUD brackets, orbital trajectory planner, and @state busy RCS burn lockouts."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:mono">
+    <a
+      href="#orbital-main"
+      data-sf="hud-btn nominal sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to telemetry console
+    </a>
+
+    <!-- Aerospace Telemetry Top Strip -->
+    <header data-sf="sticky top:0 z:40 w:full bg:surface border-b">
+      <div data-sf="row wrap between center gap:3 w:full px:4 py:2.5">
+        <div data-sf="row wrap center gap:3">
+          <a href="../../index.html#showcase" data-sf="hud-btn xs | no-underline">
+            &larr; STARFALLCSS
+          </a>
+          <span data-sf="hud-title | text:sm font:bold uppercase text:primary">
+            ORBITAL-05 // FLIGHT DIRECTOR HUD
+          </span>
+          <span id="orb-met" data-sf="text:xs text:accent tabular-nums">MET T+04:18:22</span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <span id="orb-alert-badge" data-sf="ui-badge success | mono">BUS: NOMINAL</span>
+          <button id="orb-view-source" type="button" data-sf="hud-btn xs nominal">
+            VIEW ORBITAL.SF.CSS
+          </button>
+          <button id="orb-xray-btn" type="button" aria-pressed="false" data-sf="hud-btn xs">
+            X-RAY
+          </button>
+          <button id="orb-theme-btn" type="button" data-sf="hud-btn xs">
+            COCKPIT HUD
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Full-Viewport 3-Column Aerospace Command Console -->
+    <main id="orbital-main" data-sf="grid cols:1 @lg:cols:12 gap:4 w:full p:4">
+      <!-- Left Bay: Propulsion, RCS Attitude & Burn Lockout -->
+      <section data-sf="col gap:4 @lg:span:3">
+        <div data-sf="hud-module">
+          <div data-sf="@cap">
+            <span>PROPULSION TELEMETRY</span>
+            <span data-sf="text:primary">LOX / CH4</span>
+          </div>
+
+          <div data-sf="col gap:3">
+            <div data-sf="col gap:1">
+              <div data-sf="row between text:xs">
+                <span data-sf="text:muted">MAIN TANK</span>
+                <strong id="orb-fuel-pct" data-sf="text:primary tabular-nums">84%</strong>
+              </div>
+              <div id="orb-fuel-bar" data-sf="ui-progress sm success" style="--sf-value:84%">
+                <div data-sf="@bar"></div>
+              </div>
+            </div>
+
+            <div data-sf="col gap:1">
+              <div data-sf="row between text:xs">
+                <span data-sf="text:muted">RCS MONOPROP</span>
+                <strong id="orb-rcs-pct" data-sf="text:accent tabular-nums">92%</strong>
+              </div>
+              <div id="orb-rcs-bar" data-sf="ui-progress sm" style="--sf-value:92%">
+                <div data-sf="@bar"></div>
+              </div>
+            </div>
+
+            <div data-sf="col gap:1">
+              <div data-sf="row between text:xs">
+                <span data-sf="text:muted">THERMAL SHIELD</span>
+                <strong id="orb-thermal-val" data-sf="text:secondary tabular-nums">318 K</strong>
+              </div>
+              <div id="orb-thermal-bar" data-sf="ui-progress sm warning" style="--sf-value:42%">
+                <div data-sf="@bar"></div>
+              </div>
+            </div>
+          </div>
+
+          <button id="orb-fire-btn" type="button" data-sf="hud-btn nominal sm | w:full" aria-busy="false">
+            EXECUTE 2S RCS BURN
+          </button>
+        </div>
+
+        <div data-sf="hud-module">
+          <div data-sf="@cap">
+            <span>ATTITUDE TRIM (@VARS)</span>
+            <span>GYRO LOCK</span>
+          </div>
+
+          <label data-sf="col gap:1 text:xs text:muted">
+            <span data-sf="row between">
+              <span>PITCH BIAS</span>
+              <span id="orb-pitch-val" data-sf="text:accent tabular-nums">0.0&deg;</span>
+            </span>
+            <input id="orb-pitch" type="range" min="-12" max="12" value="0" aria-label="Spacecraft pitch bias" />
+          </label>
+
+          <label data-sf="col gap:1 text:xs text:muted">
+            <span data-sf="row between">
+              <span>ROLL VECTOR</span>
+              <span id="orb-roll-val" data-sf="text:accent tabular-nums">0.0&deg;</span>
+            </span>
+            <input id="orb-roll" type="range" min="-24" max="24" value="0" aria-label="Spacecraft roll vector" />
+          </label>
+
+          <div data-sf="row wrap gap:1.5 pt:1">
+            <button id="orb-mode-nominal" type="button" data-sf="hud-btn xs" aria-pressed="true">NOMINAL</button>
+            <button id="orb-mode-caution" type="button" data-sf="hud-btn xs caution" aria-pressed="false">CAUTION</button>
+            <button id="orb-mode-abort" type="button" data-sf="hud-btn xs abort" aria-pressed="false">ABORT DRILL</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center Bay: Orbital Trajectory Radar Scope -->
+      <section data-sf="col gap:4 @lg:span:6">
+        <div id="orb-radar" data-sf="radar-bay">
+          <div data-sf="@cap">
+            <span id="orb-mission-label">TRAJECTORY // LEO INSERTION</span>
+            <span id="orb-burn-status" data-sf="text:primary">TRACKING</span>
+          </div>
+
+          <div id="orb-profiles" data-sf="row wrap gap:2" role="group" aria-label="Select orbital transfer profile"></div>
+
+          <div data-sf="@scope">
+            <div id="orb-reticle" data-sf="@reticle"></div>
+          </div>
+
+          <div data-sf="grid cols:2 @sm:cols:4 gap:2.5">
+            <div data-sf="col gap:0.5 p:2.5 bg:surface-2 border">
+              <span data-sf="text:xs text:subtle">APOGEE</span>
+              <strong id="orb-apogee" data-sf="text:sm text:primary tabular-nums">418 KM</strong>
+            </div>
+            <div data-sf="col gap:0.5 p:2.5 bg:surface-2 border">
+              <span data-sf="text:xs text:subtle">PERIGEE</span>
+              <strong id="orb-perigee" data-sf="text:sm text:accent tabular-nums">402 KM</strong>
+            </div>
+            <div data-sf="col gap:0.5 p:2.5 bg:surface-2 border">
+              <span data-sf="text:xs text:subtle">DELTA-V REQ</span>
+              <strong id="orb-dv" data-sf="text:sm text:secondary tabular-nums">124 M/S</strong>
+            </div>
+            <div data-sf="col gap:0.5 p:2.5 bg:surface-2 border">
+              <span data-sf="text:xs text:subtle">INCLINATION</span>
+              <strong id="orb-inc" data-sf="text:sm text:fg tabular-nums">51.6&deg;</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Bay: Subsystem Switches + Live Telemetry Stream -->
+      <section data-sf="col gap:4 @lg:span:3">
+        <div data-sf="hud-module">
+          <div data-sf="@cap">
+            <span>SUBSYSTEM RELAYS</span>
+            <span>4 BUSES</span>
+          </div>
+          <div id="orb-subsystems" data-sf="col gap:2"></div>
+        </div>
+
+        <div data-sf="hud-module">
+          <div data-sf="@cap">
+            <span>FLIGHT EVENT LOG</span>
+            <span>UTC</span>
+          </div>
+          <div id="orb-log" data-sf="col gap:1.5 text:xs overflow:auto" style="max-height:190px;"></div>
+          <div data-sf="row wrap gap:2 pt:2 border-t">
+            <button id="orb-callout-source" type="button" data-sf="hud-btn xs nominal">
+              INSPECT CSS
+            </button>
+            <a href="../../index.html#showcase" data-sf="hud-btn xs | no-underline">
+              GALLERY
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="orb-source-dialog" data-sf="ui-dialog xl" aria-labelledby="orb-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="orb-source-title" data-sf="hud-title | m:0 text:xl uppercase">orbital.sf.css — Avionics HUD Source</h2>
+          <span id="orb-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="orb-copy-source" type="button" data-sf="hud-btn xs nominal">COPY</button>
+          <button id="orb-close-source" type="button" data-sf="hud-btn xs" aria-label="Close source dialog">CLOSE</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="hud-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/orbital/orbital.sf.css</span>
+            <span>Chamfered HUD modules + @state busy + reactive @vars radar</span>
+          </div>
+          <pre id="orb-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
