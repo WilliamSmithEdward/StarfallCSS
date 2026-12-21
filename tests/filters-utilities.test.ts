@@ -716,7 +716,9 @@ describe('Inline Utility Resolver', () => {
     const mixedEmpty = evaluateValueExpression(
       '$color.primary | mix($color.accent, )',
       {},
-      (d) => mixDiags.push(d)
+      (_msg, detail) => {
+        if (detail) mixDiags.push(detail);
+      }
     );
     expect(mixDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
     expect(mixedEmpty).toBe('color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)');

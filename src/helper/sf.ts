@@ -203,6 +203,32 @@ function toSfCssVar(rawKey: string): string {
   return `--sf-${clean.replace(/(\d)\.(\d)/g, '$1_$2').replace(/\./g, '-')}`;
 }
 
+function decodeInlineVarValue(value: string): string {
+  if (!value.includes('_')) return value;
+  let out = '';
+  let preserveDepth = 0;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (
+      preserveDepth === 0 &&
+      (value.startsWith('url(', i) || value.startsWith('var(', i))
+    ) {
+      out += value.slice(i, i + 4);
+      i += 3;
+      preserveDepth = 1;
+      continue;
+    }
+    if (preserveDepth > 0) {
+      if (ch === '(') preserveDepth++;
+      else if (ch === ')') preserveDepth--;
+      out += ch;
+      continue;
+    }
+    out += ch === '_' ? ' ' : ch;
+  }
+  return out;
+}
+
 function syncInlineCustomProperty(el: Element, key: string, value: string | null): void {
   if (typeof HTMLElement === 'undefined' || !(el instanceof HTMLElement)) return;
   if (!key.startsWith('$') && !key.startsWith('--')) return;
@@ -210,7 +236,7 @@ function syncInlineCustomProperty(el: Element, key: string, value: string | null
   if (value === null) {
     el.style.removeProperty(cssVar);
   } else {
-    const cleanVal = value.replace(/url\([^)]*\)|var\([^)]*\)|_/g, (m) => (m === '_' ? ' ' : m));
+    const cleanVal = decodeInlineVarValue(value);
     if (el.style.getPropertyValue(cssVar) !== cleanVal) {
       el.style.setProperty(cssVar, cleanVal);
     }

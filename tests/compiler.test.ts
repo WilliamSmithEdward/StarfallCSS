@@ -1782,17 +1782,17 @@ describe('Starfall Compiler & Inheritance Engine', () => {
   });
 
   it('fixes CLI flag ordering & negative tokens, parameter-key boundaries, grouped modifier prefix auto-fixes, and virtual-import dts', () => {
-    // 1. SF_UNKNOWN_PARAM suggestion replaces only actual parameter keys, never earlier values like `radial`
+    // 1. SF_UNKNOWN_PARAM suggestion replaces only actual parameter keys, never earlier values containing the typo substring
     const paramSrc = `
-      @template panel(bg: surface, radius: xl) {
+      @template panel(bg: surface, tone: primary) {
         background: $color(bg);
-        border-radius: $radius(radius);
+        color: $color(tone);
       }
     `;
-    const explainedParam = explainStarfall('panel(bg: radial, rad: 2xl)', paramSrc);
+    const explainedParam = explainStarfall('panel(bg: tone, ton: accent)', paramSrc);
     expect(explainedParam).toHaveLength(1);
     expect(explainedParam[0].code).toBe('SF_UNKNOWN_PARAM');
-    expect(explainedParam[0].suggestion).toBe('panel(bg: radial, radius: 2xl)');
+    expect(explainedParam[0].suggestion).toBe('panel(bg: tone, tone: accent)');
 
     // 2. fixStarfallAttribute repairs typos in grouped modifier prefixes without leaking sibling tokens
     const fixedGroup = fixStarfallAttribute('hver:(lift ring:accent) @md:(hver:(pad:4))');
