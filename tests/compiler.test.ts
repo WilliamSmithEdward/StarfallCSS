@@ -18,6 +18,7 @@ import {
 import { runCli } from '../src/integrations/cli.js';
 import { loadStarfallTemplates } from '../src/integrations/fs-scan.js';
 import { starfallPostcss, type MinimalPostcssAtRule } from '../src/integrations/postcss.js';
+import { starfallVite } from '../src/integrations/vite.js';
 
 describe('Starfall Compiler & Inheritance Engine', () => {
   it('emits deterministic @layer ordering and resolves multi-level block inheritance with @parent', () => {
@@ -928,5 +929,380 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(importIdx).toBe(0);
     expect(layerIdx).toBeGreaterThan(importIdx);
     expect(bodyIdx).toBeGreaterThan(layerIdx);
+  });
+
+  it('emits structured diagnostic codes and suggestions for suspicious @block overrides, orphaned @parent, nested @slot, $token typos, @state/@default/@use typos, and unknown @layer', () => {
+    const res = compileStarfall(
+      `
+      @import "starfall:ui";
+
+      @layer sf.utilties {
+        .broken { color: red; }
+      }
+
+      @template bad-card extends ui-card {
+        @use ui-focs;
+
+        @block surfaces {
+          background: $color.primry;
+          padding: $space(padd);
+        }
+
+        @block ghost-block {
+          @parent;
+          color: $color.fg;
+        }
+
+        @slot header {
+          @slot actions {
+            @apply row gap:2;
+          }
+        }
+
+        @variant tone {
+          subtle { background: $color.surface-2; }
+        }
+
+        @default tone:subtl;
+
+        @state hvoer {
+          opacity: 0.9;
+        }
+      }
+      `,
+      { file: 'components/cards.sf.css' }
+    );
+
+    const codes = res.diagnostics.map((d) => d.code);
+    expect(codes).toContain('SF_UNKNOWN_LAYER');
+    expect(codes).toContain('SF_UNKNOWN_TEMPLATE');
+    expect(codes).toContain('SF_SUSPICIOUS_BLOCK');
+    expect(codes).toContain('SF_ORPHAN_PARENT');
+    expect(codes).toContain('SF_NESTED_SLOT');
+    expect(codes).toContain('SF_UNKNOWN_TOKEN');
+    expect(codes).toContain('SF_UNKNOWN_DEFAULT');
+    expect(codes).toContain('SF_UNKNOWN_STATE');
+
+    const layerDiag = res.diagnostics.find((d) => d.code === 'SF_UNKNOWN_LAYER');
+    expect(layerDiag?.suggestion).toBe('sf.utilities');
+    expect(layerDiag?.file).toBe('components/cards.sf.css');
+    expect(layerDiag?.line).toBe(4);
+
+    const blockDiag = res.diagnostics.find((d) => d.code === 'SF_SUSPICIOUS_BLOCK');
+    expect(blockDiag?.token).toBe('surfaces');
+    expect(blockDiag?.suggestion).toBe('surface');
+
+    const useDiag = res.diagnostics.find((d) => d.code === 'SF_UNKNOWN_TEMPLATE');
+    expect(useDiag?.suggestion).toBe('ui-focus');
+
+    const tokenDiags = res.diagnostics.filter((d) => d.code === 'SF_UNKNOWN_TOKEN');
+    expect(tokenDiags.some((d) => d.token === '$color.primry' && d.suggestion === '$color.primary')).toBe(true);
+    expect(tokenDiags.some((d) => d.token === '$space(padd)' && d.suggestion === '$space(pad)')).toBe(true);
+
+    const defDiag = res.diagnostics.find((d) => d.code === 'SF_UNKNOWN_DEFAULT');
+    expect(defDiag?.suggestion).toBe('tone:subtle');
+
+    const stateDiag = res.diagnostics.find((d) => d.code === 'SF_UNKNOWN_STATE');
+    expect(stateDiag?.suggestion).toBe('hover');
+
+    // Intentionally dynamic token piped into fallback() emits 0 warnings
+    const cleanFallback = compileStarfall(`
+      @template ext-cta {
+        background: $external.cta | fallback(#6366f1);
+      }
+    `);
+    expect(cleanFallback.diagnostics).toHaveLength(0);
+    expect(cleanFallback.layers.templates).toContain('background: var(--sf-external-cta, #6366f1);');
+  });
+
+  it('compiles layer-safe @layer sf.<tier> / @raw(<tier>) escape-hatch blocks with full $token, pipe, and @apply evaluation', () => {
+    const res = compileStarfall(
+      `
+      @layer sf.reset {
+        [data-sf*="grid"] > * {
+          min-width: 0;
+        }
+      }
+
+      @layer sf.utilities {
+        .chart-tooltip {
+          @apply px:3 py:2 radius:lg text:xs;
+          background: $color.surface | alpha(88%);
+          border: 1px solid $color.primary | alpha(35%);
+        }
+      }
+
+      @raw(overrides) {
+        .force-flush {
+          padding: $space.0;
+        }
+      }
+      `,
+      {
+        content: [
+          '<div data-sf="grid cols:[240px_1fr] [border-color:$color.primary] [font-family:var(--brand\\_sans)]"></div>',
+        ],
+      }
+    );
+
+    expect(res.diagnostics).toHaveLength(0);
+    expect(res.layers.reset).toContain('[data-sf*="grid"] > * {\n  min-width: 0;\n}');
+    expect(res.layers.utilities).toContain('.chart-tooltip {');
+    expect(res.layers.utilities).toContain(
+      'border: 1px solid color-mix(in oklab, var(--sf-color-primary) 35%, transparent);'
+    );
+    expect(res.layers.utilities).toContain('grid-template-columns: 240px 1fr;');
+    expect(res.layers.utilities).toContain('border-color: var(--sf-color-primary);');
+    expect(res.layers.utilities).toContain('font-family: var(--brand_sans);');
+    expect(res.layers.overrides).toContain('.force-flush {\n  padding: var(--sf-space-0);\n}');
+  });
+
+  it('supports CLI --json output, JSX/sf()/sf.create() validation without prop false-positives, and Vite/PostCSS diagnostic surfacing', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-agent-json-'));
+    try {
+      const partialPath = path.join(tmpDir, 'tokens.sf.css');
+      const mainSfPath = path.join(tmpDir, 'app.sf.css');
+      const tsxPath = path.join(tmpDir, 'Button.tsx');
+
+      fs.writeFileSync(
+        partialPath,
+        '@import "starfall:ui";\n@template bad-ext extends ui-card {\n  @block surfaces {\n    color: $color.fg;\n  }\n}\n',
+        'utf8'
+      );
+      fs.writeFileSync(mainSfPath, '@import "./tokens.sf.css";\n', 'utf8');
+      fs.writeFileSync(
+        tsxPath,
+        [
+          "import { sf } from 'starfallcss/helper';",
+          "const recipe = sf.create('ui-btn', {",
+          "  variants: { tone: ['primary', 'outlne'], size: ['sm', 'lg'] },",
+          "  defaults: { tone: 'primary', size: 'sm' },",
+          "  compound: [{ when: { tone: 'primary' }, apply: 'rng:accent' }],",
+          '});',
+          'export function Action({ tone, size, wide }: { tone?: "primary"; size?: "sm"; wide?: boolean }) {',
+          "  sf.toast({ title: 'Saved Build Prose Ignored', tone: 'success' });",
+          '  return (',
+          "    <div data-sf={sf('ui-card', { padd: 4, hover: ['lfit'] })}>",
+          '      <button data-sf={recipe({ tone, size }, "hver:lift")}>{tone}</button>',
+          '    </div>',
+          '  );',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const logs: string[] = [];
+      const logSpy = vi.spyOn(console, 'log').mockImplementation((msg: unknown) => {
+        logs.push(String(msg));
+      });
+      try {
+        const exitCode = runCli(['check', '--json'], tmpDir);
+        expect(exitCode).toBe(1);
+      } finally {
+        logSpy.mockRestore();
+      }
+
+      expect(logs).toHaveLength(1);
+      const parsed = JSON.parse(logs[0]) as {
+        ok: boolean;
+        diagnostics: Array<{
+          code?: string;
+          file?: string;
+          line?: number;
+          token?: string;
+          suggestion?: string;
+        }>;
+      };
+      expect(parsed.ok).toBe(false);
+
+      // Imported partial reports exact file (`tokens.sf.css`) and line (`3`) for `@block surfaces`
+      expect(
+        parsed.diagnostics.some(
+          (d) =>
+            d.code === 'SF_SUSPICIOUS_BLOCK' &&
+            d.file === 'tokens.sf.css' &&
+            d.line === 3 &&
+            d.suggestion === 'surface'
+        )
+      ).toBe(true);
+
+      // JSX sf.create() and sf() typos caught with suggestions, while prop keys (tone, size) & sf.toast prose are NOT flagged!
+      const tsxTokens = parsed.diagnostics
+        .filter((d) => d.file === 'Button.tsx')
+        .map((d) => d.token);
+      expect(tsxTokens).toEqual(['outlne', 'rng:accent', 'padd:4', 'hover:lfit', 'hver:lift']);
+
+      // starfall explain --json outputs machine-readable token tiers
+      logs.length = 0;
+      const explainSpy = vi.spyOn(console, 'log').mockImplementation((msg: unknown) => {
+        logs.push(String(msg));
+      });
+      try {
+        expect(runCli(['explain', 'ui-btn primary | px:8', '--json'], tmpDir)).toBe(0);
+      } finally {
+        explainSpy.mockRestore();
+      }
+      const explainedJson = JSON.parse(logs[0]) as {
+        ok: boolean;
+        tokens: Array<{ token: string; layer: string }>;
+      };
+      expect(explainedJson.ok).toBe(true);
+      expect(explainedJson.tokens.map((t) => t.layer)).toEqual([
+        'sf.templates',
+        'sf.variants',
+        'sf.utilities',
+      ]);
+
+      // Vite and PostCSS integrations surface diagnostics instead of dropping them
+      const viteWarnings: string[] = [];
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation((msg: unknown) => {
+        viteWarnings.push(String(msg));
+      });
+      try {
+        const vitePlugin = starfallVite();
+        vitePlugin.configResolved?.({ root: tmpDir });
+        const resolvedId = vitePlugin.resolveId?.('starfall.css');
+        expect(resolvedId).toBeTruthy();
+        vitePlugin.load?.(resolvedId!);
+      } finally {
+        warnSpy.mockRestore();
+      }
+      expect(viteWarnings.some((w) => w.includes('tokens.sf.css:3') && w.includes('surfaces'))).toBe(
+        true
+      );
+
+      const postcssMessages: Array<Record<string, unknown>> = [];
+      const mockRule: MinimalPostcssAtRule = {
+        params: '"starfall.css"',
+        replaceWith() {},
+      };
+      starfallPostcss({ rootDir: tmpDir }).Once(
+        {
+          toString: () => '@import "starfall.css";',
+          walkAtRules(name, cb) {
+            if (name === 'import') cb(mockRule);
+          },
+        },
+        { result: { messages: postcssMessages } }
+      );
+      expect(
+        postcssMessages.some(
+          (m) => m.type === 'warning' && String(m.text).includes('tokens.sf.css:3')
+        )
+      ).toBe(true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('compiles all three non-trivial composition blueprints (multi-part slot blocks, recursive donut @scope trees, and theme-aware reduced-motion choreography) cleanly', () => {
+    const blueprintsSf = `
+      @template command-palette {
+        @vars {
+          $row-motion: 150ms | ease(out);
+        }
+        @block frame {
+          @apply col overflow:hidden radius:2xl;
+          border: 1px solid $color.border-strong;
+          box-shadow: $color.primary | elevation(lg, 24%);
+        }
+        @block surface {
+          background: $color.surface;
+          color: $color.fg;
+        }
+        @slot search-bar {
+          @apply hstack gap:2.5 px:4 py:3 border-b;
+          background: $color.surface-2 | alpha(60%);
+        }
+        @slot item {
+          @apply hstack between gap:3 w:full radius:lg pointer select:none;
+          transition: $row-motion | for(background-color, color);
+          @block spacing { @apply px:3 py:2; }
+          @block typography { font-size: $text.sm; color: $color.fg; }
+        }
+        @slot shortcut {
+          @apply inline-row middle px:1.5 py:0.5 radius:xs mono text:xs shrink:0;
+          background: $color.surface-3;
+          color: $color.muted;
+        }
+        @variant dense {
+          @slot search-bar { @apply px:3 py:2; }
+          @slot item { @apply py:1.5 px:2.5 text:xs; }
+        }
+      }
+
+      @template telemetry-palette extends command-palette {
+        @block surface {
+          @parent;
+          background: $color.surface | alpha(82%);
+          backdrop-filter: 14px | fluid(20px) | blur | saturate(160%);
+        }
+        @slot item {
+          @block typography {
+            font-family: $font.mono;
+            font-size: $text.xs;
+            font-variant-numeric: tabular-nums;
+          }
+        }
+      }
+
+      @template tree-node {
+        @apply col;
+        @slot row { @apply hstack between gap:2 px:2.5 py:1.5 radius:lg text:sm pointer; }
+        @slot chevron { @apply mono text:xs transition; color: $color.muted; }
+        @slot children { @apply col gap:0.5 pl:4 ml:2.5; border-left: 1px solid $color.border; }
+        @state open {
+          @slot chevron {
+            transform: rotate(90deg);
+            color: $color.primary;
+          }
+        }
+      }
+
+      @template interactive-callout {
+        @vars {
+          $mx: 50%;
+          $my: 50%;
+          $enter-motion: 220ms | ease(spring);
+          $hover-motion: 180ms | ease(out);
+        }
+        @block layout { @apply relative col gap:3 p:5 radius:2xl overflow:hidden; }
+        @block surface {
+          background: radial-gradient(240px circle at $mx $my, ($color.primary | alpha(9%)), transparent 72%), $color.surface;
+          border: 1px solid $color.border-strong;
+          box-shadow: $shadow.sm;
+          @dark {
+            background: radial-gradient(260px circle at $mx $my, ($color.accent | alpha(18%)), transparent 72%), ($color.surface | alpha(86%));
+            border-color: $color.primary | alpha(34%);
+            box-shadow: $color.primary | elevation(md, 22%) | bevel(white, 8%);
+          }
+        }
+        @block motion {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+          transition: $hover-motion | for(transform, border-color, box-shadow, opacity);
+          @starting {
+            opacity: 0;
+            transform: translateY(8px) scale(0.98);
+            transition: $enter-motion | for(transform, opacity);
+          }
+          @motion-reduce {
+            transition: none;
+            transform: none;
+          }
+        }
+      }
+    `;
+
+    const res = compileStarfall(blueprintsSf);
+    expect(res.diagnostics).toHaveLength(0);
+    expect(res.layers.slots).toContain('@scope ([data-sf~="tree-node"]) to ([data-sf~="tree-node"])');
+    expect(res.layers.templates).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(res.layers.templates).toContain('@starting-style');
+
+    // Dogfood check on the repository's own demo stylesheet and index.html
+    expect(
+      runCli(['check', '-t', 'demo/styles/starfall-site.sf.css', '-c', 'demo/index.html'], process.cwd())
+    ).toBe(0);
   });
 });

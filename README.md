@@ -235,10 +235,11 @@ npx starfall init
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 
-# 3. Lint (or auto-repair!) templates & HTML data-sf attributes for typos, or inspect @layer tiers
+# 3. Lint (or auto-repair!) templates, JSX/sf() calls & data-sf attributes, or emit structured JSON for AI agents
 npx starfall check
+npx starfall check --json
 npx starfall check --fix
-npx starfall explain "ui-btn primary | px:8 hover:lift"
+npx starfall explain "ui-btn primary | px:8 hover:lift" --json
 ```
 
 ### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary
@@ -290,4 +291,4 @@ Live demo: https://williamsmithedward.github.io/StarfallCSS/
 
 ## AI Coding Agent Adoption
 
-Using Claude Code, Codex, Antigravity, Cursor, Windsurf, or Copilot? Point your agent to [AgentImplementation.md](./AgentImplementation.md) (or copy its drop-in `AGENTS.md` / `CLAUDE.md` section) for the complete grammar, canonical token table, WCAG 2.1 AA contrast invariants, and `npx starfall check` self-verification loop.
+Using Claude Code, Codex, Antigravity, Cursor, Windsurf, or Copilot? Point your agent to [AgentImplementation.md](./AgentImplementation.md) (or copy its drop-in `AGENTS.md` / `CLAUDE.md` section) for the complete grammar, canonical token table, layer-safe escape-hatch ladder (`key:[val]`, `[prop:val]`, `@layer sf.*`), multi-part & theme-aware motion blueprints, WCAG 2.1 AA contrast invariants, and `npx starfall check --json` self-verification loop.

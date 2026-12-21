@@ -1,6 +1,25 @@
 import { DEFAULT_THEME_LIGHT, suggestClosest, tokenToCssVar, tokenToCssVarName } from './theme.js';
+import type { StarfallDiagnosticCode } from './types.js';
 
 export type ParamScope = Record<string, string>;
+
+export interface ValueDiagnostic {
+  code: StarfallDiagnosticCode;
+  message: string;
+  token?: string;
+  suggestion?: string;
+}
+
+export type ValueDiagnosticHandler = (msg: string, detail?: ValueDiagnostic) => void;
+
+function emitValueDiag(
+  onDiagnostic: ValueDiagnosticHandler | undefined,
+  detail: ValueDiagnostic
+): void {
+  if (onDiagnostic) {
+    onDiagnostic(detail.message, detail);
+  }
+}
 
 interface ParsedFilter {
   name: string;
@@ -145,13 +164,48 @@ const DYNAMIC_LOOKUP_RE = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*
 const DOTTED_TOKEN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_.-]*)/;
 
 /**
+ * Decodes an inline arbitrary CSS value (from `[prop:val]` or `key:[val]`):
+ * converts unescaped `_` into spaces, preserves escaped `\_` as literal `_`,
+ * and expands `$token` references outside quoted strings into `var(--sf-...)`.
+ */
+export function decodeArbitraryCssValue(raw: string): string {
+  let unescaped = '';
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '\\' && raw[i + 1] === '_') {
+      unescaped += '_';
+      i++;
+    } else if (raw[i] === '_') {
+      unescaped += ' ';
+    } else {
+      unescaped += raw[i];
+    }
+  }
+  return replaceOutsideStrings(unescaped, DOTTED_TOKEN_RE, (m) => {
+    const path = m[1].replace(/\.$/, '');
+    return tokenToCssVar(path);
+  });
+}
+
+function collectGroupSubKeys(group: string, knownTokens: ReadonlySet<string>): string[] {
+  const prefix = `${group}.`;
+  const out: string[] = [];
+  for (const key of knownTokens) {
+    if (key.startsWith(prefix)) {
+      out.push(key.slice(prefix.length));
+    }
+  }
+  return out;
+}
+
+/**
  * Resolves token references (`$color.primary`, `$space(pad)`, `$size`) inside an atomic CSS fragment.
  */
 function resolveTokensInSegment(
   segment: string,
   params: ParamScope,
-  onDiagnostic?: (msg: string) => void,
-  activeParams: Set<string> = new Set()
+  onDiagnostic?: ValueDiagnosticHandler,
+  activeParams: Set<string> = new Set(),
+  knownTokens?: ReadonlySet<string>
 ): string {
   // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone) (skipping quoted CSS strings)
   let out = replaceOutsideStrings(
@@ -161,7 +215,8 @@ function resolveTokensInSegment(
       const group = m[1];
       const argName = m[2];
       const cleanArg = argName.replace(/^\$/, '');
-      const bound = params[cleanArg] ?? cleanArg;
+      const hasParam = Object.prototype.hasOwnProperty.call(params, cleanArg);
+      const bound = hasParam ? params[cleanArg] : cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
       if (
         bound.startsWith('#') ||
@@ -169,8 +224,9 @@ function resolveTokensInSegment(
         bound.startsWith('rgb') ||
         bound.startsWith('hsl') ||
         bound.startsWith('oklch') ||
+        bound.startsWith('oklab') ||
         bound.startsWith('color-mix(') ||
-        /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|ch|deg|ms|s)$/.test(bound)
+        /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|lvh|svh|ch|deg|ms|s)$/.test(bound)
       ) {
         return bound;
       }
@@ -180,9 +236,21 @@ function resolveTokensInSegment(
         }
         const nextActive = new Set(activeParams);
         nextActive.add(cleanArg);
-        return resolveTokensInSegment(bound, params, onDiagnostic, nextActive);
+        return resolveTokensInSegment(bound, params, onDiagnostic, nextActive, knownTokens);
       }
-      return tokenToCssVar(`${group}.${bound}`);
+      const fullKey = `${group}.${bound}`;
+      if (knownTokens && !knownTokens.has(fullKey)) {
+        const subKeys = collectGroupSubKeys(group, knownTokens);
+        const candidates = hasParam ? subKeys : [...Object.keys(params), ...subKeys];
+        const hint = suggestClosest(bound, candidates);
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_UNKNOWN_TOKEN',
+          token: `$${group}(${cleanArg})`,
+          suggestion: hint ? `$${group}(${hint})` : undefined,
+          message: `Unknown ${group} token or parameter "${bound}" in $${group}(${cleanArg}).${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+      }
+      return tokenToCssVar(fullKey);
     }
   );
 
@@ -194,14 +262,33 @@ function resolveTokensInSegment(
       const rawPath = m[1];
       // Clean trailing dot if any
       const path = rawPath.replace(/\.$/, '');
-      if (Object.prototype.hasOwnProperty.call(params, path) && !activeParams.has(path)) {
-        const paramVal = params[path];
-        // Prevent direct and mutual parameter recursion
-        if (paramVal !== `$${path}`) {
-          const nextActive = new Set(activeParams);
-          nextActive.add(path);
-          return evaluateValueExpression(paramVal, params, onDiagnostic, nextActive);
+      if (Object.prototype.hasOwnProperty.call(params, path)) {
+        if (!activeParams.has(path)) {
+          const paramVal = params[path];
+          // Prevent direct and mutual parameter recursion
+          if (paramVal !== `$${path}`) {
+            const nextActive = new Set(activeParams);
+            nextActive.add(path);
+            return evaluateValueExpression(
+              paramVal,
+              params,
+              onDiagnostic,
+              nextActive,
+              knownTokens
+            );
+          }
         }
+        return tokenToCssVar(path);
+      }
+      if (knownTokens && !knownTokens.has(path)) {
+        const candidates = [...Object.keys(params), ...knownTokens];
+        const hint = suggestClosest(path, candidates);
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_UNKNOWN_TOKEN',
+          token: `$${path}`,
+          suggestion: hint ? `$${hint}` : undefined,
+          message: `Unknown token "$${path}".${hint ? ` Did you mean "$${hint}"?` : ''}`,
+        });
       }
       return tokenToCssVar(path);
     }
@@ -309,34 +396,80 @@ const NAMED_EASING_CURVES: Record<string, string> = {
   linear: 'linear',
 };
 
+const STANDARD_CSS_EASINGS = new Set([
+  'ease',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'step-start',
+  'step-end',
+]);
+
+const ELEVATION_LEVELS = ['sm', 'md', 'lg', 'xl'] as const;
+
+function isValidPercentArg(raw: string): boolean {
+  const trimmed = raw.trim();
+  return (
+    /^-?\d+(?:\.\d+)?%?$/.test(trimmed) ||
+    trimmed.startsWith('var(') ||
+    trimmed.startsWith('calc(')
+  );
+}
+
+function validatePercentFilterArg(
+  filterName: string,
+  arg: string | undefined,
+  onDiagnostic?: ValueDiagnosticHandler
+): void {
+  if (arg !== undefined && !isValidPercentArg(arg)) {
+    emitValueDiag(onDiagnostic, {
+      code: 'SF_INVALID_PIPE_ARG',
+      token: arg,
+      message: `Invalid percentage argument "${arg}" for ${filterName}(). Expected a percentage like "20%" or decimal "0.2".`,
+    });
+  }
+}
+
 function applyFilter(
   baseValue: string,
   filter: ParsedFilter,
   params: ParamScope,
-  onDiagnostic?: (msg: string) => void,
-  activeParams: Set<string> = new Set()
+  onDiagnostic?: ValueDiagnosticHandler,
+  activeParams: Set<string> = new Set(),
+  knownTokens?: ReadonlySet<string>
 ): string {
   const resolvedArgs = filter.args.map((a) =>
-    evaluateValueExpression(a, params, onDiagnostic, activeParams)
+    evaluateValueExpression(a, params, onDiagnostic, activeParams, knownTokens)
   );
 
   switch (filter.name) {
     case 'alpha':
     case 'opacity': {
+      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
       const pct = normalizePercent(resolvedArgs[0] ?? '50%');
       return `color-mix(in oklab, ${baseValue} ${pct}, transparent)`;
     }
     case 'lighten':
     case 'tint': {
+      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
       const pct = normalizePercent(resolvedArgs[0] ?? '10%');
       return `color-mix(in oklab, ${baseValue}, white ${pct})`;
     }
     case 'darken':
     case 'shade': {
+      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
       const pct = normalizePercent(resolvedArgs[0] ?? '10%');
       return `color-mix(in oklab, ${baseValue}, black ${pct})`;
     }
     case 'mix': {
+      if (resolvedArgs.length === 0 || !resolvedArgs[0]) {
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_INVALID_PIPE_ARG',
+          token: 'mix',
+          message: 'Pipe filter "mix()" requires a target color (e.g. "mix($color.accent, 40%)").',
+        });
+      }
+      validatePercentFilterArg('mix', resolvedArgs[1], onDiagnostic);
       const other = resolvedArgs[0] ?? 'transparent';
       const pct = normalizePercent(resolvedArgs[1] ?? '50%');
       return `color-mix(in oklab, ${baseValue}, ${other} ${pct})`;
@@ -381,7 +514,27 @@ function applyFilter(
     }
     case 'ease': {
       const rawCurve = (resolvedArgs[0] ?? 'out').trim();
-      const curve = NAMED_EASING_CURVES[rawCurve] ?? rawCurve;
+      const hasNamedCurve = Object.hasOwn(NAMED_EASING_CURVES, rawCurve);
+      const isValidCurve =
+        hasNamedCurve ||
+        STANDARD_CSS_EASINGS.has(rawCurve) ||
+        rawCurve.startsWith('cubic-bezier(') ||
+        rawCurve.startsWith('steps(') ||
+        rawCurve.startsWith('linear(') ||
+        rawCurve.startsWith('var(');
+      if (resolvedArgs.length > 0 && !isValidCurve) {
+        const hint = suggestClosest(rawCurve, [
+          ...Object.keys(NAMED_EASING_CURVES),
+          ...STANDARD_CSS_EASINGS,
+        ]);
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_INVALID_PIPE_ARG',
+          token: rawCurve,
+          suggestion: hint ?? undefined,
+          message: `Unknown ease() curve "${rawCurve}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+      }
+      const curve = hasNamedCurve ? NAMED_EASING_CURVES[rawCurve] : rawCurve;
       return `${baseValue} ${curve}`;
     }
     case 'delay': {
@@ -391,6 +544,13 @@ function applyFilter(
     case 'for':
     case 'props': {
       const targets = resolvedArgs.map((p) => p.trim()).filter(Boolean);
+      if (targets.length === 0) {
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_INVALID_PIPE_ARG',
+          token: filter.name,
+          message: `Pipe filter "${filter.name}()" requires at least one CSS property (e.g. "${filter.name}(transform, opacity)").`,
+        });
+      }
       const propList = targets.length > 0 ? targets : ['all'];
       return propList.map((prop) => `${prop} ${baseValue}`).join(', ');
     }
@@ -406,14 +566,17 @@ function applyFilter(
       if (resolvedArgs.length === 0) {
         return `${filter.name}(${normalizePercent(baseValue)})`;
       }
+      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
       return `${baseValue} ${filter.name}(${normalizePercent(resolvedArgs[0])})`;
     }
     case 'bevel': {
+      validatePercentFilterArg('bevel', resolvedArgs[1], onDiagnostic);
       const hiColor = resolvedArgs[0] ?? 'white';
       const hiPct = normalizePercent(resolvedArgs[1] ?? '10%');
       return `${baseValue}, inset 0 1px 0 0 color-mix(in oklab, ${hiColor} ${hiPct}, transparent)`;
     }
     case 'ring': {
+      validatePercentFilterArg('ring', resolvedArgs[1], onDiagnostic);
       const ringColor = resolvedArgs[0] ?? 'currentColor';
       const ringPct = normalizePercent(resolvedArgs[1] ?? '24%');
       const ringWidth = resolvedArgs[2] ?? '1px';
@@ -438,17 +601,20 @@ function applyFilter(
       return buildFluidClamp(baseValue, maxVal, minVp, maxVp);
     }
     case 'glow': {
+      validatePercentFilterArg('glow', resolvedArgs[1], onDiagnostic);
       const spread = resolvedArgs[0] ?? '28px';
       const pct = normalizePercent(resolvedArgs[1] ?? '38%');
       return `0 0 ${spread} -4px color-mix(in oklab, ${baseValue} ${pct}, transparent)`;
     }
     case 'drop-shadow': {
+      validatePercentFilterArg('drop-shadow', resolvedArgs[1], onDiagnostic);
       const spread = resolvedArgs[0] ?? '12px';
       const pct = normalizePercent(resolvedArgs[1] ?? '38%');
       return `drop-shadow(0 0 ${spread} color-mix(in oklab, ${baseValue} ${pct}, transparent))`;
     }
     case 'elevation': {
       const level = (resolvedArgs[0] ?? 'md').trim();
+      validatePercentFilterArg('elevation', resolvedArgs[1], onDiagnostic);
       const pct = normalizePercent(resolvedArgs[1] ?? '32%');
       const presets: Record<string, string> = {
         sm: `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`,
@@ -456,17 +622,30 @@ function applyFilter(
         lg: `0 18px 40px -10px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.42)), 0 4px 12px -4px rgb(0 0 0 / 0.24)`,
         xl: `0 26px 56px -12px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.52)), 0 8px 20px -6px rgb(0 0 0 / 0.28)`,
       };
-      return presets[level] ?? presets.md;
+      const hasPreset = Object.hasOwn(presets, level);
+      if (resolvedArgs.length > 0 && !hasPreset && !level.startsWith('var(')) {
+        const hint = suggestClosest(level, ELEVATION_LEVELS);
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_INVALID_PIPE_ARG',
+          token: level,
+          suggestion: hint ?? 'md',
+          message: `Invalid elevation() level "${level}". Expected "sm", "md", "lg", or "xl".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+      }
+      return hasPreset ? presets[level] : presets.md;
     }
     case 'important': {
       return baseValue.endsWith('!important') ? baseValue : `${baseValue} !important`;
     }
     default: {
-      if (onDiagnostic && filter.name) {
+      if (filter.name) {
         const hint = suggestClosest(filter.name, KNOWN_PIPE_FILTERS);
-        onDiagnostic(
-          `Unknown pipe filter "${filter.name}".${hint ? ` Did you mean "${hint}"?` : ''}`
-        );
+        emitValueDiag(onDiagnostic, {
+          code: 'SF_UNKNOWN_PIPE',
+          token: filter.name,
+          suggestion: hint ?? undefined,
+          message: `Unknown pipe filter "${filter.name}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
       }
       return baseValue;
     }
@@ -481,26 +660,39 @@ function applyFilter(
 export function evaluateValueExpression(
   raw: string,
   params: ParamScope = {},
-  onDiagnostic?: (msg: string) => void,
-  activeParams: Set<string> = new Set()
+  onDiagnostic?: ValueDiagnosticHandler,
+  activeParams: Set<string> = new Set(),
+  knownTokens?: ReadonlySet<string>
 ): string {
   let expr = raw.trim();
   if (!expr) return expr;
 
   // First evaluate parenthesized pipe expressions like `0 0 24px ($color.primary | alpha(35%))`
-  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams);
+  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams, knownTokens);
 
   // Split top-level pipe chain if present
   const pipeSegments = splitTopLevel(expr, '|');
   if (pipeSegments.length === 1) {
-    return resolveTokensInSegment(pipeSegments[0], params, onDiagnostic, activeParams);
+    return resolveTokensInSegment(
+      pipeSegments[0],
+      params,
+      onDiagnostic,
+      activeParams,
+      knownTokens
+    );
   }
+
+  const parsedFilters = pipeSegments.slice(1).map(parseFilterCall);
+  const hasExplicitFallback = parsedFilters.some(
+    (f) => f.name === 'fallback' || f.name === 'default' || f.name === 'var'
+  );
+  const baseKnownTokens = hasExplicitFallback ? undefined : knownTokens;
 
   // Handle compound CSS prefixes like `1px solid $color.primary | alpha(30%)`
   // while keeping whole-expression base values intact for distributor/appender filters
   // such as `for(...)`, `ease(...)`, `delay(...)`, `bevel(...)`, `ring(...)`, or `important`.
   const firstSeg = pipeSegments[0];
-  const firstFilter = parseFilterCall(pipeSegments[1]);
+  const firstFilter = parsedFilters[0];
   const wholeValueFilter =
     firstFilter.name === 'for' ||
     firstFilter.name === 'props' ||
@@ -520,14 +712,19 @@ export function evaluateValueExpression(
   let targetAtom = firstSeg;
 
   if (spaceAtoms.length > 1) {
-    prefix = `${resolveTokensInSegment(spaceAtoms.slice(0, -1).join(' '), params, onDiagnostic, activeParams)} `;
+    prefix = `${resolveTokensInSegment(spaceAtoms.slice(0, -1).join(' '), params, onDiagnostic, activeParams, knownTokens)} `;
     targetAtom = spaceAtoms[spaceAtoms.length - 1];
   }
 
-  let acc = resolveTokensInSegment(targetAtom, params, onDiagnostic, activeParams);
-  for (let i = 1; i < pipeSegments.length; i++) {
-    const filter = i === 1 ? firstFilter : parseFilterCall(pipeSegments[i]);
-    acc = applyFilter(acc, filter, params, onDiagnostic, activeParams);
+  let acc = resolveTokensInSegment(
+    targetAtom,
+    params,
+    onDiagnostic,
+    activeParams,
+    baseKnownTokens
+  );
+  for (const filter of parsedFilters) {
+    acc = applyFilter(acc, filter, params, onDiagnostic, activeParams, knownTokens);
   }
 
   return `${prefix}${acc}`;
@@ -536,8 +733,9 @@ export function evaluateValueExpression(
 function evaluateParenthesizedPipes(
   input: string,
   params: ParamScope,
-  onDiagnostic?: (msg: string) => void,
-  activeParams: Set<string> = new Set()
+  onDiagnostic?: ValueDiagnosticHandler,
+  activeParams: Set<string> = new Set(),
+  knownTokens?: ReadonlySet<string>
 ): string {
   let result = '';
   let i = 0;
@@ -585,9 +783,15 @@ function evaluateParenthesizedPipes(
 
       const inner = input.slice(i + 1, depth === 0 ? j - 1 : j);
       if (!isFunctionCall && depth === 0 && splitTopLevel(inner, '|').length > 1) {
-        result += evaluateValueExpression(inner, params, onDiagnostic, activeParams);
+        result += evaluateValueExpression(
+          inner,
+          params,
+          onDiagnostic,
+          activeParams,
+          knownTokens
+        );
       } else {
-        result += `(${evaluateParenthesizedPipes(inner, params, onDiagnostic, activeParams)}${depth === 0 ? ')' : ''}`;
+        result += `(${evaluateParenthesizedPipes(inner, params, onDiagnostic, activeParams, knownTokens)}${depth === 0 ? ')' : ''}`;
       }
       i = j;
       continue;

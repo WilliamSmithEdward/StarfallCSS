@@ -72,7 +72,15 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
         const { source } = loadStarfallTemplates(projectRoot, options.templates);
         writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
         const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-        return compileStarfall(source, { ...options, content }).css;
+        const compiled = compileStarfall(source, { ...options, content });
+        if (!options.onDiagnostic) {
+          for (const d of compiled.diagnostics) {
+            const rel = d.file && path.isAbsolute(d.file) ? path.relative(projectRoot, d.file) : d.file;
+            const loc = rel ? `${rel}${d.line ? `:${d.line}` : ''} ` : '';
+            console.warn(`[starfall] ${loc}${d.message}`);
+          }
+        }
+        return compiled.css;
       }
 
       if (id.startsWith('\0starfall:') && id.endsWith('.css')) {
@@ -81,7 +89,15 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
         const source = readTemplateWithLocalImports(realPath);
         writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
         const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-        return compileStarfall(source, { ...options, content }).css;
+        const compiled = compileStarfall(source, { ...options, content });
+        if (!options.onDiagnostic) {
+          for (const d of compiled.diagnostics) {
+            const rel = d.file && path.isAbsolute(d.file) ? path.relative(projectRoot, d.file) : d.file;
+            const loc = rel ? `${rel}${d.line ? `:${d.line}` : ''} ` : '';
+            console.warn(`[starfall] ${loc}${d.message}`);
+          }
+        }
+        return compiled.css;
       }
 
       return null;

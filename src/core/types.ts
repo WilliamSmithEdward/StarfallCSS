@@ -67,18 +67,60 @@ export interface ThemeBlock {
   tokens: Record<string, string>;
 }
 
+export type StarfallLayerTier =
+  | 'reset'
+  | 'tokens'
+  | 'templates'
+  | 'slots'
+  | 'variants'
+  | 'utilities'
+  | 'states'
+  | 'overrides';
+
+export type StarfallDiagnosticCode =
+  | 'SF_INVALID_TEMPLATE_HEADER'
+  | 'SF_INVALID_MACRO_HEADER'
+  | 'SF_INVALID_INCLUDE'
+  | 'SF_UNRECOGNIZED_STATEMENT'
+  | 'SF_NESTED_SLOT'
+  | 'SF_UNKNOWN_LAYER'
+  | 'SF_CIRCULAR_INHERITANCE'
+  | 'SF_CIRCULAR_MACRO'
+  | 'SF_UNKNOWN_TEMPLATE'
+  | 'SF_UNKNOWN_MACRO'
+  | 'SF_UNKNOWN_UTILITY'
+  | 'SF_UNKNOWN_TOKEN'
+  | 'SF_UNKNOWN_PIPE'
+  | 'SF_INVALID_PIPE_ARG'
+  | 'SF_UNKNOWN_STATE'
+  | 'SF_UNKNOWN_DEFAULT'
+  | 'SF_ORPHAN_PARENT'
+  | 'SF_SUSPICIOUS_BLOCK'
+  | 'SF_SUSPICIOUS_SLOT';
+
+export interface LayeredCssBlock {
+  layer: StarfallLayerTier;
+  statements: RuleStatement[];
+}
+
 export interface StarfallAST {
   themes: ThemeBlock[];
   macros: Record<string, MacroNode>;
   templates: Record<string, TemplateNode>;
   templateOrder: string[];
+  layeredCss: LayeredCssBlock[];
   rawCss: string[];
   diagnostics: StarfallDiagnostic[];
 }
 
 export interface StarfallDiagnostic {
   level: 'warning' | 'error';
+  code?: StarfallDiagnosticCode;
   message: string;
+  token?: string;
+  suggestion?: string;
+  file?: string;
+  line?: number;
 }
 
 export type StarfallImportResolver =
@@ -88,6 +130,8 @@ export type StarfallImportResolver =
 export interface CompileOptions {
   /** HTML attribute name to target. Defaults to 'data-sf'. */
   attribute?: string;
+  /** Optional source filename for `.sf.css` diagnostics when passing a raw string. */
+  file?: string;
   /** Emit @layer sf.reset baseline box-sizing rules. Defaults to true. */
   includeReset?: boolean;
   /** Emit @layer sf.tokens CSS custom properties. Defaults to true. */
@@ -100,6 +144,8 @@ export interface CompileOptions {
   treeShakeStdlib?: boolean;
   /** Optional virtual file map or resolver for `@import "./other.sf.css";` in non-Node environments. */
   imports?: StarfallImportResolver;
+  /** Optional callback invoked for every compiler or parser diagnostic. */
+  onDiagnostic?: (diagnostic: StarfallDiagnostic) => void;
   /** Custom theme token overrides merged over the built-in Starfall default theme. */
   themeOverrides?: {
     default?: Record<string, string>;

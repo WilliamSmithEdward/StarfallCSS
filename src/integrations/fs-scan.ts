@@ -105,17 +105,27 @@ export function readTemplateWithLocalImports(
 
   const raw = stripComments(fs.readFileSync(abs, 'utf8'));
   const baseDir = path.dirname(abs);
+  const lines = raw.split('\n');
+  const outLines: string[] = [`@starfall-source ${JSON.stringify(abs)} 1;`];
 
-  return raw.replace(
-    /^\s*@(?:import|use)\s+['"]([^'"]+)['"]\s*;/gm,
-    (fullMatch, rawTarget: string) => {
-      const resolved = resolveLocalImportPath(baseDir, rawTarget.trim());
+  for (let idx = 0; idx < lines.length; idx++) {
+    const lineText = lines[idx];
+    const m = /^\s*@(?:import|use)\s+['"]([^'"]+)['"]\s*;\s*$/.exec(lineText);
+    if (m) {
+      const resolved = resolveLocalImportPath(baseDir, m[1].trim());
       if (resolved) {
-        return readTemplateWithLocalImports(resolved, visited);
+        const inlined = readTemplateWithLocalImports(resolved, visited);
+        if (inlined) {
+          outLines.push(inlined);
+        }
+        outLines.push(`@starfall-source ${JSON.stringify(abs)} ${idx + 2};`);
+        continue;
       }
-      return fullMatch;
     }
-  );
+    outLines.push(lineText);
+  }
+
+  return outLines.join('\n');
 }
 
 /**

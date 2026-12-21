@@ -1,4 +1,4 @@
-import { buildFluidClamp } from './filters.js';
+import { buildFluidClamp, decodeArbitraryCssValue } from './filters.js';
 import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVar, tokenToCssVarName } from './theme.js';
 
 export interface ResolvedUtility {
@@ -341,11 +341,12 @@ export const STATE_PSEUDO_MAP: Record<string, string> = {
  * into its CSS pseudo/attribute selector suffix.
  */
 export function resolveStateSelector(stateName: string): string | null {
-  if (STATE_PSEUDO_MAP[stateName]) {
+  if (Object.hasOwn(STATE_PSEUDO_MAP, stateName)) {
     return STATE_PSEUDO_MAP[stateName];
   }
   if (stateName.startsWith('not-')) {
-    const inner = STATE_PSEUDO_MAP[stateName.slice('not-'.length)];
+    const innerKey = stateName.slice('not-'.length);
+    const inner = Object.hasOwn(STATE_PSEUDO_MAP, innerKey) ? STATE_PSEUDO_MAP[innerKey] : undefined;
     if (inner && !inner.startsWith('::')) {
       return `:not(${inner})`;
     }
@@ -357,7 +358,21 @@ function isRawCssUnit(val: string): boolean {
   return (
     val === '0' ||
     val === 'auto' ||
-    /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|dvw|ch|ex|vmin|vmax|fr)$/.test(val)
+    /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|dvw|lvh|lvw|svh|svw|ch|ex|cap|ic|lh|rlh|vmin|vmax|vi|vb|cqw|cqh|cqi|cqb|fr)$/.test(
+      val
+    )
+  );
+}
+
+function isCssMathOrVarFunction(val: string): boolean {
+  return (
+    val.endsWith(')') &&
+    (val.startsWith('calc(') ||
+      val.startsWith('min(') ||
+      val.startsWith('max(') ||
+      val.startsWith('clamp(') ||
+      val.startsWith('var(') ||
+      val.startsWith('env('))
   );
 }
 
@@ -383,11 +398,13 @@ const KNOWN_THEME_SPACES = new Set([
   '24',
 ]);
 
-export function resolveSpaceValue(val: string): string {
+function tryResolveSpaceValue(val: string, allowAuto: boolean = true): string | null {
   if (val === '0') return '0px';
   if (val === 'px') return '1px';
+  if (val === 'auto') return allowAuto ? 'auto' : null;
   if (isRawCssUnit(val)) return val;
-  if (val.startsWith('$')) return tokenToCssVar(val);
+  if (isCssMathOrVarFunction(val)) return decodeArbitraryCssValue(val);
+  if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) return tokenToCssVar(val);
   // Negative spacing e.g. -2
   if (val.startsWith('-') && /^\d+(\.\d+)?$/.test(val.slice(1))) {
     const pos = val.slice(1);
@@ -402,11 +419,15 @@ export function resolveSpaceValue(val: string): string {
     }
     return `${Number(val) * 0.25}rem`;
   }
-  return val;
+  return null;
 }
 
-export function resolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): string {
-  if (axis === 'max-w' && MAX_WIDTHS[val]) return MAX_WIDTHS[val];
+export function resolveSpaceValue(val: string): string {
+  return tryResolveSpaceValue(val, true) ?? val;
+}
+
+function tryResolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): string | null {
+  if (axis === 'max-w' && Object.hasOwn(MAX_WIDTHS, val)) return MAX_WIDTHS[val];
   if (val === 'full') return '100%';
   if (val === 'screen') return axis === 'h' ? '100dvh' : '100vw';
   if (val === 'auto' || val === 'none') return val;
@@ -424,7 +445,11 @@ export function resolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): 
     }
   }
 
-  return resolveSpaceValue(val);
+  return tryResolveSpaceValue(val, true);
+}
+
+export function resolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): string {
+  return tryResolveSizeValue(val, axis) ?? val;
 }
 
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -648,15 +673,21 @@ export function resolveCoreUtility(
     }
   }
 
-  // 1. Arbitrary CSS escape hatch: [grid-template-columns:1fr_2fr]
+  // 1. Arbitrary CSS escape hatch: [grid-template-columns:1fr_2fr], [border-color:$color.primary], [color:var(--my\_ink)]
   if (coreToken.startsWith('[') && coreToken.endsWith(']')) {
     const inner = coreToken.slice(1, -1);
     const colonIdx = inner.indexOf(':');
     if (colonIdx > 0) {
       const prop = inner.slice(0, colonIdx).trim();
-      const val = inner.slice(colonIdx + 1).trim().replace(/_/g, ' ');
-      return { declarations: [[prop, val]] };
+      const rawVal = inner.slice(colonIdx + 1).trim();
+      if (
+        rawVal.length > 0 &&
+        /^(?:--[a-zA-Z0-9_-]+|-?[a-zA-Z][a-zA-Z0-9-]*)$/.test(prop)
+      ) {
+        return { declarations: [[prop, decodeArbitraryCssValue(rawVal)]] };
+      }
     }
+    return null;
   }
 
   // 2. Inline CSS custom property assignment: --progress:73% or $hue:240
@@ -664,17 +695,23 @@ export function resolveCoreUtility(
     const colonIdx = coreToken.indexOf(':');
     if (colonIdx > 2) {
       const prop = coreToken.slice(0, colonIdx);
-      const val = coreToken.slice(colonIdx + 1).replace(/_/g, ' ');
-      return { declarations: [[prop, val]] };
+      const rawVal = coreToken.slice(colonIdx + 1);
+      if (rawVal.length > 0 && /^--[a-zA-Z0-9_-]+$/.test(prop)) {
+        return { declarations: [[prop, decodeArbitraryCssValue(rawVal)]] };
+      }
     }
+    return null;
   }
   if (coreToken.startsWith('$')) {
     const colonIdx = coreToken.indexOf(':');
     if (colonIdx > 1) {
       const key = coreToken.slice(1, colonIdx);
-      const val = coreToken.slice(colonIdx + 1).replace(/_/g, ' ');
-      return { declarations: [[tokenToCssVarName(key), val]] };
+      const rawVal = coreToken.slice(colonIdx + 1);
+      if (rawVal.length > 0 && /^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(key)) {
+        return { declarations: [[tokenToCssVarName(key), decodeArbitraryCssValue(rawVal)]] };
+      }
     }
+    return null;
   }
 
   // 3. Standalone single-word utilities
@@ -1029,35 +1066,55 @@ export function resolveCoreUtility(
 
   if (!key || !val) return null;
 
+  // 4a. First-class bracketed arbitrary value on any utility key:
+  // e.g. `w:[calc(100%_-_2rem)]`, `cols:[220px_1fr]`, `shadow:[0_12px_32px_rgb(0_0_0/0.3)]`, `bg:[$color.primary]`
+  if (val.startsWith('[') && val.endsWith(']')) {
+    const arb = decodeArbitraryCssValue(val.slice(1, -1).trim());
+    if (!arb) return null;
+    const resolvedArb = resolveBracketedUtilityKey(key, arb);
+    if (resolvedArb) return resolvedArb;
+    return null;
+  }
+
   switch (key) {
     // Grid & Flex
     case 'cols':
-      if (val === 'auto-fit') {
+      if (val === 'auto-fit' || val === 'auto-fill') {
         return {
-          declarations: [['grid-template-columns', 'repeat(auto-fit, minmax(220px, 1fr))']],
+          declarations: [['grid-template-columns', `repeat(${val}, minmax(220px, 1fr))`]],
         };
+      }
+      if (val === 'none' || val === 'subgrid') {
+        return { declarations: [['grid-template-columns', val]] };
       }
       if (/^\d+$/.test(val)) {
         return {
           declarations: [['grid-template-columns', `repeat(${val}, minmax(0, 1fr))`]],
         };
       }
-      return { declarations: [['grid-template-columns', val.replace(/_/g, ' ')]] };
+      return isValidGridTrackList(val)
+        ? { declarations: [['grid-template-columns', decodeArbitraryCssValue(val)]] }
+        : null;
     case 'rows':
-      if (val === 'none') return { declarations: [['grid-template-rows', 'none']] };
+      if (val === 'none' || val === 'subgrid') {
+        return { declarations: [['grid-template-rows', val]] };
+      }
       if (/^\d+$/.test(val)) {
         return {
           declarations: [['grid-template-rows', `repeat(${val}, minmax(0, 1fr))`]],
         };
       }
-      return { declarations: [['grid-template-rows', val.replace(/_/g, ' ')]] };
+      return isValidGridTrackList(val)
+        ? { declarations: [['grid-template-rows', decodeArbitraryCssValue(val)]] }
+        : null;
     case 'order':
       if (val === 'first') return { declarations: [['order', '-9999']] };
       if (val === 'last') return { declarations: [['order', '9999']] };
       if (val === 'none') return { declarations: [['order', '0']] };
       return /^-?\d+$/.test(val) ? { declarations: [['order', val]] } : null;
     case 'auto-grid': {
-      const minW = resolveSizeValue(val, 'w');
+      const minW = tryResolveSizeValue(val, 'w');
+      if (!minW) return null;
       return {
         declarations: [
           ['display', 'grid'],
@@ -1066,7 +1123,12 @@ export function resolveCoreUtility(
       };
     }
     case 'stagger': {
-      const step = /^\d+$/.test(val) ? `${val}ms` : val;
+      let step: string | null = null;
+      if (/^\d+$/.test(val)) step = `${val}ms`;
+      else if (/^\d+(?:\.\d+)?(?:ms|s)$/.test(val)) step = val;
+      else if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) step = tokenToCssVar(val);
+      else if (isCssMathOrVarFunction(val)) step = decodeArbitraryCssValue(val);
+      if (!step) return null;
       return {
         declarations: [['--sf-stagger', step]],
         extraSelectorRules: STAGGER_RULES,
@@ -1081,47 +1143,64 @@ export function resolveCoreUtility(
     case 'fit':
     case 'object':
       return ALLOWED_OBJECT_FITS.has(val) ? { declarations: [['object-fit', val]] } : null;
-    case 'gap':
-      return { declarations: [['gap', resolveSpaceValue(val)]] };
-    case 'gap-x':
-      return { declarations: [['column-gap', resolveSpaceValue(val)]] };
-    case 'gap-y':
-      return { declarations: [['row-gap', resolveSpaceValue(val)]] };
-    case 'space-y':
+    case 'gap': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['gap', sp]] } : null;
+    }
+    case 'gap-x': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['column-gap', sp]] } : null;
+    }
+    case 'gap-y': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['row-gap', sp]] } : null;
+    }
+    case 'space-y': {
+      const sp = tryResolveSpaceValue(val, true);
+      if (!sp) return null;
       return {
         declarations: [],
         extraSelectorRules: [
           {
             suffix: ' > :where(* + *)',
-            declarations: [['margin-top', resolveSpaceValue(val)]],
+            declarations: [['margin-top', sp]],
           },
         ],
       };
-    case 'space-x':
+    }
+    case 'space-x': {
+      const sp = tryResolveSpaceValue(val, true);
+      if (!sp) return null;
       return {
         declarations: [],
         extraSelectorRules: [
           {
             suffix: ' > :where(* + *)',
-            declarations: [['margin-left', resolveSpaceValue(val)]],
+            declarations: [['margin-left', sp]],
           },
         ],
       };
+    }
     case 'items':
-      return ITEMS_MAP[val] ? { declarations: [['align-items', ITEMS_MAP[val]]] } : null;
+      return Object.hasOwn(ITEMS_MAP, val) ? { declarations: [['align-items', ITEMS_MAP[val]]] } : null;
     case 'justify':
-      return JUSTIFY_MAP[val] ? { declarations: [['justify-content', JUSTIFY_MAP[val]]] } : null;
+      return Object.hasOwn(JUSTIFY_MAP, val) ? { declarations: [['justify-content', JUSTIFY_MAP[val]]] } : null;
     case 'content':
-      return CONTENT_MAP[val] ? { declarations: [['align-content', CONTENT_MAP[val]]] } : null;
+      return Object.hasOwn(CONTENT_MAP, val) ? { declarations: [['align-content', CONTENT_MAP[val]]] } : null;
     case 'place-items':
-      return { declarations: [['place-items', val]] };
+      return isValidPlaceItems(val)
+        ? { declarations: [['place-items', val.replace(/_/g, ' ')]] }
+        : null;
     case 'self':
-      return SELF_MAP[val] ? { declarations: [['align-self', SELF_MAP[val]]] } : null;
+      return Object.hasOwn(SELF_MAP, val) ? { declarations: [['align-self', SELF_MAP[val]]] } : null;
     case 'flex':
       if (val === '1') return { declarations: [['flex', '1 1 0%']] };
       if (val === 'auto') return { declarations: [['flex', '1 1 auto']] };
+      if (val === 'initial') return { declarations: [['flex', '0 1 auto']] };
       if (val === 'none') return { declarations: [['flex', 'none']] };
-      return { declarations: [['flex', val.replace(/_/g, ' ')]] };
+      return isValidFlexShorthand(val)
+        ? { declarations: [['flex', decodeArbitraryCssValue(val)]] }
+        : null;
     case 'grow':
       return /^\d+(?:\.\d+)?$/.test(val) ? { declarations: [['flex-grow', val]] } : null;
     case 'shrink':
@@ -1129,55 +1208,88 @@ export function resolveCoreUtility(
 
     // Padding
     case 'p':
-    case 'pad':
-      return { declarations: [['padding', resolveSpaceValue(val)]] };
+    case 'pad': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding', sp]] } : null;
+    }
     case 'px':
-    case 'pad-x':
-      return { declarations: [['padding-inline', resolveSpaceValue(val)]] };
+    case 'pad-x': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-inline', sp]] } : null;
+    }
     case 'py':
-    case 'pad-y':
-      return { declarations: [['padding-block', resolveSpaceValue(val)]] };
+    case 'pad-y': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-block', sp]] } : null;
+    }
     case 'pt':
-    case 'pad-t':
-      return { declarations: [['padding-top', resolveSpaceValue(val)]] };
+    case 'pad-t': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-top', sp]] } : null;
+    }
     case 'pr':
-    case 'pad-r':
-      return { declarations: [['padding-right', resolveSpaceValue(val)]] };
+    case 'pad-r': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-right', sp]] } : null;
+    }
     case 'pb':
-    case 'pad-b':
-      return { declarations: [['padding-bottom', resolveSpaceValue(val)]] };
+    case 'pad-b': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-bottom', sp]] } : null;
+    }
     case 'pl':
-    case 'pad-l':
-      return { declarations: [['padding-left', resolveSpaceValue(val)]] };
+    case 'pad-l': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['padding-left', sp]] } : null;
+    }
 
     // Margin
-    case 'm':
-      return { declarations: [['margin', resolveSpaceValue(val)]] };
-    case 'mx':
-      return { declarations: [['margin-inline', resolveSpaceValue(val)]] };
-    case 'my':
-      return { declarations: [['margin-block', resolveSpaceValue(val)]] };
-    case 'mt':
-      return { declarations: [['margin-top', resolveSpaceValue(val)]] };
-    case 'mr':
-      return { declarations: [['margin-right', resolveSpaceValue(val)]] };
-    case 'mb':
-      return { declarations: [['margin-bottom', resolveSpaceValue(val)]] };
-    case 'ml':
-      return { declarations: [['margin-left', resolveSpaceValue(val)]] };
+    case 'm': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin', sp]] } : null;
+    }
+    case 'mx': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-inline', sp]] } : null;
+    }
+    case 'my': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-block', sp]] } : null;
+    }
+    case 'mt': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-top', sp]] } : null;
+    }
+    case 'mr': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-right', sp]] } : null;
+    }
+    case 'mb': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-bottom', sp]] } : null;
+    }
+    case 'ml': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['margin-left', sp]] } : null;
+    }
 
     // Sizing
-    case 'w':
-      return { declarations: [['width', resolveSizeValue(val, 'w')]] };
-    case 'h':
-      return { declarations: [['height', resolveSizeValue(val, 'h')]] };
+    case 'w': {
+      const sz = tryResolveSizeValue(val, 'w');
+      return sz ? { declarations: [['width', sz]] } : null;
+    }
+    case 'h': {
+      const sz = tryResolveSizeValue(val, 'h');
+      return sz ? { declarations: [['height', sz]] } : null;
+    }
     case 'size':
     case 'square': {
-      const s = resolveSizeValue(val, 'w');
-      return { declarations: [['width', s], ['height', s]] };
+      const s = tryResolveSizeValue(val, 'w');
+      return s ? { declarations: [['width', s], ['height', s]] } : null;
     }
     case 'circle': {
-      const s = resolveSizeValue(val, 'w');
+      const s = tryResolveSizeValue(val, 'w');
+      if (!s) return null;
       return {
         declarations: [
           ['width', s],
@@ -1186,18 +1298,42 @@ export function resolveCoreUtility(
         ],
       };
     }
-    case 'min-w':
-      return { declarations: [['min-width', resolveSizeValue(val, 'w')]] };
-    case 'max-w':
-      return { declarations: [['max-width', resolveSizeValue(val, 'max-w')]] };
-    case 'min-h':
-      return { declarations: [['min-height', resolveSizeValue(val, 'h')]] };
-    case 'max-h':
-      return { declarations: [['max-height', resolveSizeValue(val, 'h')]] };
-    case 'aspect':
+    case 'min-w': {
+      const sz = tryResolveSizeValue(val, 'w');
+      return sz ? { declarations: [['min-width', sz]] } : null;
+    }
+    case 'max-w': {
+      const sz = tryResolveSizeValue(val, 'max-w');
+      return sz ? { declarations: [['max-width', sz]] } : null;
+    }
+    case 'min-h': {
+      const sz = tryResolveSizeValue(val, 'h');
+      return sz ? { declarations: [['min-height', sz]] } : null;
+    }
+    case 'max-h': {
+      const sz = tryResolveSizeValue(val, 'h');
+      return sz ? { declarations: [['max-height', sz]] } : null;
+    }
+    case 'aspect': {
       if (val === 'square') return { declarations: [['aspect-ratio', '1 / 1']] };
       if (val === 'video') return { declarations: [['aspect-ratio', '16 / 9']] };
-      return { declarations: [['aspect-ratio', val]] };
+      if (val === 'auto') return { declarations: [['aspect-ratio', 'auto']] };
+      const ratioMatch = val.match(/^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/);
+      if (ratioMatch) {
+        return {
+          declarations: [
+            ['aspect-ratio', ratioMatch[2] ? `${ratioMatch[1]} / ${ratioMatch[2]}` : ratioMatch[1]],
+          ],
+        };
+      }
+      if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) {
+        return { declarations: [['aspect-ratio', tokenToCssVar(val)]] };
+      }
+      if (isCssMathOrVarFunction(val)) {
+        return { declarations: [['aspect-ratio', decodeArbitraryCssValue(val)]] };
+      }
+      return null;
+    }
 
     // Surfaces & Borders
     case 'bg': {
@@ -1253,8 +1389,19 @@ export function resolveCoreUtility(
       const decls = resolveBorderDeclarations(['border-top', 'border-bottom'], val);
       return decls ? { declarations: decls } : null;
     }
-    case 'border-w':
-      return { declarations: [['border-width', isRawCssUnit(val) ? val : `${val}px`]] };
+    case 'border-w': {
+      const bw =
+        /^-?\d+(?:\.\d+)?$/.test(val)
+          ? `${val}px`
+          : isRawCssUnit(val) && val !== 'auto'
+            ? val
+            : isCssMathOrVarFunction(val)
+              ? decodeArbitraryCssValue(val)
+              : /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)
+                ? tokenToCssVar(val)
+                : null;
+      return bw ? { declarations: [['border-width', bw]] } : null;
+    }
     case 'radius':
     case 'rounded':
     case 'round': {
@@ -1399,14 +1546,22 @@ export function resolveCoreUtility(
       return { declarations: [['transform', `scale(${sc})`]] };
     }
     case 'translate-y':
-    case 'y':
-      return { declarations: [['transform', `translateY(${resolveSpaceValue(val)})`]] };
+    case 'y': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['transform', `translateY(${sp})`]] } : null;
+    }
     case 'translate-x':
-    case 'x':
-      return { declarations: [['transform', `translateX(${resolveSpaceValue(val)})`]] };
+    case 'x': {
+      const sp = tryResolveSpaceValue(val, false);
+      return sp ? { declarations: [['transform', `translateX(${sp})`]] } : null;
+    }
     case 'rotate': {
-      const deg = /^-?\d+(\.\d+)?$/.test(val) ? `${val}deg` : val;
-      return { declarations: [['transform', `rotate(${deg})`]] };
+      let deg: string | null = null;
+      if (/^-?\d+(\.\d+)?$/.test(val)) deg = `${val}deg`;
+      else if (/^-?\d+(\.\d+)?(?:deg|rad|grad|turn)$/.test(val)) deg = val;
+      else if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) deg = tokenToCssVar(val);
+      else if (isCssMathOrVarFunction(val)) deg = decodeArbitraryCssValue(val);
+      return deg ? { declarations: [['transform', `rotate(${deg})`]] } : null;
     }
     case 'glow': {
       const c = resolveColorValue(val);
@@ -1535,11 +1690,21 @@ export function resolveCoreUtility(
     case 'fluid-text': {
       const parts = val.split(':');
       if (parts.length === 2) {
-        const minExpr = TEXT_SIZES[parts[0]] ? TEXT_SIZES[parts[0]][0] : parts[0];
-        const maxExpr = TEXT_SIZES[parts[1]] ? TEXT_SIZES[parts[1]][0] : parts[1];
-        return {
-          declarations: [['font-size', buildFluidClamp(minExpr, maxExpr)]],
-        };
+        const minExpr = TEXT_SIZES[parts[0]]
+          ? TEXT_SIZES[parts[0]][0]
+          : isRawCssUnit(parts[0])
+            ? parts[0]
+            : null;
+        const maxExpr = TEXT_SIZES[parts[1]]
+          ? TEXT_SIZES[parts[1]][0]
+          : isRawCssUnit(parts[1])
+            ? parts[1]
+            : null;
+        if (minExpr && maxExpr) {
+          return {
+            declarations: [['font-size', buildFluidClamp(minExpr, maxExpr)]],
+          };
+        }
       }
       return null;
     }
@@ -1554,11 +1719,13 @@ export function resolveCoreUtility(
       const parts = val.split(':');
       const cssProp = FLUID_SPACE_PROPS[key];
       if (parts.length === 2 && cssProp) {
-        const minExpr = resolveSpaceValue(parts[0]);
-        const maxExpr = resolveSpaceValue(parts[1]);
-        return {
-          declarations: [[cssProp, buildFluidClamp(minExpr, maxExpr)]],
-        };
+        const minExpr = tryResolveSpaceValue(parts[0], false);
+        const maxExpr = tryResolveSpaceValue(parts[1], false);
+        if (minExpr && maxExpr) {
+          return {
+            declarations: [[cssProp, buildFluidClamp(minExpr, maxExpr)]],
+          };
+        }
       }
       return null;
     }
@@ -1586,8 +1753,19 @@ export function resolveCoreUtility(
       const c = resolveColorValue(val);
       return c ? { declarations: [['outline', `2px solid ${c}`]] } : null;
     }
-    case 'outline-offset':
-      return { declarations: [['outline-offset', isRawCssUnit(val) ? val : `${val}px`]] };
+    case 'outline-offset': {
+      const off =
+        /^-?\d+(?:\.\d+)?$/.test(val)
+          ? `${val}px`
+          : isRawCssUnit(val) && val !== 'auto'
+            ? val
+            : isCssMathOrVarFunction(val)
+              ? decodeArbitraryCssValue(val)
+              : /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)
+                ? tokenToCssVar(val)
+                : null;
+      return off ? { declarations: [['outline-offset', off]] } : null;
+    }
     case 'accent': {
       if (val === 'auto') return { declarations: [['accent-color', 'auto']] };
       const c = resolveColorValue(val);
@@ -1598,7 +1776,7 @@ export function resolveCoreUtility(
       return c ? { declarations: [['caret-color', c]] } : null;
     }
     case 'resize':
-      return RESIZE_MAP[val] ? { declarations: [['resize', RESIZE_MAP[val]]] } : null;
+      return Object.hasOwn(RESIZE_MAP, val) ? { declarations: [['resize', RESIZE_MAP[val]]] } : null;
     case 'isolation':
       return val === 'isolate' || val === 'auto' ? { declarations: [['isolation', val]] } : null;
     case 'whitespace':
@@ -1631,15 +1809,271 @@ export function resolveCoreUtility(
     case 'overflow-x':
     case 'overflow-y':
       return ALLOWED_OVERFLOWS.has(val) ? { declarations: [[key, val]] } : null;
-    case 'inset':
-      return { declarations: [['inset', resolveSpaceValue(val)]] };
+    case 'inset': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [['inset', sp]] } : null;
+    }
     case 'top':
     case 'right':
     case 'bottom':
-    case 'left':
-      return { declarations: [[key, resolveSpaceValue(val)]] };
+    case 'left': {
+      const sp = tryResolveSpaceValue(val, true);
+      return sp ? { declarations: [[key, sp]] } : null;
+    }
     case 'z':
       return /^(?:auto|-?\d+)$/.test(val) ? { declarations: [['z-index', val]] } : null;
+    default:
+      return null;
+  }
+}
+
+const VALID_PLACE_KEYWORDS = new Set(['start', 'end', 'center', 'stretch', 'baseline']);
+
+function isValidPlaceItems(val: string): boolean {
+  const parts = val.split('_').filter(Boolean);
+  return (parts.length === 1 || parts.length === 2) && parts.every((p) => VALID_PLACE_KEYWORDS.has(p));
+}
+
+function isValidFlexShorthand(val: string): boolean {
+  const parts = decodeArbitraryCssValue(val).split(/\s+/).filter(Boolean);
+  if (parts.length === 0 || parts.length > 3) return false;
+  return parts.every(
+    (p) =>
+      p === 'auto' ||
+      p === 'content' ||
+      p === 'none' ||
+      p === 'initial' ||
+      /^\d+(?:\.\d+)?$/.test(p) ||
+      isRawCssUnit(p) ||
+      p.startsWith('var(') ||
+      p.startsWith('calc(')
+  );
+}
+
+function isValidGridTrackList(val: string): boolean {
+  const decoded = decodeArbitraryCssValue(val).trim();
+  if (!decoded) return false;
+  if (
+    decoded.startsWith('repeat(') ||
+    decoded.startsWith('minmax(') ||
+    decoded.startsWith('fit-content(') ||
+    decoded.startsWith('var(')
+  ) {
+    return decoded.endsWith(')');
+  }
+  const atoms = decoded.split(/\s+/).filter(Boolean);
+  return (
+    atoms.length > 0 &&
+    atoms.every(
+      (a) =>
+        a === 'auto' ||
+        a === 'min-content' ||
+        a === 'max-content' ||
+        isRawCssUnit(a) ||
+        a.startsWith('minmax(') ||
+        a.startsWith('fit-content(') ||
+        a.startsWith('repeat(') ||
+        a.startsWith('var(') ||
+        a.startsWith('calc(') ||
+        a.startsWith('clamp(')
+    )
+  );
+}
+
+const BRACKET_SINGLE_PROP_MAP = new Map<string, string>([
+  ['w', 'width'],
+  ['h', 'height'],
+  ['min-w', 'min-width'],
+  ['max-w', 'max-width'],
+  ['min-h', 'min-height'],
+  ['max-h', 'max-height'],
+  ['p', 'padding'],
+  ['pad', 'padding'],
+  ['px', 'padding-inline'],
+  ['pad-x', 'padding-inline'],
+  ['py', 'padding-block'],
+  ['pad-y', 'padding-block'],
+  ['pt', 'padding-top'],
+  ['pad-t', 'padding-top'],
+  ['pr', 'padding-right'],
+  ['pad-r', 'padding-right'],
+  ['pb', 'padding-bottom'],
+  ['pad-b', 'padding-bottom'],
+  ['pl', 'padding-left'],
+  ['pad-l', 'padding-left'],
+  ['m', 'margin'],
+  ['mx', 'margin-inline'],
+  ['my', 'margin-block'],
+  ['mt', 'margin-top'],
+  ['mr', 'margin-right'],
+  ['mb', 'margin-bottom'],
+  ['ml', 'margin-left'],
+  ['gap', 'gap'],
+  ['gap-x', 'column-gap'],
+  ['gap-y', 'row-gap'],
+  ['cols', 'grid-template-columns'],
+  ['rows', 'grid-template-rows'],
+  ['span', 'grid-column'],
+  ['row-span', 'grid-row'],
+  ['order', 'order'],
+  ['flex', 'flex'],
+  ['grow', 'flex-grow'],
+  ['shrink', 'flex-shrink'],
+  ['aspect', 'aspect-ratio'],
+  ['bg', 'background'],
+  ['fg', 'color'],
+  ['color', 'color'],
+  ['border-w', 'border-width'],
+  ['radius', 'border-radius'],
+  ['rounded', 'border-radius'],
+  ['round', 'border-radius'],
+  ['shadow', 'box-shadow'],
+  ['leading', 'line-height'],
+  ['tracking', 'letter-spacing'],
+  ['opacity', 'opacity'],
+  ['outline', 'outline'],
+  ['outline-offset', 'outline-offset'],
+  ['accent', 'accent-color'],
+  ['caret', 'caret-color'],
+  ['inset', 'inset'],
+  ['top', 'top'],
+  ['right', 'right'],
+  ['bottom', 'bottom'],
+  ['left', 'left'],
+  ['z', 'z-index'],
+]);
+
+function resolveBracketedUtilityKey(
+  key: string,
+  arb: string
+): {
+  declarations: Array<[string, string]>;
+  extraSelectorRules?: Array<{ suffix: string; declarations: Array<[string, string]> }>;
+} | null {
+  const singleProp = BRACKET_SINGLE_PROP_MAP.get(key);
+  if (singleProp) {
+    return { declarations: [[singleProp, arb]] };
+  }
+  switch (key) {
+    case 'size':
+    case 'square':
+      return { declarations: [['width', arb], ['height', arb]] };
+    case 'circle':
+      return {
+        declarations: [
+          ['width', arb],
+          ['height', arb],
+          ['border-radius', '9999px'],
+        ],
+      };
+    case 'auto-grid':
+      return {
+        declarations: [
+          ['display', 'grid'],
+          ['grid-template-columns', `repeat(auto-fit, minmax(min(100%, ${arb}), 1fr))`],
+        ],
+      };
+    case 'stagger':
+      return { declarations: [['--sf-stagger', arb]], extraSelectorRules: STAGGER_RULES };
+    case 'space-y':
+      return {
+        declarations: [],
+        extraSelectorRules: [{ suffix: ' > :where(* + *)', declarations: [['margin-top', arb]] }],
+      };
+    case 'space-x':
+      return {
+        declarations: [],
+        extraSelectorRules: [{ suffix: ' > :where(* + *)', declarations: [['margin-left', arb]] }],
+      };
+    case 'text': {
+      const isColorLike =
+        arb.startsWith('#') ||
+        arb.startsWith('rgb') ||
+        arb.startsWith('hsl') ||
+        arb.startsWith('okl') ||
+        arb.startsWith('color-mix(') ||
+        arb.startsWith('var(--sf-color-') ||
+        arb === 'currentColor' ||
+        arb === 'transparent';
+      return { declarations: [[isColorLike ? 'color' : 'font-size', arb]] };
+    }
+    case 'font':
+      return { declarations: [[/^\d+$/.test(arb) ? 'font-weight' : 'font-family', arb]] };
+    case 'border':
+    case 'border-t':
+    case 'border-b':
+    case 'border-l':
+    case 'border-r':
+    case 'border-x':
+    case 'border-y': {
+      const props =
+        key === 'border'
+          ? ['border']
+          : key === 'border-t'
+            ? ['border-top']
+            : key === 'border-b'
+              ? ['border-bottom']
+              : key === 'border-l'
+                ? ['border-left']
+                : key === 'border-r'
+                  ? ['border-right']
+                  : key === 'border-x'
+                    ? ['border-left', 'border-right']
+                    : ['border-top', 'border-bottom'];
+      if (arb.includes(' ')) {
+        return { declarations: props.map((p) => [p, arb]) };
+      }
+      const isColor =
+        arb.startsWith('#') ||
+        arb.startsWith('rgb') ||
+        arb.startsWith('hsl') ||
+        arb.startsWith('okl') ||
+        arb.startsWith('color-mix(') ||
+        arb.startsWith('var(--sf-color-');
+      return {
+        declarations: props.map((p) => [`${p}-${isColor ? 'color' : 'width'}`, arb]),
+      };
+    }
+    case 'radius-t':
+      return { declarations: [['border-top-left-radius', arb], ['border-top-right-radius', arb]] };
+    case 'radius-b':
+      return {
+        declarations: [['border-bottom-left-radius', arb], ['border-bottom-right-radius', arb]],
+      };
+    case 'radius-l':
+      return {
+        declarations: [['border-top-left-radius', arb], ['border-bottom-left-radius', arb]],
+      };
+    case 'radius-r':
+      return {
+        declarations: [['border-top-right-radius', arb], ['border-bottom-right-radius', arb]],
+      };
+    case 'ring':
+      return { declarations: [['box-shadow', arb.includes(' ') ? arb : `0 0 0 ${arb} var(--sf-color-primary)`]] };
+    case 'blur':
+      return { declarations: [['filter', `blur(${arb})`]] };
+    case 'backdrop':
+    case 'backdrop-blur':
+      return {
+        declarations: [
+          ['backdrop-filter', `blur(${arb})`],
+          ['-webkit-backdrop-filter', `blur(${arb})`],
+        ],
+      };
+    case 'x':
+    case 'translate-x':
+      return { declarations: [['transform', `translateX(${arb})`]] };
+    case 'y':
+    case 'translate-y':
+      return { declarations: [['transform', `translateY(${arb})`]] };
+    case 'rotate':
+      return { declarations: [['transform', `rotate(${arb})`]] };
+    case 'scale':
+      return { declarations: [['transform', `scale(${arb})`]] };
+    case 'duration':
+      return { declarations: [['transition-duration', arb], ['animation-duration', arb]] };
+    case 'delay':
+      return { declarations: [['animation-delay', arb], ['transition-delay', arb]] };
     default:
       return null;
   }
@@ -1651,13 +2085,16 @@ export function resolveCoreUtility(
  */
 export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
   let token = rawToken.trim();
+  const allowsEscapedUnderscore =
+    token.includes('[') && token.endsWith(']') && !token.replace(/\\_/g, '').includes('\\');
   if (
     !token ||
     token === '|' ||
     token === 'false' ||
     token === 'null' ||
     token === 'undefined' ||
-    /['";{}<>`\\]/.test(token)
+    /['";{}<>`]/.test(token) ||
+    (token.includes('\\') && !allowsEscapedUnderscore)
   ) {
     return null;
   }
@@ -1748,13 +2185,13 @@ export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
           changed = true;
           continue;
         }
-        if (DEFAULT_BREAKPOINTS[mod]) {
+        if (Object.hasOwn(DEFAULT_BREAKPOINTS, mod)) {
           mediaQuery = appendQuery(mediaQuery, `(min-width: ${DEFAULT_BREAKPOINTS[mod]})`);
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;
         }
-        if (DEFAULT_CONTAINERS[mod]) {
+        if (Object.hasOwn(DEFAULT_CONTAINERS, mod)) {
           containerQuery = appendQuery(containerQuery, `(min-width: ${DEFAULT_CONTAINERS[mod]})`);
           token = token.slice(colonIdx + 1);
           changed = true;
@@ -1856,6 +2293,11 @@ const KNOWN_UTILITY_KEY_SET = new Set(KNOWN_UTILITY_KEYS);
 const SINGLE_WORD_UTILITIES = KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':'));
 
 const KNOWN_VALUE_POOLS: Record<string, string[]> = {
+  cols: ['auto-fit', 'auto-fill', 'subgrid', 'none'],
+  rows: ['subgrid', 'none'],
+  order: ['first', 'last', 'none'],
+  'max-w': Object.keys(MAX_WIDTHS),
+  aspect: ['square', 'video', 'auto'],
   bg: [...NAMED_COLORS, 'transparent', 'current'],
   text: [
     ...NAMED_COLORS,
@@ -1879,6 +2321,12 @@ const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   rounded: ['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl', 'full'],
   shadow: ['none', 'xs', 'sm', 'md', 'lg', 'xl', '2xl', 'glow'],
   glow: [...NAMED_COLORS],
+  blur: Object.keys(BLUR_SIZES),
+  backdrop: Object.keys(BLUR_SIZES),
+  scrollbar: ['none', 'thin'],
+  gradient: ['brand', 'aurora', 'sunset', 'ocean', 'radial', 'none', ...Object.keys(GRADIENT_DIR_MAP)],
+  'bg-gradient': ['brand', 'aurora', 'sunset', 'ocean', 'radial', 'none', ...Object.keys(GRADIENT_DIR_MAP)],
+  'gradient-text': ['brand', 'aurora'],
   align: ['left', 'center', 'right', 'justify', 'start', 'end'],
   overflow: ['auto', 'hidden', 'clip', 'visible', 'scroll'],
   'overflow-x': ['auto', 'hidden', 'clip', 'visible', 'scroll'],
@@ -1887,6 +2335,10 @@ const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   select: ['none', 'text', 'all', 'auto'],
   cursor: ['auto', 'default', 'pointer', 'wait', 'text', 'move', 'not-allowed', 'none', 'progress', 'grab', 'grabbing'],
   whitespace: ['normal', 'nowrap', 'pre', 'pre-line', 'pre-wrap', 'break-spaces'],
+  isolation: ['isolate', 'auto'],
+  appearance: ['none', 'auto'],
+  table: ['fixed', 'auto'],
+  list: ['none', 'disc', 'decimal'],
   font: ['sans', 'mono', ...Object.keys(FONT_WEIGHTS)],
   animate: ['rise', 'fade', 'pop', 'float', 'pulse', 'spin', 'shimmer'],
   leading: ['none', 'tight', 'snug', 'normal', 'relaxed', 'loose'],
@@ -1952,7 +2404,7 @@ export function suggestUtilityFix(rawToken: string): string | null {
         const cand = `${prefixAcc}${fixedKey}:${val}`;
         if (resolveUtilityToken(cand)) return cand;
       }
-    } else if (KNOWN_VALUE_POOLS[key]) {
+    } else if (Object.hasOwn(KNOWN_VALUE_POOLS, key)) {
       const slashIdx = val.indexOf('/');
       const baseVal = slashIdx > 0 ? val.slice(0, slashIdx) : val;
       const alphaSuffix = slashIdx > 0 ? val.slice(slashIdx) : '';

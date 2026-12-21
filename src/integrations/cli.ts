@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
 import { convertTailwindMarkup } from '../core/converter.js';
+import { extractCheckableSpans } from '../core/extractor.js';
+import type { StarfallDiagnostic } from '../core/types.js';
 import {
   explainStarfall,
   fixStarfallAttribute,
@@ -41,11 +43,11 @@ function printHelp(): void {
       'StarfallCSS CLI',
       '',
       'Commands:',
-      '  starfall init [file.sf.css]      Create a zero-boilerplate starter .sf.css file',
-      '  starfall build [--watch]         Compile .sf.css templates & markup tokens (zero-config ready)',
-      '  starfall check [--fix]           Validate (and optionally auto-fix) templates & data-sf typos',
-      '  starfall explain "<data-sf>"     Explain the @layer tier and CSS resolution of each token',
-      '  starfall migrate [path] [--write] Convert Tailwind class/className markup to data-sf',
+      '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
+      '  starfall build [--watch]             Compile .sf.css templates & markup tokens (zero-config ready)',
+      '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall explain "<data-sf>" [--json] Explain the @layer tier and CSS resolution of each token',
+      '  starfall migrate [path] [--write]    Convert Tailwind class/className markup to data-sf',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
@@ -55,6 +57,7 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
+      '      --json               Emit machine-readable JSON output (starfall check / starfall explain)',
       '  -h, --help               Display this help message',
     ].join('\n')
   );
@@ -68,6 +71,7 @@ interface ParsedCliFlags {
   attribute: string;
   watch: boolean;
   fix: boolean;
+  json: boolean;
   rootDir: string;
 }
 
@@ -79,6 +83,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let attribute = 'data-sf';
   let watch = false;
   let fix = false;
+  let json = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -102,10 +107,25 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       watch = true;
     } else if (arg === '--fix') {
       fix = true;
+    } else if (arg === '--json') {
+      json = true;
     }
   }
 
-  return { templates, content, out, types, attribute, watch, fix, rootDir };
+  return { templates, content, out, types, attribute, watch, fix, json, rootDir };
+}
+
+function normalizeDiagnosticFile(file: string | undefined, rootDir: string): string | undefined {
+  if (!file || file === 'starfall:ui') return file;
+  return path.isAbsolute(file) ? path.relative(rootDir, file) : file;
+}
+
+function formatTemplateDiagnosticPrefix(diag: StarfallDiagnostic, rootDir: string): string {
+  const rel = normalizeDiagnosticFile(diag.file, rootDir);
+  if (rel && rel !== 'starfall:ui') {
+    return `[${rel}${diag.line ? `:${diag.line}` : ''}]`;
+  }
+  return `[template${diag.line ? `:${diag.line}` : ''}]`;
 }
 
 function lineNumberAt(source: string, index: number): number {
@@ -154,10 +174,15 @@ export function runCli(
     const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
     const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
     const items = explainStarfall(attrString, source);
-    for (const item of items) {
-      console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
+    const hasUnknown = items.some((i) => i.layer === 'unknown');
+    if (restFlags.json) {
+      console.log(JSON.stringify({ ok: !hasUnknown, tokens: items }, null, 2));
+    } else {
+      for (const item of items) {
+        console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
+      }
     }
-    return items.some((i) => i.layer === 'unknown') ? 1 : 0;
+    return hasUnknown ? 1 : 0;
   }
 
   if (subcommand === 'migrate') {
@@ -213,11 +238,19 @@ export function runCli(
     });
     const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
 
-    let issueCount = compiled.diagnostics.length;
+    const collectedDiagnostics: StarfallDiagnostic[] = [];
     let fixedCount = 0;
     let fixedFiles = 0;
+
     for (const diag of compiled.diagnostics) {
-      console.warn(`[template] ${diag.message}`);
+      const normalized: StarfallDiagnostic = {
+        ...diag,
+        file: normalizeDiagnosticFile(diag.file, rootDir),
+      };
+      collectedDiagnostics.push(normalized);
+      if (!flags.json) {
+        console.warn(`${formatTemplateDiagnosticPrefix(diag, rootDir)} ${diag.message}`);
+      }
     }
 
     const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -230,12 +263,13 @@ export function runCli(
       const ext = path.extname(filePath).toLowerCase();
       if (ext === '.ts' || ext === '.js') continue;
       const relFile = path.relative(rootDir, filePath);
+      let activeContent = content;
 
       if (flags.fix) {
         let fileChanged = false;
-        const updatedContent = content.replace(
+        const updatedContent = activeContent.replace(
           staticAttrRe,
-          (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
+          (fullMatch, prefix: string, dqVal?: string, sqVal?: string) => {
             const quote = dqVal !== undefined ? '"' : "'";
             const rawAttr = dqVal ?? sqVal ?? '';
             if (rawAttr.includes('{') || rawAttr.includes('<%')) return fullMatch;
@@ -244,37 +278,57 @@ export function runCli(
             if (repaired.replacements.length > 0) {
               fileChanged = true;
               fixedCount += repaired.replacements.length;
+              return `${prefix}${quote}${repaired.fixed}${quote}`;
             }
-            for (const unk of repaired.unresolved) {
-              issueCount++;
-              const ln = typeof offset === 'number' ? `:${lineNumberAt(content, offset)}` : '';
-              console.warn(`[${relFile}${ln}] Unknown token "${unk}".`);
-            }
-            return repaired.replacements.length > 0
-              ? `${prefix}${quote}${repaired.fixed}${quote}`
-              : fullMatch;
+            return fullMatch;
           }
         );
 
         if (fileChanged) {
           fixedFiles++;
+          activeContent = updatedContent;
           fs.writeFileSync(filePath, updatedContent, 'utf8');
         }
-        continue;
       }
 
-      staticAttrRe.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = staticAttrRe.exec(content)) !== null) {
-        const rawAttr = m[2] ?? m[3] ?? '';
-        if (rawAttr.includes('{') || rawAttr.includes('<%')) continue;
-        const attrDiags = validateStarfallAttribute(rawAttr, typegen);
-        const ln = lineNumberAt(content, m.index);
+      const seenFileLineToken = new Set<string>();
+      const spans = extractCheckableSpans(activeContent, flags.attribute);
+      for (const span of spans) {
+        const ln = lineNumberAt(activeContent, span.offset);
+        const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
+          file: relFile,
+          line: ln,
+        });
         for (const d of attrDiags) {
-          issueCount++;
-          console.warn(`[${relFile}:${ln}] ${d.message}`);
+          const dedupeKey = `${ln}:${d.token ?? d.message}`;
+          if (seenFileLineToken.has(dedupeKey)) continue;
+          seenFileLineToken.add(dedupeKey);
+          collectedDiagnostics.push(d);
+          if (!flags.json) {
+            console.warn(`[${relFile}:${ln}] ${d.message}`);
+          }
         }
       }
+    }
+
+    const issueCount = collectedDiagnostics.length;
+
+    if (flags.json) {
+      console.log(
+        JSON.stringify(
+          {
+            ok: issueCount === 0,
+            templateFiles: templateFiles.length,
+            scannedFiles: scannedMarkup.length,
+            fixedCount,
+            fixedFiles,
+            diagnostics: collectedDiagnostics,
+          },
+          null,
+          2
+        )
+      );
+      return issueCount === 0 ? 0 : 1;
     }
 
     if (flags.fix && fixedCount > 0) {
