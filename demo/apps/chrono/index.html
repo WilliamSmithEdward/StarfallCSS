@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CHRONO | Geneva Haute Horlogerie Atelier — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: obsidian velvet and champagne gold Swiss horology vitrine with live sweeping tourbillon, caliber ledger, and complication configurator."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#chrono-main"
+      data-sf="chr-btn gilt sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to horology vitrine
+    </a>
+
+    <header data-sf="sticky top:0 z:40 w:full bg:surface/95 border-b">
+      <div data-sf="row wrap between center gap:3 w:full max-w:78rem mx:auto px:4 @md:px:6 py:3">
+        <div data-sf="row center gap:3">
+          <a href="../../index.html#showcase" data-sf="chr-btn xs ghost | no-underline">
+            &larr; Gallery
+          </a>
+          <span data-sf="text:xs mono uppercase tracking:widest text:primary hidden @sm:inline">
+            GEN&Egrave;VE &middot; MANUFACTURE 06
+          </span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button id="chr-view-source" type="button" data-sf="chr-btn xs blued">
+            chrono.sf.css
+          </button>
+          <button id="chr-xray-btn" type="button" aria-pressed="false" data-sf="chr-btn xs ghost">
+            X-Ray
+          </button>
+          <button id="chr-theme-btn" type="button" data-sf="chr-btn xs">
+            Obsidian
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="chrono-main" data-sf="col gap:10 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8 @md:py:12">
+      <!-- Manufacture Crest & Title -->
+      <section data-sf="row wrap between items:end gap:4 pb:6 border-b">
+        <div data-sf="col gap:2 max-w:2xl">
+          <span data-sf="text:xs mono uppercase tracking:widest text:primary">
+            SUB-APP 06 &middot; HAUTE HORLOGERIE VITRINE
+          </span>
+          <h1 data-sf="chr-serif | m:0 text:5xl @md:text:6xl font:semibold leading:none tracking:tight">
+            Chrono <span data-sf="italic font:medium text:primary">Calibre IX</span>
+          </h1>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            A dark velvet &amp; champagne-gold Geneva watchmaker atelier driven by reactive
+            <code>@vars</code> hands, live escapement oscillation, and switchable precious metals.
+          </p>
+        </div>
+        <div data-sf="row wrap center gap:2">
+          <button id="chr-toggle-run" type="button" data-sf="chr-btn sm gilt" aria-pressed="true">
+            Pause Escapement
+          </button>
+          <button id="chr-wind-btn" type="button" data-sf="chr-btn sm blued">
+            Wind Mainspring (+18h)
+          </button>
+        </div>
+      </section>
+
+      <!-- Vitrine + Technical Ledger -->
+      <section data-sf="grid cols:1 @lg:cols:12 gap:6 items:stretch">
+        <div id="chr-vitrine" data-sf="horology-vitrine | @lg:span:7 col gap:6">
+          <div data-sf="@bezel">
+            <div data-sf="@dial">
+              <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none" aria-hidden="true">
+                <circle cx="120" cy="120" r="108" stroke="rgba(226,190,116,0.22)" stroke-width="1" />
+                <g stroke="rgba(243,237,224,0.65)" stroke-width="1.5">
+                  <line x1="120" y1="16" x2="120" y2="28" />
+                  <line x1="224" y1="120" x2="212" y2="120" />
+                  <line x1="120" y1="224" x2="120" y2="212" />
+                  <line x1="16" y1="120" x2="28" y2="120" />
+                </g>
+                <g stroke="rgba(226,190,116,0.42)" stroke-width="1">
+                  <line x1="172" y1="30" x2="167" y2="38" />
+                  <line x1="210" y1="68" x2="202" y2="73" />
+                  <line x1="210" y1="172" x2="202" y2="167" />
+                  <line x1="172" y1="210" x2="167" y2="202" />
+                  <line x1="68" y1="210" x2="73" y2="202" />
+                  <line x1="30" y1="172" x2="38" y2="167" />
+                  <line x1="30" y1="68" x2="38" y2="73" />
+                  <line x1="68" y1="30" x2="73" y2="38" />
+                </g>
+                <text x="120" y="64" text-anchor="middle" fill="#e2be74" font-family="Cormorant Garamond, serif" font-size="13" letter-spacing="3">CHRONO</text>
+                <text x="120" y="77" text-anchor="middle" fill="#b8ad9b" font-family="JetBrains Mono, monospace" font-size="7" letter-spacing="1.6">GENEVE · 28,800 VPH</text>
+              </svg>
+              <div data-sf="@balance-wheel" aria-hidden="true">
+                <span data-sf="size:2 circle bg:#e2be74"></span>
+              </div>
+              <div data-sf="@hr-hand" aria-hidden="true"></div>
+              <div data-sf="@min-hand" aria-hidden="true"></div>
+              <div data-sf="@sec-hand" aria-hidden="true"></div>
+              <span data-sf="size:2.5 circle bg:#f8e6ba absolute" aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <div data-sf="row wrap middle gap:4 text:xs mono">
+            <span id="chr-live-time" data-sf="text:fg font:semibold tabular-nums">10:10:00.0</span>
+            <span data-sf="text:border-strong">|</span>
+            <span id="chr-case-readout" data-sf="text:primary">18K CHAMPAGNE GOLD</span>
+            <span data-sf="text:border-strong">|</span>
+            <span id="chr-vph-readout" data-sf="text:accent">4 HZ · RUNNING</span>
+          </div>
+        </div>
+
+        <aside data-sf="col between gap:6 p:6 bg:surface border @lg:span:5" style="border-radius:4px;">
+          <div data-sf="col gap:5">
+            <div data-sf="col gap:1 pb:3 border-b">
+              <span data-sf="text:xs mono uppercase tracking:widest text:primary">Caliber Specifications</span>
+              <h2 id="chr-ref-name" data-sf="chr-serif | m:0 text:3xl font:semibold">Tourbillon Souverain</h2>
+            </div>
+
+            <div data-sf="col gap:2">
+              <div data-sf="row between text:xs mono">
+                <span data-sf="text:muted">POWER RESERVE</span>
+                <strong id="chr-power-val" data-sf="text:primary tabular-nums">64 / 72 HRS</strong>
+              </div>
+              <div id="chr-power-bar" data-sf="ui-progress sm primary" style="--sf-value:89%">
+                <div data-sf="@bar"></div>
+              </div>
+            </div>
+
+            <div data-sf="col gap:2">
+              <span data-sf="text:xs mono uppercase tracking:wider text:subtle">Case Alloy</span>
+              <div id="chr-metal-group" data-sf="row wrap gap:2" role="group" aria-label="Select watch case alloy"></div>
+            </div>
+
+            <div data-sf="col gap:2 text:xs mono pt:2 border-t">
+              <div data-sf="row between py:1 border-b">
+                <span data-sf="text:muted">JEWELS</span>
+                <strong id="chr-jewels" data-sf="tabular-nums">39 RUBIES</strong>
+              </div>
+              <div data-sf="row between py:1 border-b">
+                <span data-sf="text:muted">CASE DIAMETER</span>
+                <strong id="chr-diam" data-sf="tabular-nums">39.5 MM</strong>
+              </div>
+              <div data-sf="row between py:1">
+                <span data-sf="text:muted">ATELIER ESTIMATE</span>
+                <strong id="chr-price" data-sf="text:primary tabular-nums">CHF 48,500</strong>
+              </div>
+            </div>
+          </div>
+
+          <div data-sf="row wrap gap:2">
+            <button id="chr-callout-source" type="button" data-sf="chr-btn sm gilt">
+              Inspect chrono.sf.css
+            </button>
+            <a href="../../index.html#showcase" data-sf="chr-btn sm ghost | no-underline">
+              Back to Gallery
+            </a>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Complication Catalog -->
+      <section data-sf="col gap:4">
+        <div data-sf="row wrap between items:end gap:2">
+          <div data-sf="col gap:1">
+            <span data-sf="text:xs mono uppercase tracking:widest text:primary">Geneva Complications</span>
+            <h2 data-sf="chr-serif | m:0 text:3xl font:semibold">Select Active Movement</h2>
+          </div>
+          <span data-sf="text:xs mono text:subtle">Click any caliber to inspect on the vitrine</span>
+        </div>
+        <div id="chr-calibers" data-sf="grid cols:1 @sm:cols:2 @lg:cols:4 gap:4 | [grid-auto-rows:1fr]"></div>
+      </section>
+    </main>
+
+    <dialog id="chr-source-dialog" data-sf="ui-dialog xl" aria-labelledby="chr-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="chr-source-title" data-sf="chr-serif | m:0 text:2xl">chrono.sf.css — Horology Source</h2>
+          <span id="chr-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="chr-copy-source" type="button" data-sf="chr-btn xs gilt">Copy Source</button>
+          <button id="chr-close-source" type="button" data-sf="chr-btn xs ghost" aria-label="Close source dialog">Close</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="chr-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/chrono/chrono.sf.css</span>
+            <span>Obsidian Velvet + Champagne Gold + Live @vars Hands</span>
+          </div>
+          <pre id="chr-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -710,6 +710,37 @@ export interface ExtractedCheckSpan {
   offset: number;
   /** True only for plain static `data-sf="..."` / `data-sf='...'` attributes. */
   isStaticAttribute: boolean;
+  /** Lowercased HTML tag name (e.g. `'button'`, `'div'`) when extracted from an HTML element start tag. */
+  hostTag?: string;
+  /** Raw opening element tag head (`<tag ...>`) for optional host-attribute inspection (e.g. `role`, `tabindex`). */
+  hostTagHead?: string;
+}
+
+function extractHostTagContext(
+  content: string,
+  attrOffset: number
+): { hostTag?: string; hostTagHead?: string } {
+  // Scan backward up to 600 chars to locate the opening `<tagName` for this attribute
+  const scanStart = Math.max(0, attrOffset - 600);
+  let openIdx = -1;
+  for (let i = attrOffset; i >= scanStart; i--) {
+    const ch = content[i];
+    if (ch === '>') break;
+    if (ch === '<') {
+      openIdx = i;
+      break;
+    }
+  }
+  if (openIdx === -1) return {};
+  const tagMatch = /^<([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>])/.exec(content.slice(openIdx, openIdx + 48));
+  if (!tagMatch) return {};
+  const closeLimit = Math.min(content.length, attrOffset + 400);
+  let closeIdx = content.indexOf('>', attrOffset);
+  if (closeIdx === -1 || closeIdx > closeLimit) closeIdx = closeLimit;
+  return {
+    hostTag: tagMatch[1].toLowerCase(),
+    hostTagHead: content.slice(openIdx, closeIdx + 1),
+  };
 }
 
 function extractStrictVariantMapTokens(variantsBody: string, out: Set<string>): void {
@@ -819,10 +850,12 @@ export function extractCheckableSpans(
       extractInterpolatedAttribute(raw, subTokens, 'strings');
       pushDynamicSpan(subTokens, match.index);
     } else {
+      const hostCtx = extractHostTagContext(content, match.index);
       spans.push({
         attrValue: raw,
         offset: match.index,
         isStaticAttribute: true,
+        ...hostCtx,
       });
     }
   }

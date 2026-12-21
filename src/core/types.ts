@@ -103,7 +103,10 @@ export type StarfallDiagnosticCode =
   | 'SF_CONTRAST_FAILURE'
   | 'SF_VARIANT_MASKS_STATE'
   | 'SF_GRADIENT_BG_TRANSITION'
-  | 'SF_TEMPLATE_CONTRAST';
+  | 'SF_TEMPLATE_CONTRAST'
+  | 'SF_INHERITED_VARIANT_CLOBBER'
+  | 'SF_SLOT_HTML_TAG_COLLISION'
+  | 'SF_INTERACTIVE_A11Y';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;

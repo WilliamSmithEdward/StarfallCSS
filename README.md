@@ -19,7 +19,7 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
 
 - **[Read the Full Step-by-Step Walkthrough (`Tutorial.md`)](./Tutorial.md)**
-- **[Explore the 5-App Live Showcase Gallery (`KISSA`, `VERDANT`, `MONOLITH`, `SOLARIUM`, `ORBITAL`)](https://williamsmithedward.github.io/StarfallCSS/#showcase)**
+- **[Explore the 10-App Live Showcase Gallery (`KISSA`, `VERDANT`, `MONOLITH`, `SOLARIUM`, `ORBITAL`, `CHRONO`, `SYNTH`, `PRESS`, `NOCTURNE`, `GLACIER`)](https://williamsmithedward.github.io/StarfallCSS/#showcase)**
 - **[Try the Interactive 10-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
 - **[AI Coding Agent Implementation Guide (`AgentImplementation.md`)](./AgentImplementation.md)**
 

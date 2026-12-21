@@ -653,60 +653,10 @@ function bootstrap(): void {
       run: () => jumpTo('#showcase'),
     },
     {
-      id: 'launch-kissa',
-      group: 'Navigate',
-      title: 'Launch KISSA — Kyoto Print Vinyl & Hi-Fi App',
-      subtitle: './apps/kissa/index.html (daylight washi print + turntable deck)',
-      badge: 'App',
-      run: () => {
-        window.location.href = './apps/kissa/index.html';
-      },
-    },
-    {
-      id: 'launch-verdant',
-      group: 'Navigate',
-      title: 'Launch VERDANT — Botanical Conservatory App',
-      subtitle: './apps/verdant/index.html (sidebar rail + Roman-arch specimens)',
-      badge: 'App',
-      run: () => {
-        window.location.href = './apps/verdant/index.html';
-      },
-    },
-    {
-      id: 'launch-monolith',
-      group: 'Navigate',
-      title: 'Launch MONOLITH — Swiss Brutalist Archive App',
-      subtitle: './apps/monolith/index.html (0px corners + exposed architectural grid)',
-      badge: 'App',
-      run: () => {
-        window.location.href = './apps/monolith/index.html';
-      },
-    },
-    {
-      id: 'launch-solarium',
-      group: 'Navigate',
-      title: 'Launch SOLARIUM — Aegean Resort & Spa App',
-      subtitle: './apps/solarium/index.html (panoramic horizon + live booking folio)',
-      badge: 'App',
-      run: () => {
-        window.location.href = './apps/solarium/index.html';
-      },
-    },
-    {
-      id: 'launch-orbital',
-      group: 'Navigate',
-      title: 'Launch ORBITAL — Mission Control Avionics HUD',
-      subtitle: './apps/orbital/index.html (chamfered cockpit bays + RCS burn lockout)',
-      badge: 'App',
-      run: () => {
-        window.location.href = './apps/orbital/index.html';
-      },
-    },
-    {
       id: 'nav-showcase',
       group: 'Navigate',
-      title: 'Jump to 5-App Design System Showcase Gallery',
-      subtitle: '#showcase (KISSA, VERDANT, MONOLITH, SOLARIUM, ORBITAL)',
+      title: 'Jump to 10-App Design System Showcase Gallery',
+      subtitle: '#showcase (KISSA, VERDANT, MONOLITH, SOLARIUM, ORBITAL, CHRONO, SYNTH, PRESS, NOCTURNE, GLACIER)',
       badge: 'Showcase',
       run: () => jumpTo('#showcase'),
     },
@@ -758,6 +708,56 @@ function bootstrap(): void {
       badge: 'App 05',
       run: () => {
         window.location.href = './apps/orbital/index.html';
+      },
+    },
+    {
+      id: 'app-chrono',
+      group: 'Live Sub-Apps',
+      title: 'Open CHRONO — Geneva Haute Horlogerie Atelier',
+      subtitle: 'apps/chrono/index.html (obsidian velvet, live @vars tourbillon hands)',
+      badge: 'App 06',
+      run: () => {
+        window.location.href = './apps/chrono/index.html';
+      },
+    },
+    {
+      id: 'app-synth',
+      group: 'Live Sub-Apps',
+      title: 'Open SYNTH — 1984 Braun Modular Synthesizer Rack',
+      subtitle: 'apps/synth/index.html (chalk aluminum, Web Audio 16-step sequencer)',
+      badge: 'App 07',
+      run: () => {
+        window.location.href = './apps/synth/index.html';
+      },
+    },
+    {
+      id: 'app-press',
+      group: 'Live Sub-Apps',
+      title: 'Open PRESS — The Meridian Gazette Broadsheet',
+      subtitle: 'apps/press/index.html (newsprint ivory, drop-cap prose, live $reader-size)',
+      badge: 'App 08',
+      run: () => {
+        window.location.href = './apps/press/index.html';
+      },
+    },
+    {
+      id: 'app-nocturne',
+      group: 'Live Sub-Apps',
+      title: 'Open NOCTURNE — 1928 Art Deco Grand Cinema Playbill',
+      subtitle: 'apps/nocturne/index.html (emerald & gilt marquee, seat map, ticket dialog)',
+      badge: 'App 09',
+      run: () => {
+        window.location.href = './apps/nocturne/index.html';
+      },
+    },
+    {
+      id: 'app-glacier',
+      group: 'Live Sub-Apps',
+      title: 'Open GLACIER — Nordic Alpine Expedition Field Atlas',
+      subtitle: 'apps/glacier/index.html (Arctic ice cartography, elevation SVG, gear checklist)',
+      badge: 'App 10',
+      run: () => {
+        window.location.href = './apps/glacier/index.html';
       },
     },
     {

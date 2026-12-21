@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { compileStarfallAst } from '../core/compiler.js';
+import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
-import { extractCheckableSpans } from '../core/extractor.js';
+import {
+  expandGroupedTokens,
+  extractCheckableSpans,
+  tokenizeAttributeValue,
+} from '../core/extractor.js';
 import { parseStarfall } from '../core/parser.js';
 import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
-import type { StarfallDiagnostic } from '../core/types.js';
+import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../core/types.js';
 import {
   analyzeStarfallAttribute,
+  auditInlineAttributeContrast,
   auditThemeContrast,
   auditThemeContrastFromAst,
   evaluateContrastPair,
@@ -470,6 +475,60 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     'g'
   );
 
+  const palettes = flags.strict ? resolveThemePalettes(templateAst) : null;
+
+  const templateHasHoverLift = (
+    ast: StarfallAST,
+    tplName: string,
+    visited = new Set<string>()
+  ): boolean => {
+    if (visited.has(tplName) || !Object.hasOwn(ast.templates, tplName)) return false;
+    visited.add(tplName);
+    const tpl = ast.templates[tplName];
+    for (const st of tpl.states) {
+      if (st.name === 'hover') {
+        for (const s of st.statements) {
+          if (
+            s.kind === 'declaration' &&
+            s.property.toLowerCase() === 'transform' &&
+            s.value.toLowerCase().includes('translatey')
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return tpl.extends ? templateHasHoverLift(ast, tpl.extends, visited) : false;
+  };
+
+  const stmtSetsPointer = (stmts: RuleStatement[]): boolean =>
+    stmts.some(
+      (s) =>
+        (s.kind === 'declaration' &&
+          s.property.toLowerCase() === 'cursor' &&
+          s.value.trim().toLowerCase() === 'pointer') ||
+        (s.kind === 'apply' &&
+          s.tokens.some((t) => t === 'pointer' || t === 'cursor:pointer'))
+    );
+
+  const templateHasPointer = (
+    ast: StarfallAST,
+    tplName: string,
+    visited = new Set<string>()
+  ): boolean => {
+    if (visited.has(tplName) || !Object.hasOwn(ast.templates, tplName)) return false;
+    visited.add(tplName);
+    const tpl = ast.templates[tplName];
+    if (stmtSetsPointer(tpl.baseStatements)) return true;
+    for (const bName of tpl.blockOrder) {
+      if (tpl.blocks[bName] && stmtSetsPointer(tpl.blocks[bName].statements)) return true;
+    }
+    for (const u of tpl.uses) {
+      if (templateHasPointer(ast, u, visited)) return true;
+    }
+    return tpl.extends ? templateHasPointer(ast, tpl.extends, visited) : false;
+  };
+
   for (const { filePath, content } of scannedMarkup) {
     const ext = path.extname(filePath).toLowerCase();
     const isScriptOnly = ext === '.ts' || ext === '.js';
@@ -532,6 +591,72 @@ function runCheckCommand(flags: ParsedCliFlags): number {
             console.warn(
               `[${relFile}:${ln}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
             );
+          }
+        }
+
+        if (flags.strict && palettes) {
+          for (const d of auditInlineAttributeContrast(span.attrValue, palettes, {
+            file: relFile,
+            line: ln,
+          })) {
+            collectedDiagnostics.push(d);
+            if (!flags.json) console.warn(`[${relFile}:${ln}] ${d.message}`);
+          }
+
+          if (span.hostTag) {
+            const expanded = tokenizeAttributeValue(span.attrValue).flatMap((t) =>
+              expandGroupedTokens(t)
+            );
+            const usedTemplates = expanded
+              .map((t) => t.split('(')[0])
+              .filter((t) => Object.hasOwn(templateAst.templates, t));
+            const hasPointerToken =
+              expanded.some(
+                (t) =>
+                  t === 'pointer' ||
+                  t === 'cursor:pointer' ||
+                  t === 'cursor:not-allowed' ||
+                  t === 'cursor:default'
+              ) || usedTemplates.some((t) => templateHasPointer(templateAst, t));
+
+            if (
+              span.hostTag === 'button' &&
+              !hasPointerToken &&
+              !expanded.some((t) => t.startsWith('@'))
+            ) {
+              const diag: StarfallDiagnostic = {
+                level: 'warning',
+                code: 'SF_INTERACTIVE_A11Y',
+                token: 'pointer',
+                file: relFile,
+                line: ln,
+                suggestion: 'pointer',
+                message: `<button> at ${relFile}:${ln} has no pointer cursor utility or button template. Add "pointer" or extend "ui-btn".`,
+              };
+              collectedDiagnostics.push(diag);
+              if (!flags.json) console.warn(`[${relFile}:${ln}] ${diag.message}`);
+            }
+
+            if ((span.hostTag === 'div' || span.hostTag === 'section') && !hasPointerToken) {
+              const head = span.hostTagHead ?? '';
+              const isInteractiveHost =
+                /\brole\s*=\s*["']button["']/i.test(head) || /\btabindex\s*=/i.test(head);
+              if (!isInteractiveHost) {
+                const liftTpl = usedTemplates.find((t) => templateHasHoverLift(templateAst, t));
+                if (liftTpl) {
+                  const diag: StarfallDiagnostic = {
+                    level: 'warning',
+                    code: 'SF_INTERACTIVE_A11Y',
+                    token: liftTpl,
+                    file: relFile,
+                    line: ln,
+                    message: `Static <${span.hostTag}> uses hover-lift template "${liftTpl}" without being a link/button or declaring role="button"/tabindex. Use a non-lifting card template or convert to <a>/<button>.`,
+                  };
+                  collectedDiagnostics.push(diag);
+                  if (!flags.json) console.warn(`[${relFile}:${ln}] ${diag.message}`);
+                }
+              }
+            }
           }
         }
       }

@@ -76,6 +76,9 @@ jobs:
       - name: Build library and demo
         run: npm run build
 
+      - name: Verify built demo in headless Chrome (contrast, overflow, X-Ray)
+        run: node scripts/verify-demo-browser.mjs
+
   ci-passed:
     name: CI passed
     if: always()

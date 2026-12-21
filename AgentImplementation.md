@@ -779,7 +779,7 @@ npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command (`build`, `check`, `explain`, `schema`, `migrate`, `contrast`) supports `--json` before or after positional arguments.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
 
 ### Anti-Patterns to Avoid
 
@@ -792,6 +792,10 @@ npx tsc --noEmit
 | Putting light text on `bg:primary` (`bg:primary text:white`) | `bg:brand text:on-brand` or `ui-btn primary` | `color.primary` is tuned for foreground contrast on dark cards; `color.brand` + `color.on-brand` guarantees `>= 4.5:1` solid fill contrast in both Light and Dark themes. |
 | Duplicating templates to tweak one card's padding | `<div data-sf="my-card \| pad:8">` or `@template child extends my-card` | `@layer sf.utilities` (`pad:8`) always overrides `@layer sf.templates` (`pad:6`) deterministically. |
 | Writing JS `height` observers for accordions | `<details data-sf="ui-accordion">` or `collapse-rows open:expand-rows` | Native HTML5 / CSS Grid `0fr -> 1fr` + `@state open` runs at `0 KB` JS. |
+| Uneven multi-row card grids or bare `1px` curved borders | `[grid-auto-rows:1fr]` + `h:full` on cards; `background-clip: padding-box` + inset hairline `box-shadow` for large `radius:2xl` cards | Equalizes multi-line title card heights across rows and eliminates WebKit/Safari diagonal corner stair-stepping. |
+| Fading accordion text in while flex/height is still resizing | Fade outgoing text swiftly (`<= 120ms`) and delay incoming text until container layout settles (`>= 80%` duration, instant under `@motion-reduce`) | Eliminates awkward mid-transition text reflow and line re-wrapping. |
+| Naming custom box slots `@slot label` / `@slot button` | `@slot @label` (attribute-only) or a domain name like `@slot disc-label` | Bare HTML tag slot names match unrelated native `<label>` / `<button>` controls inside the donut `@scope` (`SF_SLOT_HTML_TAG_COLLISION`). |
+| Inheriting `ui-btn` size variants when customizing `border-radius` | Override `@variant xs / sm / lg { @parent; border-radius: ...; }` | Inherited parent variants live in `@layer sf.variants`, which beats child `@block layout` in `@layer sf.templates` (`SF_INHERITED_VARIANT_CLOBBER`). |
 
 ---
 

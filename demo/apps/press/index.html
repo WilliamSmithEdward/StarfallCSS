@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PRESS | The Meridian Gazette Broadsheet — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: authentic warm newsprint broadsheet newspaper with double-rule masthead, drop-cap lead articles, and live reader typography controls."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#press-main"
+      data-sf="pr-btn crimson sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to front page
+    </a>
+
+    <!-- Broadsheet Edition Utility Strip -->
+    <header data-sf="sticky top:0 z:40 w:full bg:bg/95 border-b">
+      <div data-sf="row wrap between center gap:3 w:full max-w:80rem mx:auto px:4 @md:px:6 py:2.5">
+        <div data-sf="row center gap:3">
+          <a href="../../index.html#showcase" data-sf="pr-btn xs ghost | no-underline">
+            &larr; Gallery
+          </a>
+          <span data-sf="text:xs mono uppercase text:muted hidden @sm:inline">
+            VOL. CXLII &middot; NO. 08 &middot; LATE EDITION
+          </span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button id="pr-view-source" type="button" data-sf="pr-btn xs crimson">
+            press.sf.css
+          </button>
+          <button id="pr-xray-btn" type="button" aria-pressed="false" data-sf="pr-btn xs ghost">
+            X-Ray
+          </button>
+          <button id="pr-theme-btn" type="button" data-sf="pr-btn xs">
+            Newsprint
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="press-main" data-sf="col gap:8 w:full max-w:80rem mx:auto px:4 @md:px:6 py:6 @md:py:8">
+      <!-- Broadsheet Masthead -->
+      <section data-sf="gazette-masthead">
+        <span data-sf="text:xs mono uppercase tracking:widest text:primary">
+          SUB-APP 08 &middot; INDEPENDENT BROADSHEET &amp; LITERARY REVIEW
+        </span>
+        <h1 data-sf="pr-headline | m:0 text:5xl @md:text:6xl font:extrabold tracking:tight leading:none">
+          The Meridian Gazette
+        </h1>
+        <div data-sf="row wrap middle gap:4 text:xs mono text:muted pt:1">
+          <span>GENEVA &middot; LONDON &middot; KYOTO</span>
+          <span>&bull;</span>
+          <span>SINGLE-FILE <code>press.sf.css</code> EDITION</span>
+          <span>&bull;</span>
+          <span>PRICE: 0 KB RUNTIME</span>
+        </div>
+      </section>
+
+      <!-- Section Desk Tabs + Reader Type Controls -->
+      <section data-sf="row wrap between center gap:4 pb:4 border-b">
+        <div id="pr-sections" data-sf="row wrap gap:1.5" role="group" aria-label="Newspaper sections"></div>
+        <div data-sf="row center gap:2">
+          <span data-sf="text:xs mono uppercase text:subtle">Type Size:</span>
+          <div id="pr-sizes" data-sf="row gap:1" role="group" aria-label="Reader text size"></div>
+        </div>
+      </section>
+
+      <!-- 12-Column Broadsheet Front Fold -->
+      <section data-sf="grid cols:1 @lg:cols:12 gap:8 items:start">
+        <!-- Lead Column -->
+        <article id="pr-article" data-sf="col gap:5 @lg:span:8 @lg:pr:6 @lg:border-r">
+          <div data-sf="col gap:2">
+            <span id="pr-kicker" data-sf="text:xs mono uppercase tracking:widest text:primary font:bold">FRONT PAGE DISPATCH</span>
+            <h2 id="pr-title" data-sf="pr-headline | m:0 text:4xl @md:text:5xl font:bold leading:tight">
+              Native Cascade Layers Quietly End a Decade of Specificity Wars
+            </h2>
+            <p id="pr-deck" data-sf="pr-headline | m:0 italic text:xl text:muted leading:snug"></p>
+            <div data-sf="row wrap between center gap:2 pt:2 pb:3 border-b text:xs mono text:muted">
+              <span id="pr-byline">BY CLARA VANCE &middot; ARCHITECTURE DESK</span>
+              <span id="pr-readtime">4 MIN READ</span>
+            </div>
+          </div>
+
+          <div id="pr-body-wrap" data-sf="pr-prose | col gap:4 text:fg"></div>
+
+          <blockquote id="pr-quote" data-sf="pr-headline | m:0 my:2 pl:5 py:2 border-l-4 border:primary italic text:2xl leading:snug text:fg"></blockquote>
+
+          <div data-sf="row wrap between center gap:3 pt:4 border-t">
+            <span data-sf="text:xs mono text:subtle">Styled strictly with <code>@theme</code>, <code>@vars { $reader-size }</code>, and CSS drop-caps.</span>
+            <div data-sf="row wrap gap:2">
+              <button id="pr-callout-source" type="button" data-sf="pr-btn xs crimson">Inspect press.sf.css</button>
+              <a href="../../index.html#showcase" data-sf="pr-btn xs ghost | no-underline">Back to Gallery</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Right Wire Dispatches & Briefs -->
+        <aside data-sf="col gap:5 @lg:span:4">
+          <div data-sf="col gap:1 pb:2 border-b">
+            <span data-sf="text:xs mono uppercase tracking:widest text:primary font:bold">In Today&apos;s Edition</span>
+            <h3 data-sf="pr-headline | m:0 text:2xl font:bold">Front-Page Dispatches</h3>
+          </div>
+          <div id="pr-dispatch-list" data-sf="col"></div>
+
+          <div data-sf="col gap:2 p:4 bg:surface-2 border">
+            <span data-sf="text:xs mono uppercase tracking:wider text:accent font:bold">Typographer&apos;s Colophon</span>
+            <p data-sf="m:0 text:xs text:muted leading:relaxed">
+              Notice how toggling <strong>Type Size</strong> above updates a single CSS variable
+              <code>$reader-size</code> via <code>sf.set()</code> — scaling every paragraph without
+              re-rendering or loading extra utility classes.
+            </p>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <dialog id="pr-source-dialog" data-sf="ui-dialog xl" aria-labelledby="pr-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="pr-source-title" data-sf="pr-headline | m:0 text:2xl">press.sf.css — Broadsheet Source</h2>
+          <span id="pr-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="pr-copy-source" type="button" data-sf="pr-btn xs crimson">Copy Source</button>
+          <button id="pr-close-source" type="button" data-sf="pr-btn xs ghost" aria-label="Close source dialog">Close</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="pr-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/press/press.sf.css</span>
+            <span>Broadsheet Double Rules + Drop-Cap + Reactive $reader-size</span>
+          </div>
+          <pre id="pr-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

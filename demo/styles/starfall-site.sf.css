@@ -300,13 +300,14 @@
 @template showcase-track {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65rem;
   width: 100%;
 
   @media (min-width: 900px) {
     flex-direction: row;
     align-items: stretch;
-    height: clamp(430px, 54vh, 520px);
+    gap: 0.45rem;
+    height: clamp(420px, 54vh, 510px);
   }
 }
 
@@ -333,18 +334,18 @@
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     0 12px 30px -16px rgba(0, 0, 0, 0.55);
   transition:
-    height 820ms cubic-bezier(0.32, 0.08, 0.16, 1),
-    border-color 520ms ease,
-    box-shadow 720ms ease;
+    height 480ms cubic-bezier(0.26, 0.08, 0.16, 1),
+    border-color 360ms ease,
+    box-shadow 480ms ease;
 
   @media (min-width: 900px) {
     height: auto;
     flex: 1 1 0%;
-    min-width: 4.75rem;
+    min-width: 3.1rem;
     transition:
-      flex-grow 1050ms cubic-bezier(0.32, 0.08, 0.16, 1),
-      border-color 520ms ease,
-      box-shadow 720ms ease;
+      flex-grow 580ms cubic-bezier(0.26, 0.08, 0.16, 1),
+      border-color 360ms ease,
+      box-shadow 480ms ease;
   }
 
   @motion-reduce {
@@ -401,12 +402,12 @@
     opacity: 1;
     transform: translate3d(0, 0, 0);
     transition:
-      opacity 380ms ease 760ms,
-      transform 480ms cubic-bezier(0.22, 1, 0.36, 1) 740ms;
+      opacity 280ms ease 440ms,
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
 
     @media (min-width: 900px) {
       flex-direction: column;
-      padding: 1.5rem 0.75rem;
+      padding: 1.25rem 0.45rem;
     }
 
     @motion-reduce {
@@ -443,19 +444,19 @@
     pointer-events: none;
     transform: translate3d(0, 8px, 0);
     transition:
-      opacity 140ms ease,
-      transform 180ms ease,
-      visibility 0ms linear 140ms;
+      opacity 90ms ease,
+      transform 120ms ease,
+      visibility 0ms linear 90ms;
     will-change: transform, opacity;
 
     @media (min-width: 900px) {
-      min-width: 34rem;
-      padding: 2rem 2.25rem 2.25rem;
+      min-width: 30rem;
+      padding: 1.75rem 2rem 2rem;
     }
 
     @motion-reduce {
       transform: none;
-      transition: opacity 120ms ease, visibility 0ms linear 120ms;
+      transition: opacity 100ms ease, visibility 0ms linear 100ms;
     }
   }
 
@@ -466,9 +467,9 @@
     visibility: hidden;
     transform: translate3d(12px, 0, 0) scale(0.96);
     transition:
-      opacity 120ms ease,
-      transform 180ms ease,
-      visibility 0ms linear 120ms;
+      opacity 80ms ease,
+      transform 120ms ease,
+      visibility 0ms linear 80ms;
 
     @media (min-width: 960px) {
       display: block;
@@ -515,7 +516,7 @@
 
     @media (min-width: 900px) {
       height: auto;
-      flex-grow: 5.8;
+      flex-grow: 10.5;
     }
 
     @slot backdrop {
@@ -525,13 +526,13 @@
 
     @slot spine {
       opacity: 0;
-      transform: translate3d(0, -8px, 0);
+      transform: translate3d(0, -6px, 0);
       pointer-events: none;
-      transition: opacity 200ms ease, transform 260ms ease;
+      transition: opacity 140ms ease, transform 180ms ease;
 
       @motion-reduce {
         transform: none;
-        transition: opacity 120ms ease;
+        transition: opacity 100ms ease;
       }
     }
 
@@ -541,20 +542,20 @@
       pointer-events: auto;
       transform: translate3d(0, 0, 0);
       transition:
-        opacity 420ms ease 720ms,
-        transform 520ms cubic-bezier(0.22, 1, 0.36, 1) 720ms,
-        visibility 0ms linear 720ms;
+        opacity 260ms ease 390ms,
+        transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 390ms,
+        visibility 0ms linear 390ms;
 
       @media (min-width: 900px) {
         transition:
-          opacity 460ms ease 920ms,
-          transform 560ms cubic-bezier(0.22, 1, 0.36, 1) 920ms,
-          visibility 0ms linear 920ms;
+          opacity 280ms ease 470ms,
+          transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 470ms,
+          visibility 0ms linear 470ms;
       }
 
       @motion-reduce {
         transform: none;
-        transition: opacity 120ms ease 0ms, visibility 0ms linear 0ms;
+        transition: opacity 100ms ease 0ms, visibility 0ms linear 0ms;
       }
     }
 
@@ -563,13 +564,13 @@
       visibility: visible;
       transform: translate3d(0, 0, 0) scale(1);
       transition:
-        opacity 520ms ease 980ms,
-        transform 640ms cubic-bezier(0.22, 1, 0.36, 1) 960ms,
-        visibility 0ms linear 960ms;
+        opacity 320ms ease 510ms,
+        transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 500ms,
+        visibility 0ms linear 500ms;
 
       @motion-reduce {
         transform: none;
-        transition: opacity 120ms ease 0ms, visibility 0ms linear 0ms;
+        transition: opacity 100ms ease 0ms, visibility 0ms linear 0ms;
       }
     }
 

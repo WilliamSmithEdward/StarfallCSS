@@ -27,6 +27,7 @@ export { getAstLocation, parseStarfall, stripComments, type AstLocation } from '
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   analyzeStarfallAttribute,
+  auditInlineAttributeContrast,
   auditThemeContrast,
   auditThemeContrastFromAst,
   evaluateContrastPair,

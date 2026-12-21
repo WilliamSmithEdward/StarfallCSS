@@ -17,6 +17,7 @@ import {
 } from '../src/index.js';
 import {
   analyzeStarfallAttribute,
+  auditInlineAttributeContrast,
   auditThemeContrast,
   evaluateContrastPair,
   explainStarfall,
@@ -1312,11 +1313,12 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).toContain('@media (prefers-reduced-motion: reduce)');
     expect(res.layers.templates).toContain('@starting-style');
 
-    // Dogfood check on the repository's own demo stylesheet, showcase gallery, and all 5 standalone sub-apps
+    // Dogfood check on the repository's own demo stylesheet, showcase gallery, and all 10 standalone sub-apps
     expect(
       runCli(
         [
           'check',
+          '--strict',
           '-t',
           'demo/styles/starfall-site.sf.css',
           '-c',
@@ -1328,10 +1330,21 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       )
     ).toBe(0);
 
-    for (const appSlug of ['kissa', 'verdant', 'monolith', 'solarium', 'orbital']) {
+    for (const appSlug of [
+      'kissa',
+      'verdant',
+      'monolith',
+      'solarium',
+      'orbital',
+      'chrono',
+      'synth',
+      'press',
+      'nocturne',
+      'glacier',
+    ]) {
       const sfPath = `demo/apps/${appSlug}/${appSlug}.sf.css`;
       expect(
-        runCli(['check', '-t', sfPath, '-c', `demo/apps/${appSlug}`], process.cwd())
+        runCli(['check', '--strict', '-t', sfPath, '-c', `demo/apps/${appSlug}`], process.cwd())
       ).toBe(0);
 
       const appSf = fs.readFileSync(path.resolve(process.cwd(), sfPath), 'utf8');
@@ -2100,5 +2113,124 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       }
     `);
     expect(goodScrimAndHero.diagnostics).toHaveLength(0);
+
+    // 6. Tokenized piped contrast in SF_TEMPLATE_CONTRAST + inline bg/text contrast audit
+    const badTokenTint = compileStarfall(`
+      @theme {
+        $color.warning: #8a4f08;
+        $color.surface: #f9fbfc;
+        $color.bg: #eef3f5;
+      }
+      @template warn-btn {
+        background-color: $color.warning | alpha(28%);
+        color: $color.warning;
+      }
+    `);
+    expect(badTokenTint.diagnostics.some((d) => d.code === 'SF_TEMPLATE_CONTRAST')).toBe(true);
+
+    const fixedTokenTint = compileStarfall(`
+      @theme {
+        $color.warning: #8a4f08;
+        $color.surface: #f9fbfc;
+        $color.bg: #eef3f5;
+      }
+      @theme dark {
+        $color.warning: #fbbf24;
+        $color.surface: #0b121a;
+        $color.bg: #05090d;
+      }
+      @template warn-btn {
+        background-color: $color.warning | alpha(22%);
+        color: $color.warning | darken(14%);
+        @dark {
+          color: $color.warning;
+        }
+      }
+    `);
+    expect(fixedTokenTint.diagnostics).toHaveLength(0);
+
+    const badInlineContrast = auditInlineAttributeContrast('bg:primary text:white', {
+      light: { 'color.primary': '#3f34c2', 'color.surface': '#fafcff' },
+      dark: { 'color.primary': '#8f98fb', 'color.surface': '#0d1426' },
+    });
+    expect(badInlineContrast.some((d) => d.code === 'SF_CONTRAST_FAILURE')).toBe(true);
+
+    // 7. SF_INHERITED_VARIANT_CLOBBER warns when child @block sets border-radius clobbered by inherited ui-btn size variants
+    const clobberedRadius = compileStarfall(`
+      @import "starfall:ui";
+      @template square-btn extends ui-btn {
+        @block layout {
+          @parent;
+          border-radius: 0;
+        }
+      }
+    `);
+    expect(
+      clobberedRadius.diagnostics.some((d) => d.code === 'SF_INHERITED_VARIANT_CLOBBER')
+    ).toBe(true);
+
+    // 8. SF_SLOT_HTML_TAG_COLLISION catches bare @slot label with box/surface styling vs attribute-only @slot @label
+    const collidingSlot = compileStarfall(`
+      @template record-deck {
+        @slot label {
+          width: 36%;
+          background: #9b3416;
+          border-radius: 9999px;
+        }
+      }
+    `);
+    expect(
+      collidingSlot.diagnostics.some((d) => d.code === 'SF_SLOT_HTML_TAG_COLLISION')
+    ).toBe(true);
+
+    const safeAttrSlot = compileStarfall(`
+      @template record-deck {
+        @slot @label {
+          width: 36%;
+          background: #9b3416;
+          border-radius: 9999px;
+        }
+      }
+    `);
+    expect(safeAttrSlot.diagnostics).toHaveLength(0);
+
+    // 9. SF_INTERACTIVE_A11Y in starfall check --strict catches <button> missing pointer and static <div> using hover-lift card
+    const a11yDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-a11y-'));
+    try {
+      fs.writeFileSync(
+        path.join(a11yDir, 'app.sf.css'),
+        `
+        @template lift-card {
+          background: $color.surface;
+          @state hover {
+            transform: translateY(-4px);
+          }
+        }
+        `,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(a11yDir, 'index.html'),
+        `
+        <button data-sf="px:3 py:2 bg:surface text:fg">No Pointer</button>
+        <div data-sf="lift-card">Static Non-Clickable Lift</div>
+        `,
+        'utf8'
+      );
+      const chunks: string[] = [];
+      const origLog = console.log;
+      console.log = (msg: unknown) => chunks.push(String(msg));
+      let exitCode = 0;
+      try {
+        exitCode = runCli(['check', '--strict', '--json'], a11yDir);
+      } finally {
+        console.log = origLog;
+      }
+      expect(exitCode).toBe(1);
+      const report = JSON.parse(chunks.join('\n')) as { diagnostics: Array<{ code?: string }> };
+      expect(report.diagnostics.filter((d) => d.code === 'SF_INTERACTIVE_A11Y')).toHaveLength(2);
+    } finally {
+      fs.rmSync(a11yDir, { recursive: true, force: true });
+    }
   });
 });
