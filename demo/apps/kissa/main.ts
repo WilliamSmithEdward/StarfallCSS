@@ -462,7 +462,7 @@ function bootstrapKissa(): void {
   playBtn.addEventListener('click', () => {
     isPlaying = !isPlaying;
     if (!isPlaying) {
-      vuSpring.set({ '$vu-l': -36, '$vu-r': -36 });
+      vuSpring.to({ '$vu-l': -36, '$vu-r': -36 });
     }
     syncDeckState();
   });
@@ -653,7 +653,7 @@ function bootstrapKissa(): void {
         -34,
         Math.min(28, -6 + groove * bias * 0.92 + (Math.random() - 0.5) * 16)
       );
-      vuSpring.set({ '$vu-l': leftDeg, '$vu-r': rightDeg });
+      vuSpring.to({ '$vu-l': leftDeg, '$vu-r': rightDeg });
     }
     vuRafId = window.requestAnimationFrame(tickVu);
   };
