@@ -80,9 +80,18 @@
 
           <div id="gl-profile-svg" data-sf="w:full"></div>
 
+          <!-- Interactive Route Waypoints + Field Checkpoint Note -->
+          <div data-sf="col gap:2.5">
+            <div id="gl-waypoints" data-sf="grid cols:1 @sm:cols:3 gap:2.5" role="group" aria-label="Select route checkpoint"></div>
+            <div data-sf="row wrap between center gap:2 px:3.5 py:2.5 radius:lg bg:surface-2 border text:xs">
+              <span id="gl-wp-note" data-sf="text:muted">Select any checkpoint to inspect elevation gradient and wind exposure.</span>
+              <strong id="gl-wp-grade" data-sf="mono text:accent shrink:0 tabular-nums">GRADE 28%</strong>
+            </div>
+          </div>
+
           <div data-sf="grid cols:2 @sm:cols:4 gap:3">
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
-              <span data-sf="text:xs mono text:subtle">SUMMIT</span>
+              <span data-sf="text:xs mono text:subtle">CHECKPOINT ALT</span>
               <strong id="gl-summit" data-sf="text:lg font:bold tabular-nums">1,146 M</strong>
             </div>
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
@@ -90,7 +99,7 @@
               <strong id="gl-dist" data-sf="text:lg font:bold tabular-nums">11.4 KM</strong>
             </div>
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
-              <span data-sf="text:xs mono text:subtle">WIND CHILL</span>
+              <span data-sf="text:xs mono text:subtle">ALT WIND CHILL</span>
               <strong id="gl-chill" data-sf="text:lg font:bold text:primary tabular-nums">-14&deg;C</strong>
             </div>
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
@@ -98,14 +107,33 @@
               <strong id="gl-pack-kg" data-sf="text:lg font:bold text:accent tabular-nums">9.4 KG</strong>
             </div>
           </div>
+
+          <!-- Arctic Daylight & Wind Window Strip -->
+          <div id="gl-weather-strip" data-sf="grid cols:2 @sm:cols:4 gap:2 pt:2 border-t text:xs mono"></div>
         </div>
 
-        <!-- Right Telemetry & Gear Loadout -->
+        <!-- Right Telemetry, Spring Compass Rose & Gear Loadout -->
         <aside data-sf="col between gap:5 p:5 radius:xl bg:surface border @lg:span:4">
           <div data-sf="col gap:4">
             <div data-sf="col gap:1 pb:3 border-b">
               <span data-sf="text:xs mono uppercase text:primary font:bold">Weather &amp; Loadout</span>
-              <h3 data-sf="gl-head | m:0 text:xl font:bold">Ridge Wind Simulator</h3>
+              <h3 data-sf="gl-head | m:0 text:xl font:bold">Ridge Wind Compass</h3>
+            </div>
+
+            <div data-sf="row center gap:4">
+              <div id="gl-compass" data-sf="compass-rose" aria-hidden="true">
+                <span data-sf="absolute top:1 text:xs mono font:bold text:accent">N</span>
+                <span data-sf="absolute bottom:1 text:xs mono text:subtle">S</span>
+                <span data-sf="absolute left:1.5 text:xs mono text:subtle">W</span>
+                <span data-sf="absolute right:1.5 text:xs mono text:subtle">E</span>
+                <div data-sf="@needle"></div>
+                <span data-sf="size:2.5 circle bg:fg relative z:2"></span>
+              </div>
+
+              <div data-sf="col gap:2 grow min-w:0">
+                <span data-sf="text:xs mono text:subtle">WIND BEARING</span>
+                <div id="gl-wind-dirs" data-sf="grid cols:4 gap:1" role="group" aria-label="Wind bearing"></div>
+              </div>
             </div>
 
             <label data-sf="col gap:1.5 text:xs mono text:muted">
@@ -115,6 +143,14 @@
               </span>
               <input id="gl-wind-slider" type="range" min="5" max="85" value="32" aria-label="Ridge wind speed km/h" />
             </label>
+
+            <div id="gl-beacon-warn" data-sf="ui-alert danger | hidden !p:3">
+              <span data-sf="@icon">!</span>
+              <div data-sf="col gap:0.5">
+                <strong data-sf="@title | text:xs">Transceiver Unpacked</strong>
+                <p data-sf="@body | text:xs">457 kHz avalanche beacon is mandatory on Nordic glacier crossings.</p>
+              </div>
+            </div>
 
             <div data-sf="col gap:2">
               <span data-sf="text:xs mono uppercase text:subtle">Zero-JS @state has-checked Kit</span>

@@ -146,60 +146,225 @@
   }
 }
 
-// Horology Vitrine Showcase Stage driven by reactive $case-ring, $dial-bg & @variant running
+// Horology Vitrine Showcase Stage driven by reactive $case-ring, $sec-deg, $split-deg, $moon-deg & @variant caseback
 @template horology-vitrine {
   @vars {
     $case-ring: #d8b36a;
     $sec-deg: 0deg;
     $min-deg: 62deg;
     $hr-deg: 304deg;
+    $split-deg: 0deg;
+    $moon-deg: 24deg;
+    $gmt-deg: 0deg;
+    $beat-dur: 0.25s;
   }
 
-  @apply relative middle overflow:hidden p:6 @md:p:10;
+  @apply relative middle overflow:hidden p:6 @md:p:8;
   background:
-    radial-gradient(380px circle at 50% 45%, ($color.primary | alpha(14%)), transparent 70%),
+    radial-gradient(420px circle at 50% 46%, ($color.primary | alpha(15%)), transparent 68%),
+    repeating-linear-gradient(135deg, ($color.fg | alpha(2%)) 0px, ($color.fg | alpha(2%)) 1px, transparent 1px, transparent 14px),
     $color.surface;
   background-clip: padding-box;
   border: 1px solid $color.border-strong;
   border-radius: 4px;
+  perspective: 1100px;
+
+  @slot watch-assembly {
+    @apply relative middle my:2;
+    width: clamp(256px, 64vw, 344px);
+    height: clamp(326px, 76vw, 412px);
+    transform-style: preserve-3d;
+    transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @slot strap-top {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 112px;
+    height: 76px;
+    border-radius: 8px 8px 0 0;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 10px),
+      linear-gradient(90deg, #1b130e 0%, #2f2118 22%, #3a291e 50%, #2b1e16 78%, #18110c 100%);
+    border: 1px solid rgba(226, 190, 116, 0.25);
+    box-shadow: inset 6px 0 0 -4px rgba(226, 190, 116, 0.28), inset -6px 0 0 -4px rgba(226, 190, 116, 0.28);
+    pointer-events: none;
+  }
+
+  @slot strap-bottom {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 112px;
+    height: 76px;
+    border-radius: 0 0 8px 8px;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 10px),
+      linear-gradient(90deg, #1b130e 0%, #2f2118 22%, #3a291e 50%, #2b1e16 78%, #18110c 100%);
+    border: 1px solid rgba(226, 190, 116, 0.25);
+    box-shadow: inset 6px 0 0 -4px rgba(226, 190, 116, 0.28), inset -6px 0 0 -4px rgba(226, 190, 116, 0.28);
+    pointer-events: none;
+  }
+
+  @slot crown {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 6;
+    width: 18px;
+    height: 40px;
+    border-radius: 3px 5px 5px 3px;
+    border: 1px solid rgba(255, 244, 214, 0.45);
+    background:
+      repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.32) 0px, rgba(0, 0, 0, 0.32) 2px, transparent 2px, transparent 5px),
+      linear-gradient(to bottom, #6b5227, $case-ring 35%, #fff0c8 50%, $case-ring 70%, #5c441e);
+    box-shadow: 3px 4px 10px rgba(0, 0, 0, 0.55);
+    cursor: pointer;
+    transition: transform 160ms ease;
+
+    &:hover {
+      transform: translateY(-50%) translateX(2px);
+    }
+
+    &:active {
+      transform: translateY(-50%) translateX(-1px);
+    }
+  }
+
+  @slot pusher-top {
+    position: absolute;
+    right: 14px;
+    top: 29%;
+    z-index: 5;
+    width: 16px;
+    height: 22px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 244, 214, 0.4);
+    background: linear-gradient(135deg, #fff0c8, $case-ring 50%, #5c441e);
+    transform: rotate(-30deg);
+    cursor: pointer;
+    box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.5);
+    transition: transform 140ms ease;
+
+    &:active {
+      transform: rotate(-30deg) translateX(-2px);
+    }
+  }
+
+  @slot pusher-bottom {
+    position: absolute;
+    right: 14px;
+    bottom: 29%;
+    z-index: 5;
+    width: 16px;
+    height: 22px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 244, 214, 0.4);
+    background: linear-gradient(135deg, #fff0c8, $case-ring 50%, #5c441e);
+    transform: rotate(30deg);
+    cursor: pointer;
+    box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.5);
+    transition: transform 140ms ease;
+
+    &:active {
+      transform: rotate(30deg) translateX(-2px);
+    }
+  }
 
   @slot bezel {
     @apply relative circle middle;
-    width: clamp(230px, 56vw, 310px);
-    height: clamp(230px, 56vw, 310px);
+    width: clamp(232px, 56vw, 312px);
+    height: clamp(232px, 56vw, 312px);
     padding: 12px;
     background: conic-gradient(from 30deg, $case-ring, #fff4d6 18%, $case-ring 38%, #5e4722 65%, $case-ring 100%);
     box-shadow:
-      0 26px 56px -18px rgba(0, 0, 0, 0.72),
-      inset 0 1px 2px rgba(255, 255, 255, 0.45);
+      0 26px 56px -18px rgba(0, 0, 0, 0.78),
+      inset 0 1px 2px rgba(255, 255, 255, 0.5);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  @slot caseback-face {
+    @apply absolute circle middle;
+    width: clamp(232px, 56vw, 312px);
+    height: clamp(232px, 56vw, 312px);
+    padding: 12px;
+    background: conic-gradient(from 210deg, $case-ring, #fff4d6 20%, $case-ring 45%, #5e4722 72%, $case-ring 100%);
+    box-shadow: 0 26px 56px -18px rgba(0, 0, 0, 0.78);
+    transform: rotateY(180deg);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  @slot movement-plate {
+    @apply relative circle middle w:full h:full overflow:hidden;
+    background:
+      repeating-linear-gradient(
+        90deg,
+        rgba(235, 224, 198, 0.08) 0px,
+        rgba(235, 224, 198, 0.08) 9px,
+        rgba(0, 0, 0, 0.16) 9px,
+        rgba(0, 0, 0, 0.16) 18px
+      ),
+      radial-gradient(circle at 40% 35%, #2e2a25, #141210 74%);
+    border: 2px solid rgba(226, 190, 116, 0.42);
+  }
+
+  @slot rotor {
+    position: absolute;
+    inset: 14px;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 110deg,
+      transparent 0deg 185deg,
+      color-mix(in oklab, $case-ring 84%, #fff3cf) 186deg 260deg,
+      color-mix(in oklab, $case-ring 58%, #3c2b12) 260deg 355deg,
+      transparent 356deg 360deg
+    );
+    mask: radial-gradient(circle at center, transparent 22%, #000 23%, #000 100%);
+    -webkit-mask: radial-gradient(circle at center, transparent 22%, #000 23%, #000 100%);
+    opacity: 0.86;
+    animation: chr-rotor-spin 9s ease-in-out infinite alternate;
+
+    @motion-reduce {
+      animation: none;
+    }
   }
 
   @slot dial {
     @apply relative circle middle w:full h:full overflow:hidden;
     background:
+      repeating-conic-gradient(
+        from 0deg,
+        rgba(226, 190, 116, 0.03) 0deg 3deg,
+        transparent 3deg 6deg
+      ),
       repeating-radial-gradient(
         circle at center,
-        rgba(226, 190, 116, 0.045) 0px,
-        rgba(226, 190, 116, 0.045) 1px,
+        rgba(226, 190, 116, 0.05) 0px,
+        rgba(226, 190, 116, 0.05) 1px,
         transparent 1px,
         transparent 6px
       ),
-      radial-gradient(circle at 38% 30%, #23201b, #0e0d0b 72%);
-    border: 2px solid rgba(226, 190, 116, 0.32);
-    box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8);
+      radial-gradient(circle at 38% 30%, #26221c, #0d0c0a 72%);
+    border: 2px solid rgba(226, 190, 116, 0.36);
+    box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.85);
   }
 
   @slot balance-wheel {
     position: absolute;
-    bottom: 24px;
+    bottom: calc(26.67% - 33px);
     width: 66px;
     height: 66px;
     border-radius: 9999px;
-    border: 1.5px dashed rgba(226, 190, 116, 0.65);
     display: flex;
     align-items: center;
     justify-content: center;
-    animation: chr-oscillate 0.42s ease-in-out infinite alternate;
+    animation: chr-oscillate $beat-dur ease-in-out infinite alternate;
     animation-play-state: running;
     will-change: transform;
 
@@ -208,13 +373,27 @@
     }
   }
 
-  @slot sec-hand {
+  @slot split-hand {
     position: absolute;
     left: 50%;
     top: 50%;
     width: 1.5px;
+    height: 40%;
+    background: #fb7185;
+    transform-origin: bottom center;
+    transform: translate(-50%, -100%) rotate($split-deg);
+    opacity: 0;
+    transition: opacity 220ms ease;
+    will-change: transform;
+  }
+
+  @slot sec-hand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1.6px;
     height: 41%;
-    background: #6ea8fe;
+    background: linear-gradient(to top, #3b82f6, #93c5fd);
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate($sec-deg);
     will-change: transform;
@@ -224,10 +403,10 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 3px;
+    width: 6px;
     height: 36%;
-    border-radius: 2px;
-    background: linear-gradient(to top, #b89146, #f8e6ba);
+    clip-path: polygon(50% 0%, 100% 82%, 50% 100%, 0% 82%);
+    background: linear-gradient(90deg, #9a7432 0%, #fdf2d1 50%, #7d5b24 100%);
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate($min-deg);
   }
@@ -236,10 +415,10 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 4px;
+    width: 8px;
     height: 25%;
-    border-radius: 2px;
-    background: linear-gradient(to top, #b89146, #f8e6ba);
+    clip-path: polygon(50% 0%, 100% 80%, 50% 100%, 0% 80%);
+    background: linear-gradient(90deg, #9a7432 0%, #fdf2d1 50%, #7d5b24 100%);
     transform-origin: bottom center;
     transform: translate(-50%, -100%) rotate($hr-deg);
   }
@@ -247,6 +426,21 @@
   @variant paused {
     @slot balance-wheel {
       animation-play-state: paused;
+    }
+    @slot rotor {
+      animation-play-state: paused;
+    }
+  }
+
+  @variant caseback {
+    @slot watch-assembly {
+      transform: rotateY(180deg);
+    }
+  }
+
+  @variant split-active {
+    @slot split-hand {
+      opacity: 1;
     }
   }
 }
@@ -327,6 +521,15 @@
   }
   to {
     transform: rotate(38deg);
+  }
+}
+
+@keyframes chr-rotor-spin {
+  from {
+    transform: rotate(-42deg);
+  }
+  to {
+    transform: rotate(155deg);
   }
 }
 

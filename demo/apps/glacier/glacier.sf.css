@@ -150,10 +150,55 @@
   background-clip: padding-box;
   border: 1px solid $color.border-strong;
   background-image:
-    radial-gradient(ellipse 65% 55% at 74% 34%, ($color.primary | alpha(10%)), transparent 70%),
+    radial-gradient(ellipse 65% 55% at 74% 34%, ($color.primary | alpha(11%)), transparent 70%),
     linear-gradient(to right, ($color.border | alpha(45%)) 1px, transparent 1px),
     linear-gradient(to bottom, ($color.border | alpha(45%)) 1px, transparent 1px);
   background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+// Rotating Scandinavian Wind-Vector Compass driven by sf.spring() @vars { $wind-deg }
+@template compass-rose {
+  @vars {
+    $wind-deg: 315deg;
+  }
+
+  @apply relative circle middle shrink:0;
+  width: 96px;
+  height: 96px;
+  background:
+    radial-gradient(circle at center, ($color.primary | alpha(9%)), transparent 65%),
+    $color.surface-2;
+  border: 1.5px solid $color.border-strong;
+  box-shadow: inset 0 0 0 4px $color.surface;
+
+  @slot needle {
+    position: absolute;
+    width: 3px;
+    height: 58px;
+    border-radius: 99px;
+    background: linear-gradient(to bottom, $color.accent 0% 52%, $color.primary 52% 100%);
+    transform: rotate($wind-deg);
+    will-change: transform;
+  }
+}
+
+// Route Checkpoint Selector Chip
+@template waypoint-chip extends ui-focus {
+  @apply col gap:0.5 px:3 py:2 radius:lg border text:xs mono pointer transition align:left;
+  background-color: $color.surface-2;
+  color: $color.muted;
+  border-color: $color.border;
+
+  @state hover {
+    border-color: $color.primary | alpha(60%);
+    color: $color.fg;
+  }
+
+  @state pressed {
+    background-color: $color.primary | alpha(13%);
+    border-color: $color.primary;
+    color: $color.fg;
+  }
 }
 
 // Zero-JS :has(:checked) Expedition Gear Loadout Item

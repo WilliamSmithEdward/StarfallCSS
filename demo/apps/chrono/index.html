@@ -71,42 +71,50 @@
           <button id="chr-wind-btn" type="button" data-sf="chr-btn sm blued">
             Wind Mainspring (+18h)
           </button>
+          <button id="chr-flip-btn" type="button" data-sf="chr-btn sm ghost" aria-pressed="false">
+            Sapphire Caseback
+          </button>
         </div>
       </section>
 
       <!-- Vitrine + Technical Ledger -->
       <section data-sf="grid cols:1 @lg:cols:12 gap:6 items:stretch">
-        <div id="chr-vitrine" data-sf="horology-vitrine | @lg:span:7 col gap:6">
-          <div data-sf="@bezel">
-            <div data-sf="@dial">
-              <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none" aria-hidden="true">
-                <circle cx="120" cy="120" r="108" stroke="rgba(226,190,116,0.22)" stroke-width="1" />
-                <g stroke="rgba(243,237,224,0.65)" stroke-width="1.5">
-                  <line x1="120" y1="16" x2="120" y2="28" />
-                  <line x1="224" y1="120" x2="212" y2="120" />
-                  <line x1="120" y1="224" x2="120" y2="212" />
-                  <line x1="16" y1="120" x2="28" y2="120" />
-                </g>
-                <g stroke="rgba(226,190,116,0.42)" stroke-width="1">
-                  <line x1="172" y1="30" x2="167" y2="38" />
-                  <line x1="210" y1="68" x2="202" y2="73" />
-                  <line x1="210" y1="172" x2="202" y2="167" />
-                  <line x1="172" y1="210" x2="167" y2="202" />
-                  <line x1="68" y1="210" x2="73" y2="202" />
-                  <line x1="30" y1="172" x2="38" y2="167" />
-                  <line x1="30" y1="68" x2="38" y2="73" />
-                  <line x1="68" y1="30" x2="73" y2="38" />
-                </g>
-                <text x="120" y="64" text-anchor="middle" fill="#e2be74" font-family="Cormorant Garamond, serif" font-size="13" letter-spacing="3">CHRONO</text>
-                <text x="120" y="77" text-anchor="middle" fill="#b8ad9b" font-family="JetBrains Mono, monospace" font-size="7" letter-spacing="1.6">GENEVE · 28,800 VPH</text>
-              </svg>
-              <div data-sf="@balance-wheel" aria-hidden="true">
-                <span data-sf="size:2 circle bg:#e2be74"></span>
+        <div id="chr-vitrine" data-sf="horology-vitrine | @lg:span:7 col gap:4">
+          <div data-sf="@watch-assembly">
+            <div data-sf="@strap-top" aria-hidden="true"></div>
+            <div data-sf="@strap-bottom" aria-hidden="true"></div>
+            <button id="chr-pusher-start" type="button" data-sf="@pusher-top" title="Chronograph Start / Split Pusher" aria-label="Chronograph start or split pusher"></button>
+            <button id="chr-crown-btn" type="button" data-sf="@crown" title="Click fluted crown to wind mainspring (+18h)" aria-label="Wind mainspring crown"></button>
+            <button id="chr-pusher-reset" type="button" data-sf="@pusher-bottom" title="Chronograph Reset Pusher" aria-label="Chronograph reset pusher"></button>
+
+            <div data-sf="@bezel">
+              <div data-sf="@dial">
+                <div id="chr-dial-art" data-sf="absolute inset:0" aria-hidden="true"></div>
+                <div id="chr-balance-cage" data-sf="@balance-wheel" aria-hidden="true"></div>
+                <div data-sf="@hr-hand" aria-hidden="true"></div>
+                <div data-sf="@min-hand" aria-hidden="true"></div>
+                <div data-sf="@split-hand" aria-hidden="true"></div>
+                <div data-sf="@sec-hand" aria-hidden="true"></div>
+                <span data-sf="size:3 circle bg:#f8e6ba border border:#7d5b24 absolute z:4" aria-hidden="true"></span>
               </div>
-              <div data-sf="@hr-hand" aria-hidden="true"></div>
-              <div data-sf="@min-hand" aria-hidden="true"></div>
-              <div data-sf="@sec-hand" aria-hidden="true"></div>
-              <span data-sf="size:2.5 circle bg:#f8e6ba absolute" aria-hidden="true"></span>
+            </div>
+
+            <div data-sf="@caseback-face" aria-hidden="true">
+              <div data-sf="@movement-plate">
+                <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none">
+                  <circle cx="120" cy="120" r="102" stroke="rgba(226,190,116,0.34)" stroke-width="1" stroke-dasharray="2 5" />
+                  <circle cx="82" cy="84" r="24" stroke="rgba(226,190,116,0.5)" stroke-width="1.2" />
+                  <circle cx="82" cy="84" r="6" fill="#be123c" stroke="#f8e6ba" stroke-width="1.2" />
+                  <circle cx="160" cy="90" r="18" stroke="rgba(226,190,116,0.45)" stroke-width="1.2" />
+                  <circle cx="160" cy="90" r="5" fill="#be123c" stroke="#f8e6ba" stroke-width="1.2" />
+                  <circle cx="120" cy="120" r="10" fill="#be123c" stroke="#f8e6ba" stroke-width="1.8" />
+                  <circle cx="64" cy="142" r="3.5" fill="#60a5fa" />
+                  <circle cx="176" cy="146" r="3.5" fill="#60a5fa" />
+                  <circle cx="120" cy="48" r="3.5" fill="#60a5fa" />
+                  <text x="120" y="186" text-anchor="middle" fill="#e2be74" font-family="JetBrains Mono, monospace" font-size="7.5" letter-spacing="1.6">POINCON DE GENEVE · 39 JEWELS</text>
+                </svg>
+                <div data-sf="@rotor"></div>
+              </div>
             </div>
           </div>
 
@@ -140,6 +148,8 @@
               <span data-sf="text:xs mono uppercase tracking:wider text:subtle">Case Alloy</span>
               <div id="chr-metal-group" data-sf="row wrap gap:2" role="group" aria-label="Select watch case alloy"></div>
             </div>
+
+            <div id="chr-complication-panel" data-sf="col gap:2.5 p:3.5 bg:surface-2 border" style="border-radius:3px;"></div>
 
             <div data-sf="col gap:2 text:xs mono pt:2 border-t">
               <div data-sf="row between py:1 border-b">

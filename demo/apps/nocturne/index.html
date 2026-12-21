@@ -50,8 +50,13 @@
     </header>
 
     <main id="nocturne-main" data-sf="col gap:8 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8 @md:py:10">
-      <!-- Centered Art Deco Marquee Banner -->
-      <section data-sf="deco-frame | center text:center gap:3 py:8">
+      <!-- Illuminated 1928 Art Deco Marquee Banner -->
+      <section data-sf="deco-frame | center text:center gap:3 py:6">
+        <div id="noc-bulbs-top" data-sf="marquee-bulbs" aria-hidden="true"></div>
+        <svg viewBox="0 0 220 42" width="220" height="42" fill="none" aria-hidden="true">
+          <path d="M110 4 L110 38 M110 38 L78 12 M110 38 L142 12 M110 38 L46 24 M110 38 L174 24 M18 38 H202" stroke="var(--sf-color-primary)" stroke-width="1.3" stroke-opacity="0.72" />
+          <circle cx="110" cy="38" r="5" fill="var(--sf-color-primary)" />
+        </svg>
         <span data-sf="text:xs mono uppercase tracking:widest text:primary">
           SUB-APP 09 &middot; GRAND PALACE PLAYBILL &amp; BOX OFFICE
         </span>
@@ -59,38 +64,53 @@
           Nocturne Grand Cinema
         </h1>
         <p data-sf="m:0 text:sm text:muted max-w:xl leading:relaxed">
-          Emerald velvet &amp; double-bordered gilt Art Deco playbill — select a repertory feature,
-          pick orchestra seats, and issue a native <code>&lt;dialog&gt;</code> vintage ticket stub.
+          Emerald velvet &amp; double-bordered gilt Art Deco playbill — choose tonight&apos;s feature,
+          reserve Orchestra or Gold Loge seating, and issue an embossed admission ticket stub.
         </p>
         <div id="noc-films" data-sf="row wrap middle gap:2 pt:2" role="group" aria-label="Select evening feature"></div>
+        <div id="noc-bulbs-bottom" data-sf="marquee-bulbs" aria-hidden="true"></div>
       </section>
 
-      <!-- Auditorium Seat Selector + Live Gilt Ticket Stub -->
+      <!-- Auditorium Seat Selector + Feature Playbill & Live Gilt Ticket Stub -->
       <section data-sf="grid cols:1 @lg:cols:12 gap:6 items:start">
         <div data-sf="deco-frame | @lg:span:7">
-          <div data-sf="row wrap between center gap:2 pb:3 border-b">
+          <div data-sf="row wrap between center gap:3 pb:3 border-b">
             <div data-sf="col gap:0.5">
-              <span data-sf="text:xs mono uppercase text:primary">ORCHESTRA PAVILION</span>
+              <span id="noc-film-meta" data-sf="text:xs mono uppercase text:primary">ORCHESTRA PAVILION · 153 MIN</span>
               <h2 id="noc-film-title" data-sf="deco-title | m:0 text:2xl">Metropolis (1927 · Live Score)</h2>
             </div>
             <span id="noc-format-badge" data-sf="ui-badge primary | mono">35MM NITRATE</span>
           </div>
 
-          <!-- Curved Art Deco Screen Arc -->
+          <!-- Bespoke Art Deco Feature Poster Strip -->
+          <div data-sf="row wrap center gap:4 p:3.5 bg:surface-2 border">
+            <div id="noc-poster-svg" data-sf="shrink:0" style="width:92px;height:112px;"></div>
+            <div data-sf="col gap:1.5 grow min-w:0">
+              <span id="noc-poster-kicker" data-sf="text:xs mono uppercase text:primary font:bold">TONIGHT&apos;S ACCOMPANIMENT</span>
+              <p id="noc-film-notes" data-sf="m:0 text:xs text:muted leading:relaxed"></p>
+              <div data-sf="row wrap gap:3 text:xs mono text:subtle pt:1">
+                <span data-sf="row center gap:1.5"><span data-sf="size:2.5 bg:surface border border:border-strong"></span>Available</span>
+                <span data-sf="row center gap:1.5"><span data-sf="size:2.5 bg:primary/25 border border:primary"></span>Gold Loge ($32)</span>
+                <span data-sf="row center gap:1.5"><span data-sf="size:2.5 bg:brand border border:primary"></span>Selected</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Curved Art Deco Silver Screen with Projector Beam -->
           <div data-sf="col center gap:1.5 py:2">
             <div
               data-sf="w:full h:2"
-              style="background:linear-gradient(90deg, transparent, var(--sf-color-primary), transparent);border-radius:999px;"
+              style="background:linear-gradient(90deg, transparent, var(--sf-color-primary), transparent);border-radius:999px;box-shadow:0 8px 24px color-mix(in oklab, var(--sf-color-primary) 35%, transparent);"
               aria-hidden="true"
             ></div>
-            <span data-sf="text:xs mono uppercase tracking:widest text:subtle">SILVER SCREEN &middot; STAGE FRONT</span>
+            <span data-sf="text:xs mono uppercase tracking:widest text:subtle">SILVER SCREEN &middot; PROSCENIUM STAGE</span>
           </div>
 
-          <div id="noc-seat-map" data-sf="grid cols:6 gap:2" role="group" aria-label="Select theater seats"></div>
+          <div id="noc-seat-map" data-sf="col gap:2.5" role="group" aria-label="Select theater seats"></div>
 
           <div data-sf="row wrap between center gap:3 pt:3 border-t text:xs mono text:muted">
-            <span>Click any available seat to reserve or release.</span>
-            <span>ROWS A–D &middot; ORCHESTRA $24 / LOGE $32</span>
+            <span>Rows A–C Orchestra ($24) &middot; Row D Gold Loge ($32)</span>
+            <span>CENTER VELVET AISLE</span>
           </div>
         </div>
 
@@ -100,20 +120,35 @@
             <h3 data-sf="deco-title | m:0 text:2xl">Admit Holder</h3>
           </div>
 
-          <div data-sf="col gap:2 text:xs mono">
-            <div data-sf="row between py:1 border-b">
-              <span data-sf="text:muted">FEATURE</span>
-              <strong id="noc-stub-film" data-sf="text:fg">METROPOLIS</strong>
+          <div data-sf="ticket-stub">
+            <div data-sf="row between center text:xs mono text:primary">
+              <span>NOCTURNE PALACE</span>
+              <span>NO. 1928-0412</span>
             </div>
-            <div data-sf="row between py:1 border-b">
-              <span data-sf="text:muted">SHOWTIME</span>
-              <strong id="noc-stub-time" data-sf="text:primary">20:30 · HALL I</strong>
+            <div data-sf="col gap:2 text:xs mono">
+              <div data-sf="row between py:1 border-b">
+                <span data-sf="text:muted">FEATURE</span>
+                <strong id="noc-stub-film" data-sf="text:fg">METROPOLIS</strong>
+              </div>
+              <div data-sf="row between py:1 border-b">
+                <span data-sf="text:muted">SHOWTIME</span>
+                <strong id="noc-stub-time" data-sf="text:primary">20:30 · HALL I</strong>
+              </div>
+              <div data-sf="row between py:1 border-b">
+                <span data-sf="text:muted">SELECTED SEATS</span>
+                <strong id="noc-stub-seats" data-sf="text:fg">B3, B4</strong>
+              </div>
             </div>
-            <div data-sf="row between py:1 border-b">
-              <span data-sf="text:muted">SELECTED SEATS</span>
-              <strong id="noc-stub-seats" data-sf="text:fg">B3, B4</strong>
-            </div>
-            <div data-sf="row between py:2">
+
+            <label data-sf="row between center gap:2 pt:1 text:xs mono pointer">
+              <span data-sf="row center gap:2">
+                <input id="noc-champagne" type="checkbox" data-sf="ui-checkbox" />
+                <span data-sf="text:fg">Intermission Champagne Pair</span>
+              </span>
+              <span data-sf="text:primary font:bold">+$18</span>
+            </label>
+
+            <div data-sf="@tear-line">
               <span data-sf="text:muted">TOTAL ADMISSION</span>
               <strong id="noc-stub-total" data-sf="deco-title | text:2xl text:primary tabular-nums">$48</strong>
             </div>
@@ -121,7 +156,7 @@
 
           <div data-sf="col gap:2.5">
             <button id="noc-issue-btn" type="button" data-sf="deco-btn sm emerald | w:full">
-              Issue Vintage Ticket Stub
+              Issue Embossed Ticket Stub
             </button>
             <div data-sf="row wrap between gap:2">
               <button id="noc-callout-source" type="button" data-sf="deco-btn xs crimson">Inspect nocturne.sf.css</button>
@@ -138,7 +173,7 @@
         <button id="noc-ticket-close" type="button" data-sf="deco-btn xs ghost" aria-label="Close ticket">Close</button>
       </div>
       <div data-sf="@body">
-        <p id="noc-ticket-body" data-sf="m:0 text:sm text:fg leading:relaxed"></p>
+        <div id="noc-ticket-body" data-sf="ticket-stub"></div>
       </div>
       <div data-sf="@footer">
         <button id="noc-ticket-ok" type="button" data-sf="deco-btn sm emerald">Enjoy the Feature</button>

@@ -49,20 +49,126 @@
   letter-spacing: -0.02em;
 }
 
-// Recessed Eurorack Aluminum Faceplate Module
+// Recessed Eurorack Aluminum Faceplate Module with corner screw bosses
 @template rack-module {
-  @apply col gap:4 p:5 radius:lg;
-  background-color: $color.surface;
+  @apply relative col gap:4 p:5 radius:lg;
+  background:
+    linear-gradient(180deg, ($color.fg | alpha(2.5%)), transparent 38%),
+    $color.surface;
   background-clip: padding-box;
   border: 1px solid $color.border-strong;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 6px 16px -10px rgba(0, 0, 0, 0.25);
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 8px 18px -12px rgba(0, 0, 0, 0.28);
 
   @slot screw-bar {
     @apply row between center pb:2.5 text:xs mono uppercase tracking:wider;
     border-bottom: 1px solid $color.border;
     color: $color.muted;
+  }
+}
+
+// Braun T3 / ET66 Perforated Circular Speaker Grille
+@template speaker-grille {
+  @apply relative circle shrink:0;
+  width: 68px;
+  height: 68px;
+  background-color: $color.surface-2;
+  background-image: radial-gradient(circle, ($color.fg | alpha(42%)) 1.35px, transparent 1.7px);
+  background-size: 7px 7px;
+  background-position: center;
+  border: 1px solid $color.border-strong;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+// Machined Aluminum Rotary Potentiometer driven by reactive @vars { $knob-deg }
+@template rotary-dial {
+  @vars {
+    $knob-deg: 0deg;
+  }
+
+  @apply relative circle middle shrink:0;
+  width: 48px;
+  height: 48px;
+  background: conic-gradient(from 135deg, $color.border-strong, $color.surface-3, $color.border-strong);
+  border: 1px solid $color.border-strong;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+
+  @slot cap {
+    @apply relative circle;
+    width: 36px;
+    height: 36px;
+    background: radial-gradient(circle at 35% 30%, $color.surface, $color.surface-2 75%);
+    border: 1px solid $color.border-strong;
+    transform: rotate($knob-deg);
+    transition: transform 90ms ease-out;
+  }
+
+  @slot notch {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 2.5px;
+    height: 11px;
+    border-radius: 2px;
+    background: $color.primary;
+  }
+}
+
+// Playable Braun Tactile Mini-Keyboard Key
+@template piano-key extends ui-focus {
+  @apply col justify:end center pb:2.5 pt:6 px:1.5 radius:md text:xs mono font:bold pointer select:none transition;
+  min-height: 76px;
+  background-color: $color.surface;
+  color: $color.muted;
+  border: 1px solid $color.border-strong;
+  box-shadow: 0 3px 0 $color.border-strong;
+
+  @state hover {
+    border-color: $color.primary;
+    color: $color.fg;
+  }
+
+  @state active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 $color.border-strong;
+    background-color: $color.primary | alpha(16%);
+    color: $color.primary;
+  }
+
+  @variant sharp {
+    background-color: #1f2228;
+    color: #c9cdd4;
+    border-color: #0e1013;
+    box-shadow: 0 3px 0 #0a0b0d;
+    min-height: 58px;
+
+    &:hover {
+      border-color: $color.primary;
+      color: #ffffff;
+    }
+
+    &:active {
+      transform: translateY(2px);
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.brand;
+      box-shadow: none;
+    }
+  }
+
+  @variant lit {
+    background-color: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+    transform: translateY(2px);
+    box-shadow: none;
+
+    &:active {
+      background-color: $color.brand | darken(8%);
+      color: $color.on-brand;
+    }
   }
 }
 
