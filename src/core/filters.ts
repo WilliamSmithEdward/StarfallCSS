@@ -347,7 +347,7 @@ export function buildFluidClamp(
   return `clamp(${minExpr}, ${preferred}, ${maxExpr})`;
 }
 
-const KNOWN_PIPE_FILTERS = [
+export const KNOWN_PIPE_FILTERS = [
   'alpha',
   'opacity',
   'lighten',

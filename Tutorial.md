@@ -739,18 +739,20 @@ npx starfall check
 npx starfall check --json
 npx starfall check --fix --json
 
-# 4. Inspect project templates (or one template + compiled CSS) in one command
+# 4. Inspect project templates, one template + CSS, or built-in compiler capabilities
 npx starfall schema --json
 npx starfall schema ui-card --json
 npx starfall schema --stdlib --json
+npx starfall schema --capabilities --json
 
 # 5. Inspect @layer tiers, same-scope property conflicts & compiled CSS for any data-sf string
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --css
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --json
 
-# 6. Migrate an existing Tailwind HTML/JSX/Vue/Svelte/Twig folder to piped data-sf attributes
+# 6. Migrate Tailwind markup to data-sf, or refactor a Tailwind class string into a @template
 npx starfall migrate src --json   # machine-readable dry run preview (includes unmapped classes)
 npx starfall migrate src --write  # rewrite files in place (preserves custom class hooks!)
+npx starfall migrate --template promo-card "flex flex-col gap-4 p-6 rounded-2xl" --json
 ```
 
 You can also run migrations, inspections, or typo repairs programmatically from `starfallcss`:

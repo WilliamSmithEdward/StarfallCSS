@@ -14,6 +14,7 @@ import {
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
+  inspectStarfallCapabilities,
   inspectStarfallSchema,
   inspectStarfallTemplate,
   validateStarfallAttribute,
@@ -1552,6 +1553,42 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(buildJson.out).toBe('out.css');
         expect(buildJson.emittedTemplates).toContain('billing-card');
         expect(buildJson.matchedUtilities).toContain('pad:8');
+
+        // Built-in compiler capabilities manifest (programmatic & CLI)
+        const caps = inspectStarfallCapabilities();
+        expect(caps.layers).toHaveLength(8);
+        expect(caps.pipes).toContain('elevation');
+        expect(caps.states).toContain('has-checked');
+        expect(caps.utilityKeys).toContain('pad');
+
+        expect(runCli(['schema', '--capabilities', '--json'], tmpDir)).toBe(0);
+        const capsJson = JSON.parse(logOutput.pop()!) as {
+          pipes: string[];
+          states: string[];
+          utilityKeys: string[];
+        };
+        expect(capsJson.pipes).toContain('fluid');
+        expect(capsJson.states).toContain('open');
+        expect(capsJson.utilityKeys).toContain('cols');
+
+        // CLI Tailwind-to-@template refactoring (`starfall migrate --template <name> "<classes>" --json`)
+        expect(
+          runCli(
+            ['migrate', '--template', 'promo-card', 'flex flex-col gap-4 p-6 rounded-2xl hover:-translate-y-1', '--json'],
+            tmpDir
+          )
+        ).toBe(0);
+        const tplMigrateJson = JSON.parse(logOutput.pop()!) as {
+          name: string;
+          templateCss: string;
+          usageHtml: string;
+          unmapped: string[];
+        };
+        expect(tplMigrateJson.name).toBe('promo-card');
+        expect(tplMigrateJson.templateCss).toContain('@template promo-card');
+        expect(tplMigrateJson.templateCss).toContain('@block layout');
+        expect(tplMigrateJson.usageHtml).toContain('data-sf="promo-card"');
+        expect(tplMigrateJson.unmapped).toEqual([]);
       } finally {
         logSpy.mockRestore();
       }

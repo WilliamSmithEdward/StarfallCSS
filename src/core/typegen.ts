@@ -1,8 +1,8 @@
 import { compileStarfall } from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
-import { splitTopLevel } from './filters.js';
+import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
-import { suggestClosest, tokenToCssVarName } from './theme.js';
+import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVarName } from './theme.js';
 import type {
   StarfallDiagnostic,
   StarfallDiagnosticCode,
@@ -10,7 +10,14 @@ import type {
   StarfallLayerTier,
   TemplateNode,
 } from './types.js';
-import { KNOWN_UTILITY_EXAMPLES, resolveUtilityToken, suggestUtilityFix } from './utilities.js';
+import {
+  DEFAULT_CONTAINERS,
+  KNOWN_UTILITY_EXAMPLES,
+  KNOWN_UTILITY_KEYS,
+  resolveUtilityToken,
+  STATE_PSEUDO_MAP,
+  suggestUtilityFix,
+} from './utilities.js';
 
 export interface TemplateSchemaEntry {
   name: string;
@@ -393,6 +400,32 @@ export function inspectStarfallTemplate(
     name: templateName,
     template: entry,
     css: compiled.css,
+  };
+}
+
+export interface StarfallCapabilities {
+  layers: StarfallLayerTier[];
+  breakpoints: Record<string, string>;
+  containers: Record<string, string>;
+  states: string[];
+  pipes: string[];
+  utilityKeys: string[];
+  standaloneUtilities: string[];
+}
+
+/**
+ * Returns the complete built-in vocabulary of the installed StarfallCSS compiler
+ * (cascade layers, breakpoints, container queries, states, pipe filters, and utilities).
+ */
+export function inspectStarfallCapabilities(): StarfallCapabilities {
+  return {
+    layers: ['reset', 'tokens', 'templates', 'slots', 'variants', 'utilities', 'states', 'overrides'],
+    breakpoints: { ...DEFAULT_BREAKPOINTS },
+    containers: { ...DEFAULT_CONTAINERS },
+    states: Object.keys(STATE_PSEUDO_MAP),
+    pipes: [...KNOWN_PIPE_FILTERS],
+    utilityKeys: [...KNOWN_UTILITY_KEYS],
+    standaloneUtilities: KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':')),
   };
 }
 
