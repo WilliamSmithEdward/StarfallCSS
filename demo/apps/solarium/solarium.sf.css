@@ -109,8 +109,11 @@
   @apply relative z:10 row wrap between center gap:4 w:full max-w:72rem mx:auto px:5 @md:px:7 py:4 radius:2xl;
   margin-top: -3.25rem;
   background: $color.surface;
-  border: 1px solid $color.border-strong;
-  box-shadow: 0 24px 52px -24px ($color.fg | alpha(24%));
+  background-clip: padding-box;
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px $color.border-strong,
+    0 24px 52px -24px ($color.fg | alpha(24%));
 }
 
 @template horizon-pill extends ui-focus {
@@ -230,12 +233,15 @@
   }
 }
 
-// Wide Luxury Suite Editorial Spread Card
+// Wide Luxury Suite Editorial Spread Card (GPU-antialiased inset hairline avoids WebKit curved-border aliasing)
 @template suite-spread extends ui-focus {
   @apply grid cols:1 @md:cols:12 overflow:hidden radius:2xl pointer transition;
   background: $color.surface;
-  border: 1px solid $color.border;
-  box-shadow: 0 14px 36px -22px ($color.fg | alpha(20%));
+  background-clip: padding-box;
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px $color.border,
+    0 14px 36px -22px ($color.fg | alpha(20%));
 
   @slot vista {
     @apply relative middle overflow:hidden p:6 @md:span:5;
@@ -252,17 +258,21 @@
   }
 
   @state hover {
-    transform: translateY(-3px);
-    border-color: $color.primary | alpha(55%);
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 0 0 1px ($color.primary | alpha(55%)),
+      0 18px 40px -22px ($color.fg | alpha(26%));
   }
 
   @state pressed {
-    border-color: $color.primary;
-    box-shadow: 0 0 0 2px ($color.primary | alpha(30%)), 0 20px 44px -22px ($color.primary | alpha(35%));
+    box-shadow:
+      inset 0 0 0 1.5px $color.primary,
+      0 0 0 2px ($color.primary | alpha(24%)),
+      0 20px 44px -22px ($color.primary | alpha(32%));
   }
 }
 
-// Equal-height Thermal Spa Ritual Grid & Selectable Card
+// Equal-height Thermal Spa Ritual Grid & Selectable Card (smooth GPU-antialiased rounded edges)
 @template ritual-grid {
   @apply grid cols:1 @sm:cols:2 gap:4;
   grid-auto-rows: 1fr;
@@ -270,8 +280,12 @@
 
 @template ritual-tile extends ui-focus {
   @apply col gap:2.5 p:5 radius:2xl h:full pointer transition;
-  background: $color.surface;
-  border: 1px solid $color.border;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px $color.border,
+    0 4px 16px -12px ($color.fg | alpha(18%));
   text-align: left;
 
   & > span:last-child {
@@ -280,14 +294,29 @@
   }
 
   @state hover {
-    border-color: $color.accent | alpha(60%);
     transform: translateY(-2px);
+    box-shadow:
+      inset 0 0 0 1px ($color.accent | alpha(62%)),
+      0 12px 26px -16px ($color.fg | alpha(22%));
   }
 
   @state pressed {
-    background: $color.accent | alpha(10%);
-    border-color: $color.accent;
+    background-color: $color.accent | alpha(10%);
+    box-shadow:
+      inset 0 0 0 1.5px $color.accent,
+      0 10px 24px -16px ($color.accent | alpha(26%));
   }
+}
+
+// Reservation Folio Summary Card (matching smooth anti-aliased edge treatment)
+@template sol-folio-card {
+  @apply col gap:5 p:6 radius:2xl;
+  background: $color.surface;
+  background-clip: padding-box;
+  border: none;
+  box-shadow:
+    inset 0 0 0 1px $color.border,
+    0 12px 32px -20px ($color.fg | alpha(20%));
 }
 
 @template sol-code-window {

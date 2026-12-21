@@ -118,6 +118,7 @@ export const STARFALL_UI_STDLIB = `
 
   @block surface {
     background: $color.surface;
+    background-clip: padding-box;
     border: 1px solid $color.border;
     border-radius: $radius(radius);
     box-shadow: $shadow.sm;

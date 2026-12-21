@@ -474,7 +474,7 @@ export function mountCheatSheet(
         </div>
       </div>
 
-      <div id="cs-list" data-sf="grid cols:1 @md:cols:2 gap:3"></div>
+      <div id="cs-list" data-sf="grid cols:1 @md:cols:2 gap:3 | [grid-auto-rows:1fr]"></div>
     </div>
   `;
 
@@ -528,7 +528,7 @@ export function mountCheatSheet(
         <button
           type="button"
           data-cs-idx="${idx}"
-          data-sf="glass-panel | !p:4 gap:1.5 align:left cursor:pointer hover:border:primary/50"
+          data-sf="glass-panel ui-focus | !p:4 gap:1.5 h:full justify:start align:left cursor:pointer hover:border:primary/50"
           title="Click to copy syntax"
         >
           <div data-sf="row wrap between center gap:2 w:full min-w:0">

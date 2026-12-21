@@ -2,7 +2,7 @@ import { escapeHtml } from './highlight.js';
 
 export interface PaletteCommand {
   id: string;
-  group: 'Navigate' | 'Theme & Tools' | 'Copy Syntax';
+  group: 'Navigate' | 'Live Sub-Apps' | 'Theme & Tools' | 'Copy Syntax';
   title: string;
   subtitle: string;
   badge: string;
@@ -119,7 +119,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
             <span data-sf="text:xs semibold text:fg truncate">${escapeHtml(cmd.title)}</span>
             <span data-sf="text:xs text:muted mono truncate">${escapeHtml(cmd.subtitle)}</span>
           </div>
-          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : 'primary'} | shrink:0 !px:2.5 !py:0.5">
+          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : cmd.group === 'Live Sub-Apps' ? 'success' : 'primary'} | shrink:0 !px:2.5 !py:0.5">
             ${escapeHtml(cmd.badge)}
           </span>
         </button>

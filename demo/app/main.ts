@@ -538,16 +538,17 @@ function bootstrap(): void {
   xrayHud.innerHTML = `
     <header>
       <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:#38d9f0">X-Ray @layer Inspector</span>
-      <span data-sf="mono text:xs text:#93a5c2">Hover any element (ESC to exit)</span>
+      <button id="sf-xray-close" type="button" data-sf="btn xs ghost | !px:2 !py:0.5 mono text:#cbd5e1">ESC &times;</button>
     </header>
     <div id="sf-xray-body" data-sf="col gap:2 p:3.5 text:xs">
-      <span data-sf="text:#93a5c2">Move your cursor over any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
+      <span data-sf="text:#93a5c2">Hover or focus any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
     </div>
   `;
   document.body.appendChild(xrayHud);
 
   const xrayTagEl = xrayHud.querySelector<HTMLElement>('#sf-xray-tag')!;
   const xrayBodyEl = xrayHud.querySelector<HTMLElement>('#sf-xray-body')!;
+  const xrayCloseBtn = xrayHud.querySelector<HTMLButtonElement>('#sf-xray-close')!;
 
   let lastXrayTarget: Element | null = null;
   let lastXrayAttr = '';
@@ -566,10 +567,13 @@ function bootstrap(): void {
     }
   };
   xrayBtn?.addEventListener('click', flipXray);
+  xrayCloseBtn.addEventListener('click', () => {
+    if (htmlEl.getAttribute('data-xray') === 'on') flipXray();
+  });
 
-  document.addEventListener('mouseover', (e) => {
+  const inspectXrayTarget = (rawTarget: Element | null) => {
     if (htmlEl.getAttribute('data-xray') !== 'on') return;
-    const target = (e.target as Element | null)?.closest?.('[data-sf]');
+    const target = rawTarget?.closest?.('[data-sf]');
     if (!target || target === xrayHud || xrayHud.contains(target)) return;
     const rawAttr = target.getAttribute('data-sf') ?? '';
     if (target === lastXrayTarget && rawAttr === lastXrayAttr) return;
@@ -580,6 +584,7 @@ function bootstrap(): void {
 
     const groupedByLayer = new Map<string, string[]>();
     for (const item of explained) {
+      if (item.layer === 'marker') continue;
       const list = groupedByLayer.get(item.layer) ?? [];
       list.push(item.token);
       groupedByLayer.set(item.layer, list);
@@ -601,7 +606,10 @@ function bootstrap(): void {
       <div data-sf="col gap:1">${layerRows}</div>
       <span data-sf="text:xs text:#93a5c2">Click element to copy recipe</span>
     `;
-  });
+  };
+
+  document.addEventListener('mouseover', (e) => inspectXrayTarget(e.target as Element | null));
+  document.addEventListener('focusin', (e) => inspectXrayTarget(e.target as Element | null));
 
   document.addEventListener(
     'click',
@@ -690,6 +698,64 @@ function bootstrap(): void {
       title: 'Launch ORBITAL — Mission Control Avionics HUD',
       subtitle: './apps/orbital/index.html (chamfered cockpit bays + RCS burn lockout)',
       badge: 'App',
+      run: () => {
+        window.location.href = './apps/orbital/index.html';
+      },
+    },
+    {
+      id: 'nav-showcase',
+      group: 'Navigate',
+      title: 'Jump to 5-App Design System Showcase Gallery',
+      subtitle: '#showcase (KISSA, VERDANT, MONOLITH, SOLARIUM, ORBITAL)',
+      badge: 'Showcase',
+      run: () => jumpTo('#showcase'),
+    },
+    {
+      id: 'app-kissa',
+      group: 'Live Sub-Apps',
+      title: 'Open KISSA — Kyoto Print Vinyl & Listening Room',
+      subtitle: 'apps/kissa/index.html (washi paper, spring VU deck, obi sleeves)',
+      badge: 'App 01',
+      run: () => {
+        window.location.href = './apps/kissa/index.html';
+      },
+    },
+    {
+      id: 'app-verdant',
+      group: 'Live Sub-Apps',
+      title: 'Open VERDANT — Botanical Conservatory Studio',
+      subtitle: 'apps/verdant/index.html (sidebar rail, Roman-arch domes, skylight @vars)',
+      badge: 'App 02',
+      run: () => {
+        window.location.href = './apps/verdant/index.html';
+      },
+    },
+    {
+      id: 'app-monolith',
+      group: 'Live Sub-Apps',
+      title: 'Open MONOLITH — Swiss Brutalist Architectural Archive',
+      subtitle: 'apps/monolith/index.html (0px corners, CAD crosshair, cyanotype blueprint)',
+      badge: 'App 03',
+      run: () => {
+        window.location.href = './apps/monolith/index.html';
+      },
+    },
+    {
+      id: 'app-solarium',
+      group: 'Live Sub-Apps',
+      title: 'Open SOLARIUM — Aegean Limestone Resort & Thermal Spa',
+      subtitle: 'apps/solarium/index.html (horizon sun arc, stay calculator, native dialog)',
+      badge: 'App 04',
+      run: () => {
+        window.location.href = './apps/solarium/index.html';
+      },
+    },
+    {
+      id: 'app-orbital',
+      group: 'Live Sub-Apps',
+      title: 'Open ORBITAL — Deep-Space Mission Control HUD',
+      subtitle: 'apps/orbital/index.html (radar sweep, spring attitude, @state busy lockouts)',
+      badge: 'App 05',
       run: () => {
         window.location.href = './apps/orbital/index.html';
       },
