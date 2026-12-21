@@ -8,6 +8,8 @@ import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
   analyzeStarfallAttribute,
+  auditThemeContrast,
+  evaluateContrastPair,
   findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
@@ -17,12 +19,7 @@ import {
   validateStarfallAttribute,
   type StarfallAttributeConflict,
 } from '../core/typegen.js';
-import {
-  deriveAccessibleBrandTokens,
-  ensureWcagContrast,
-  parseHexRgb,
-  wcagContrastRatio,
-} from '../helper/sf.js';
+import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
 import {
   formatDiagnostic,
   IGNORED_DIRS,
@@ -63,7 +60,7 @@ function printHelp(): void {
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
-      '  starfall contrast <fg> <bg> [--json] | --brand <hex> [--json] Check WCAG 2.1 contrast or derive brand tokens',
+      '  starfall contrast <fg> <bg> | --brand <hex> | --theme [--json] Check WCAG 2.1 contrast or audit @theme tokens',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
@@ -636,8 +633,25 @@ function runBuildCommand(flags: ParsedCliFlags): number {
   return 0;
 }
 
-function runContrastCommand(flagArgs: string[]): number {
+function runContrastCommand(flagArgs: string[], rootDir: string): number {
   const jsonOutput = flagArgs.includes('--json');
+
+  if (flagArgs.includes('--theme')) {
+    const flags = parseFlags(flagArgs, rootDir);
+    const { source } = loadStarfallTemplates(rootDir, flags.templates);
+    const audit = auditThemeContrast(source);
+    if (jsonOutput) {
+      console.log(JSON.stringify(audit, null, 2));
+    } else {
+      for (const c of audit.checks) {
+        console.log(
+          `[${c.mode}] ${c.pair} (${c.fg} on ${c.bg}): ${c.ratio}:1 (${c.aaNormal ? 'PASS' : 'FAIL'})${c.suggestedFg ? ` -> suggested fg: ${c.suggestedFg}` : ''}`
+        );
+      }
+    }
+    return audit.ok ? 0 : 1;
+  }
+
   const brandIdx = flagArgs.indexOf('--brand');
   if (brandIdx !== -1) {
     const seed = flagArgs[brandIdx + 1] ?? '';
@@ -669,34 +683,22 @@ function runContrastCommand(flagArgs: string[]): number {
 
   const positional = flagArgs.filter((a) => !a.startsWith('-'));
   const [fg = '', bg = ''] = positional;
-  const fgRgb = parseHexRgb(fg);
-  const bgRgb = parseHexRgb(bg);
-  if (!fgRgb || !bgRgb) {
-    console.error('Usage: starfall contrast <#fgHex> <#bgHex> [--json] | --brand <#hex> [--json]');
+  const evaluated = evaluateContrastPair(fg, bg);
+  if (!evaluated) {
+    console.error(
+      'Usage: starfall contrast <#fgHex> <#bgHex> [--json] | --brand <#hex> [--json] | --theme [--json]'
+    );
     return 1;
   }
 
-  const ratio = Math.round(wcagContrastRatio(fgRgb, bgRgb) * 100) / 100;
-  const aaNormal = ratio >= 4.5;
-  const aaLarge = ratio >= 3.0;
-  const aaaNormal = ratio >= 7.0;
-  const isDarkBg = bgRgb[0] * 0.2126 + bgRgb[1] * 0.7152 + bgRgb[2] * 0.0722 < 128;
-  const suggestedFg = aaNormal ? undefined : ensureWcagContrast(fgRgb, bgRgb, 4.7, isDarkBg);
-
   if (jsonOutput) {
-    console.log(
-      JSON.stringify(
-        { fg, bg, ratio, aaNormal, aaLarge, aaaNormal, ...(suggestedFg ? { suggestedFg } : {}) },
-        null,
-        2
-      )
-    );
+    console.log(JSON.stringify(evaluated, null, 2));
   } else {
     console.log(
-      `${fg} on ${bg}: ${ratio}:1 (AA normal: ${aaNormal ? 'PASS' : 'FAIL'}, AA large: ${aaLarge ? 'PASS' : 'FAIL'}, AAA: ${aaaNormal ? 'PASS' : 'FAIL'})${suggestedFg ? ` -> suggested fg: ${suggestedFg}` : ''}`
+      `${evaluated.fg} on ${evaluated.bg}: ${evaluated.ratio}:1 (AA normal: ${evaluated.aaNormal ? 'PASS' : 'FAIL'}, AA large: ${evaluated.aaLarge ? 'PASS' : 'FAIL'}, AAA: ${evaluated.aaaNormal ? 'PASS' : 'FAIL'})${evaluated.suggestedFg ? ` -> suggested fg: ${evaluated.suggestedFg}` : ''}`
     );
   }
-  return aaNormal ? 0 : 1;
+  return evaluated.aaNormal ? 0 : 1;
 }
 
 export function runCli(
@@ -721,7 +723,7 @@ export function runCli(
     case 'migrate':
       return runMigrateCommand(flagArgs, rootDir);
     case 'contrast':
-      return runContrastCommand(flagArgs);
+      return runContrastCommand(flagArgs, rootDir);
     case 'check':
       return runCheckCommand(parseFlags(flagArgs, rootDir));
     case 'build':

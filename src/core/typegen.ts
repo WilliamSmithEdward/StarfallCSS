@@ -1,8 +1,9 @@
-import { compileStarfall } from './compiler.js';
+import { compileStarfall, resolveThemePalettes } from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
 import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVarName } from './theme.js';
+import { ensureWcagContrast, parseHexRgb, wcagContrastRatio } from '../helper/sf.js';
 import type {
   StarfallDiagnostic,
   StarfallDiagnosticCode,
@@ -426,6 +427,85 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
     pipes: [...KNOWN_PIPE_FILTERS],
     utilityKeys: [...KNOWN_UTILITY_KEYS],
     standaloneUtilities: KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':')),
+  };
+}
+
+export interface StarfallContrastPairResult {
+  fg: string;
+  bg: string;
+  ratio: number;
+  aaNormal: boolean;
+  aaLarge: boolean;
+  aaaNormal: boolean;
+  suggestedFg?: string;
+}
+
+/**
+ * Evaluates WCAG 2.1 contrast ratio between two hex colors and suggests an AA-compliant
+ * foreground adjustment when `aaNormal` (`>= 4.5:1`) fails.
+ */
+export function evaluateContrastPair(fg: string, bg: string): StarfallContrastPairResult | null {
+  const fgRgb = parseHexRgb(fg);
+  const bgRgb = parseHexRgb(bg);
+  if (!fgRgb || !bgRgb) return null;
+
+  const ratio = Math.round(wcagContrastRatio(fgRgb, bgRgb) * 100) / 100;
+  const aaNormal = ratio >= 4.5;
+  const aaLarge = ratio >= 3.0;
+  const aaaNormal = ratio >= 7.0;
+  const isDarkBg = bgRgb[0] * 0.2126 + bgRgb[1] * 0.7152 + bgRgb[2] * 0.0722 < 128;
+  const suggestedFg = aaNormal ? undefined : ensureWcagContrast(fgRgb, bgRgb, 4.7, isDarkBg);
+
+  return { fg, bg, ratio, aaNormal, aaLarge, aaaNormal, ...(suggestedFg ? { suggestedFg } : {}) };
+}
+
+export interface StarfallThemeContrastCheck extends StarfallContrastPairResult {
+  mode: 'light' | 'dark';
+  pair: string;
+}
+
+export interface StarfallThemeContrastAudit {
+  ok: boolean;
+  checks: StarfallThemeContrastCheck[];
+}
+
+const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
+  ['fg on bg', 'color.fg', 'color.bg'],
+  ['fg on surface', 'color.fg', 'color.surface'],
+  ['muted on surface', 'color.muted', 'color.surface'],
+  ['primary on surface-2', 'color.primary', 'color.surface-2'],
+  ['accent on surface-2', 'color.accent', 'color.surface-2'],
+  ['on-brand on brand', 'color.on-brand', 'color.brand'],
+];
+
+/**
+ * Audits resolved Light & Dark `@theme` palettes against WCAG 2.1 AA (`>= 4.5:1`)
+ * across all core foreground/background semantic pairs.
+ */
+export function auditThemeContrast(
+  starfallSource: string | string[] = '',
+  options: { imports?: StarfallImportResolver } = {}
+): StarfallThemeContrastAudit {
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  const palettes = resolveThemePalettes(ast);
+  const checks: StarfallThemeContrastCheck[] = [];
+
+  for (const mode of ['light', 'dark'] as const) {
+    const pal = palettes[mode];
+    for (const [label, fgKey, bgKey] of THEME_AUDIT_PAIRS) {
+      const fg = pal[fgKey];
+      const bg = pal[bgKey];
+      if (!fg || !bg) continue;
+      const evaluated = evaluateContrastPair(fg, bg);
+      if (evaluated) {
+        checks.push({ mode, pair: label, ...evaluated });
+      }
+    }
+  }
+
+  return {
+    ok: checks.every((c) => c.aaNormal),
+    checks,
   };
 }
 

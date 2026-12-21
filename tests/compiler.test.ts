@@ -11,6 +11,7 @@ import {
 import { extractTokensFromContent } from '../src/core/extractor.js';
 import {
   analyzeStarfallAttribute,
+  auditThemeContrast,
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
@@ -1644,6 +1645,36 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(brandJson.seed).toBe('#10b981');
         expect(brandJson.light.onBrand).toBe('#f8fafc');
         expect(brandJson.dark.primary).toMatch(/^#[0-9a-f]{6}$/i);
+
+        // `starfall contrast --theme --json` audits resolved Light & Dark @theme palettes
+        const defaultAudit = auditThemeContrast(sf);
+        expect(defaultAudit.ok).toBe(true);
+        expect(defaultAudit.checks).toHaveLength(12);
+
+        expect(runCli(['contrast', '--theme', '--json'], tmpDir)).toBe(0);
+        const themePassJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          checks: Array<{ mode: string; pair: string; aaNormal: boolean }>;
+        };
+        expect(themePassJson.ok).toBe(true);
+        expect(themePassJson.checks).toHaveLength(12);
+
+        fs.writeFileSync(
+          path.join(tmpDir, 'bad-theme.sf.css'),
+          `@theme dark { $color.muted: #222b44; }\n`,
+          'utf8'
+        );
+        expect(runCli(['contrast', '--theme', '-t', 'bad-theme.sf.css', '--json'], tmpDir)).toBe(1);
+        const themeFailJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          checks: Array<{ mode: string; pair: string; aaNormal: boolean; suggestedFg?: string }>;
+        };
+        expect(themeFailJson.ok).toBe(false);
+        const failedCheck = themeFailJson.checks.find(
+          (c) => c.mode === 'dark' && c.pair === 'muted on surface'
+        );
+        expect(failedCheck?.aaNormal).toBe(false);
+        expect(failedCheck?.suggestedFg).toMatch(/^#[0-9a-f]{6}$/i);
       } finally {
         logSpy.mockRestore();
       }

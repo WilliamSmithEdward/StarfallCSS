@@ -27,6 +27,8 @@ export { getAstLocation, parseStarfall, stripComments, type AstLocation } from '
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   analyzeStarfallAttribute,
+  auditThemeContrast,
+  evaluateContrastPair,
   explainStarfall,
   findAttributeConflicts,
   fixStarfallAttribute,
@@ -38,10 +40,13 @@ export {
   type StarfallAttributeAnalysis,
   type StarfallAttributeConflict,
   type StarfallCapabilities,
+  type StarfallContrastPairResult,
   type StarfallExplainedToken,
   type StarfallFixResult,
   type StarfallProjectSchema,
   type StarfallTemplateInspection,
+  type StarfallThemeContrastAudit,
+  type StarfallThemeContrastCheck,
   type StarfallTypegenOptions,
   type StarfallTypegenResult,
   type TemplateSchemaEntry,
