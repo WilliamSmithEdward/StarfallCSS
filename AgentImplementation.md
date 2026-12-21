@@ -760,6 +760,7 @@ Before editing templates or markup in an existing repository, inspect the projec
 npx starfall schema --json                 # project templates, variants, slots, params, macros & theme tokens
 npx starfall schema billing-card --json    # inspect one template's resolved schema + compiled CSS
 npx starfall schema --stdlib --json        # include built-in starfall:ui stdlib templates
+npx starfall schema --capabilities --json  # list all built-in layers, breakpoints, states, pipes & utility keys
 ```
 
 Before completing any task that modifies `.sf.css` templates or `data-sf` markup, run:

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
-import { convertTailwindMarkup } from '../core/converter.js';
+import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import { extractCheckableSpans } from '../core/extractor.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
@@ -10,6 +10,7 @@ import {
   findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
+  inspectStarfallCapabilities,
   inspectStarfallSchema,
   inspectStarfallTemplate,
   validateStarfallAttribute,
@@ -53,8 +54,8 @@ function printHelp(): void {
       '  starfall build [--watch] [--json]    Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts & compiled CSS',
-      '  starfall schema [name] [--json] [--stdlib] Inspect project templates (or one template + CSS)',
-      '  starfall migrate [path] [--write] [--json] Convert Tailwind class/className markup to data-sf',
+      '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
+      '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
@@ -66,6 +67,8 @@ function printHelp(): void {
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
       '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
+      '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
+      '      --template <name>    Refactor a Tailwind class string into a Twig-style `@template` (`starfall migrate`)',
       '      --css                Print compiled CSS output in `starfall explain`',
       '  -h, --help               Display this help message',
     ].join('\n')
@@ -199,8 +202,23 @@ export function runCli(
   }
 
   if (subcommand === 'schema') {
+    const wantsCapabilities = flagArgs.includes('--capabilities');
     const targetName = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
     const schemaFlags = parseFlags(flagArgs.slice(targetName ? 1 : 0), rootDir);
+    if (wantsCapabilities && !targetName) {
+      const caps = inspectStarfallCapabilities();
+      if (schemaFlags.json) {
+        console.log(JSON.stringify(caps, null, 2));
+      } else {
+        console.log(`Layers: ${caps.layers.join(' -> ')}`);
+        console.log(`Breakpoints: ${Object.keys(caps.breakpoints).map((b) => `@${b}`).join(', ')}`);
+        console.log(`Containers: ${Object.keys(caps.containers).map((c) => `@${c}`).join(', ')}`);
+        console.log(`States (${caps.states.length}): ${caps.states.join(', ')}`);
+        console.log(`Pipe filters (${caps.pipes.length}): ${caps.pipes.join(', ')}`);
+        console.log(`Utility keys (${caps.utilityKeys.length}): ${caps.utilityKeys.join(', ')}`);
+      }
+      return 0;
+    }
     const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
     if (targetName) {
       const inspected = inspectStarfallTemplate(targetName, source, {
@@ -263,6 +281,38 @@ export function runCli(
   if (subcommand === 'migrate') {
     const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
     const jsonOutput = flagArgs.includes('--json');
+    const tplFlagIdx = flagArgs.indexOf('--template');
+    if (tplFlagIdx !== -1) {
+      const tplName = flagArgs[tplFlagIdx + 1] ?? '';
+      const rawClasses = flagArgs
+        .filter((_, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1)
+        .filter((a) => !a.startsWith('-'))
+        .join(' ')
+        .trim();
+      if (!tplName || !rawClasses) {
+        console.error('Usage: starfall migrate --template <name> "<tailwind-classes>" [--json]');
+        return 1;
+      }
+      const refactored = tailwindToTemplate(tplName, rawClasses);
+      if (jsonOutput) {
+        console.log(
+          JSON.stringify(
+            {
+              name: tplName,
+              templateCss: refactored.templateCss,
+              usageHtml: refactored.usageHtml,
+              unmapped: refactored.conversion.unmapped,
+            },
+            null,
+            2
+          )
+        );
+      } else {
+        console.log(refactored.templateCss);
+        console.log(`\n// Usage:\n// ${refactored.usageHtml}`);
+      }
+      return 0;
+    }
     const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
     const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
     let touchedFiles = 0;

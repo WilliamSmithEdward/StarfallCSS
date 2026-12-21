@@ -344,7 +344,7 @@ function spliceParentStatements(
 ): RuleStatement[] {
   const hasParent = childStatements.some((s) => s.kind === 'parent');
   if (!hasParent) {
-    return childStatements.filter((s) => s.kind !== 'parent');
+    return [...childStatements];
   }
 
   const merged: RuleStatement[] = [];
