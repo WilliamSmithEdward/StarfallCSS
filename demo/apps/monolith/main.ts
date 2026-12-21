@@ -194,6 +194,8 @@ function bootstrapMonolith(): void {
   const statusEl = document.getElementById('mn-status')!;
   const gridBtn = document.getElementById('mn-toggle-grid') as HTMLButtonElement;
   const sectionBtn = document.getElementById('mn-toggle-section') as HTMLButtonElement;
+  const cyanoBtn = document.getElementById('mn-toggle-cyano') as HTMLButtonElement;
+  const cadCoordsEl = document.getElementById('mn-cad-coords')!;
   const filtersEl = document.getElementById('mn-filters')!;
   const tableBodyEl = document.getElementById('mn-table-body')!;
 
@@ -220,6 +222,7 @@ function bootstrapMonolith(): void {
   let activeDecade: 'ALL' | Landmark['decade'] = 'ALL';
   let showGrid = true;
   let showSection = false;
+  let showCyano = false;
 
   const renderPlate = (): void => {
     const item = LANDMARKS.find((l) => l.code === activeCode) ?? LANDMARKS[0];
@@ -303,6 +306,44 @@ function bootstrapMonolith(): void {
     sectionBtn.setAttribute('aria-pressed', String(showSection));
     sectionBtn.textContent = showSection ? 'SECTION: ON' : 'SECTION CUT';
     sf.set(stageEl, { 'show-section': showSection });
+  });
+
+  cyanoBtn.addEventListener('click', () => {
+    showCyano = !showCyano;
+    cyanoBtn.setAttribute('aria-pressed', String(showCyano));
+    cyanoBtn.textContent = showCyano ? 'CYANOTYPE: ON' : 'CYANOTYPE';
+    sf.set(stageEl, { cyanotype: showCyano });
+  });
+
+  // 120fps CAD drafting crosshair synced to pointer position inside elevation stage
+  let cadRaf = 0;
+  let pendingX = 0;
+  let pendingY = 0;
+  stageEl.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = stageEl.getBoundingClientRect();
+    pendingX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    pendingY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    if (cadRaf) return;
+    cadRaf = window.requestAnimationFrame(() => {
+      cadRaf = 0;
+      stageEl.style.setProperty('--sf-cx', `${pendingX.toFixed(1)}px`);
+      stageEl.style.setProperty('--sf-cy', `${pendingY.toFixed(1)}px`);
+      const mmX = String(Math.round(pendingX * 14)).padStart(4, '0');
+      const mmY = String(Math.round(pendingY * 14)).padStart(4, '0');
+      cadCoordsEl.textContent = `X ${mmX} MM · Y ${mmY} MM`;
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
+    if (e.key === 'ArrowRight') stepPlate(1);
+    else if (e.key === 'ArrowLeft') stepPlate(-1);
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (cadRaf) window.cancelAnimationFrame(cadRaf);
   });
 
   filtersEl.addEventListener('click', (e) => {

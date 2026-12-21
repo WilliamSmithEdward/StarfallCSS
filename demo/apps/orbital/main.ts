@@ -76,8 +76,10 @@ function radarSvg(p: MissionProfile): string {
       <line x1="160" y1="16" x2="160" y2="224" stroke="var(--sf-color-border)" stroke-width="1"/>
       <ellipse cx="160" cy="120" rx="${p.rx}" ry="${p.ry}" transform="rotate(${p.angle} 160 120)" stroke="var(--sf-color-primary)" stroke-width="2"/>
       <circle cx="160" cy="120" r="18" fill="color-mix(in oklab, var(--sf-color-accent) 26%, transparent)" stroke="var(--sf-color-accent)" stroke-width="1.5"/>
-      <circle cx="${p.nodeX}" cy="${p.nodeY}" r="6" fill="var(--sf-color-secondary)"/>
-      <circle cx="${p.nodeX}" cy="${p.nodeY}" r="12" stroke="var(--sf-color-secondary)" stroke-width="1" stroke-opacity="0.5"/>
+      <g id="orb-craft-blip" transform="translate(${p.nodeX} ${p.nodeY})">
+        <circle cx="0" cy="0" r="5.5" fill="var(--sf-color-secondary)"/>
+        <circle cx="0" cy="0" r="12" stroke="var(--sf-color-secondary)" stroke-width="1" stroke-opacity="0.55"/>
+      </g>
     </svg>
   `;
 }
@@ -110,6 +112,16 @@ function bootstrapOrbital(): void {
   const modeAbortBtn = document.getElementById('orb-mode-abort') as HTMLButtonElement;
   const subsystemsEl = document.getElementById('orb-subsystems')!;
   const logEl = document.getElementById('orb-log')!;
+  const velLiveEl = document.getElementById('orb-vel-live')!;
+  const oscCanvas = document.getElementById('orb-oscilloscope') as HTMLCanvasElement | null;
+  const oscCtx = oscCanvas?.getContext('2d') ?? null;
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gyroSpring = sf.spring(
+    radarEl,
+    { $pitch: 0, $roll: 0 },
+    { stiffness: 130, damping: 16, units: { $pitch: 'deg', $roll: 'deg' } }
+  );
 
   mountSubAppChrome({
     rawCss: orbitalSfRaw,
@@ -131,6 +143,9 @@ function bootstrapOrbital(): void {
   });
 
   let activeProfileId = PROFILES[0].id;
+  let alertMode: 'nominal' | 'caution' | 'abort' = 'nominal';
+  let isBurning = false;
+  let orbitPhase = 0.6;
   let fuel = 84;
   let rcs = 92;
   let thermalK = 318;
@@ -206,10 +221,11 @@ function bootstrapOrbital(): void {
     const roll = Number(rollInput.value);
     pitchValEl.textContent = `${pitch.toFixed(1)}°`;
     rollValEl.textContent = `${roll.toFixed(1)}°`;
-    sf.set(radarEl, { $pitch: `${pitch}deg`, $roll: `${roll}deg` });
+    gyroSpring.to({ $pitch: pitch, $roll: roll });
   };
 
   const setAlertMode = (mode: 'nominal' | 'caution' | 'abort'): void => {
+    alertMode = mode;
     modeNominalBtn.setAttribute('aria-pressed', String(mode === 'nominal'));
     modeCautionBtn.setAttribute('aria-pressed', String(mode === 'caution'));
     modeAbortBtn.setAttribute('aria-pressed', String(mode === 'abort'));
@@ -246,6 +262,7 @@ function bootstrapOrbital(): void {
 
   fireBtn.addEventListener('click', () => {
     if (fireBtn.getAttribute('aria-busy') === 'true') return;
+    isBurning = true;
     fireBtn.setAttribute('aria-busy', 'true');
     fireBtn.textContent = 'FIRING RCS THRUSTERS...';
     burnStatusEl.textContent = 'BURN IN PROGRESS';
@@ -254,6 +271,7 @@ function bootstrapOrbital(): void {
 
     window.clearTimeout(burnTimer);
     burnTimer = window.setTimeout(() => {
+      isBurning = false;
       fuel = Math.max(12, fuel - 4);
       rcs = Math.max(18, rcs - 6);
       thermalK = Math.min(410, thermalK + 18);
@@ -296,9 +314,87 @@ function bootstrapOrbital(): void {
     metEl.textContent = `MET T+${h}:${m}:${s}`;
   }, 1000);
 
+  // 120fps orbital spacecraft beacon + S-band carrier oscilloscope (pauses cleanly when hidden!)
+  let telemetryRafId = 0;
+  let lastFrameAt = 0;
+  let lastVelUpdate = 0;
+
+  const drawOscilloscope = (now: number): void => {
+    if (!oscCtx || !oscCanvas) return;
+    const w = oscCanvas.width;
+    const h = oscCanvas.height;
+    oscCtx.clearRect(0, 0, w, h);
+    oscCtx.strokeStyle =
+      isBurning || alertMode === 'caution'
+        ? '#fbbf24'
+        : alertMode === 'abort'
+          ? '#f87171'
+          : '#34d399';
+    oscCtx.lineWidth = 1.6;
+    oscCtx.beginPath();
+    const amp = isBurning ? 15 : alertMode === 'abort' ? 13 : 8;
+    const freq = isBurning ? 0.14 : 0.075;
+    const t = now * (isBurning ? 0.014 : 0.006);
+    for (let x = 0; x <= w; x += 4) {
+      const y = h * 0.5 + Math.sin(x * freq + t) * amp * Math.cos(x * 0.025 - t * 0.4);
+      if (x === 0) oscCtx.moveTo(x, y);
+      else oscCtx.lineTo(x, y);
+    }
+    oscCtx.stroke();
+  };
+
+  const tickTelemetry = (now: number): void => {
+    telemetryRafId = 0;
+    if (document.hidden || reducedMotion) return;
+    const dt = lastFrameAt > 0 ? Math.min(0.05, (now - lastFrameAt) / 1000) : 1 / 60;
+    lastFrameAt = now;
+
+    const p = PROFILES.find((item) => item.id === activeProfileId) ?? PROFILES[0];
+    orbitPhase += dt * (isBurning ? 1.55 : 0.48);
+    const rad = (p.angle * Math.PI) / 180;
+    const lx = Math.cos(orbitPhase) * p.rx;
+    const ly = Math.sin(orbitPhase) * p.ry;
+    const bx = 160 + lx * Math.cos(rad) - ly * Math.sin(rad);
+    const by = 120 + lx * Math.sin(rad) + ly * Math.cos(rad);
+    const blip = reticleEl.querySelector('#orb-craft-blip');
+    blip?.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)})`);
+
+    if (now - lastVelUpdate >= 180) {
+      lastVelUpdate = now;
+      const baseVel = p.id === 'tli' ? 10.82 : p.id === 'l2' ? 1.48 : 7.66;
+      const jitter = (isBurning ? 0.14 : 0.015) * Math.sin(now * 0.006);
+      velLiveEl.textContent = `${(baseVel + jitter).toFixed(2)} KM/S`;
+    }
+
+    drawOscilloscope(now);
+    telemetryRafId = window.requestAnimationFrame(tickTelemetry);
+  };
+
+  const onVisibilityChange = (): void => {
+    if (reducedMotion) return;
+    if (document.hidden) {
+      if (telemetryRafId) {
+        window.cancelAnimationFrame(telemetryRafId);
+        telemetryRafId = 0;
+      }
+    } else if (!telemetryRafId) {
+      lastFrameAt = 0;
+      telemetryRafId = window.requestAnimationFrame(tickTelemetry);
+    }
+  };
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  drawOscilloscope(0);
+  if (!reducedMotion && !document.hidden) {
+    telemetryRafId = window.requestAnimationFrame(tickTelemetry);
+  }
+
   window.addEventListener('beforeunload', () => {
     window.clearInterval(metTimer);
     window.clearTimeout(burnTimer);
+    if (telemetryRafId) window.cancelAnimationFrame(telemetryRafId);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    gyroSpring.destroy();
   });
 
   renderProfiles();

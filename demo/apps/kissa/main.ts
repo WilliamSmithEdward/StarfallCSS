@@ -212,6 +212,8 @@ function bootstrapKissa(): void {
   const prevBtn = document.getElementById('deck-prev') as HTMLButtonElement;
   const playBtn = document.getElementById('deck-play') as HTMLButtonElement;
   const nextBtn = document.getElementById('deck-next') as HTMLButtonElement;
+  const pitchInput = document.getElementById('deck-pitch') as HTMLInputElement;
+  const pitchValEl = document.getElementById('deck-pitch-val')!;
   const warmthInput = document.getElementById('deck-warmth') as HTMLInputElement;
   const warmthValEl = document.getElementById('deck-warmth-val')!;
 
@@ -272,11 +274,17 @@ function bootstrapKissa(): void {
 
   const syncDeckState = (): void => {
     const rec = VINYL_CRATE[activeIndex];
+    const pitchPct = Number(pitchInput.value);
+    const baseSec = isRpm45 ? 1.33 : 1.8;
+    const effectiveRpmDur = (baseSec / (1 + pitchPct / 100)).toFixed(3);
+    pitchValEl.textContent = `${pitchPct >= 0 ? '+' : ''}${pitchPct}%`;
+
     sf.set(deckEl, {
       playing: isPlaying,
       'rpm-45': isRpm45,
       $sleeve: rec.sleeveColor,
       $warmth: (Number(warmthInput.value) / 100).toFixed(2),
+      '$rpm-duration': `${effectiveRpmDur}s`,
     });
 
     playBtn.setAttribute('aria-pressed', String(isPlaying));
@@ -518,9 +526,35 @@ function bootstrapKissa(): void {
     syncDeckState();
   });
 
+  pitchInput.addEventListener('input', syncDeckState);
+
   warmthInput.addEventListener('input', () => {
     warmthValEl.textContent = `${warmthInput.value}%`;
     sf.set(deckEl, { $warmth: (Number(warmthInput.value) / 100).toFixed(2) });
+  });
+
+  // Click anywhere on the progress bar to seek playback smoothly
+  nowProgressEl.addEventListener('click', (e) => {
+    const rect = nowProgressEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const track = VINYL_CRATE[activeIndex].tracks[activeTrackIdx];
+    elapsedSec = Math.round(ratio * track.durationSec);
+    renderProgress();
+  });
+
+  // Keyboard shortcuts: Space (play/pause), ArrowLeft/Right (prev/next pressing)
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
+    if (e.key === ' ') {
+      e.preventDefault();
+      togglePlayback();
+    } else if (e.key === 'ArrowRight') {
+      selectRecordByIndex(activeIndex + 1);
+    } else if (e.key === 'ArrowLeft') {
+      selectRecordByIndex(activeIndex - 1);
+    }
   });
 
   nowTracklistEl.addEventListener('click', (e) => {

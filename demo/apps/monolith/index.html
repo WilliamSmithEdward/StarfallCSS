@@ -108,13 +108,19 @@
               <button id="mn-toggle-section" type="button" data-sf="mono-btn xs flat" aria-pressed="false">
                 SECTION CUT
               </button>
+              <button id="mn-toggle-cyano" type="button" data-sf="mono-btn xs flat" aria-pressed="false">
+                CYANOTYPE
+              </button>
             </div>
           </div>
 
           <div id="mn-stage" data-sf="elevation-stage show-grid">
             <div data-sf="@grid-mesh" aria-hidden="true"></div>
             <div data-sf="@section-line" aria-hidden="true"></div>
+            <div data-sf="@crosshair-x" aria-hidden="true"></div>
+            <div data-sf="@crosshair-y" aria-hidden="true"></div>
             <div id="mn-svg-wrap" data-sf="relative middle py:4" style="min-height:260px;"></div>
+            <span id="mn-cad-coords" data-sf="@cad-readout">X 0000 MM · Y 0000 MM</span>
           </div>
         </div>
 

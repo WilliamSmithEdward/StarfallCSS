@@ -117,6 +117,7 @@
               aria-label="Toggle vinyl platter playback"
               title="Click platter to play or pause"
             >
+              <div data-sf="@strobe-ring" aria-hidden="true"></div>
               <div data-sf="@vinyl">
                 <div data-sf="@disc-label">
                   <span id="deck-cat-no" data-sf="text:xs mono tracking:wider">KS-014</span>
@@ -125,6 +126,8 @@
                 </div>
               </div>
             </div>
+
+            <div data-sf="@strobe-lamp" aria-hidden="true"></div>
 
             <div data-sf="@tonearm" aria-hidden="true">
               <div data-sf="@arm-wand">
@@ -175,18 +178,34 @@
               </button>
             </div>
 
-            <label data-sf="row center gap:2.5 text:xs mono text:muted shrink:0">
-              <span data-sf="nowrap-text">Tube Bias</span>
-              <input
-                id="deck-warmth"
-                type="range"
-                min="20"
-                max="100"
-                value="68"
-                aria-label="Tube amplifier warmth bias"
-              />
-              <span id="deck-warmth-val" data-sf="text:primary font:bold tabular-nums nowrap-text">68%</span>
-            </label>
+            <div data-sf="row wrap center gap:4">
+              <label data-sf="row center gap:2 text:xs mono text:muted shrink:0">
+                <span data-sf="nowrap-text">Pitch</span>
+                <input
+                  id="deck-pitch"
+                  type="range"
+                  min="-8"
+                  max="8"
+                  step="1"
+                  value="0"
+                  aria-label="Turntable pitch tempo percent"
+                />
+                <span id="deck-pitch-val" data-sf="text:accent font:bold tabular-nums nowrap-text">+0%</span>
+              </label>
+
+              <label data-sf="row center gap:2 text:xs mono text:muted shrink:0">
+                <span data-sf="nowrap-text">Tube Bias</span>
+                <input
+                  id="deck-warmth"
+                  type="range"
+                  min="20"
+                  max="100"
+                  value="68"
+                  aria-label="Tube amplifier warmth bias"
+                />
+                <span id="deck-warmth-val" data-sf="text:primary font:bold tabular-nums nowrap-text">68%</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -218,7 +237,11 @@
                 <span id="now-track-label">A1 &middot; Rain on Chazawa-dori</span>
                 <span id="now-time">01:12 / 04:38</span>
               </div>
-              <div id="now-progress" data-sf="ui-progress sm">
+              <div
+                id="now-progress"
+                data-sf="ui-progress sm | pointer"
+                title="Click anywhere along the groove bar to seek"
+              >
                 <div data-sf="@bar"></div>
               </div>
             </div>

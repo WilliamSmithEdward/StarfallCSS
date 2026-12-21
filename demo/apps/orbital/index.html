@@ -102,6 +102,21 @@
               REFUEL
             </button>
           </div>
+
+          <div data-sf="col gap:1 pt:1 border-t">
+            <div data-sf="row between text:xs text:subtle">
+              <span>S-BAND CARRIER WAVE</span>
+              <span id="orb-vel-live" data-sf="text:primary tabular-nums">7.66 KM/S</span>
+            </div>
+            <canvas
+              id="orb-oscilloscope"
+              width="260"
+              height="46"
+              aria-hidden="true"
+              data-sf="w:full bg:bg border"
+              style="height:46px;display:block;"
+            ></canvas>
+          </div>
         </div>
 
         <div data-sf="hud-module">
@@ -145,6 +160,7 @@
           <div id="orb-profiles" data-sf="row wrap gap:2" role="group" aria-label="Select orbital transfer profile"></div>
 
           <div data-sf="@scope">
+            <div data-sf="@radar-sweep" aria-hidden="true"></div>
             <div id="orb-reticle" data-sf="@reticle"></div>
           </div>
 

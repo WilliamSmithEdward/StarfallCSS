@@ -139,17 +139,20 @@
   }
 }
 
-// Living Glasshouse Skylight Hero driven by reactive $sunlight & @variant misting!
+// Living Glasshouse Skylight Hero driven by reactive $sunlight, $mx/$my sunbeam, & @variant misting!
 @template glasshouse-atrium {
   @vars {
     $sunlight: 0.72;
     $biome-tint: #1b633c;
+    $mx: 78%;
+    $my: 16%;
   }
 
   @apply relative overflow:hidden p:6 @md:p:8;
   border-radius: 2rem;
   background:
-    radial-gradient(480px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
+    radial-gradient(460px circle at $mx $my, rgba(255, 244, 200, 0.34), transparent 62%),
+    radial-gradient(500px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
     linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
   border: 1px solid $color.border-strong;
   box-shadow: 0 20px 44px -26px ($color.fg | alpha(18%));
@@ -162,12 +165,31 @@
     background:
       repeating-linear-gradient(
         108deg,
-        rgba(255, 250, 224, 0.22) 0px,
-        rgba(255, 250, 224, 0.22) 28px,
+        rgba(255, 250, 224, 0.24) 0px,
+        rgba(255, 250, 224, 0.24) 28px,
         transparent 28px,
         transparent 74px
       );
     transition: opacity 240ms ease;
+  }
+
+  @slot sun-motes {
+    position: absolute;
+    inset: -12px;
+    pointer-events: none;
+    opacity: $sunlight;
+    background-image:
+      radial-gradient(2px 2px at 18% 32%, rgba(255, 246, 206, 0.75), transparent),
+      radial-gradient(2.5px 2.5px at 44% 68%, rgba(255, 246, 206, 0.6), transparent),
+      radial-gradient(2px 2px at 72% 26%, rgba(255, 246, 206, 0.72), transparent),
+      radial-gradient(3px 3px at 86% 62%, rgba(255, 246, 206, 0.55), transparent),
+      radial-gradient(2px 2px at 58% 42%, rgba(255, 246, 206, 0.68), transparent);
+    animation: vd-motes-float 9s ease-in-out infinite alternate;
+    will-change: transform;
+
+    @motion-reduce {
+      animation: none;
+    }
   }
 
   @slot mist-veil {
@@ -209,12 +231,26 @@
     border-radius: 8.5rem 8.5rem 1rem 1rem;
     background: $color.surface-2;
     border: 1px solid $color.border;
+
+    & svg {
+      transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: center 75%;
+      will-change: transform;
+    }
   }
 
   @state hover {
     transform: translateY(-4px);
     border-color: $color.primary | alpha(55%);
     box-shadow: 0 20px 36px -20px ($color.primary | alpha(28%));
+
+    @slot dome-art {
+      border-color: $color.primary | alpha(45%);
+    }
+  }
+
+  &:hover [data-sf~="@dome-art"] svg {
+    transform: scale(1.06) rotate(1.6deg);
   }
 
   @variant active-wing {
@@ -302,6 +338,15 @@
   }
   to {
     transform: translate3d(12px, -6px, 0) scale(1.04);
+  }
+}
+
+@keyframes vd-motes-float {
+  from {
+    transform: translate3d(-8px, 6px, 0);
+  }
+  to {
+    transform: translate3d(10px, -8px, 0);
   }
 }
 
