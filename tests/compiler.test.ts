@@ -2245,4 +2245,21 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       orderedCss.layers.utilities.indexOf('leading:relaxed')
     );
   });
+
+  it('emits display: flex for @apply middle when no display is set while preserving inline-flex', () => {
+    const out = compileStarfall(`
+      @template deck {
+        @slot vinyl {
+          @apply absolute inset:0 circle middle;
+        }
+        @slot chip {
+          @apply inline-row middle gap:1;
+        }
+      }
+    `);
+    expect(out.layers.slots).toContain('display: flex;\n    align-items: center;\n    justify-content: center;');
+    const chipBlock = out.layers.slots.slice(out.layers.slots.indexOf('@chip'));
+    expect(chipBlock).toContain('display: inline-flex;');
+    expect(chipBlock).not.toContain('display: flex;');
+  });
 });
