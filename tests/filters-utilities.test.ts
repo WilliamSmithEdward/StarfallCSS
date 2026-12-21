@@ -623,4 +623,49 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('$mx:10px')?.declarations).toEqual([['--sf-mx', '10px']]);
     expect(resolveUtilityToken('$mx:20px')?.declarations).toEqual([['--sf-mx', '20px']]);
   });
+
+  it('safely ignores Object.prototype keys across utilities, filters, and nested sticky token evaluation', () => {
+    const protoTokens = [
+      'text:toString',
+      'text:constructor',
+      'text:valueOf',
+      'font:toString',
+      'leading:constructor',
+      'tracking:valueOf',
+      'blur:toString',
+      'backdrop:toString',
+      'gradient:toString',
+      'gradient:valueOf',
+      'animate:toString',
+      'fluid-text:toString:lg',
+      'fluid-text:sm:constructor',
+      'max-w:toString',
+    ];
+    for (const tok of protoTokens) {
+      expect(resolveUtilityToken(tok)).toBeNull();
+    }
+
+    // parseLengthToRem must not crash on Object.prototype keys via var(--sf-toString)
+    expect(evaluateValueExpression('var(--sf-toString) | fluid(2rem)')).toBe(
+      'clamp(var(--sf-toString), 2.5vw, 2rem)'
+    );
+
+    // Sticky regex replacement handles recursive parameter expansion cleanly
+    expect(
+      evaluateValueExpression('$a $b $a', {
+        a: '$color.primary',
+        b: '$space(pad)',
+        pad: '4',
+      })
+    ).toBe('var(--sf-color-primary) var(--sf-space-4) var(--sf-color-primary)');
+
+    // Bracketed radius sides & compound borders preserve exact declarations after DRY refactor
+    expect(resolveUtilityToken('radius-t:[8px]')?.declarations).toEqual([
+      ['border-top-left-radius', '8px'],
+      ['border-top-right-radius', '8px'],
+    ]);
+    expect(resolveUtilityToken('border-l:3:accent')?.declarations).toEqual([
+      ['border-left', '3px solid var(--sf-color-accent)'],
+    ]);
+  });
 });

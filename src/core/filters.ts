@@ -145,10 +145,12 @@ function replaceOutsideStrings(
     }
 
     if (ch === '$') {
-      const m = pattern.exec(segment.slice(i));
+      pattern.lastIndex = i;
+      const m = pattern.exec(segment);
       if (m) {
+        const matchLen = m[0].length;
         result += replacer(m);
-        i += m[0].length;
+        i += matchLen;
         continue;
       }
     }
@@ -160,8 +162,8 @@ function replaceOutsideStrings(
   return result;
 }
 
-const DYNAMIC_LOOKUP_RE = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/;
-const DOTTED_TOKEN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_.-]*)/;
+const DYNAMIC_LOOKUP_RE = /\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/y;
+const DOTTED_TOKEN_RE = /\$([a-zA-Z_][a-zA-Z0-9_.-]*)/y;
 
 /**
  * Decodes an inline arbitrary CSS value (from `[prop:val]` or `key:[val]`):
@@ -311,7 +313,9 @@ function parseLengthToRem(val: string): number | null {
     const rawKey = varMatch[1]
       .replace(/(\d)_(\d)/g, '$1.$2')
       .replace(/^(text|space|radius)-/, '$1.');
-    const mapped = DEFAULT_THEME_LIGHT[rawKey];
+    const mapped = Object.hasOwn(DEFAULT_THEME_LIGHT, rawKey)
+      ? DEFAULT_THEME_LIGHT[rawKey]
+      : undefined;
     if (mapped) return parseLengthToRem(mapped);
   }
 

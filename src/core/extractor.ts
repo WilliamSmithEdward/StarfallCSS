@@ -532,6 +532,40 @@ function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
   }
 }
 
+interface AttrRegexBundle {
+  plainAttr: RegExp;
+  boundAttr: RegExp;
+  attrBracePrefix: RegExp;
+  setAttrPrefix: RegExp;
+}
+
+const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
+const MAX_ATTR_REGEX_CACHE = 32;
+const SF_CALL_PREFIX_RE =
+  /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
+const DIRECT_SF_RE = /\bsf\s*\(/g;
+const SF_CREATE_RE = /\bsf\.create\s*\(/g;
+
+function getAttrRegexBundle(attribute: string): AttrRegexBundle {
+  const cached = ATTR_REGEX_CACHE.get(attribute);
+  if (cached) return cached;
+  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bundle: AttrRegexBundle = {
+    plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
+    boundAttr: new RegExp(
+      `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
+      'g'
+    ),
+    attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
+    setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
+  };
+  if (ATTR_REGEX_CACHE.size >= MAX_ATTR_REGEX_CACHE) {
+    ATTR_REGEX_CACHE.clear();
+  }
+  ATTR_REGEX_CACHE.set(attribute, bundle);
+  return bundle;
+}
+
 /**
  * Extracts all Starfall tokens referenced in HTML, JSX/TSX, Vue, Svelte, Astro,
  * Twig, PHP/Blade, and `sf(...)` helper invocations.
@@ -541,17 +575,14 @@ export function extractTokensFromContent(
   attribute: string = 'data-sf'
 ): Set<string> {
   const tokens = new Set<string>();
-  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix } = getAttrRegexBundle(attribute);
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
   //     Handles both static `data-sf="btn primary"` and interpolated
   //     HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
-  const plainAttrRegex = new RegExp(
-    `(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
+  plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = plainAttrRegex.exec(content)) !== null) {
+  while ((match = plainAttr.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw.includes('{') || raw.includes('<%')) {
       extractInterpolatedAttribute(raw, tokens, 'loose');
@@ -563,17 +594,14 @@ export function extractTokensFromContent(
   }
 
   // 1b. Vue / Angular bound JS expression attributes: :data-sf="sf('grid gap:4', { active })"
-  const boundAttrRegex = new RegExp(
-    `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
-  while ((match = boundAttrRegex.exec(content)) !== null) {
+  boundAttr.lastIndex = 0;
+  while ((match = boundAttr.exec(content)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     extractFromJsExpression(expr, tokens);
   }
 
   // 2. JSX / Svelte balanced curly attribute expressions: data-sf={ ... }
-  const attrBracePrefix = new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g');
+  attrBracePrefix.lastIndex = 0;
   while ((match = attrBracePrefix.exec(content)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
@@ -583,9 +611,8 @@ export function extractTokensFromContent(
   }
 
   // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
-  const sfCallPrefix =
-    /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
-  while ((match = sfCallPrefix.exec(content)) !== null) {
+  SF_CALL_PREFIX_RE.lastIndex = 0;
+  while ((match = SF_CALL_PREFIX_RE.exec(content)) !== null) {
     const callHead = match[0];
     if (callHead.includes('.toast')) {
       tokens.add('ui-toast-stack');
@@ -607,10 +634,7 @@ export function extractTokensFromContent(
   }
 
   // 4. Vanilla DOM `.setAttribute('data-sf', ...)` calls
-  const setAttrPrefix = new RegExp(
-    `\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`,
-    'g'
-  );
+  setAttrPrefix.lastIndex = 0;
   while ((match = setAttrPrefix.exec(content)) !== null) {
     const openParenIdx = content.indexOf('(', match.index);
     if (openParenIdx >= 0) {
@@ -742,15 +766,12 @@ export function extractCheckableSpans(
   attribute: string = 'data-sf'
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
-  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
 
   // 1. Plain & interpolated HTML / Twig / Svelte string attributes
-  const plainAttrRegex = new RegExp(
-    `(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
+  plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = plainAttrRegex.exec(content)) !== null) {
+  while ((match = plainAttr.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw.includes('{') || raw.includes('<%')) {
       const subTokens = new Set<string>();
@@ -772,11 +793,8 @@ export function extractCheckableSpans(
   }
 
   // 2. Vue / Angular bound attributes `:data-sf="..."` (extract string literals / recipe override args; `sf(...)` calls are handled in step 4)
-  const boundAttrRegex = new RegExp(
-    `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
-  while ((match = boundAttrRegex.exec(content)) !== null) {
+  boundAttr.lastIndex = 0;
+  while ((match = boundAttr.exec(content)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     const subTokens = new Set<string>();
     extractBoundAttributeExprTokens(expr, subTokens);
@@ -790,7 +808,7 @@ export function extractCheckableSpans(
   }
 
   // 3. JSX / Svelte curly expression attributes `data-sf={...}`
-  const attrBracePrefix = new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g');
+  attrBracePrefix.lastIndex = 0;
   while ((match = attrBracePrefix.exec(content)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
@@ -808,8 +826,8 @@ export function extractCheckableSpans(
   }
 
   // 4. Direct `sf(...)` helper calls (excluding member calls like `obj.sf(...)` or `sf.toast(...)`)
-  const directSfRe = /\bsf\s*\(/g;
-  while ((match = directSfRe.exec(content)) !== null) {
+  DIRECT_SF_RE.lastIndex = 0;
+  while ((match = DIRECT_SF_RE.exec(content)) !== null) {
     if (match.index > 0 && content[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
@@ -827,8 +845,8 @@ export function extractCheckableSpans(
   }
 
   // 5. Typed `sf.create('base', { variants, compound })` recipes
-  const sfCreateRe = /\bsf\.create\s*\(/g;
-  while ((match = sfCreateRe.exec(content)) !== null) {
+  SF_CREATE_RE.lastIndex = 0;
+  while ((match = SF_CREATE_RE.exec(content)) !== null) {
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
     if (slice) {

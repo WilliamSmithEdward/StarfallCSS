@@ -1695,4 +1695,78 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('handles Object.prototype keys safely across parser, compiler, typegen, and skips .d.ts HMR loops', () => {
+    const trickySource = `
+      @template orphan extends toString {
+        color: red;
+      }
+
+      @template card(toString: 8, __proto__: bad) {
+        @include valueOf;
+        @media toString {
+          color: red;
+        }
+        @container constructor {
+          color: blue;
+        }
+        @block toString {
+          @parent;
+          color: green;
+        }
+        @slot header {
+          @block toString {
+            @parent;
+            color: purple;
+          }
+        }
+      }
+    `;
+
+    const compiled = compileStarfall(trickySource, {
+      tokens: ['card', 'toString(8)', 'card(toString: 10)'],
+    });
+    expect(compiled.css).not.toContain('[native code]');
+    expect(compiled.css).toContain('color: green;');
+    expect(compiled.css).toContain('color: purple;');
+    expect(
+      compiled.diagnostics.some(
+        (d) => d.code === 'SF_UNKNOWN_TEMPLATE' && d.token === 'toString'
+      )
+    ).toBe(true);
+    expect(
+      compiled.diagnostics.some(
+        (d) => d.code === 'SF_UNKNOWN_MACRO' && d.token === 'valueOf'
+      )
+    ).toBe(true);
+
+    const typegen = generateStarfallTypes(trickySource);
+    expect(typegen.schema.some((t) => t.name === 'card')).toBe(true);
+
+    const inspected = inspectStarfallTemplate('card', trickySource);
+    expect(inspected.found).toBe(true);
+    expect(inspected.css).toContain('color: green;');
+
+    const analyzed = analyzeStarfallAttribute('card pad:4 pad:8', trickySource);
+    expect(analyzed.ok).toBe(true);
+    expect(analyzed.conflicts).toHaveLength(1);
+    expect(analyzed.css).toContain('color: green;');
+
+    // Vite HMR must ignore generated .d.ts files so typegen writes never trigger redundant rebuilds
+    const plugin = starfallVite();
+    const invalidated: unknown[] = [];
+    const hmrResult = plugin.handleHotUpdate?.({
+      file: '/project/src/starfall-env.d.ts',
+      modules: [],
+      server: {
+        moduleGraph: {
+          getModuleById: () => ({ id: 'virtual:starfall.css' }),
+          invalidateModule: (mod) => invalidated.push(mod),
+        },
+        ws: { send: () => {} },
+      },
+    });
+    expect(hmrResult).toBeUndefined();
+    expect(invalidated).toHaveLength(0);
+  });
 });

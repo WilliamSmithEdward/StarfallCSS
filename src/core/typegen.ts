@@ -1,4 +1,4 @@
-import { compileStarfall, resolveThemePalettes } from './compiler.js';
+import { compileStarfallAst, resolveThemePalettes } from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
@@ -81,7 +81,7 @@ function normalizeSlotToken(rawTarget: string): string[] {
     .map((s) => (s.startsWith('@') ? s : `@${s}`));
 }
 
-function generateTypesFromAst(
+export function generateTypesFromAst(
   ast: StarfallAST,
   options: StarfallTypegenOptions = {}
 ): StarfallTypegenResult {
@@ -93,7 +93,9 @@ function generateTypesFromAst(
 
   const resolveEntry = (name: string): TemplateSchemaEntry | null => {
     if (schemaMap.has(name)) return schemaMap.get(name)!;
-    const node: TemplateNode | undefined = ast.templates[name];
+    const node: TemplateNode | undefined = Object.hasOwn(ast.templates, name)
+      ? ast.templates[name]
+      : undefined;
     if (!node || visiting.has(name)) return null;
 
     visiting.add(name);
@@ -378,8 +380,8 @@ export function inspectStarfallTemplate(
   starfallSource: string | string[],
   options: { imports?: StarfallImportResolver; attribute?: string } = {}
 ): StarfallTemplateInspection {
-  const typegen = generateStarfallTypes(starfallSource, {
-    imports: options.imports,
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  const typegen = generateTypesFromAst(ast, {
     attribute: options.attribute,
     augmentJsx: false,
   });
@@ -393,8 +395,7 @@ export function inspectStarfallTemplate(
     return { found: false, name: templateName, suggestion };
   }
 
-  const compiled = compileStarfall(starfallSource, {
-    imports: options.imports,
+  const compiled = compileStarfallAst(ast, {
     attribute: options.attribute,
     includeReset: false,
     includeTheme: false,
@@ -483,15 +484,7 @@ const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
   ['on-brand on brand', 'color.on-brand', 'color.brand'],
 ];
 
-/**
- * Audits resolved Light & Dark `@theme` palettes against WCAG 2.1 AA (`>= 4.5:1`)
- * across all core foreground/background semantic pairs.
- */
-export function auditThemeContrast(
-  starfallSource: string | string[] = '',
-  options: { imports?: StarfallImportResolver } = {}
-): StarfallThemeContrastAudit {
-  const ast = parseStarfall(starfallSource, { imports: options.imports });
+export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContrastAudit {
   const palettes = resolveThemePalettes(ast);
   const checks: StarfallThemeContrastCheck[] = [];
 
@@ -512,6 +505,18 @@ export function auditThemeContrast(
     ok: checks.every((c) => c.aaNormal),
     checks,
   };
+}
+
+/**
+ * Audits resolved Light & Dark `@theme` palettes against WCAG 2.1 AA (`>= 4.5:1`)
+ * across all core foreground/background semantic pairs.
+ */
+export function auditThemeContrast(
+  starfallSource: string | string[] = '',
+  options: { imports?: StarfallImportResolver } = {}
+): StarfallThemeContrastAudit {
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  return auditThemeContrastFromAst(ast);
 }
 
 export interface StarfallExplainedToken {
@@ -582,20 +587,16 @@ function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
 
 const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
 
-/**
- * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
- * template inheritance chain, or CSS declarations each token resolves to.
- */
-export function explainStarfall(
-  attrValue: string,
-  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
-): StarfallExplainedToken[] {
-  const typegen =
-    typeof sourceOrTypegen === 'string' || Array.isArray(sourceOrTypegen)
-      ? generateStarfallTypes(sourceOrTypegen)
-      : sourceOrTypegen;
+function formatUtilityDetail(declarations: Array<[string, string]>): string {
+  return declarations.length > 0
+    ? declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
+    : 'Child combinator rule';
+}
 
-  const tokens = tokenizeAttributeValue(attrValue).flatMap(expandGroupedTokens);
+function explainExpandedTokens(
+  tokens: string[],
+  typegen: StarfallTypegenResult
+): StarfallExplainedToken[] {
   if (tokens.length === 0) return [];
 
   const { templateMap, variantOwners, slotOwners, schemaPool, candidatePool } =
@@ -617,9 +618,8 @@ export function explainStarfall(
     }
   }
 
-  const activeVariantPool = [
-    ...new Set(activeTemplates.flatMap((t) => t.variants)),
-  ];
+  const activeVariantSet = new Set(activeTemplates.flatMap((t) => t.variants));
+  const activeVariantPool = [...activeVariantSet];
 
   const results: StarfallExplainedToken[] = [];
 
@@ -705,7 +705,7 @@ export function explainStarfall(
     }
 
     if (variantOwners.has(tok)) {
-      if (activeTemplates.length === 0 || activeVariantPool.includes(tok)) {
+      if (activeTemplates.length === 0 || activeVariantSet.has(tok)) {
         const owners =
           activeTemplates.length > 0
             ? activeTemplates.filter((t) => t.variants.includes(tok)).map((t) => t.name)
@@ -721,14 +721,10 @@ export function explainStarfall(
       // If it's also a valid built-in utility (e.g. `sm` is not, `glass` is!), allow utility resolution
       const fallbackUtil = resolveUtilityToken(tok);
       if (fallbackUtil) {
-        const declSummary =
-          fallbackUtil.declarations.length > 0
-            ? fallbackUtil.declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
-            : 'Child combinator rule';
         results.push({
           token: tok,
           layer: `sf.${fallbackUtil.layer}`,
-          detail: declSummary,
+          detail: formatUtilityDetail(fallbackUtil.declarations),
         });
         continue;
       }
@@ -763,14 +759,10 @@ export function explainStarfall(
 
     const util = resolveUtilityToken(tok);
     if (util) {
-      const declSummary =
-        util.declarations.length > 0
-          ? util.declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
-          : 'Child combinator rule';
       results.push({
         token: tok,
         layer: `sf.${util.layer}`,
-        detail: declSummary,
+        detail: formatUtilityDetail(util.declarations),
       });
       continue;
     }
@@ -816,6 +808,23 @@ export function explainStarfall(
   }
 
   return results;
+}
+
+/**
+ * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
+ * template inheritance chain, or CSS declarations each token resolves to.
+ */
+export function explainStarfall(
+  attrValue: string,
+  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+): StarfallExplainedToken[] {
+  const typegen =
+    typeof sourceOrTypegen === 'string' || Array.isArray(sourceOrTypegen)
+      ? generateStarfallTypes(sourceOrTypegen)
+      : sourceOrTypegen;
+
+  const tokens = tokenizeAttributeValue(attrValue).flatMap(expandGroupedTokens);
+  return explainExpandedTokens(tokens, typegen);
 }
 
 export interface StarfallAttributeConflict {
@@ -902,14 +911,14 @@ export function analyzeStarfallAttribute(
   starfallSource: string | string[] = '',
   options: { imports?: StarfallImportResolver; attribute?: string } = {}
 ): StarfallAttributeAnalysis {
-  const typegen = generateStarfallTypes(starfallSource, {
-    imports: options.imports,
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  const typegen = generateTypesFromAst(ast, {
     attribute: options.attribute,
     augmentJsx: false,
   });
-  const tokens = explainStarfall(attrString, typegen);
+  const expanded = tokenizeAttributeValue(attrString).flatMap(expandGroupedTokens);
+  const tokens = explainExpandedTokens(expanded, typegen);
   const ok = !tokens.some((t) => t.layer === 'unknown');
-  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
   const conflicts = findConflictsInExpandedTokens(expanded);
 
   const { templateMap } = getTypegenIndex(typegen);
@@ -925,8 +934,7 @@ export function analyzeStarfallAttribute(
     }
   }
 
-  const compiled = compileStarfall(starfallSource, {
-    imports: options.imports,
+  const compiled = compileStarfallAst(ast, {
     attribute: options.attribute,
     includeReset: false,
     includeTheme: false,
@@ -936,7 +944,7 @@ export function analyzeStarfallAttribute(
 
   let fixed: string | undefined;
   if (!ok) {
-    const repaired = fixStarfallAttribute(attrString, typegen);
+    const repaired = fixStarfallAttributeFromExplained(attrString, tokens);
     if (repaired.replacements.length > 0) {
       fixed = repaired.fixed;
     }
@@ -997,16 +1005,10 @@ function candidateGroupedPrefixes(a: string, b: string): string[] {
   return prefixes;
 }
 
-/**
- * Automatically repairs typo tokens inside a `data-sf` attribute string using
- * context-aware `explainStarfall` suggestions while preserving `|` dividers,
- * whitespace, and grouped modifier parentheses like `hover:(lfit padd:6)`.
- */
-export function fixStarfallAttribute(
+function fixStarfallAttributeFromExplained(
   attrValue: string,
-  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+  explained: StarfallExplainedToken[]
 ): StarfallFixResult {
-  const explained = explainStarfall(attrValue, sourceOrTypegen);
   let fixed = attrValue;
   const replacements: Array<{ from: string; to: string }> = [];
   const unresolved: string[] = [];
@@ -1044,6 +1046,19 @@ export function fixStarfallAttribute(
   }
 
   return { fixed, replacements, unresolved };
+}
+
+/**
+ * Automatically repairs typo tokens inside a `data-sf` attribute string using
+ * context-aware `explainStarfall` suggestions while preserving `|` dividers,
+ * whitespace, and grouped modifier parentheses like `hover:(lfit padd:6)`.
+ */
+export function fixStarfallAttribute(
+  attrValue: string,
+  sourceOrTypegen: string | string[] | StarfallTypegenResult = ''
+): StarfallFixResult {
+  const explained = explainStarfall(attrValue, sourceOrTypegen);
+  return fixStarfallAttributeFromExplained(attrValue, explained);
 }
 
 /**

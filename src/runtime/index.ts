@@ -328,7 +328,7 @@ export function initStarfallRuntime(
         const rule = emitUtilityRule(attribute, tok);
         if (rule) {
           for (const kf of rule.keyframeNames ?? []) {
-            if (!emittedKeyframes.has(kf) && KEYFRAME_DEFINITIONS[kf]) {
+            if (!emittedKeyframes.has(kf) && Object.hasOwn(KEYFRAME_DEFINITIONS, kf)) {
               emittedKeyframes.add(kf);
               appendDynamicRule(KEYFRAME_DEFINITIONS[kf]);
             }

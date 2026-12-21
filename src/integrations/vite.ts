@@ -95,6 +95,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       return null;
     },
     handleHotUpdate({ file, modules, server }) {
+      if (file.endsWith('.d.ts')) return;
       const ext = path.extname(file).toLowerCase();
       if (isStarfallTemplateFile(file) || MARKUP_EXTENSIONS.has(ext)) {
         const invalidated: unknown[] = [];

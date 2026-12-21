@@ -339,7 +339,7 @@ const tracker = sf.pointer(pass, {
           <span data-sf="px:2.5 py:1 pill text:xs bold bg:primary/20 text:primary">
             STARFALL // SPRING ENGINE
           </span>
-          <span data-sf="mono text:xs text:muted">v1.0 PHYSICS</span>
+          <span data-sf="mono text:xs text:muted">v1.1 PHYSICS</span>
         </div>
 
         <div data-sf="col gap:1 my:3">

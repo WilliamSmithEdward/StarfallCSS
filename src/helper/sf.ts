@@ -404,7 +404,8 @@ function sfSpring<T extends Record<string, number>>(
       const rounded = Math.round(current[k] * roundFactor) / roundFactor;
       const safeNum = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
       const numStr = decimals !== undefined ? safeNum.toFixed(decimals) : String(safeNum);
-      formatted[k] = `${numStr}${units[k] ?? ''}`;
+      const unit = Object.hasOwn(units, k) ? units[k] : '';
+      formatted[k] = `${numStr}${unit}`;
     }
     const nextAttr = sfSet(el, formatted, attribute);
     options.onUpdate?.(formatted, nextAttr);
@@ -450,7 +451,7 @@ function sfSpring<T extends Record<string, number>>(
     to(nextTargets) {
       for (const [k, v] of Object.entries(nextTargets)) {
         if (typeof v === 'number' && !Number.isNaN(v)) {
-          if (!(k in current)) {
+          if (!Object.hasOwn(current, k)) {
             keys.push(k as K);
             current[k] = v;
             velocity[k] = 0;
@@ -477,7 +478,7 @@ function sfSpring<T extends Record<string, number>>(
     snap(values) {
       for (const [k, v] of Object.entries(values)) {
         if (typeof v === 'number' && !Number.isNaN(v)) {
-          if (!(k in current)) keys.push(k as K);
+          if (!Object.hasOwn(current, k)) keys.push(k as K);
           current[k] = v;
           target[k] = v;
           velocity[k] = 0;
@@ -663,7 +664,10 @@ function sfScroll(el: Element, options: SfScrollOptions = {}): SfScrollControlle
       if (typeof window !== 'undefined') {
         window.removeEventListener('scroll', onScroll);
         window.removeEventListener('resize', onScroll);
-        if (scheduled) window.cancelAnimationFrame(rafId);
+        if (scheduled) {
+          window.cancelAnimationFrame(rafId);
+          scheduled = false;
+        }
       }
     },
   };
@@ -771,9 +775,10 @@ function sfCreate<const V extends SfVariantMap = Record<string, never>>(
   const compound = config.compound ?? [];
 
   const fn = (props?: SfInferVariants<V>, ...overrides: SfInput[]): string => {
-    const resolvedProps: Record<string, unknown> = {
-      ...defaults,
-    };
+    const resolvedProps: Record<string, unknown> = Object.assign(
+      Object.create(null) as Record<string, unknown>,
+      defaults
+    );
     if (props) {
       for (const [k, v] of Object.entries(props)) {
         if (v !== undefined && v !== null) {
@@ -803,7 +808,10 @@ function sfCreate<const V extends SfVariantMap = Record<string, never>>(
           segments.push(entry.trim());
         }
       } else if (typeof entry === 'object' && entry !== null) {
-        const mapped = (entry as Record<string, string>)[String(rawChoice)];
+        const choiceKey = String(rawChoice);
+        const mapped = Object.hasOwn(entry, choiceKey)
+          ? (entry as Record<string, string>)[choiceKey]
+          : undefined;
         if (mapped && mapped.trim()) {
           segments.push(mapped.trim());
         }
@@ -1530,7 +1538,9 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
       attribute,
       sf('ui-toast', tone !== 'default' && tone, glass && 'glass')
     );
-    iconEl.textContent = TOAST_TONE_GLYPH[tone];
+    iconEl.textContent = Object.hasOwn(TOAST_TONE_GLYPH, tone)
+      ? TOAST_TONE_GLYPH[tone]
+      : TOAST_TONE_GLYPH.default;
 
     titleEl.textContent = next.title ?? '';
     titleEl.style.display = next.title ? '' : 'none';
@@ -1590,6 +1600,7 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
     el: toastEl,
     dismiss,
     update(patch) {
+      if (dismissed) return;
       Object.assign(opts, patch);
       applyOpts(opts);
       if (patch.duration !== undefined) {

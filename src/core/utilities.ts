@@ -682,7 +682,13 @@ const RADIUS_SIDE_PROPS = new Map<string, string[]>([
 ]);
 
 function resolveBlurValue(val: string): string | null {
-  return BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+  return Object.hasOwn(BLUR_SIZES, val)
+    ? BLUR_SIZES[val]
+    : val.startsWith('$')
+      ? tokenToCssVar(val)
+      : isRawCssUnit(val)
+        ? val
+        : null;
 }
 
 function resolveTimeValue(val: string): string | null {
@@ -728,15 +734,9 @@ function resolveBorderDeclarations(
     return props.map((p) => [p, 'none']);
   }
   // Compound `width:color` shorthand e.g. `border:2:primary/50` or `border-l:3:accent`
-  const compoundColon = val.indexOf(':');
-  if (compoundColon > 0) {
-    const wRaw = val.slice(0, compoundColon);
-    const cRaw = val.slice(compoundColon + 1);
-    const w = /^\d+$/.test(wRaw) ? `${wRaw}px` : isRawCssUnit(wRaw) ? wRaw : null;
-    const c = resolveColorValue(cRaw);
-    if (w && c) {
-      return props.map((p) => [p, `${w} solid ${c}`]);
-    }
+  const pair = parseWidthColorPair(val);
+  if (pair) {
+    return props.map((p) => [p, `${pair.width} solid ${pair.color}`]);
   }
   if (/^\d+$/.test(val)) {
     return props.map((p) => [p, `${val}px solid var(--sf-color-border)`]);
@@ -1364,7 +1364,7 @@ export function resolveCoreUtility(
       if (val === 'balance' || val === 'pretty' || val === 'nowrap') {
         return { declarations: [['text-wrap', val]] };
       }
-      if (TEXT_SIZES[val]) {
+      if (Object.hasOwn(TEXT_SIZES, val)) {
         const [fs, lh] = TEXT_SIZES[val];
         return { declarations: [['font-size', fs], ['line-height', lh]] };
       }
@@ -1402,7 +1402,7 @@ export function resolveCoreUtility(
       if (val === 'sans' || val === 'mono') {
         return { declarations: [['font-family', tokenToCssVar(`font.${val}`)]] };
       }
-      if (FONT_WEIGHTS[val]) {
+      if (Object.hasOwn(FONT_WEIGHTS, val)) {
         return { declarations: [['font-weight', FONT_WEIGHTS[val]]] };
       }
       if (/^\d{3}$/.test(val)) {
@@ -1410,7 +1410,7 @@ export function resolveCoreUtility(
       }
       return null;
     case 'leading': {
-      if (LEADING_MAP[val]) return { declarations: [['line-height', LEADING_MAP[val]]] };
+      if (Object.hasOwn(LEADING_MAP, val)) return { declarations: [['line-height', LEADING_MAP[val]]] };
       if (val.startsWith('$')) return { declarations: [['line-height', tokenToCssVar(val)]] };
       if (/^\d+(?:\.\d+)?$/.test(val) || isRawCssUnit(val)) {
         return { declarations: [['line-height', val]] };
@@ -1418,7 +1418,7 @@ export function resolveCoreUtility(
       return null;
     }
     case 'tracking': {
-      if (TRACKING_MAP[val]) return { declarations: [['letter-spacing', TRACKING_MAP[val]]] };
+      if (Object.hasOwn(TRACKING_MAP, val)) return { declarations: [['letter-spacing', TRACKING_MAP[val]]] };
       if (val.startsWith('$')) return { declarations: [['letter-spacing', tokenToCssVar(val)]] };
       if (isRawCssUnit(val)) return { declarations: [['letter-spacing', val]] };
       return null;
@@ -1534,7 +1534,7 @@ export function resolveCoreUtility(
     }
     case 'bg-gradient':
     case 'gradient': {
-      if (GRADIENT_PRESETS[val]) {
+      if (Object.hasOwn(GRADIENT_PRESETS, val)) {
         return { declarations: [['background-image', GRADIENT_PRESETS[val]]] };
       }
       if (val === 'none') {
@@ -1550,7 +1550,11 @@ export function resolveCoreUtility(
           ],
         };
       }
-      const dir = GRADIENT_DIR_MAP[val] ?? (/^-?\d+(\.\d+)?deg$/.test(val) ? val : null);
+      const dir = Object.hasOwn(GRADIENT_DIR_MAP, val)
+        ? GRADIENT_DIR_MAP[val]
+        : /^-?\d+(\.\d+)?deg$/.test(val)
+          ? val
+          : null;
       if (dir) {
         return {
           declarations: [
@@ -1594,7 +1598,7 @@ export function resolveCoreUtility(
       return c ? { declarations: [['--sf-grad-to', c]] } : null;
     }
     case 'animate': {
-      if (ANIMATE_MAP[val]) {
+      if (Object.hasOwn(ANIMATE_MAP, val)) {
         return {
           declarations: [['animation', ANIMATE_MAP[val][0]]],
           keyframeName: ANIMATE_MAP[val][1],
@@ -1613,12 +1617,12 @@ export function resolveCoreUtility(
     case 'fluid-text': {
       const parts = val.split(':');
       if (parts.length === 2) {
-        const minExpr = TEXT_SIZES[parts[0]]
+        const minExpr = Object.hasOwn(TEXT_SIZES, parts[0])
           ? TEXT_SIZES[parts[0]][0]
           : isRawCssUnit(parts[0])
             ? parts[0]
             : null;
-        const maxExpr = TEXT_SIZES[parts[1]]
+        const maxExpr = Object.hasOwn(TEXT_SIZES, parts[1])
           ? TEXT_SIZES[parts[1]][0]
           : isRawCssUnit(parts[1])
             ? parts[1]
@@ -1640,7 +1644,7 @@ export function resolveCoreUtility(
     case 'fluid-mt':
     case 'fluid-mb': {
       const parts = val.split(':');
-      const cssProp = FLUID_SPACE_PROPS[key];
+      const cssProp = Object.hasOwn(FLUID_SPACE_PROPS, key) ? FLUID_SPACE_PROPS[key] : undefined;
       if (parts.length === 2 && cssProp) {
         const minExpr = tryResolveSpaceValue(parts[0], false);
         const maxExpr = tryResolveSpaceValue(parts[1], false);
@@ -1821,9 +1825,6 @@ const BRACKET_SINGLE_PROP_MAP = new Map<string, string>([
   ['fg', 'color'],
   ['color', 'color'],
   ['border-w', 'border-width'],
-  ['radius', 'border-radius'],
-  ['rounded', 'border-radius'],
-  ['round', 'border-radius'],
   ['shadow', 'box-shadow'],
   ['leading', 'line-height'],
   ['tracking', 'letter-spacing'],
@@ -1850,6 +1851,10 @@ function resolveBracketedUtilityKey(
   const singleProp = BRACKET_SINGLE_PROP_MAP.get(key);
   if (singleProp) {
     return { declarations: [[singleProp, arb]] };
+  }
+  const radiusProps = RADIUS_SIDE_PROPS.get(key);
+  if (radiusProps) {
+    return { declarations: radiusProps.map((p): [string, string] => [p, arb]) };
   }
 
   switch (key) {
@@ -1903,20 +1908,6 @@ function resolveBracketedUtilityKey(
         declarations: props.map((p) => [`${p}-${suffix}`, arb]),
       };
     }
-    case 'radius-t':
-      return { declarations: [['border-top-left-radius', arb], ['border-top-right-radius', arb]] };
-    case 'radius-b':
-      return {
-        declarations: [['border-bottom-left-radius', arb], ['border-bottom-right-radius', arb]],
-      };
-    case 'radius-l':
-      return {
-        declarations: [['border-top-left-radius', arb], ['border-bottom-left-radius', arb]],
-      };
-    case 'radius-r':
-      return {
-        declarations: [['border-top-right-radius', arb], ['border-bottom-right-radius', arb]],
-      };
     case 'ring':
       return { declarations: [['box-shadow', arb.includes(' ') ? arb : `0 0 0 ${arb} var(--sf-color-primary)`]] };
     case 'blur':

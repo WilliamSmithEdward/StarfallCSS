@@ -4,6 +4,7 @@ import {
   fixStarfallAttribute,
   generateStarfallTypes,
   type CompiledLayers,
+  type CompileResult,
 } from '../../src/index.js';
 import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { PLAYGROUND_PRESETS } from './presets.js';
@@ -189,6 +190,7 @@ export function mountPlayground(
 
   const shadow = previewHost.attachShadow({ mode: 'open' });
   const utf8Encoder = new TextEncoder();
+  let latestResult: CompileResult | null = null;
   let latestCss = '';
   let latestDisplayedCss = '';
   let compileRafId = 0;
@@ -250,6 +252,20 @@ export function mountPlayground(
     return `${(bytes / 1024).toFixed(1)} KB`;
   };
 
+  const renderCssOutput = () => {
+    if (!latestResult) return;
+    const displayedCss =
+      activeLayer === 'all'
+        ? latestResult.css
+        : latestResult.layers[activeLayer]?.trim()
+          ? `@layer sf.${activeLayer} {\n${latestResult.layers[activeLayer]}\n}`
+          : `/* @layer sf.${activeLayer} is empty for this snippet */`;
+
+    latestDisplayedCss = displayedCss;
+    cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
+    byteSizeEl.textContent = formatBytes(utf8Encoder.encode(displayedCss).length);
+  };
+
   const compileAndRender = () => {
     if (compileRafId && typeof window !== 'undefined') {
       window.cancelAnimationFrame(compileRafId);
@@ -258,6 +274,7 @@ export function mountPlayground(
     const result = compileStarfall(sfEditor.value, {
       content: [htmlEditor.value],
     });
+    latestResult = result;
     latestCss = result.css;
 
     // Update Shadow DOM Sandbox
@@ -288,19 +305,10 @@ export function mountPlayground(
     tplCountEl.textContent = `${activeTplCount} template${activeTplCount === 1 ? '' : 's'}`;
     utilCountEl.textContent = `${result.matchedUtilities.length} inline token${result.matchedUtilities.length === 1 ? '' : 's'}`;
 
-    const displayedCss =
-      activeLayer === 'all'
-        ? result.css
-        : result.layers[activeLayer]?.trim()
-          ? `@layer sf.${activeLayer} {\n${result.layers[activeLayer]}\n}`
-          : `/* @layer sf.${activeLayer} is empty for this snippet */`;
-
-    latestDisplayedCss = displayedCss;
-    cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
-    byteSizeEl.textContent = formatBytes(utf8Encoder.encode(displayedCss).length);
+    renderCssOutput();
 
     // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
-    const typegen = generateStarfallTypes(sfEditor.value);
+    const typegen = generateStarfallTypes(sfEditor.value, { augmentJsx: false });
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
     const attrRe = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -319,12 +327,14 @@ export function mountPlayground(
       }
     }
 
-    // Extract optional autofix candidates from .sf.css template diagnostics too
+    // Use structured token + suggestion metadata directly from compiler diagnostics
     const sfIssues = result.diagnostics.map((d) => {
-      const fixMatch = d.message.match(/Unknown [^"]+"([^"]+)"[^?]*Did you mean "([^"]+)"\?/);
+      const canInlineFix = Boolean(
+        d.token && d.suggestion && d.code !== 'SF_NESTED_SLOT' && !d.suggestion.includes(' ')
+      );
       return {
-        bad: fixMatch?.[1],
-        fix: fixMatch?.[2],
+        bad: canInlineFix ? d.token : undefined,
+        fix: canInlineFix ? d.suggestion : undefined,
         message: d.message,
       };
     });
@@ -449,10 +459,15 @@ export function mountPlayground(
     onCopy(shareUrl, 'Shareable Playground URL');
   });
 
+  const applyPreviewTheme = () => {
+    themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
+    previewHost.setAttribute('data-theme', previewTheme);
+    shadow.querySelector('.sandbox-surface')?.setAttribute('data-theme', previewTheme);
+  };
+
   themeBtn.addEventListener('click', () => {
     previewTheme = previewTheme === 'dark' ? 'light' : 'dark';
-    themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
-    compileAndRender();
+    applyPreviewTheme();
   });
 
   container.querySelectorAll<HTMLButtonElement>('.pg-width-btn').forEach((btn) => {
@@ -461,7 +476,7 @@ export function mountPlayground(
       container.querySelectorAll<HTMLButtonElement>('.pg-width-btn').forEach((b) => {
         b.setAttribute('aria-selected', String(b === btn));
       });
-      compileAndRender();
+      previewHost.style.maxWidth = previewWidth;
     });
   });
 
@@ -471,7 +486,7 @@ export function mountPlayground(
       layerTabsEl.querySelectorAll<HTMLButtonElement>('button[data-layer]').forEach((b) => {
         b.setAttribute('aria-selected', String(b === btn));
       });
-      compileAndRender();
+      renderCssOutput();
     });
   });
 
@@ -510,8 +525,7 @@ export function mountPlayground(
   return {
     syncTheme(mode) {
       previewTheme = mode;
-      themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
-      compileAndRender();
+      applyPreviewTheme();
     },
     loadCustom(sfSource: string, htmlSource: string) {
       sfEditor.value = sfSource;

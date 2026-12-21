@@ -580,4 +580,33 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(extracted.has('bottom')).toBe(true);
     expect(extracted.has('accent')).toBe(true);
   });
+
+  it('guards Object.prototype keys in sf.create() and sf.spring()', () => {
+    const recipe = sf.create('ui-btn', {
+      variants: {
+        tone: { primary: 'primary' },
+        toString: 'bold',
+      },
+    });
+
+    // Must not resolve Object.prototype.toString or throw mapped.trim is not a function
+    expect(recipe({})).toBe('ui-btn');
+    expect(recipe({ tone: 'toString' as never })).toBe('ui-btn');
+    expect(recipe({ tone: 'primary' })).toBe('ui-btn primary');
+
+    const store = new Map<string, string>([['data-sf', 'card']]);
+    const mockEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    } as unknown as Element;
+
+    const spring = sf.spring(mockEl, { $x: 0 }, { units: { $x: 'px' } });
+    spring.snap({ toString: 12 } as never);
+    expect(store.get('data-sf')).toContain('toString:12');
+    expect(store.get('data-sf')).not.toContain('native code');
+    expect(store.get('data-sf')).not.toContain('NaN');
+    spring.destroy();
+  });
 });

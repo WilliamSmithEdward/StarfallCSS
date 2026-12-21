@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { compileStarfall } from '../core/compiler.js';
+import { compileStarfall, compileStarfallAst } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import { extractCheckableSpans } from '../core/extractor.js';
+import { parseStarfall } from '../core/parser.js';
 import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
   analyzeStarfallAttribute,
   auditThemeContrast,
+  auditThemeContrastFromAst,
   evaluateContrastPair,
   findAttributeConflicts,
   fixStarfallAttribute,
-  generateStarfallTypes,
+  generateTypesFromAst,
   inspectStarfallCapabilities,
   inspectStarfallSchema,
   inspectStarfallTemplate,
@@ -145,16 +147,24 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   return { templates, content, out, types, attribute, watch, fix, strict, json, stdlib, css, rootDir };
 }
 
-function lineNumberAt(source: string, index: number): number {
-  let start = index;
-  while (start < source.length && /\s/.test(source[start])) {
-    start++;
-  }
+function createLineCounter(source: string): (index: number) => number {
+  let cursor = 0;
   let line = 1;
-  for (let i = 0; i < start && i < source.length; i++) {
-    if (source.charCodeAt(i) === 10) line++;
-  }
-  return line;
+  return (index: number): number => {
+    let start = index;
+    while (start < source.length && /\s/.test(source[start])) {
+      start++;
+    }
+    if (start < cursor) {
+      cursor = 0;
+      line = 1;
+    }
+    while (cursor < start && cursor < source.length) {
+      if (source.charCodeAt(cursor) === 10) line++;
+      cursor++;
+    }
+    return line;
+  };
 }
 
 function runInitCommand(flagArgs: string[], rootDir: string): number {
@@ -395,11 +405,15 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     flags.templates
   );
   const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
-  const compiled = compileStarfall(templateSource, {
+  const templateAst = parseStarfall(templateSource);
+  const compiled = compileStarfallAst(templateAst, {
     attribute: flags.attribute,
     content: scannedMarkup.map((m) => m.content),
   });
-  const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
+  const typegen = generateTypesFromAst(templateAst, {
+    attribute: flags.attribute,
+    augmentJsx: false,
+  });
 
   const collectedDiagnostics: StarfallDiagnostic[] = [];
   const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
@@ -432,6 +446,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
 
     if (flags.fix && !isScriptOnly) {
       let fileChanged = false;
+      const getFixLine = createLineCounter(activeContent);
       const updatedContent = activeContent.replace(
         staticAttrRe,
         (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
@@ -443,7 +458,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           if (repaired.replacements.length > 0) {
             fileChanged = true;
             fixedCount += repaired.replacements.length;
-            const ln = lineNumberAt(activeContent, typeof offset === 'number' ? offset : 0);
+            const ln = getFixLine(typeof offset === 'number' ? offset : 0);
             for (const r of repaired.replacements) {
               appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
             }
@@ -461,9 +476,10 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     }
 
     const seenFileLineToken = new Set<string>();
+    const getSpanLine = createLineCounter(activeContent);
     const spans = extractCheckableSpans(activeContent, flags.attribute);
     for (const span of spans) {
-      const ln = lineNumberAt(activeContent, span.offset);
+      const ln = getSpanLine(span.offset);
       const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
         file: relFile,
         line: ln,
@@ -491,7 +507,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   }
 
   if (flags.strict) {
-    const contrastAudit = auditThemeContrast(templateSource);
+    const contrastAudit = auditThemeContrastFromAst(templateAst);
     for (const check of contrastAudit.checks) {
       if (!check.aaNormal) {
         const diag: StarfallDiagnostic = {
@@ -635,6 +651,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       if (pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))) {
         return;
       }
+      if (filename.endsWith('.d.ts')) return;
       const ext = path.extname(filename).toLowerCase();
       if (!isStarfallTemplateFile(filename) && !MARKUP_EXTENSIONS.has(ext)) return;
 
