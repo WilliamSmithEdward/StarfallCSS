@@ -253,9 +253,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                 ></span>
               </div>
 
-              <!-- Bespoke Theme Preview Artwork -->
-              <div data-sf="@preview-art">${slide.artworkSvg}</div>
-
               <!-- Expanded Foreground Stage (Fixed desktop inner min-width prevents text reflow!) -->
               <div data-sf="@stage">
                 <div data-sf="row wrap between center gap:2">
@@ -271,24 +268,29 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                   <span data-sf="text:xs mono text:#cbd5e1 hidden @sm:inline">${escapeHtml(slide.category)}</span>
                 </div>
 
-                <div data-sf="col gap:2.5 max-w:lg">
-                  <div data-sf="col gap:1">
-                    <span data-sf="text:xs mono uppercase tracking:wider" style="color:${slide.accent}">${escapeHtml(slide.name)}</span>
-                    <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight text:#f8fafc balance">
-                      ${escapeHtml(slide.headline)}
-                    </h3>
+                <div data-sf="row between center gap:6 flex:1 min-w:0">
+                  <div data-sf="col gap:2.5 flex:1 min-w:0">
+                    <div data-sf="col gap:1">
+                      <span data-sf="text:xs mono uppercase tracking:wider" style="color:${slide.accent}">${escapeHtml(slide.name)}</span>
+                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight text:#f8fafc balance">
+                        ${escapeHtml(slide.headline)}
+                      </h3>
+                    </div>
+                    <p data-sf="m:0 text:xs @md:text:sm text:#cbd5e1 leading:relaxed">
+                      ${escapeHtml(slide.description)}
+                    </p>
+                    <div data-sf="row wrap gap:1.5 pt:1">
+                      ${slide.highlights
+                        .map(
+                          (tag) =>
+                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono text:#e2e8f0" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);">${escapeHtml(tag)}</span>`
+                        )
+                        .join('')}
+                    </div>
                   </div>
-                  <p data-sf="m:0 text:xs @md:text:sm text:#cbd5e1 leading:relaxed">
-                    ${escapeHtml(slide.description)}
-                  </p>
-                  <div data-sf="row wrap gap:1.5 pt:1">
-                    ${slide.highlights
-                      .map(
-                        (tag) =>
-                          `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono text:#e2e8f0" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);">${escapeHtml(tag)}</span>`
-                      )
-                      .join('')}
-                  </div>
+
+                  <!-- Bespoke Theme Preview Artwork (in flex flow on desktop so it can never overlap copy!) -->
+                  <div data-sf="@preview-art">${slide.artworkSvg}</div>
                 </div>
 
                 <div data-sf="row wrap center gap:3 pt:1">
