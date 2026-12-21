@@ -607,8 +607,25 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   };
   const onVisibilityChange = () => {
     if (document.hidden) {
+      isPointerInside = false;
       stopLoop();
     } else {
+      isPointerInside = false;
+      startLoop();
+    }
+  };
+  const onPageHide = () => {
+    isPointerInside = false;
+    stopLoop();
+  };
+  const onPageShow = () => {
+    isPointerInside = false;
+    if (document.activeElement instanceof HTMLElement && container.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    lastTickAt = 0;
+    stopLoop();
+    if (!isPaused && !reducedMotion) {
       startLoop();
     }
   };
@@ -616,6 +633,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   trackEl.addEventListener('pointerenter', onPointerEnter);
   trackEl.addEventListener('pointerleave', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 
   startLoop();
 
@@ -625,6 +644,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       trackEl.removeEventListener('pointerenter', onPointerEnter);
       trackEl.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
     },
   };
 }
