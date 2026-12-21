@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
 import { fromTailwind } from '../src/core/converter.js';
 import { evaluateValueExpression } from '../src/core/filters.js';
+import { levenshtein, suggestClosest } from '../src/core/theme.js';
 import { resolveUtilityToken, suggestUtilityFix } from '../src/core/utilities.js';
 
 describe('Twig-Style Pipe Filters', () => {
@@ -610,5 +611,16 @@ describe('Inline Utility Resolver', () => {
     // Regression: empty parenthesized pipe expressions like `(|)` must not throw
     expect(evaluateValueExpression('(|)')).toBe('');
     expect(evaluateValueExpression('((|))')).toBe('()');
+
+    // Regression: optimized Levenshtein prefix/suffix stripping & symmetry + utility cache consistency
+    expect(levenshtein('color.primary', 'color.primry')).toBe(1);
+    expect(levenshtein('color.primry', 'color.primary')).toBe(1);
+    expect(levenshtein('abcdef', 'abef')).toBe(2);
+    expect(levenshtein('ab', 'abxyz')).toBe(3);
+    expect(suggestClosest('padd', ['pad', 'padding', 'panel'])).toBe('pad');
+    expect(resolveUtilityToken('pad:4')?.declarations).toEqual([['padding', 'var(--sf-space-4)']]);
+    expect(resolveUtilityToken('pad:4')?.declarations).toEqual([['padding', 'var(--sf-space-4)']]);
+    expect(resolveUtilityToken('$mx:10px')?.declarations).toEqual([['--sf-mx', '10px']]);
+    expect(resolveUtilityToken('$mx:20px')?.declarations).toEqual([['--sf-mx', '20px']]);
   });
 });

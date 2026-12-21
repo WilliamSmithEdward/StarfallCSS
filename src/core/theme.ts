@@ -158,10 +158,36 @@ let sharedLevRow = new Int32Array(64);
  */
 export function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
-  const m = a.length;
-  const n = b.length;
+  let aLen = a.length;
+  let bLen = b.length;
+  if (aLen === 0) return bLen;
+  if (bLen === 0) return aLen;
+
+  // Strip common prefix and suffix before running DP
+  let start = 0;
+  while (start < aLen && start < bLen && a.charCodeAt(start) === b.charCodeAt(start)) {
+    start++;
+  }
+  while (aLen > start && bLen > start && a.charCodeAt(aLen - 1) === b.charCodeAt(bLen - 1)) {
+    aLen--;
+    bLen--;
+  }
+
+  let m = aLen - start;
+  let n = bLen - start;
   if (m === 0) return n;
   if (n === 0) return m;
+
+  // Keep the DP row sized to the shorter substring
+  let s1 = a;
+  let s2 = b;
+  if (n > m) {
+    s1 = b;
+    s2 = a;
+    const tmp = m;
+    m = n;
+    n = tmp;
+  }
 
   if (sharedLevRow.length < n + 1) {
     sharedLevRow = new Int32Array(n + 16);
@@ -172,10 +198,10 @@ export function levenshtein(a: string, b: string): number {
   for (let i = 1; i <= m; i++) {
     let prevDiag = row[0];
     row[0] = i;
-    const ca = a.charCodeAt(i - 1);
+    const ca = s1.charCodeAt(start + i - 1);
     for (let j = 1; j <= n; j++) {
       const temp = row[j];
-      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const cost = ca === s2.charCodeAt(start + j - 1) ? 0 : 1;
       const ins = row[j] + 1;
       const del = row[j - 1] + 1;
       const sub = prevDiag + cost;
@@ -193,11 +219,12 @@ export function suggestClosest(
 ): string | null {
   const limit = maxDist ?? Math.max(2, Math.min(4, Math.floor(target.length * 0.4)));
   const targetLower = target.toLowerCase();
+  const targetLen = target.length;
   let best: string | null = null;
   let bestDist = limit + 1;
 
   for (const cand of candidates) {
-    if (Math.abs(cand.length - target.length) > limit) continue;
+    if (Math.abs(cand.length - targetLen) >= bestDist) continue;
     const d = levenshtein(targetLower, cand.toLowerCase());
     if (d < bestDist) {
       bestDist = d;
