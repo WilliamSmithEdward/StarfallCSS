@@ -107,7 +107,7 @@
     border-color: $color.accent | alpha(52%);
 
     @dark {
-      color: $color.accent;
+      color: $color.accent | lighten(12%);
     }
 
     &:hover {

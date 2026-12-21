@@ -987,7 +987,10 @@ export interface StarfallAttributeAnalysis {
 }
 
 function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeConflict[] {
-  const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
+  const propOwners = new Map<
+    string,
+    { property: string; scope: string; entries: Array<{ token: string; secondary: boolean }> }
+  >();
 
   for (const tok of expanded) {
     if (!tok || tok === '|') continue;
@@ -1005,27 +1008,43 @@ function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeCon
     ].filter(Boolean);
     const scope = scopeParts.join(' | ');
 
-    for (const [prop] of util.declarations) {
+    for (let declIdx = 0; declIdx < util.declarations.length; declIdx++) {
+      const [prop] = util.declarations[declIdx];
+      // Secondary declarations on multi-property shorthands (e.g. default `line-height` from `text:sm`)
+      // may be cleanly refined by a single explicit override (`leading:relaxed`) because sf.utilities
+      // deterministically emits multi-declaration shorthands before single-property refinements.
+      const secondary = util.declarations.length > 1 && declIdx > 0;
       const mapKey = `${scope}::${prop}`;
       const existing = propOwners.get(mapKey);
       if (existing) {
-        if (!existing.tokens.includes(tok)) {
-          existing.tokens.push(tok);
+        if (!existing.entries.some((e) => e.token === tok)) {
+          existing.entries.push({ token: tok, secondary });
         }
       } else {
-        propOwners.set(mapKey, { property: prop, scope, tokens: [tok] });
+        propOwners.set(mapKey, {
+          property: prop,
+          scope,
+          entries: [{ token: tok, secondary }],
+        });
       }
     }
   }
 
   const conflicts: StarfallAttributeConflict[] = [];
   for (const entry of propOwners.values()) {
-    if (entry.tokens.length > 1) {
+    if (entry.entries.length > 1) {
+      const primaryCount = entry.entries.filter((e) => !e.secondary).length;
+      const secondaryCount = entry.entries.length - primaryCount;
+      // Intentional single shorthand + single explicit refinement (e.g. `text:sm leading:relaxed`)
+      if (primaryCount === 1 && secondaryCount === 1) {
+        continue;
+      }
+      const tokens = entry.entries.map((e) => e.token);
       conflicts.push({
         property: entry.property,
         scope: entry.scope,
-        tokens: entry.tokens,
-        winner: entry.tokens[entry.tokens.length - 1],
+        tokens,
+        winner: tokens[tokens.length - 1],
       });
     }
   }

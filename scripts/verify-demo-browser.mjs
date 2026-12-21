@@ -215,10 +215,24 @@ const AUDIT_PAGE_SCRIPT = `(async (routeCfg) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const failures = [];
 
-  const parseRgba = (str) => {
-    const m = /^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$/i.exec(str || '');
-    if (!m) return null;
-    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 1;
+  colorCanvas.height = 1;
+  const colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+
+  const parseColor = (str) => {
+    if (!str || str === 'transparent' || str === 'none') return { r: 0, g: 0, b: 0, a: 0 };
+    const m = /^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$/i.exec(str);
+    if (m) {
+      return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+    }
+    if (!colorCtx) return null;
+    colorCtx.clearRect(0, 0, 1, 1);
+    colorCtx.fillStyle = 'rgba(0, 0, 0, 0)';
+    colorCtx.fillStyle = str;
+    colorCtx.fillRect(0, 0, 1, 1);
+    const d = colorCtx.getImageData(0, 0, 1, 1).data;
+    return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
   };
 
   const composite = (fg, bg) => ({
@@ -242,13 +256,16 @@ const AUDIT_PAGE_SCRIPT = `(async (routeCfg) => {
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   };
 
+  const toHex = (c) =>
+    '#' + [c.r, c.g, c.b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+
   const effectiveBg = (el) => {
     const chain = [];
     let cur = el;
     while (cur && cur.nodeType === 1) {
       const cs = getComputedStyle(cur);
       const bgImg = cs.backgroundImage || 'none';
-      const bg = parseRgba(cs.backgroundColor);
+      const bg = parseColor(cs.backgroundColor);
       if (bgImg !== 'none' && (!bg || bg.a < 0.7)) {
         return null; // Non-uniform gradient backdrop cannot be judged by a single flat backgroundColor
       }
@@ -273,11 +290,16 @@ const AUDIT_PAGE_SCRIPT = `(async (routeCfg) => {
     failures.push('Desktop horizontal overflow: scrollWidth=' + document.documentElement.scrollWidth + ' > innerWidth=' + window.innerWidth);
   }
 
-  // 2. Audit computed contrast on visible buttons/links across BOTH light & dark themes
+  // 2. Audit steady-state computed contrast on visible buttons/links across BOTH light & dark themes
+  // Freeze CSS transitions while flipping theme polarity so we measure final steady-state colors, not mid-fade grays.
   const initialTheme = document.documentElement.getAttribute('data-theme') || 'light';
+  const noTransStyle = document.createElement('style');
+  noTransStyle.textContent = '*, *::before, *::after { transition: none !important; }';
+  document.head.appendChild(noTransStyle);
   for (const mode of ['light', 'dark']) {
     document.documentElement.setAttribute('data-theme', mode);
-    await sleep(60);
+    void document.documentElement.offsetHeight;
+    await sleep(20);
 
     const controls = Array.from(document.querySelectorAll('button, a[data-sf*="btn"], a[data-sf*="pill"]'));
     for (const el of controls) {
@@ -285,19 +307,22 @@ const AUDIT_PAGE_SCRIPT = `(async (routeCfg) => {
       const text = (el.textContent || '').trim();
       if (!text) continue;
       const cs = getComputedStyle(el);
-      const fg = parseRgba(cs.color);
+      const fg = parseColor(cs.color);
       const bg = effectiveBg(el);
-      if (!fg || !bg) continue;
-      const ratio = contrast(fg, bg);
+      if (!fg || fg.a < 0.5 || !bg) continue;
+      const effFg = fg.a < 0.99 ? composite(fg, bg) : fg;
+      const ratio = contrast(effFg, bg);
       const fontSize = parseFloat(cs.fontSize) || 14;
       const minRatio = fontSize >= 24 ? 3.0 : 4.4;
       if (ratio < minRatio) {
-        failures.push('[' + mode + '] Low button contrast (' + ratio.toFixed(2) + ':1 < ' + minRatio + ') on "' + text.slice(0, 32) + '" (' + (el.getAttribute('data-sf') || '') + ')');
+        failures.push('[' + mode + '] Low button contrast (' + ratio.toFixed(2) + ':1 < ' + minRatio + ', ' + toHex(effFg) + ' on ' + toHex(bg) + ') on "' + text.slice(0, 32) + '" (' + (el.getAttribute('data-sf') || '') + ')');
       }
     }
   }
   document.documentElement.setAttribute('data-theme', initialTheme);
-  await sleep(40);
+  void document.documentElement.offsetHeight;
+  noTransStyle.remove();
+  await sleep(20);
 
   // 3. Equal-height multi-row card grid check (where configured)
   if (routeCfg.equalGrid) {

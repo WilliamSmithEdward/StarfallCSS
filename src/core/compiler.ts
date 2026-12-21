@@ -1385,11 +1385,41 @@ function formatSingleResolvedUtility(
   return combined;
 }
 
+const UTILITY_SHORTHAND_PROPS = new Set([
+  'border',
+  'border-top',
+  'border-right',
+  'border-bottom',
+  'border-left',
+  'padding',
+  'margin',
+  'inset',
+  'overflow',
+  'gap',
+  'background',
+  'outline',
+]);
+
 type EmittedUtilityRule = {
   layer: 'utilities' | 'states' | 'overrides';
   css: string;
+  cascadeOrder: number;
   keyframeNames?: string[];
 };
+
+function computeUtilityCascadeOrder(
+  util: NonNullable<ReturnType<typeof resolveUtilityToken>>
+): number {
+  const scopedOffset = util.mediaQuery || util.containerQuery || util.themeScope ? 3 : 0;
+  if (util.declarations.length > 1) return scopedOffset;
+  if (
+    util.declarations.length === 1 &&
+    UTILITY_SHORTHAND_PROPS.has(util.declarations[0][0])
+  ) {
+    return scopedOffset + 1;
+  }
+  return scopedOffset + 2;
+}
 
 const UTILITY_RULE_CACHE = new Map<string, EmittedUtilityRule | null>();
 const MAX_UTILITY_CACHE_SIZE = 2048;
@@ -1406,6 +1436,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
     const cssChunks: string[] = [];
     const keyframes: string[] = [];
     let layerRank = 0; // 0 = utilities, 1 = states, 2 = overrides
+    let cascadeOrder = 2;
 
     for (const subTok of subTokens) {
       const subUtil = resolveUtilityToken(subTok);
@@ -1416,6 +1447,8 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
       }
       if (subUtil.layer === 'overrides') layerRank = 2;
       else if (subUtil.layer === 'states' && layerRank < 1) layerRank = 1;
+      const subOrder = computeUtilityCascadeOrder(subUtil);
+      if (subOrder > cascadeOrder) cascadeOrder = subOrder;
     }
 
     if (cssChunks.length === 0) return null;
@@ -1423,6 +1456,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
     return {
       layer,
       css: cssChunks.join('\n'),
+      cascadeOrder,
       keyframeNames: keyframes.length > 0 ? keyframes : undefined,
     };
   }
@@ -1436,6 +1470,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
   return {
     layer: util.layer,
     css,
+    cascadeOrder: computeUtilityCascadeOrder(util),
     keyframeNames: util.keyframeName ? [util.keyframeName] : undefined,
   };
 }
@@ -2360,8 +2395,14 @@ function detectTemplateContrastIssues(
         nestedColors.fg ?? effectiveVarFg,
         nestedColors.bg ?? effectiveVarBg,
         {
-          light: { fg: nestedScoped.light?.fg ?? varScoped.light?.fg, bg: nestedScoped.light?.bg ?? varScoped.light?.bg },
-          dark: { fg: nestedScoped.dark?.fg ?? varScoped.dark?.fg, bg: nestedScoped.dark?.bg ?? varScoped.dark?.bg },
+          light: {
+            fg: nestedScoped.light?.fg ?? (nestedColors.fg ? undefined : varScoped.light?.fg),
+            bg: nestedScoped.light?.bg ?? (nestedColors.bg ? undefined : varScoped.light?.bg),
+          },
+          dark: {
+            fg: nestedScoped.dark?.fg ?? (nestedColors.fg ? undefined : varScoped.dark?.fg),
+            bg: nestedScoped.dark?.bg ?? (nestedColors.bg ? undefined : varScoped.dark?.bg),
+          },
         },
         `Nested rule "${stmt.selector}" in "@variant ${variant.name}" on "${tpl.name}"`,
         variant.name,
@@ -2660,7 +2701,7 @@ export function compileStarfallAst(
   }
 
   // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
-  const utilityChunks: string[] = [];
+  const utilityEntries: Array<{ css: string; cascadeOrder: number }> = [];
   const stateChunks: string[] = [];
   const overrideChunks: string[] = [];
   const matchedUtilities: string[] = [];
@@ -2698,13 +2739,18 @@ export function compileStarfallAst(
       usedKeyframes.add(kf);
     }
     if (emitted.layer === 'utilities') {
-      utilityChunks.push(emitted.css);
+      utilityEntries.push({ css: emitted.css, cascadeOrder: emitted.cascadeOrder });
     } else if (emitted.layer === 'states') {
       stateChunks.push(emitted.css);
     } else {
       overrideChunks.push(emitted.css);
     }
   }
+
+  // Emit multi-declaration & shorthand utilities before specific refinements (and base rules before responsive/themed)
+  // so `text:sm leading:relaxed` and `border border:primary` are 100% deterministic regardless of HTML scan order.
+  utilityEntries.sort((a, b) => a.cascadeOrder - b.cascadeOrder);
+  const utilityChunks = utilityEntries.map((entry) => entry.css);
 
   // Emit explicit layer-safe raw CSS blocks (`@layer sf.<tier> { ... }` / `@raw(<tier>) { ... }`)
   const extraLayerChunks: Record<StarfallLayerTier, string[]> = {

@@ -4,8 +4,8 @@
 
 @theme {
   $font.horology: "Cormorant Garamond", Georgia, serif;
-  $color.primary: #7d5816;
-  $color.brand: #7d5816;
+  $color.primary: #734f11;
+  $color.brand: #734f11;
   $color.on-brand: #fdfbf6;
   $color.accent: #1d4d8f;
   $color.secondary: #6b4b3e;
@@ -26,7 +26,7 @@
 @theme dark {
   $font.horology: "Cormorant Garamond", Georgia, serif;
   $color.primary: #e2be74;
-  $color.brand: #7d5816;
+  $color.brand: #734f11;
   $color.on-brand: #fdfbf6;
   $color.accent: #7db4ff;
   $color.secondary: #d4a373;
@@ -255,6 +255,7 @@
   @apply col gap:2 p:4 h:full pointer transition;
   background-color: $color.surface;
   background-clip: padding-box;
+  color: $color.fg;
   border: 1px solid $color.border;
   border-radius: 3px;
   text-align: left;

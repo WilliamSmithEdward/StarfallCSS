@@ -4,8 +4,8 @@
 
 @theme {
   $font.rack: "Space Grotesk", "Inter", sans-serif;
-  $color.primary: #b03706;
-  $color.brand: #b03706;
+  $color.primary: #9e3004;
+  $color.brand: #9e3004;
   $color.on-brand: #fff9f5;
   $color.accent: #1a5b6e;
   $color.secondary: #2e6b3e;
@@ -26,7 +26,7 @@
 @theme dark {
   $font.rack: "Space Grotesk", "Inter", sans-serif;
   $color.primary: #ff7e42;
-  $color.brand: #b03706;
+  $color.brand: #9e3004;
   $color.on-brand: #fff9f5;
   $color.accent: #5cd3e8;
   $color.secondary: #6ee7a8;

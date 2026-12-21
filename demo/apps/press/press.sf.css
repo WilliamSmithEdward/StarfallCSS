@@ -160,6 +160,7 @@
 @template dispatch-item extends ui-focus {
   @apply col gap:1.5 py:4 px:3 pointer transition;
   background-color: transparent;
+  color: $color.fg;
   border: none;
   border-bottom: 1px solid $color.border;
   text-align: left;

@@ -21,6 +21,7 @@ import {
   auditThemeContrast,
   evaluateContrastPair,
   explainStarfall,
+  findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallCapabilities,
@@ -2232,5 +2233,16 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     } finally {
       fs.rmSync(a11yDir, { recursive: true, force: true });
     }
+
+    // 10. Compound shorthand + single refinement (e.g. `text:sm leading:relaxed`) is intentional (0 conflicts)
+    // and deterministically emits the shorthand before the refinement regardless of HTML scan order
+    expect(findAttributeConflicts('text:sm leading:relaxed')).toHaveLength(0);
+    expect(findAttributeConflicts('leading:tight leading:relaxed')).toHaveLength(1);
+    const orderedCss = compileStarfall('', {
+      content: ['<p data-sf="leading:relaxed text:sm">Hello</p>'],
+    });
+    expect(orderedCss.layers.utilities.indexOf('text:sm')).toBeLessThan(
+      orderedCss.layers.utilities.indexOf('leading:relaxed')
+    );
   });
 });
