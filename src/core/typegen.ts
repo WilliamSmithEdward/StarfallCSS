@@ -700,6 +700,111 @@ export function explainStarfall(
   return results;
 }
 
+export interface StarfallAttributeConflict {
+  /** CSS property written by multiple tokens in the same cascade scope. */
+  property: string;
+  /** Cascade scope key (layer + media/container/selector modifiers). */
+  scope: string;
+  /** Conflicting tokens in attribute order. */
+  tokens: string[];
+  /** Last token in attribute order (typically wins in CSS). */
+  winner: string;
+}
+
+export interface StarfallAttributeAnalysis {
+  ok: boolean;
+  tokens: StarfallExplainedToken[];
+  conflicts: StarfallAttributeConflict[];
+  css: string;
+}
+
+/**
+ * Performs a full explanation, same-scope CSS property conflict analysis, and isolated
+ * CSS preview for a single `data-sf` attribute string.
+ */
+export function analyzeStarfallAttribute(
+  attrString: string,
+  starfallSource: string | string[] = '',
+  options: { imports?: StarfallImportResolver; attribute?: string } = {}
+): StarfallAttributeAnalysis {
+  const typegen = generateStarfallTypes(starfallSource, {
+    imports: options.imports,
+    attribute: options.attribute,
+    augmentJsx: false,
+  });
+  const tokens = explainStarfall(attrString, typegen);
+  const ok = !tokens.some((t) => t.layer === 'unknown');
+
+  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
+  const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
+
+  for (const tok of expanded) {
+    if (!tok || tok === '|') continue;
+    const util = resolveUtilityToken(tok);
+    if (!util || util.declarations.length === 0) continue;
+
+    const scopeParts = [
+      `sf.${util.layer}`,
+      util.mediaQuery ?? '',
+      util.containerQuery ?? '',
+      util.themeScope ?? '',
+      util.groupState ? `group-${util.groupState}` : '',
+      util.peerState ? `peer-${util.peerState}` : '',
+      util.pseudoSuffix ?? '',
+    ].filter(Boolean);
+    const scope = scopeParts.join(' | ');
+
+    for (const [prop] of util.declarations) {
+      const mapKey = `${scope}::${prop}`;
+      const existing = propOwners.get(mapKey);
+      if (existing) {
+        if (!existing.tokens.includes(tok)) {
+          existing.tokens.push(tok);
+        }
+      } else {
+        propOwners.set(mapKey, { property: prop, scope, tokens: [tok] });
+      }
+    }
+  }
+
+  const conflicts: StarfallAttributeConflict[] = [];
+  for (const entry of propOwners.values()) {
+    if (entry.tokens.length > 1) {
+      conflicts.push({
+        property: entry.property,
+        scope: entry.scope,
+        tokens: entry.tokens,
+        winner: entry.tokens[entry.tokens.length - 1],
+      });
+    }
+  }
+
+  const { templateMap } = getTypegenIndex(typegen);
+  const referencedTemplates = new Set<string>();
+  const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/;
+  for (const tok of expanded) {
+    if (templateMap.has(tok)) {
+      referencedTemplates.add(tok);
+    } else {
+      const m = PARAM_CALL_RE.exec(tok);
+      if (m && templateMap.has(m[1])) {
+        referencedTemplates.add(m[1]);
+      }
+    }
+  }
+
+  const compiled = compileStarfall(starfallSource, {
+    imports: options.imports,
+    attribute: options.attribute,
+    includeReset: false,
+    includeTheme: false,
+    tokens: expanded,
+    onlyTemplates: [...referencedTemplates],
+  });
+
+  return { ok, tokens, conflicts, css: compiled.css };
+}
+
 export interface StarfallFixResult {
   /** Repaired `data-sf` attribute string (identical to input when no fixes apply). */
   fixed: string;

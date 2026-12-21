@@ -639,6 +639,42 @@ function isColorLikeValue(val: string): boolean {
   );
 }
 
+const SPACE_UTILITY_PROPS = new Map<string, { prop: string; allowAuto: boolean }>([
+  ['gap', { prop: 'gap', allowAuto: false }],
+  ['gap-x', { prop: 'column-gap', allowAuto: false }],
+  ['gap-y', { prop: 'row-gap', allowAuto: false }],
+  ['p', { prop: 'padding', allowAuto: false }],
+  ['pad', { prop: 'padding', allowAuto: false }],
+  ['px', { prop: 'padding-inline', allowAuto: false }],
+  ['pad-x', { prop: 'padding-inline', allowAuto: false }],
+  ['py', { prop: 'padding-block', allowAuto: false }],
+  ['pad-y', { prop: 'padding-block', allowAuto: false }],
+  ['pt', { prop: 'padding-top', allowAuto: false }],
+  ['pad-t', { prop: 'padding-top', allowAuto: false }],
+  ['pr', { prop: 'padding-right', allowAuto: false }],
+  ['pad-r', { prop: 'padding-right', allowAuto: false }],
+  ['pb', { prop: 'padding-bottom', allowAuto: false }],
+  ['pad-b', { prop: 'padding-bottom', allowAuto: false }],
+  ['pl', { prop: 'padding-left', allowAuto: false }],
+  ['pad-l', { prop: 'padding-left', allowAuto: false }],
+  ['m', { prop: 'margin', allowAuto: true }],
+  ['mx', { prop: 'margin-inline', allowAuto: true }],
+  ['my', { prop: 'margin-block', allowAuto: true }],
+  ['mt', { prop: 'margin-top', allowAuto: true }],
+  ['mr', { prop: 'margin-right', allowAuto: true }],
+  ['mb', { prop: 'margin-bottom', allowAuto: true }],
+  ['ml', { prop: 'margin-left', allowAuto: true }],
+]);
+
+const SIZE_UTILITY_PROPS = new Map<string, { prop: string; axis: 'w' | 'h' | 'max-w' }>([
+  ['w', { prop: 'width', axis: 'w' }],
+  ['h', { prop: 'height', axis: 'h' }],
+  ['min-w', { prop: 'min-width', axis: 'w' }],
+  ['max-w', { prop: 'max-width', axis: 'max-w' }],
+  ['min-h', { prop: 'min-height', axis: 'h' }],
+  ['max-h', { prop: 'max-height', axis: 'h' }],
+]);
+
 const BORDER_SIDE_PROPS = new Map<string, string[]>([
   ['border', ['border']],
   ['border-t', ['border-top']],
@@ -1098,6 +1134,18 @@ export function resolveCoreUtility(
     return null;
   }
 
+  // 4b. Table-driven spacing (gap / padding / margin) and sizing (w / h / min-* / max-*)
+  const spaceSpec = SPACE_UTILITY_PROPS.get(key);
+  if (spaceSpec) {
+    const sp = tryResolveSpaceValue(val, spaceSpec.allowAuto);
+    return sp ? { declarations: [[spaceSpec.prop, sp]] } : null;
+  }
+  const sizeSpec = SIZE_UTILITY_PROPS.get(key);
+  if (sizeSpec) {
+    const sz = tryResolveSizeValue(val, sizeSpec.axis);
+    return sz ? { declarations: [[sizeSpec.prop, sz]] } : null;
+  }
+
   switch (key) {
     // Grid & Flex
     case 'cols':
@@ -1165,18 +1213,6 @@ export function resolveCoreUtility(
     case 'fit':
     case 'object':
       return ALLOWED_OBJECT_FITS.has(val) ? { declarations: [['object-fit', val]] } : null;
-    case 'gap': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['gap', sp]] } : null;
-    }
-    case 'gap-x': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['column-gap', sp]] } : null;
-    }
-    case 'gap-y': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['row-gap', sp]] } : null;
-    }
     case 'space-y': {
       const sp = tryResolveSpaceValue(val, true);
       if (!sp) return null;
@@ -1228,82 +1264,7 @@ export function resolveCoreUtility(
     case 'shrink':
       return /^\d+(?:\.\d+)?$/.test(val) ? { declarations: [['flex-shrink', val]] } : null;
 
-    // Padding
-    case 'p':
-    case 'pad': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding', sp]] } : null;
-    }
-    case 'px':
-    case 'pad-x': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-inline', sp]] } : null;
-    }
-    case 'py':
-    case 'pad-y': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-block', sp]] } : null;
-    }
-    case 'pt':
-    case 'pad-t': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-top', sp]] } : null;
-    }
-    case 'pr':
-    case 'pad-r': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-right', sp]] } : null;
-    }
-    case 'pb':
-    case 'pad-b': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-bottom', sp]] } : null;
-    }
-    case 'pl':
-    case 'pad-l': {
-      const sp = tryResolveSpaceValue(val, false);
-      return sp ? { declarations: [['padding-left', sp]] } : null;
-    }
-
-    // Margin
-    case 'm': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin', sp]] } : null;
-    }
-    case 'mx': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-inline', sp]] } : null;
-    }
-    case 'my': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-block', sp]] } : null;
-    }
-    case 'mt': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-top', sp]] } : null;
-    }
-    case 'mr': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-right', sp]] } : null;
-    }
-    case 'mb': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-bottom', sp]] } : null;
-    }
-    case 'ml': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['margin-left', sp]] } : null;
-    }
-
-    // Sizing
-    case 'w': {
-      const sz = tryResolveSizeValue(val, 'w');
-      return sz ? { declarations: [['width', sz]] } : null;
-    }
-    case 'h': {
-      const sz = tryResolveSizeValue(val, 'h');
-      return sz ? { declarations: [['height', sz]] } : null;
-    }
+    // Sizing shortcuts
     case 'size':
     case 'square': {
       const s = tryResolveSizeValue(val, 'w');
@@ -1319,22 +1280,6 @@ export function resolveCoreUtility(
           ['border-radius', '9999px'],
         ],
       };
-    }
-    case 'min-w': {
-      const sz = tryResolveSizeValue(val, 'w');
-      return sz ? { declarations: [['min-width', sz]] } : null;
-    }
-    case 'max-w': {
-      const sz = tryResolveSizeValue(val, 'max-w');
-      return sz ? { declarations: [['max-width', sz]] } : null;
-    }
-    case 'min-h': {
-      const sz = tryResolveSizeValue(val, 'h');
-      return sz ? { declarations: [['min-height', sz]] } : null;
-    }
-    case 'max-h': {
-      const sz = tryResolveSizeValue(val, 'h');
-      return sz ? { declarations: [['max-height', sz]] } : null;
     }
     case 'aspect': {
       if (val === 'square') return { declarations: [['aspect-ratio', '1 / 1']] };
@@ -1958,6 +1903,7 @@ function resolveBracketedUtilityKey(
   if (singleProp) {
     return { declarations: [[singleProp, arb]] };
   }
+
   switch (key) {
     case 'size':
     case 'square':

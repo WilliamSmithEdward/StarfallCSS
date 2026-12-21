@@ -685,6 +685,9 @@ export function evaluateValueExpression(
 
   // Split top-level pipe chain if present
   const pipeSegments = splitTopLevel(expr, '|');
+  if (pipeSegments.length === 0) {
+    return '';
+  }
   if (pipeSegments.length === 1) {
     return resolveTokensInSegment(
       pipeSegments[0],
