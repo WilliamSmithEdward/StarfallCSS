@@ -877,29 +877,20 @@ export function resolveCoreUtility(
         extraSelectorRules: STAGGER_RULES,
       };
     case 'border':
-      return { declarations: [['border', '1px solid var(--sf-color-border)']] };
     case 'border-t':
-      return { declarations: [['border-top', '1px solid var(--sf-color-border)']] };
     case 'border-b':
-      return { declarations: [['border-bottom', '1px solid var(--sf-color-border)']] };
     case 'border-l':
-      return { declarations: [['border-left', '1px solid var(--sf-color-border)']] };
     case 'border-r':
-      return { declarations: [['border-right', '1px solid var(--sf-color-border)']] };
     case 'border-x':
+    case 'border-y': {
+      const props = BORDER_SIDE_PROPS.get(coreToken)!;
       return {
-        declarations: [
-          ['border-left', '1px solid var(--sf-color-border)'],
-          ['border-right', '1px solid var(--sf-color-border)'],
-        ],
+        declarations: props.map((prop): [string, string] => [
+          prop,
+          '1px solid var(--sf-color-border)',
+        ]),
       };
-    case 'border-y':
-      return {
-        declarations: [
-          ['border-top', '1px solid var(--sf-color-border)'],
-          ['border-bottom', '1px solid var(--sf-color-border)'],
-        ],
-      };
+    }
     case 'pill':
     case 'circle':
       return { declarations: [['border-radius', '9999px']] };

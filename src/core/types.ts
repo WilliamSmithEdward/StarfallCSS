@@ -98,7 +98,8 @@ export type StarfallDiagnosticCode =
   | 'SF_SUSPICIOUS_BLOCK'
   | 'SF_SUSPICIOUS_SLOT'
   | 'SF_MISMATCHED_VARIANT'
-  | 'SF_UNKNOWN_PARAM';
+  | 'SF_UNKNOWN_PARAM'
+  | 'SF_UNKNOWN_SLOT';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;
@@ -144,6 +145,8 @@ export interface CompileOptions {
   content?: string[];
   /** Tree-shake unused `@import "starfall:ui"` templates when `content` or `tokens` is provided. Defaults to true. */
   treeShakeStdlib?: boolean;
+  /** Optional allowlist restricting emitted templates to only the named templates (useful for single-template inspection). */
+  onlyTemplates?: string[];
   /** Optional virtual file map or resolver for `@import "./other.sf.css";` in non-Node environments. */
   imports?: StarfallImportResolver;
   /** Optional callback invoked for every compiler or parser diagnostic. */

@@ -1,3 +1,4 @@
+import { compileStarfall } from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
@@ -347,6 +348,54 @@ export function inspectStarfallSchema(
   };
 }
 
+export interface StarfallTemplateInspection {
+  found: boolean;
+  name: string;
+  template?: TemplateSchemaEntry;
+  css?: string;
+  suggestion?: string;
+}
+
+/**
+ * Inspects a single `@template` by name, returning its resolved schema (inherited blocks,
+ * variants, slots, vars, params) and its compiled CSS rules without emitting unrelated templates.
+ */
+export function inspectStarfallTemplate(
+  templateName: string,
+  starfallSource: string | string[],
+  options: { imports?: StarfallImportResolver; attribute?: string } = {}
+): StarfallTemplateInspection {
+  const typegen = generateStarfallTypes(starfallSource, {
+    imports: options.imports,
+    attribute: options.attribute,
+    augmentJsx: false,
+  });
+  const entry = typegen.schema.find((t) => t.name === templateName);
+  if (!entry) {
+    const suggestion =
+      suggestClosest(
+        templateName,
+        typegen.schema.map((t) => t.name)
+      ) ?? undefined;
+    return { found: false, name: templateName, suggestion };
+  }
+
+  const compiled = compileStarfall(starfallSource, {
+    imports: options.imports,
+    attribute: options.attribute,
+    includeReset: false,
+    includeTheme: false,
+    onlyTemplates: [templateName],
+  });
+
+  return {
+    found: true,
+    name: templateName,
+    template: entry,
+    css: compiled.css,
+  };
+}
+
 export interface StarfallExplainedToken {
   token: string;
   layer:
@@ -609,11 +658,25 @@ export function explainStarfall(
     }
 
     // Standard semantic HTML slot names starting with `@` (e.g. `@header`, `@summary`)
-    if (/^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(tok) && typegen.schema.length === 0) {
+    if (/^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(tok)) {
+      if (typegen.schema.length === 0) {
+        results.push({
+          token: tok,
+          layer: 'sf.slots',
+          detail: 'Single-attribute @slot token',
+        });
+        continue;
+      }
+      const allSlotTokens = [...slotOwners.keys()];
+      const slotHint = suggestClosest(tok, allSlotTokens) ?? undefined;
       results.push({
         token: tok,
-        layer: 'sf.slots',
-        detail: 'Single-attribute @slot token',
+        layer: 'unknown',
+        code: 'SF_UNKNOWN_SLOT',
+        suggestion: slotHint,
+        detail: slotHint
+          ? `Unknown slot "${tok}". Did you mean "${slotHint}"?`
+          : `Unknown slot "${tok}".`,
       });
       continue;
     }

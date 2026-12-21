@@ -28,6 +28,8 @@ export interface TailwindMarkupMigrationResult {
   classesBefore: number;
   /** Total Starfall tokens emitted across the file. */
   tokensAfter: number;
+  /** Deduplicated custom / non-Tailwind class names preserved in `class` / `className`. */
+  unmapped: string[];
 }
 
 const NAMED_TW_STARFALL_COLORS = new Set([
@@ -600,6 +602,7 @@ export function convertTailwindMarkup(
   let convertedAttributes = 0;
   let classesBefore = 0;
   let tokensAfter = 0;
+  const unmappedSet = new Set<string>();
 
   const code = markup.replace(
     /(^|\s)(className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
@@ -619,6 +622,9 @@ export function convertTailwindMarkup(
       convertedAttributes++;
       classesBefore += conv.inputCount - conv.unmapped.length;
       tokensAfter += conv.outputCount;
+      for (const cls of conv.unmapped) {
+        unmappedSet.add(cls);
+      }
 
       if (conv.unmapped.length > 0) {
         return `${lead}${attrName}=${quote}${conv.unmapped.join(' ')}${quote} ${attribute}=${quote}${conv.attribute}${quote}`;
@@ -627,7 +633,7 @@ export function convertTailwindMarkup(
     }
   );
 
-  return { code, convertedAttributes, classesBefore, tokensAfter };
+  return { code, convertedAttributes, classesBefore, tokensAfter, unmapped: [...unmappedSet] };
 }
 
 /**

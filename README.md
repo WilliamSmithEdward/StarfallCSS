@@ -235,11 +235,13 @@ npx starfall init
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 
-# 3. Lint, auto-repair, inspect project schema, or explain tokens as structured JSON for AI agents
+# 3. Lint, auto-repair, inspect project/single-template schema, migrate, or explain tokens as JSON for AI agents
 npx starfall check --json
 npx starfall check --fix --json
 npx starfall schema --json
+npx starfall schema ui-card --json
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json
+npx starfall migrate src --json
 ```
 
 ### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary

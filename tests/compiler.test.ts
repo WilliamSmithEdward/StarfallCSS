@@ -14,6 +14,7 @@ import {
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
+  inspectStarfallTemplate,
   validateStarfallAttribute,
 } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
@@ -1349,6 +1350,12 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(badParam).toHaveLength(1);
     expect(badParam[0].code).toBe('SF_UNKNOWN_PARAM');
     expect(badParam[0].suggestion).toBe('metric-card(pad: 8)');
+
+    // Unknown @slot token reports SF_UNKNOWN_SLOT with a tight @slot suggestion
+    const badSlot = validateStarfallAttribute('@hedaer', typegen);
+    expect(badSlot).toHaveLength(1);
+    expect(badSlot[0].code).toBe('SF_UNKNOWN_SLOT');
+    expect(badSlot[0].suggestion).toBe('@header');
   });
 
   it('exports inspectStarfallSchema, supports `starfall schema [--json] [--stdlib]`, and reports `replacements` in `check --fix --json`', () => {
@@ -1427,6 +1434,54 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(fixJson.replacements).toEqual([
           { file: 'index.html', line: 1, from: 'padd:4', to: 'pad:4' },
         ]);
+
+        // Single-template deep inspection (programmatic & CLI)
+        const inspected = inspectStarfallTemplate('billing-card', sf);
+        expect(inspected.found).toBe(true);
+        expect(inspected.template?.name).toBe('billing-card');
+        expect(inspected.css).toContain('[data-sf~="billing-card"]');
+        expect(inspected.css).not.toContain('[data-sf~="ui-btn"]');
+
+        const missingInspect = inspectStarfallTemplate('billing-crd', sf);
+        expect(missingInspect.found).toBe(false);
+        expect(missingInspect.suggestion).toBe('billing-card');
+
+        expect(runCli(['schema', 'billing-card', '--json'], tmpDir)).toBe(0);
+        const singleSchemaJson = JSON.parse(logOutput.pop()!) as {
+          found: boolean;
+          template?: { name: string };
+          css?: string;
+        };
+        expect(singleSchemaJson.found).toBe(true);
+        expect(singleSchemaJson.template?.name).toBe('billing-card');
+        expect(singleSchemaJson.css).toContain('[data-sf~="billing-card"]');
+
+        expect(runCli(['schema', 'billing-crd', '--json'], tmpDir)).toBe(1);
+        const missingSchemaJson = JSON.parse(logOutput.pop()!) as {
+          found: boolean;
+          suggestion?: string;
+        };
+        expect(missingSchemaJson.found).toBe(false);
+        expect(missingSchemaJson.suggestion).toBe('billing-card');
+
+        // Machine-readable Tailwind migration report (`starfall migrate --json`)
+        fs.writeFileSync(
+          path.join(tmpDir, 'Legacy.tsx'),
+          '<div className="js-hook flex items-center gap-4 p-6">Hi</div>\n',
+          'utf8'
+        );
+        expect(runCli(['migrate', '--json'], tmpDir)).toBe(0);
+        const migrateJson = JSON.parse(logOutput.pop()!) as {
+          dryRun: boolean;
+          touchedFiles: number;
+          convertedAttributes: number;
+          files: Array<{ file: string; unmapped: string[] }>;
+        };
+        expect(migrateJson.dryRun).toBe(true);
+        expect(migrateJson.touchedFiles).toBe(1);
+        expect(migrateJson.convertedAttributes).toBe(1);
+        expect(migrateJson.files[0].file).toBe('Legacy.tsx');
+        expect(migrateJson.files[0].unmapped).toEqual(['js-hook']);
       } finally {
         logSpy.mockRestore();
       }

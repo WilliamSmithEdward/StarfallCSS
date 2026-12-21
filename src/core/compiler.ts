@@ -233,10 +233,6 @@ const RESET_CSS = [
   '}',
 ].join('\n');
 
-function buildResetCss(): string {
-  return RESET_CSS;
-}
-
 const SURFACE_ONLY_TOKENS = new Set([
   'color.bg',
   'color.surface',
@@ -1442,6 +1438,240 @@ function evaluateRawCssChunk(
   return `${top[0].header} {\n${inner}\n}`;
 }
 
+function collectBaseKnownTokens(
+  ast: StarfallAST,
+  options: CompileOptions,
+  candidateTokens: ReadonlySet<string>
+): Set<string> {
+  const known = new Set<string>([
+    ...Object.keys(DEFAULT_THEME_LIGHT),
+    ...Object.keys(DEFAULT_THEME_DARK),
+  ]);
+  for (const themeBlk of ast.themes) {
+    for (const k of Object.keys(themeBlk.tokens)) {
+      known.add(k);
+    }
+  }
+  for (const k of Object.keys(options.themeOverrides?.default ?? {})) {
+    known.add(k);
+  }
+  for (const k of Object.keys(options.themeOverrides?.dark ?? {})) {
+    known.add(k);
+  }
+  for (const tok of candidateTokens) {
+    if (tok.startsWith('$')) {
+      const colonIdx = tok.indexOf(':');
+      if (colonIdx > 1) {
+        known.add(tok.slice(1, colonIdx));
+      }
+    }
+  }
+  return known;
+}
+
+interface TemplateEmissionContext {
+  ast: StarfallAST;
+  attribute: string;
+  baseKnownTokens: ReadonlySet<string>;
+  diagnostics: StarfallDiagnostic[];
+  usedKeyframes: Set<string>;
+  templateChunks: string[];
+  slotChunks: string[];
+  variantChunks: string[];
+}
+
+function emitTemplateRules(
+  ctx: TemplateEmissionContext,
+  resolved: ResolvedTemplate,
+  baseSelector: string,
+  paramOverrides?: ParamScope,
+  varOverrides?: Record<string, string>
+): void {
+  const {
+    ast,
+    attribute,
+    baseKnownTokens,
+    diagnostics,
+    usedKeyframes,
+    templateChunks,
+    slotChunks,
+    variantChunks,
+  } = ctx;
+
+  const effectiveParams = paramOverrides
+    ? { ...resolved.params, ...paramOverrides }
+    : resolved.params;
+  const effectiveVars = varOverrides
+    ? { ...resolved.vars, ...varOverrides }
+    : resolved.vars;
+
+  const tplNode = ast.templates[resolved.name];
+  const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
+  const templateKnownTokens = new Set<string>([
+    ...baseKnownTokens,
+    ...Object.keys(effectiveVars),
+    ...Object.keys(effectiveParams),
+  ]);
+
+  const varDecls = Object.entries(effectiveVars)
+    .filter(([, v]) => v.trim().length > 0)
+    .map(([k, v]) => {
+      const cssVar = tokenToCssVarName(k);
+      return `${cssVar}: ${evaluateValueExpression(
+        v,
+        effectiveParams,
+        (msg, detail) =>
+          diagnostics.push({
+            level: 'warning',
+            code: detail?.code,
+            token: detail?.token,
+            suggestion: detail?.suggestion,
+            ...(tplLoc ?? {}),
+            message: msg,
+          }),
+        new Set(),
+        templateKnownTokens
+      )};`;
+    });
+
+  // Splice zero-JS `@default` variant rules into sf.templates / sf.slots so explicit `@variant` tokens in sf.variants override them cleanly
+  const defaultVariantNodes = resolved.defaults
+    .map((defTok) => {
+      const colonIdx = defTok.indexOf(':');
+      if (colonIdx > 0) {
+        const g = defTok.slice(0, colonIdx).trim();
+        const n = defTok.slice(colonIdx + 1).trim();
+        return resolved.variants.find((v) => v.group === g && v.name === n);
+      }
+      return resolved.variants.find((v) => v.name === defTok);
+    })
+    .filter((v): v is VariantNode => Boolean(v));
+
+  const effectiveStatements =
+    defaultVariantNodes.length > 0
+      ? [...resolved.statements, ...defaultVariantNodes.flatMap((v) => v.statements)]
+      : resolved.statements;
+
+  let effectiveSlots = resolved.slots;
+  for (const dv of defaultVariantNodes) {
+    if (dv.slots && dv.slots.length > 0) {
+      effectiveSlots = mergeSlotLists(effectiveSlots, dv.slots);
+    }
+  }
+
+  templateChunks.push(
+    ...emitStatementsForSelector(
+      baseSelector,
+      effectiveStatements,
+      effectiveParams,
+      ast,
+      diagnostics,
+      usedKeyframes,
+      '',
+      varDecls,
+      attribute,
+      new Set(),
+      templateKnownTokens
+    )
+  );
+
+  const emitDonutScopedSlots = (
+    scopeRootSelector: string,
+    slots: SlotNode[] | undefined
+  ): string | null => {
+    if (!slots || slots.length === 0) return null;
+    const blocks: string[] = [];
+    for (const slot of slots) {
+      const slotSel = expandSlotSelector(slot.target, attribute);
+      blocks.push(
+        ...emitStatementsForSelector(
+          slotSel,
+          flattenSlotStatements(slot),
+          effectiveParams,
+          ast,
+          diagnostics,
+          usedKeyframes,
+          '  ',
+          [],
+          attribute,
+          new Set(),
+          templateKnownTokens
+        )
+      );
+    }
+    return blocks.length > 0
+      ? `@scope (${scopeRootSelector}) to (${baseSelector}) {\n${blocks.join('\n')}\n}`
+      : null;
+  };
+
+  const buildVariantAtom = (part: string, group?: string): string => {
+    const colonIdx = part.indexOf(':');
+    if (colonIdx > 0) {
+      const g = part.slice(0, colonIdx).trim();
+      const n = part.slice(colonIdx + 1).trim();
+      return `:is(${attrTokenSelector(attribute, n)}, ${attrTokenSelector(attribute, `${g}:${n}`)})`;
+    }
+    const vShort = attrTokenSelector(attribute, part);
+    return group
+      ? `:is(${vShort}, ${attrTokenSelector(attribute, `${group}:${part}`)})`
+      : vShort;
+  };
+
+  for (const st of resolved.states) {
+    const stateSelector = `${baseSelector}${resolveStateSelector(st.name) ?? `:${st.name}`}`;
+    templateChunks.push(
+      ...emitStatementsForSelector(
+        stateSelector,
+        st.statements,
+        effectiveParams,
+        ast,
+        diagnostics,
+        usedKeyframes,
+        '',
+        [],
+        attribute,
+        new Set(),
+        templateKnownTokens
+      )
+    );
+
+    const scopedStateSlots = emitDonutScopedSlots(stateSelector, st.slots);
+    if (scopedStateSlots) variantChunks.push(scopedStateSlots);
+  }
+
+  const scopedBaseSlots = emitDonutScopedSlots(baseSelector, effectiveSlots);
+  if (scopedBaseSlots) slotChunks.push(scopedBaseSlots);
+
+  for (const variant of resolved.variants) {
+    const variantSuffix = variant.name.includes('+')
+      ? variant.name
+          .split('+')
+          .map((p) => buildVariantAtom(p.trim()))
+          .join('')
+      : buildVariantAtom(variant.name, variant.group);
+    const variantSelector = `${baseSelector}${variantSuffix}`;
+
+    variantChunks.push(
+      ...emitStatementsForSelector(
+        variantSelector,
+        variant.statements,
+        effectiveParams,
+        ast,
+        diagnostics,
+        usedKeyframes,
+        '',
+        [],
+        attribute,
+        new Set(),
+        templateKnownTokens
+      )
+    );
+
+    const scopedVariantSlots = emitDonutScopedSlots(variantSelector, variant.slots);
+    if (scopedVariantSlots) variantChunks.push(scopedVariantSlots);
+  }
+}
+
 /**
  * Compiles Starfall `.sf` / `.sf.css` source code and optional markup content/tokens
  * into standard, `@layer`-structured CSS.
@@ -1473,30 +1703,7 @@ export function compileStarfall(
     }
   }
 
-  // Build baseline set of known theme tokens + inline $var tokens for `$token` typo diagnostics
-  const baseKnownTokens = new Set<string>([
-    ...Object.keys(DEFAULT_THEME_LIGHT),
-    ...Object.keys(DEFAULT_THEME_DARK),
-  ]);
-  for (const themeBlk of ast.themes) {
-    for (const k of Object.keys(themeBlk.tokens)) {
-      baseKnownTokens.add(k);
-    }
-  }
-  for (const k of Object.keys(options.themeOverrides?.default ?? {})) {
-    baseKnownTokens.add(k);
-  }
-  for (const k of Object.keys(options.themeOverrides?.dark ?? {})) {
-    baseKnownTokens.add(k);
-  }
-  for (const tok of candidateTokens) {
-    if (tok.startsWith('$')) {
-      const colonIdx = tok.indexOf(':');
-      if (colonIdx > 1) {
-        baseKnownTokens.add(tok.slice(1, colonIdx));
-      }
-    }
-  }
+  const baseKnownTokens = collectBaseKnownTokens(ast, options, candidateTokens);
 
   // Resolve templates, variants, states, and donut-scoped slots
   const resolvedCache = new Map<string, ResolvedTemplate>();
@@ -1504,194 +1711,28 @@ export function compileStarfall(
   const templateChunks: string[] = [];
   const slotChunks: string[] = [];
   const variantChunks: string[] = [];
-
-  const emitResolvedTemplateForSelector = (
-    resolved: ResolvedTemplate,
-    baseSelector: string,
-    paramOverrides?: ParamScope,
-    varOverrides?: Record<string, string>
-  ) => {
-    const effectiveParams = paramOverrides
-      ? { ...resolved.params, ...paramOverrides }
-      : resolved.params;
-    const effectiveVars = varOverrides
-      ? { ...resolved.vars, ...varOverrides }
-      : resolved.vars;
-
-    const tplNode = ast.templates[resolved.name];
-    const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
-    const templateKnownTokens = new Set<string>([
-      ...baseKnownTokens,
-      ...Object.keys(effectiveVars),
-      ...Object.keys(effectiveParams),
-    ]);
-
-    const varDecls = Object.entries(effectiveVars)
-      .filter(([, v]) => v.trim().length > 0)
-      .map(([k, v]) => {
-        const cssVar = tokenToCssVarName(k);
-        return `${cssVar}: ${evaluateValueExpression(
-          v,
-          effectiveParams,
-          (msg, detail) =>
-            diagnostics.push({
-              level: 'warning',
-              code: detail?.code,
-              token: detail?.token,
-              suggestion: detail?.suggestion,
-              ...(tplLoc ?? {}),
-              message: msg,
-            }),
-          new Set(),
-          templateKnownTokens
-        )};`;
-      });
-
-    // Splice zero-JS `@default` variant rules into sf.templates / sf.slots so explicit `@variant` tokens in sf.variants override them cleanly
-    const defaultVariantNodes = resolved.defaults
-      .map((defTok) => {
-        const colonIdx = defTok.indexOf(':');
-        if (colonIdx > 0) {
-          const g = defTok.slice(0, colonIdx).trim();
-          const n = defTok.slice(colonIdx + 1).trim();
-          return resolved.variants.find((v) => v.group === g && v.name === n);
-        }
-        return resolved.variants.find((v) => v.name === defTok);
-      })
-      .filter((v): v is VariantNode => Boolean(v));
-
-    const effectiveStatements =
-      defaultVariantNodes.length > 0
-        ? [
-            ...resolved.statements,
-            ...defaultVariantNodes.flatMap((v) => v.statements),
-          ]
-        : resolved.statements;
-
-    let effectiveSlots = resolved.slots;
-    for (const dv of defaultVariantNodes) {
-      if (dv.slots && dv.slots.length > 0) {
-        effectiveSlots = mergeSlotLists(effectiveSlots, dv.slots);
-      }
-    }
-
-    const baseRules = emitStatementsForSelector(
-      baseSelector,
-      effectiveStatements,
-      effectiveParams,
-      ast,
-      diagnostics,
-      usedKeyframes,
-      '',
-      varDecls,
-      attribute,
-      new Set(),
-      templateKnownTokens
-    );
-    templateChunks.push(...baseRules);
-
-    const emitDonutScopedSlots = (
-      scopeRootSelector: string,
-      slots: SlotNode[] | undefined
-    ): string | null => {
-      if (!slots || slots.length === 0) return null;
-      const blocks: string[] = [];
-      for (const slot of slots) {
-        const slotSel = expandSlotSelector(slot.target, attribute);
-        blocks.push(
-          ...emitStatementsForSelector(
-            slotSel,
-            flattenSlotStatements(slot),
-            effectiveParams,
-            ast,
-            diagnostics,
-            usedKeyframes,
-            '  ',
-            [],
-            attribute,
-            new Set(),
-            templateKnownTokens
-          )
-        );
-      }
-      return blocks.length > 0
-        ? `@scope (${scopeRootSelector}) to (${baseSelector}) {\n${blocks.join('\n')}\n}`
-        : null;
-    };
-
-    const buildVariantAtom = (part: string, group?: string): string => {
-      const colonIdx = part.indexOf(':');
-      if (colonIdx > 0) {
-        const g = part.slice(0, colonIdx).trim();
-        const n = part.slice(colonIdx + 1).trim();
-        return `:is(${attrTokenSelector(attribute, n)}, ${attrTokenSelector(attribute, `${g}:${n}`)})`;
-      }
-      const vShort = attrTokenSelector(attribute, part);
-      return group
-        ? `:is(${vShort}, ${attrTokenSelector(attribute, `${group}:${part}`)})`
-        : vShort;
-    };
-
-    for (const st of resolved.states) {
-      const stateSelector = `${baseSelector}${resolveStateSelector(st.name) ?? `:${st.name}`}`;
-      const stRules = emitStatementsForSelector(
-        stateSelector,
-        st.statements,
-        effectiveParams,
-        ast,
-        diagnostics,
-        usedKeyframes,
-        '',
-        [],
-        attribute,
-        new Set(),
-        templateKnownTokens
-      );
-      templateChunks.push(...stRules);
-
-      const scopedStateSlots = emitDonutScopedSlots(stateSelector, st.slots);
-      if (scopedStateSlots) variantChunks.push(scopedStateSlots);
-    }
-
-    const scopedBaseSlots = emitDonutScopedSlots(baseSelector, effectiveSlots);
-    if (scopedBaseSlots) slotChunks.push(scopedBaseSlots);
-
-    for (const variant of resolved.variants) {
-      const variantSuffix = variant.name.includes('+')
-        ? variant.name
-            .split('+')
-            .map((p) => buildVariantAtom(p.trim()))
-            .join('')
-        : buildVariantAtom(variant.name, variant.group);
-      const variantSelector = `${baseSelector}${variantSuffix}`;
-
-      const varRules = emitStatementsForSelector(
-        variantSelector,
-        variant.statements,
-        effectiveParams,
-        ast,
-        diagnostics,
-        usedKeyframes,
-        '',
-        [],
-        attribute,
-        new Set(),
-        templateKnownTokens
-      );
-      variantChunks.push(...varRules);
-
-      const scopedVariantSlots = emitDonutScopedSlots(variantSelector, variant.slots);
-      if (scopedVariantSlots) variantChunks.push(scopedVariantSlots);
-    }
+  const emissionCtx: TemplateEmissionContext = {
+    ast,
+    attribute,
+    baseKnownTokens,
+    diagnostics,
+    usedKeyframes,
+    templateChunks,
+    slotChunks,
+    variantChunks,
   };
 
+  const onlyTemplateSet = options.onlyTemplates ? new Set(options.onlyTemplates) : null;
   const hasContentFilter =
     Boolean(options.content || options.tokens) && options.treeShakeStdlib !== false;
 
   const emittedTemplateNames: string[] = [];
   for (const tplName of ast.templateOrder) {
+    if (onlyTemplateSet && !onlyTemplateSet.has(tplName)) {
+      continue;
+    }
     const tplNode = ast.templates[tplName];
-    if (hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
+    if (!onlyTemplateSet && hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
       continue;
     }
 
@@ -1705,7 +1746,7 @@ export function compileStarfall(
     if (!resolved) continue;
 
     emittedTemplateNames.push(tplName);
-    emitResolvedTemplateForSelector(resolved, attrTokenSelector(attribute, resolved.name));
+    emitTemplateRules(emissionCtx, resolved, attrTokenSelector(attribute, resolved.name));
   }
 
   // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
@@ -1751,14 +1792,12 @@ export function compileStarfall(
         }
       });
 
-      const paramOverrides: ParamScope = Object.fromEntries(paramMap);
-      const varOverrides: Record<string, string> = Object.fromEntries(varMap);
-
-      emitResolvedTemplateForSelector(
+      emitTemplateRules(
+        emissionCtx,
         baseTpl,
         attrTokenSelector(attribute, tok),
-        paramOverrides,
-        varOverrides
+        Object.fromEntries(paramMap),
+        Object.fromEntries(varMap)
       );
       continue;
     }
@@ -1817,7 +1856,7 @@ export function compileStarfall(
     [base, ...extras].filter(Boolean).join('\n\n');
 
   const layers: CompiledLayers = {
-    reset: joinWithExtra(includeReset ? buildResetCss() : '', extraLayerChunks.reset),
+    reset: joinWithExtra(includeReset ? RESET_CSS : '', extraLayerChunks.reset),
     tokens: joinWithExtra(
       includeTheme ? buildThemeTokensCss(ast, options) : '',
       extraLayerChunks.tokens
