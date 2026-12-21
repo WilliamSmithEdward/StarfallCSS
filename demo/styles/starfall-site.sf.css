@@ -76,7 +76,7 @@
     @include starlight-glow($color.primary, 26px);
 
     &:hover {
-      background: linear-gradient(135deg, ($color.brand | lighten(7%)), ($color.brand | darken(8%)));
+      background-color: $color.brand | lighten(7%);
       border-color: $color.primary | alpha(72%);
     }
   }

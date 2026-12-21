@@ -98,10 +98,10 @@ const RITUALS: SpaRitual[] = [
 ];
 
 const SKY_MOODS = [
-  { id: 'morning', label: 'Morning', x: '22%', y: '24%' },
-  { id: 'noon', label: 'High Sun', x: '68%', y: '18%' },
-  { id: 'golden', label: 'Golden Hour', x: '78%', y: '62%' },
-  { id: 'dusk', label: 'Aegean Dusk', x: '86%', y: '80%' },
+  { id: 'morning', label: 'Morning', x: '10%', y: '58%' },
+  { id: 'noon', label: 'High Sun', x: '88%', y: '44%' },
+  { id: 'golden', label: 'Golden Hour', x: '88%', y: '74%' },
+  { id: 'dusk', label: 'Aegean Dusk', x: '90%', y: '84%' },
 ] as const;
 
 function suiteArchSvg(id: string, sunColor: string): string {
@@ -311,31 +311,26 @@ function bootstrapSolarium(): void {
 
   document.getElementById('sol-nights-dec')?.addEventListener('click', () => {
     nights = Math.max(1, nights - 1);
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
   document.getElementById('sol-nights-inc')?.addEventListener('click', () => {
     nights = Math.min(10, nights + 1);
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
   document.getElementById('sol-guests-dec')?.addEventListener('click', () => {
     guests = Math.max(1, guests - 1);
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
   document.getElementById('sol-guests-inc')?.addEventListener('click', () => {
     guests = Math.min(4, guests + 1);
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
 
   seasonGroupEl.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-season]');
     if (!btn?.dataset.season) return;
     seasonId = btn.dataset.season as (typeof SEASONS)[number]['id'];
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
 
   suitesListEl.addEventListener('click', (e) => {
@@ -345,8 +340,7 @@ function bootstrapSolarium(): void {
     const id = target?.dataset.selectSuite ?? target?.dataset.suiteId;
     if (!id) return;
     activeSuiteId = id;
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
 
   ritualsGridEl.addEventListener('click', (e) => {
@@ -354,8 +348,7 @@ function bootstrapSolarium(): void {
     if (!btn?.dataset.ritualId) return;
     if (selectedRituals.has(btn.dataset.ritualId)) selectedRituals.delete(btn.dataset.ritualId);
     else selectedRituals.add(btn.dataset.ritualId);
-    renderSkyMood();
-  renderAll();
+    renderAll();
   });
 
   const openConfirm = (): void => {

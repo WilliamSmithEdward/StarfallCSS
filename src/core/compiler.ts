@@ -1,3 +1,4 @@
+import { parseHexRgb, wcagContrastRatio, type SfRgbTuple } from '../helper/sf.js';
 import {
   expandGroupedTokens,
   extractTokensFromContent,
@@ -1558,6 +1559,501 @@ interface TemplateEmissionContext {
   variantChunks: string[];
 }
 
+function collectTopLevelColorBgProps(statements: RuleStatement[]): {
+  hasBg: boolean;
+  hasColor: boolean;
+} {
+  let hasBg = false;
+  let hasColor = false;
+  for (const stmt of statements) {
+    if (stmt.kind === 'declaration') {
+      const prop = stmt.property.toLowerCase();
+      if (prop === 'background' || prop === 'background-color') hasBg = true;
+      else if (prop === 'color') hasColor = true;
+    } else if (stmt.kind === 'apply') {
+      for (const tok of stmt.tokens) {
+        const util = resolveUtilityToken(tok);
+        if (!util || util.pseudoSuffix || util.mediaQuery || util.containerQuery || util.themeScope) {
+          continue;
+        }
+        for (const [p] of util.declarations) {
+          if (p === 'background' || p === 'background-color') hasBg = true;
+          else if (p === 'color') hasColor = true;
+        }
+      }
+    }
+  }
+  return { hasBg, hasColor };
+}
+
+function variantHandlesState(variant: VariantNode, stateName: string): boolean {
+  const resolvedSel = resolveStateSelector(stateName);
+  const needles = [
+    `:${stateName}`,
+    `aria-${stateName}`,
+    `data-${stateName}`,
+    `data-state="${stateName}"`,
+  ];
+  if (resolvedSel) needles.push(resolvedSel);
+  for (const stmt of variant.statements) {
+    if (stmt.kind === 'nested' && needles.some((needle) => stmt.selector.includes(needle))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function detectVariantStateMasking(
+  tpl: TemplateNode,
+  resolved: ResolvedTemplate,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib || tpl.variants.length === 0 || resolved.states.length === 0) return;
+
+  const pairedContrastStates = resolved.states.filter((st) => {
+    const props = collectTopLevelColorBgProps(st.statements);
+    return props.hasBg && props.hasColor;
+  });
+  if (pairedContrastStates.length === 0) return;
+
+  const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
+  for (const variant of resolved.variants) {
+    if (!ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
+    const varProps = collectTopLevelColorBgProps(variant.statements);
+    if (!varProps.hasBg && !varProps.hasColor) continue;
+
+    for (const st of pairedContrastStates) {
+      if (variantHandlesState(variant, st.name)) continue;
+      const isSplit = varProps.hasBg !== varProps.hasColor;
+      const overriddenProp = varProps.hasBg ? 'background' : 'color';
+      const stateSelector = resolveStateSelector(st.name) ?? `:${st.name}`;
+      const loc = getAstLocation(variant) ?? getAstLocation(tpl);
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_VARIANT_MASKS_STATE',
+        token: variant.name,
+        ...(loc ?? {}),
+        message: isSplit
+          ? `Variant "@variant ${variant.name}" on "${tpl.name}" sets "${overriddenProp}" in @layer sf.variants without handling "@state ${st.name}" (emitted in @layer sf.templates), splitting its color/background contrast pair and risking unreadable text. Define "&${stateSelector} { ... }" inside "@variant ${variant.name}" or use "${st.name}:..." utilities in @layer sf.states.`
+          : `Variant "@variant ${variant.name}" on "${tpl.name}" overrides background and color in @layer sf.variants without handling "@state ${st.name}" (emitted in @layer sf.templates). Define "&${stateSelector} { ... }" inside "@variant ${variant.name}" so the state remains visible.`,
+      });
+    }
+  }
+}
+
+function isPureGradientShorthand(rawValue: string): boolean {
+  const lower = rawValue.trim().toLowerCase();
+  if (!lower.includes('gradient(')) return false;
+  const layers = splitTopLevel(rawValue, ',');
+  const lastLayer = layers[layers.length - 1]?.trim().toLowerCase() ?? '';
+  return lastLayer.includes('gradient(');
+}
+
+function isSolidBgShorthand(rawValue: string): boolean {
+  const lower = rawValue.trim().toLowerCase();
+  if (
+    !lower ||
+    lower === 'none' ||
+    lower === 'transparent' ||
+    lower === 'inherit' ||
+    lower === 'initial' ||
+    lower === 'unset'
+  ) {
+    return false;
+  }
+  return !lower.includes('gradient(') && !lower.includes('url(');
+}
+
+function inspectGradientToSolidHover(
+  ownerLabel: string,
+  token: string,
+  baseStatements: RuleStatement[],
+  stateEntries: Array<{ label: string; statements: RuleStatement[] }>,
+  loc: AstLocation | undefined,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  let basePureGradient = false;
+  for (const stmt of baseStatements) {
+    if (stmt.kind !== 'declaration') continue;
+    const prop = stmt.property.toLowerCase();
+    if (prop === 'background') {
+      basePureGradient = isPureGradientShorthand(stmt.value);
+    } else if (prop === 'background-color') {
+      const lower = stmt.value.trim().toLowerCase();
+      if (lower && lower !== 'transparent' && lower !== 'initial') {
+        basePureGradient = false;
+      }
+    }
+  }
+  if (!basePureGradient) return;
+
+  for (const st of stateEntries) {
+    for (const stmt of st.statements) {
+      if (
+        stmt.kind === 'declaration' &&
+        stmt.property.toLowerCase() === 'background' &&
+        isSolidBgShorthand(stmt.value)
+      ) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_GRADIENT_BG_TRANSITION',
+          token,
+          ...(loc ?? {}),
+          message: `${ownerLabel} sets a gradient via "background:" shorthand (resetting background-color to transparent), then switches to a solid "background:" value in "${st.label}". CSS drops the gradient immediately while transitioning background-color from transparent, causing a rollover flash. Use "background-color" (plus an optional translucent "background-image" sheen) in both states instead.`,
+        });
+        return;
+      }
+    }
+  }
+}
+
+function detectGradientBackgroundTransition(
+  tpl: TemplateNode,
+  resolved: ResolvedTemplate,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib) return;
+  const tplLoc = getAstLocation(tpl);
+
+  const baseStates: Array<{ label: string; statements: RuleStatement[] }> = resolved.states.map(
+    (st) => ({ label: `@state ${st.name}`, statements: st.statements })
+  );
+  for (const stmt of resolved.statements) {
+    if (stmt.kind === 'nested' && stmt.selector.includes('&')) {
+      baseStates.push({ label: stmt.selector, statements: stmt.statements });
+    }
+  }
+  inspectGradientToSolidHover(
+    `Template "${tpl.name}"`,
+    tpl.name,
+    resolved.statements,
+    baseStates,
+    tplLoc,
+    diagnostics
+  );
+
+  const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
+  for (const variant of resolved.variants) {
+    if (!ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
+    const nestedStates = variant.statements
+      .filter(
+        (s): s is Extract<RuleStatement, { kind: 'nested' }> =>
+          s.kind === 'nested' && s.selector.includes('&')
+      )
+      .map((s) => ({ label: s.selector, statements: s.statements }));
+    if (nestedStates.length === 0) continue;
+    inspectGradientToSolidHover(
+      `Variant "@variant ${variant.name}" on "${tpl.name}"`,
+      variant.name,
+      variant.statements,
+      nestedStates,
+      getAstLocation(variant) ?? tplLoc,
+      diagnostics
+    );
+  }
+}
+
+interface ParsedRgbaColor {
+  rgb: SfRgbTuple;
+  alpha: number;
+}
+
+function parseCssColorRgba(raw: string): ParsedRgbaColor | null {
+  const s = raw.trim();
+  if (!s) return null;
+
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (/^[0-9a-f]{3}$/i.test(hex) || /^[0-9a-f]{6}$/i.test(hex)) {
+      const rgb = parseHexRgb(s);
+      return rgb ? { rgb, alpha: 1 } : null;
+    }
+    if (/^[0-9a-f]{4}$/i.test(hex)) {
+      return {
+        rgb: [
+          parseInt(hex[0] + hex[0], 16),
+          parseInt(hex[1] + hex[1], 16),
+          parseInt(hex[2] + hex[2], 16),
+        ],
+        alpha: parseInt(hex[3] + hex[3], 16) / 255,
+      };
+    }
+    if (/^[0-9a-f]{8}$/i.test(hex)) {
+      return {
+        rgb: [
+          parseInt(hex.slice(0, 2), 16),
+          parseInt(hex.slice(2, 4), 16),
+          parseInt(hex.slice(4, 6), 16),
+        ],
+        alpha: parseInt(hex.slice(6, 8), 16) / 255,
+      };
+    }
+    return null;
+  }
+
+  const lower = s.toLowerCase();
+  const isRgba = lower.startsWith('rgba(');
+  const isRgb = lower.startsWith('rgb(');
+  if ((!isRgb && !isRgba) || !s.endsWith(')')) return null;
+
+  const inner = s.slice(isRgba ? 5 : 4, -1).trim();
+  if (!inner || inner.includes('var(') || inner.includes('$')) return null;
+
+  let channelsPart = inner;
+  let alphaRaw: string | undefined;
+  if (inner.includes('/')) {
+    const slashParts = inner.split('/');
+    if (slashParts.length !== 2) return null;
+    channelsPart = slashParts[0].trim();
+    alphaRaw = slashParts[1].trim();
+  }
+
+  const channelTokens = channelsPart.includes(',')
+    ? channelsPart
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : channelsPart.split(/\s+/).filter(Boolean);
+
+  if (!alphaRaw && channelTokens.length === 4) {
+    alphaRaw = channelTokens.pop();
+  }
+  if (channelTokens.length !== 3) return null;
+
+  const nums = channelTokens.map((t) => Number(t));
+  if (nums.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return null;
+
+  let alpha = 1;
+  if (alphaRaw !== undefined) {
+    if (alphaRaw.endsWith('%')) {
+      const pct = Number(alphaRaw.slice(0, -1));
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+      alpha = pct / 100;
+    } else {
+      const aNum = Number(alphaRaw);
+      if (!Number.isFinite(aNum) || aNum < 0 || aNum > 1) return null;
+      alpha = aNum;
+    }
+  }
+
+  return { rgb: [nums[0], nums[1], nums[2]], alpha };
+}
+
+function compositeRgbOver(fg: SfRgbTuple, alpha: number, bg: SfRgbTuple): SfRgbTuple {
+  const a = Math.max(0, Math.min(1, alpha));
+  return [
+    Math.round(fg[0] * a + bg[0] * (1 - a)),
+    Math.round(fg[1] * a + bg[1] * (1 - a)),
+    Math.round(fg[2] * a + bg[2] * (1 - a)),
+  ];
+}
+
+function extractTopLevelColorAndBg(statements: RuleStatement[]): { fg?: string; bg?: string } {
+  let fg: string | undefined;
+  let bg: string | undefined;
+  for (const stmt of statements) {
+    if (stmt.kind !== 'declaration') continue;
+    const prop = stmt.property.toLowerCase();
+    if (prop === 'color') {
+      fg = stmt.value.trim();
+    } else if (prop === 'background-color') {
+      bg = stmt.value.trim();
+    } else if (prop === 'background') {
+      bg = stmt.value.trim();
+    }
+  }
+  return { fg, bg };
+}
+
+function evaluateLiteralBlockContrast(
+  fgRaw: string | undefined,
+  bgRaw: string | undefined,
+  ownerLabel: string,
+  token: string,
+  loc: AstLocation | undefined,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (!fgRaw || !bgRaw) return;
+  const fg = parseCssColorRgba(fgRaw);
+  if (!fg || fg.alpha < 0.85) return;
+
+  const layers = splitTopLevel(bgRaw, ',');
+  const baseLayer = layers[layers.length - 1]?.trim() ?? '';
+  if (!baseLayer) return;
+
+  const directBg = parseCssColorRgba(baseLayer);
+  if (directBg) {
+    if (directBg.alpha >= 0.99) {
+      const ratio = Math.round(wcagContrastRatio(fg.rgb, directBg.rgb) * 100) / 100;
+      if (ratio < 4.5) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_TEMPLATE_CONTRAST',
+          token,
+          ...(loc ?? {}),
+          message: `${ownerLabel} pairs literal color "${fgRaw}" on "${baseLayer}" with ${ratio}:1 WCAG contrast (< 4.5:1 AA minimum).`,
+        });
+      }
+      return;
+    }
+
+    if (directBg.alpha > 0) {
+      const overWhite = compositeRgbOver(directBg.rgb, directBg.alpha, [255, 255, 255]);
+      const overBlack = compositeRgbOver(directBg.rgb, directBg.alpha, [0, 0, 0]);
+      const worst =
+        Math.round(
+          Math.min(wcagContrastRatio(fg.rgb, overWhite), wcagContrastRatio(fg.rgb, overBlack)) * 100
+        ) / 100;
+      if (worst < 4.5) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_TEMPLATE_CONTRAST',
+          token,
+          ...(loc ?? {}),
+          message: `${ownerLabel} pairs literal color "${fgRaw}" with low-scrim translucent background "${baseLayer}" (${worst}:1 worst-case WCAG contrast < 4.5:1 when light or dark artwork sits behind it). Use an opaque fill or a higher-opacity contrasting scrim (e.g. dark rgba(..., 0.72+) behind light text).`,
+        });
+      }
+    }
+    return;
+  }
+
+  const lowerBase = baseLayer.toLowerCase();
+  if (lowerBase.startsWith('linear-gradient(') && baseLayer.endsWith(')')) {
+    const inner = baseLayer.slice('linear-gradient('.length, -1).trim();
+    const stops = splitTopLevel(inner, ',');
+    for (const rawStop of stops) {
+      const stop = rawStop.trim();
+      if (!stop || stop.includes('color-mix(') || stop.includes('var(') || stop.includes('$')) {
+        continue;
+      }
+      let colorToken = '';
+      const lowerStop = stop.toLowerCase();
+      if (lowerStop.startsWith('rgb(') || lowerStop.startsWith('rgba(')) {
+        const closeIdx = stop.indexOf(')');
+        if (closeIdx > 0) colorToken = stop.slice(0, closeIdx + 1);
+      } else {
+        colorToken = stop.split(/\s+/)[0] ?? '';
+      }
+      const parsedStop = parseCssColorRgba(colorToken);
+      if (!parsedStop || parsedStop.alpha < 0.9) continue;
+      const ratio = Math.round(wcagContrastRatio(fg.rgb, parsedStop.rgb) * 100) / 100;
+      if (ratio < 4.5) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_TEMPLATE_CONTRAST',
+          token,
+          ...(loc ?? {}),
+          message: `${ownerLabel} pairs literal color "${fgRaw}" with linear-gradient stop "${colorToken}" (${ratio}:1 WCAG contrast < 4.5:1 AA minimum).`,
+        });
+        return;
+      }
+    }
+  }
+}
+
+function detectTemplateContrastIssues(
+  tpl: TemplateNode,
+  resolved: ResolvedTemplate,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib) return;
+  const tplLoc = getAstLocation(tpl);
+  const baseColors = extractTopLevelColorAndBg(resolved.statements);
+
+  evaluateLiteralBlockContrast(
+    baseColors.fg,
+    baseColors.bg,
+    `Template "${tpl.name}"`,
+    tpl.name,
+    tplLoc,
+    diagnostics
+  );
+
+  for (const stmt of resolved.statements) {
+    if (stmt.kind !== 'nested') continue;
+    const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+    if (!nestedColors.fg && !nestedColors.bg) continue;
+    evaluateLiteralBlockContrast(
+      nestedColors.fg ?? baseColors.fg,
+      nestedColors.bg ?? baseColors.bg,
+      `Nested rule "${stmt.selector}" on "${tpl.name}"`,
+      tpl.name,
+      tplLoc,
+      diagnostics
+    );
+  }
+
+  for (const st of resolved.states) {
+    const stColors = extractTopLevelColorAndBg(st.statements);
+    if (!stColors.fg && !stColors.bg) continue;
+    evaluateLiteralBlockContrast(
+      stColors.fg ?? baseColors.fg,
+      stColors.bg ?? baseColors.bg,
+      `State "@state ${st.name}" on "${tpl.name}"`,
+      st.name,
+      getAstLocation(st) ?? tplLoc,
+      diagnostics
+    );
+  }
+
+  const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
+  for (const variant of resolved.variants) {
+    if (!ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
+    const varLoc = getAstLocation(variant) ?? tplLoc;
+    const varColors = extractTopLevelColorAndBg(variant.statements);
+    if (varColors.fg || varColors.bg) {
+      evaluateLiteralBlockContrast(
+        varColors.fg ?? baseColors.fg,
+        varColors.bg ?? baseColors.bg,
+        `Variant "@variant ${variant.name}" on "${tpl.name}"`,
+        variant.name,
+        varLoc,
+        diagnostics
+      );
+    }
+    const effectiveVarFg = varColors.fg ?? baseColors.fg;
+    const effectiveVarBg = varColors.bg ?? baseColors.bg;
+    for (const stmt of variant.statements) {
+      if (stmt.kind !== 'nested') continue;
+      const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+      if (!nestedColors.fg && !nestedColors.bg) continue;
+      evaluateLiteralBlockContrast(
+        nestedColors.fg ?? effectiveVarFg,
+        nestedColors.bg ?? effectiveVarBg,
+        `Nested rule "${stmt.selector}" in "@variant ${variant.name}" on "${tpl.name}"`,
+        variant.name,
+        varLoc,
+        diagnostics
+      );
+    }
+    for (const slot of variant.slots ?? []) {
+      const slotColors = extractTopLevelColorAndBg(flattenSlotStatements(slot));
+      if (!slotColors.fg && !slotColors.bg) continue;
+      evaluateLiteralBlockContrast(
+        slotColors.fg,
+        slotColors.bg,
+        `Slot "@slot ${slot.target}" in "@variant ${variant.name}" on "${tpl.name}"`,
+        slot.target,
+        varLoc,
+        diagnostics
+      );
+    }
+  }
+
+  for (const slot of tpl.slots) {
+    const slotColors = extractTopLevelColorAndBg(flattenSlotStatements(slot));
+    if (!slotColors.fg && !slotColors.bg) continue;
+    evaluateLiteralBlockContrast(
+      slotColors.fg,
+      slotColors.bg,
+      `Slot "@slot ${slot.target}" on "${tpl.name}"`,
+      slot.target,
+      getAstLocation(slot) ?? tplLoc,
+      diagnostics
+    );
+  }
+}
+
 function emitTemplateRules(
   ctx: TemplateEmissionContext,
   resolved: ResolvedTemplate,
@@ -1586,6 +2082,11 @@ function emitTemplateRules(
   const tplNode = Object.hasOwn(ast.templates, resolved.name)
     ? ast.templates[resolved.name]
     : undefined;
+  if (tplNode && !paramOverrides && !varOverrides) {
+    detectVariantStateMasking(tplNode, resolved, diagnostics);
+    detectGradientBackgroundTransition(tplNode, resolved, diagnostics);
+    detectTemplateContrastIssues(tplNode, resolved, diagnostics);
+  }
   const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
   const templateKnownTokens = new Set<string>([
     ...baseKnownTokens,

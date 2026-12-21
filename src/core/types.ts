@@ -100,7 +100,10 @@ export type StarfallDiagnosticCode =
   | 'SF_MISMATCHED_VARIANT'
   | 'SF_UNKNOWN_PARAM'
   | 'SF_UNKNOWN_SLOT'
-  | 'SF_CONTRAST_FAILURE';
+  | 'SF_CONTRAST_FAILURE'
+  | 'SF_VARIANT_MASKS_STATE'
+  | 'SF_GRADIENT_BG_TRANSITION'
+  | 'SF_TEMPLATE_CONTRAST';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;

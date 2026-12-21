@@ -2004,5 +2004,101 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(checkSpans.every((s) => !s.attrValue.includes('not-a-starfall-token'))).toBe(true);
     expect(checkSpans.every((s) => !s.attrValue.includes('not-a-recipe'))).toBe(true);
     expect(checkSpans.some((s) => s.attrValue.includes('tab-card'))).toBe(true);
+
+    // 3. SF_VARIANT_MASKS_STATE catches @variant overriding a paired color/background @state
+    const maskedState = compileStarfall(`
+      @template toggle-btn {
+        background: $color.surface;
+        color: $color.fg;
+        @variant flat {
+          background: transparent;
+        }
+        @state pressed {
+          background: $color.fg;
+          color: $color.bg;
+        }
+      }
+    `);
+    expect(maskedState.diagnostics.some((d) => d.code === 'SF_VARIANT_MASKS_STATE')).toBe(true);
+
+    const fixedState = compileStarfall(`
+      @template toggle-btn {
+        background: $color.surface;
+        color: $color.fg;
+        @variant flat {
+          background: transparent;
+          &[aria-pressed="true"] {
+            background: $color.fg;
+            color: $color.bg;
+          }
+        }
+        @state pressed {
+          background: $color.fg;
+          color: $color.bg;
+        }
+      }
+    `);
+    expect(fixedState.diagnostics).toHaveLength(0);
+
+    // 4. SF_GRADIENT_BG_TRANSITION catches gradient-shorthand -> solid-shorthand hover rollover flashes
+    const flickeryGradient = compileStarfall(`
+      @template flash-btn {
+        @variant primary {
+          background: linear-gradient(135deg, #1b633c, #114328);
+          color: #f7fcf8;
+          &:hover {
+            background: #24794b;
+          }
+        }
+      }
+    `);
+    expect(flickeryGradient.diagnostics.some((d) => d.code === 'SF_GRADIENT_BG_TRANSITION')).toBe(
+      true
+    );
+
+    const smoothGradient = compileStarfall(`
+      @template flash-btn {
+        @variant primary {
+          background-color: #1b633c;
+          background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
+          color: #f7fcf8;
+          &:hover {
+            background-color: #24794b;
+          }
+        }
+      }
+    `);
+    expect(smoothGradient.diagnostics).toHaveLength(0);
+
+    // 5. SF_TEMPLATE_CONTRAST catches literal low-contrast pairs, low-scrim translucent pills, and bright gradient stops
+    const badTranslucentPill = compileStarfall(`
+      @template glass-pill {
+        background: rgba(255, 255, 255, 0.14);
+        color: #fffaf2;
+      }
+    `);
+    expect(badTranslucentPill.diagnostics.some((d) => d.code === 'SF_TEMPLATE_CONTRAST')).toBe(
+      true
+    );
+
+    const badGradientHero = compileStarfall(`
+      @template bright-hero {
+        color: #fffaf2;
+        background: linear-gradient(155deg, #0b3c5d 0%, #bae6fd 100%);
+      }
+    `);
+    expect(badGradientHero.diagnostics.some((d) => d.code === 'SF_TEMPLATE_CONTRAST')).toBe(true);
+
+    const goodScrimAndHero = compileStarfall(`
+      @template glass-pill {
+        background-color: rgba(8, 25, 44, 0.72);
+        color: #fffaf2;
+      }
+      @template deep-hero {
+        color: #fffaf2;
+        background: linear-gradient(155deg, #092c47 0%, #175c7a 100%);
+      }
+    `);
+    expect(goodScrimAndHero.diagnostics).toHaveLength(0);
   });
 });
