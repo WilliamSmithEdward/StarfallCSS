@@ -308,6 +308,7 @@ const BLUR_SIZES: Record<string, string> = {
   lg: '16px',
   xl: '24px',
   '2xl': '40px',
+  '3xl': '64px',
 };
 
 export const STATE_PSEUDO_MAP: Record<string, string> = {
@@ -398,13 +399,15 @@ const KNOWN_THEME_SPACES = new Set([
   '24',
 ]);
 
+const TOKEN_REF_RE = /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/;
+
 function tryResolveSpaceValue(val: string, allowAuto: boolean = true): string | null {
   if (val === '0') return '0px';
   if (val === 'px') return '1px';
   if (val === 'auto') return allowAuto ? 'auto' : null;
   if (isRawCssUnit(val)) return val;
   if (isCssMathOrVarFunction(val)) return decodeArbitraryCssValue(val);
-  if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) return tokenToCssVar(val);
+  if (TOKEN_REF_RE.test(val)) return tokenToCssVar(val);
   // Negative spacing e.g. -2
   if (val.startsWith('-') && /^\d+(\.\d+)?$/.test(val.slice(1))) {
     const pos = val.slice(1);
@@ -430,6 +433,16 @@ function tryResolveSizeValue(val: string, axis: 'w' | 'h' | 'max-w' = 'w'): stri
   if (axis === 'max-w' && Object.hasOwn(MAX_WIDTHS, val)) return MAX_WIDTHS[val];
   if (val === 'full') return '100%';
   if (val === 'screen') return axis === 'h' ? '100dvh' : '100vw';
+  if (
+    val === 'dvh' ||
+    val === 'svh' ||
+    val === 'lvh' ||
+    val === 'dvw' ||
+    val === 'svw' ||
+    val === 'lvw'
+  ) {
+    return `100${val}`;
+  }
   if (val === 'auto' || val === 'none') return val;
   if (val === 'fit') return 'fit-content';
   if (val === 'min') return 'min-content';
@@ -592,18 +605,26 @@ export function resolveColorValue(raw: string): string | null {
   if (HEX_COLOR_RE.test(raw)) {
     return raw;
   }
-  if (
-    raw.endsWith(')') &&
-    (raw.startsWith('rgb(') ||
+  if (raw.endsWith(')')) {
+    if (raw.startsWith('var(')) {
+      const inner = raw.slice(4, -1);
+      const commaIdx = inner.indexOf(',');
+      if (commaIdx === -1) return raw;
+      const varName = inner.slice(0, commaIdx);
+      const fallback = decodeArbitraryCssValue(inner.slice(commaIdx + 1));
+      return `var(${varName},${fallback})`;
+    }
+    if (
+      raw.startsWith('rgb(') ||
       raw.startsWith('rgba(') ||
       raw.startsWith('hsl(') ||
       raw.startsWith('hsla(') ||
       raw.startsWith('oklch(') ||
       raw.startsWith('oklab(') ||
-      raw.startsWith('color-mix(') ||
-      raw.startsWith('var('))
-  ) {
-    return raw.replace(/_/g, ' ');
+      raw.startsWith('color-mix(')
+    ) {
+      return decodeArbitraryCssValue(raw);
+    }
   }
   return null;
 }
@@ -622,7 +643,7 @@ function tryResolveLengthOrNumberPx(val: string): string | null {
   if (/^-?\d+(?:\.\d+)?$/.test(val)) return `${val}px`;
   if (isRawCssUnit(val) && val !== 'auto') return val;
   if (isCssMathOrVarFunction(val)) return decodeArbitraryCssValue(val);
-  if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) return tokenToCssVar(val);
+  if (TOKEN_REF_RE.test(val)) return tokenToCssVar(val);
   return null;
 }
 
@@ -1241,7 +1262,7 @@ export function resolveCoreUtility(
       let step: string | null = null;
       if (/^\d+$/.test(val)) step = `${val}ms`;
       else if (/^\d+(?:\.\d+)?(?:ms|s)$/.test(val)) step = val;
-      else if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) step = tokenToCssVar(val);
+      else if (TOKEN_REF_RE.test(val)) step = tokenToCssVar(val);
       else if (isCssMathOrVarFunction(val)) step = decodeArbitraryCssValue(val);
       if (!step) return null;
       return {
@@ -1338,7 +1359,7 @@ export function resolveCoreUtility(
           ],
         };
       }
-      if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) {
+      if (TOKEN_REF_RE.test(val)) {
         return { declarations: [['aspect-ratio', tokenToCssVar(val)]] };
       }
       if (isCssMathOrVarFunction(val)) {
@@ -1502,7 +1523,7 @@ export function resolveCoreUtility(
       let deg: string | null = null;
       if (/^-?\d+(\.\d+)?$/.test(val)) deg = `${val}deg`;
       else if (/^-?\d+(\.\d+)?(?:deg|rad|grad|turn)$/.test(val)) deg = val;
-      else if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(val)) deg = tokenToCssVar(val);
+      else if (TOKEN_REF_RE.test(val)) deg = tokenToCssVar(val);
       else if (isCssMathOrVarFunction(val)) deg = decodeArbitraryCssValue(val);
       return deg ? { declarations: [['transform', `rotate(${deg})`]] } : null;
     }
@@ -1941,6 +1962,11 @@ function resolveBracketedUtilityKey(
 
 const RESOLVED_UTILITY_CACHE = new Map<string, ResolvedUtility | null>();
 const MAX_RESOLVED_UTILITY_CACHE_SIZE = 2048;
+const AT_MEDIA_MODIFIERS = new Map<string, string>([
+  ['print', 'print'],
+  ['motion-safe', '(prefers-reduced-motion: no-preference)'],
+  ['motion-reduce', '(prefers-reduced-motion: reduce)'],
+]);
 
 /**
  * Resolves a full `data-sf` inline token including stackable modifiers
@@ -2047,20 +2073,9 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
           changed = true;
           continue;
         }
-        if (mod === 'print') {
-          mediaQuery = appendQuery(mediaQuery, 'print');
-          token = token.slice(colonIdx + 1);
-          changed = true;
-          continue;
-        }
-        if (mod === 'motion-safe') {
-          mediaQuery = appendQuery(mediaQuery, '(prefers-reduced-motion: no-preference)');
-          token = token.slice(colonIdx + 1);
-          changed = true;
-          continue;
-        }
-        if (mod === 'motion-reduce') {
-          mediaQuery = appendQuery(mediaQuery, '(prefers-reduced-motion: reduce)');
+        const staticMedia = AT_MEDIA_MODIFIERS.get(mod);
+        if (staticMedia) {
+          mediaQuery = appendQuery(mediaQuery, staticMedia);
           token = token.slice(colonIdx + 1);
           changed = true;
           continue;

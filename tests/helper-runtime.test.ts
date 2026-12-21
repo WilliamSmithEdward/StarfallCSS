@@ -611,4 +611,31 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(store.get('data-sf')).not.toContain('NaN');
     spring.destroy();
   });
+
+  it('compiles ensureTokens, deduplicates load() URLs, and honors destroy() in headless runtime fallback', async () => {
+    let fetches = 0;
+    const rt = initStarfallRuntime({
+      includeReset: false,
+      includeTheme: false,
+      fetcher: async () => {
+        fetches++;
+        return '@template fetched-pill { border-radius: 9999px; }';
+      },
+    });
+
+    rt.ensureTokens(['pad:6', 'hover:lift']);
+    expect(rt.getCss()).toContain('padding: var(--sf-space-6);');
+    expect(rt.getCss()).toContain('transform: translateY(-3px);');
+
+    await rt.load('/styles/pill.sf.css');
+    await rt.load('/styles/pill.sf.css');
+    expect(fetches).toBe(1);
+    expect(rt.getCss()).toContain('[data-sf~="fetched-pill"]');
+
+    rt.destroy();
+    rt.ensureTokens(['m:8']);
+    rt.addTemplates('@template after-destroy { display: none; }');
+    expect(rt.getCss()).not.toContain('margin: var(--sf-space-8);');
+    expect(rt.getCss()).not.toContain('after-destroy');
+  });
 });

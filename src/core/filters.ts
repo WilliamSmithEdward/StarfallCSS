@@ -633,23 +633,28 @@ function applyFilter(
       const level = (resolvedArgs[0] ?? 'md').trim();
       validatePercentFilterArg('elevation', resolvedArgs[1], onDiagnostic);
       const pct = normalizePercent(resolvedArgs[1] ?? '32%');
-      const presets: Record<string, string> = {
-        sm: `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`,
-        md: `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`,
-        lg: `0 18px 40px -10px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.42)), 0 4px 12px -4px rgb(0 0 0 / 0.24)`,
-        xl: `0 26px 56px -12px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.52)), 0 8px 20px -6px rgb(0 0 0 / 0.28)`,
-      };
-      const hasPreset = Object.hasOwn(presets, level);
-      if (resolvedArgs.length > 0 && !hasPreset && !level.startsWith('var(')) {
-        const hint = suggestClosest(level, ELEVATION_LEVELS);
-        emitValueDiag(onDiagnostic, {
-          code: 'SF_INVALID_PIPE_ARG',
-          token: level,
-          suggestion: hint ?? 'md',
-          message: `Invalid elevation() level "${level}". Expected "sm", "md", "lg", or "xl".${hint ? ` Did you mean "${hint}"?` : ''}`,
-        });
+      switch (level) {
+        case 'sm':
+          return `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`;
+        case 'md':
+          return `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`;
+        case 'lg':
+          return `0 18px 40px -10px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.42)), 0 4px 12px -4px rgb(0 0 0 / 0.24)`;
+        case 'xl':
+          return `0 26px 56px -12px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.52)), 0 8px 20px -6px rgb(0 0 0 / 0.28)`;
+        default: {
+          if (resolvedArgs.length > 0 && !level.startsWith('var(')) {
+            const hint = suggestClosest(level, ELEVATION_LEVELS);
+            emitValueDiag(onDiagnostic, {
+              code: 'SF_INVALID_PIPE_ARG',
+              token: level,
+              suggestion: hint ?? 'md',
+              message: `Invalid elevation() level "${level}". Expected "sm", "md", "lg", or "xl".${hint ? ` Did you mean "${hint}"?` : ''}`,
+            });
+          }
+          return `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`;
+        }
       }
-      return hasPreset ? presets[level] : presets.md;
     }
     case 'important': {
       return baseValue.endsWith('!important') ? baseValue : `${baseValue} !important`;

@@ -1144,7 +1144,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     pendingResize = true;
   };
 
-  const showerTimers: number[] = [];
+  const showerTimers = new Set<number>();
 
   const resizeObserver =
     typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
@@ -1162,15 +1162,18 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     triggerShower(count = 5) {
       if (reducedMotion) return;
       for (let i = 0; i < count; i++) {
-        const id = window.setTimeout(() => spawnMeteor(false), i * 135);
-        showerTimers.push(id);
+        const id = window.setTimeout(() => {
+          showerTimers.delete(id);
+          spawnMeteor(false);
+        }, i * 135);
+        showerTimers.add(id);
       }
     },
     destroy() {
       window.cancelAnimationFrame(rafId);
       if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
       for (const id of showerTimers) window.clearTimeout(id);
-      showerTimers.length = 0;
+      showerTimers.clear();
       resizeObserver?.disconnect();
       themeObserver.disconnect();
       window.removeEventListener('resize', onResize);

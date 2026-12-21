@@ -68,20 +68,23 @@ export function mountGlobalStarfall(
     document.documentElement.setAttribute('data-theme', cfg.theme);
   }
 
+  window.Starfall = {
+    compile: compileStarfall,
+    explain: explainStarfall,
+    fromTailwind,
+    sf,
+    init: initStarfallRuntime,
+  };
+
   const start = () => {
     const controller = initStarfallRuntime({
       attribute: cfg.attribute,
       templates: cfg.initialTemplates,
       urls: cfg.urls,
     });
-    window.Starfall = {
-      compile: compileStarfall,
-      explain: explainStarfall,
-      fromTailwind,
-      sf,
-      init: initStarfallRuntime,
-      instance: controller,
-    };
+    if (window.Starfall) {
+      window.Starfall.instance = controller;
+    }
     return controller;
   };
 

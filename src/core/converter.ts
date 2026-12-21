@@ -259,9 +259,10 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
         rawVal
       );
     if (isValidScale) {
-      const cleanVal = isBracket ? rawVal.slice(1, -1) : rawVal;
+      const innerVal = isBracket ? rawVal.slice(1, -1) : rawVal;
+      const emittedVal = isBracket && innerVal.includes('_') ? rawVal : innerVal;
       const bucket = SPACE_LAYOUT_KEYS.has(k) ? 'layout' : 'surface';
-      return { token: `${neg ?? ''}${k === 'p' ? 'pad' : k}:${cleanVal}`, bucket };
+      return { token: `${neg ?? ''}${k === 'p' ? 'pad' : k}:${emittedVal}`, bucket };
     }
   }
 
@@ -272,12 +273,13 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
   if (propMatch) {
     const [, k, v] = propMatch;
     const isBracket = v.startsWith('[') && v.endsWith(']');
-    const cleanV = isBracket ? v.slice(1, -1) : v;
+    const innerV = isBracket ? v.slice(1, -1) : v;
+    const cleanV = isBracket && innerV.includes('_') ? v : innerV;
     if (k === 'rounded' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full)$/.test(v))) {
       return { token: `radius:${cleanV}`, bucket: 'surface' };
     }
     if (k === 'shadow') {
-      if (isBracket) return { token: `[box-shadow:${cleanV}]`, bucket: 'surface' };
+      if (isBracket) return { token: `[box-shadow:${innerV}]`, bucket: 'surface' };
       if (v === '2xs') return { token: 'shadow:xs', bucket: 'surface' };
       if (v === 'inner') {
         return { token: '[box-shadow:inset_0_2px_4px_0_rgb(0_0_0/0.15)]', bucket: 'surface' };
@@ -460,7 +462,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
   const effects: string[] = [];
   const states: string[] = [];
   const unmapped: string[] = [];
-  const hasRingClass = rawClasses.some((c) => c.includes('ring'));
+  const hasRingClass = rawClasses.some((c) => /(?:^|:)ring(?:$|-)/.test(c));
 
   const pushUnique = (arr: string[], val: string) => {
     if (!arr.includes(val)) arr.push(val);

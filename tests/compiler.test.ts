@@ -1768,5 +1768,16 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     });
     expect(hmrResult).toBeUndefined();
     expect(invalidated).toHaveLength(0);
+
+    // Stacked @media + @container queries must preserve BOTH wrappers instead of dropping @media
+    const stackedCq = compileStarfall('', {
+      includeReset: false,
+      includeTheme: false,
+      tokens: ['@md:@cq-sm:cols:2', '@print:@cq-md:hidden'],
+    });
+    expect(stackedCq.css).toContain('@media (min-width: 768px)');
+    expect(stackedCq.css).toContain('@container (min-width: 340px)');
+    expect(stackedCq.css).toContain('@media print');
+    expect(stackedCq.css).toContain('@container (min-width: 480px)');
   });
 });

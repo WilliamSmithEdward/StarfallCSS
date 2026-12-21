@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
 import { fromTailwind } from '../src/core/converter.js';
+import { expandGroupedTokens, isGroupedModifierToken } from '../src/core/extractor.js';
 import { evaluateValueExpression } from '../src/core/filters.js';
 import { levenshtein, suggestClosest } from '../src/core/theme.js';
 import { resolveUtilityToken, suggestUtilityFix } from '../src/core/utilities.js';
@@ -666,6 +667,48 @@ describe('Inline Utility Resolver', () => {
     ]);
     expect(resolveUtilityToken('border-l:3:accent')?.declarations).toEqual([
       ['border-left', '3px solid var(--sf-color-accent)'],
+    ]);
+  });
+
+  it('preserves nested commas & balanced parens in grouped modifiers, resolves 3xl blur / dvh / var underscores, and keeps multi-atom Tailwind brackets', () => {
+    expect(expandGroupedTokens('hover:(bg:rgba(0,0,0,0.5) lift)')).toEqual([
+      'hover:bg:rgba(0,0,0,0.5)',
+      'hover:lift',
+    ]);
+    expect(expandGroupedTokens('@md:(w:[clamp(1rem,2vw,3rem)], pad:6)')).toEqual([
+      '@md:w:[clamp(1rem,2vw,3rem)]',
+      '@md:pad:6',
+    ]);
+    expect(isGroupedModifierToken('hover:(lift)focus:(ring)')).toBe(false);
+    expect(expandGroupedTokens('hover:(lift)focus:(ring)')).toEqual(['hover:(lift)focus:(ring)']);
+
+    expect(resolveUtilityToken('blur:3xl')?.declarations).toEqual([['filter', 'blur(64px)']]);
+    expect(resolveUtilityToken('backdrop:3xl')?.declarations).toEqual([
+      ['backdrop-filter', 'blur(64px)'],
+      ['-webkit-backdrop-filter', 'blur(64px)'],
+    ]);
+    expect(resolveUtilityToken('min-h:dvh')?.declarations).toEqual([['min-height', '100dvh']]);
+    expect(resolveUtilityToken('h:svh')?.declarations).toEqual([['height', '100svh']]);
+    expect(resolveUtilityToken('bg:var(--my_brand_color)')?.declarations).toEqual([
+      ['background', 'var(--my_brand_color)'],
+    ]);
+    expect(
+      resolveUtilityToken('bg:color-mix(in_oklab,$color.primary_40%,transparent)')?.declarations
+    ).toEqual([
+      ['background', 'color-mix(in oklab,var(--sf-color-primary) 40%,transparent)'],
+    ]);
+
+    const tw = fromTailwind('p-[12px_20px] rounded-[12px_4px] min-h-dvh backdrop-blur-3xl');
+    expect(tw.unmapped).toEqual([]);
+    expect(tw.attribute).toContain('pad:[12px_20px]');
+    expect(tw.attribute).toContain('radius:[12px_4px]');
+    expect(tw.attribute).toContain('min-h:dvh');
+    expect(tw.attribute).toContain('backdrop:3xl');
+    expect(resolveUtilityToken('pad:[12px_20px]')?.declarations).toEqual([
+      ['padding', '12px 20px'],
+    ]);
+    expect(resolveUtilityToken('radius:[12px_4px]')?.declarations).toEqual([
+      ['border-radius', '12px 4px'],
     ]);
   });
 });

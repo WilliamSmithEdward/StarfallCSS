@@ -96,24 +96,56 @@ export function initStarfallRuntime(
       : options.templates
         ? [options.templates]
         : [];
-    let fallbackCss = compileStarfall(fallbackSources, options).css;
+    const fallbackTokens = new Set<string>();
+    const loadedUrls = new Set<string>();
+    let fallbackDestroyed = false;
+    const recompileFallback = () =>
+      compileStarfall(
+        fallbackSources,
+        fallbackTokens.size > 0 ? { ...options, tokens: fallbackTokens } : options
+      ).css;
+    let fallbackCss = recompileFallback();
     return {
       refresh() {
-        fallbackCss = compileStarfall(fallbackSources, options).css;
+        if (fallbackDestroyed) return;
+        fallbackCss = recompileFallback();
       },
       addTemplates(src: string) {
+        if (fallbackDestroyed) return;
         fallbackSources.push(src);
-        fallbackCss = compileStarfall(fallbackSources, options).css;
+        fallbackCss = recompileFallback();
       },
       async load(urls: string | string[]) {
-        const list = Array.isArray(urls) ? urls : [urls];
+        if (fallbackDestroyed) return;
+        const list = (Array.isArray(urls) ? urls : [urls]).filter(
+          (u) => u && !loadedUrls.has(u)
+        );
+        if (list.length === 0) return;
+        for (const u of list) loadedUrls.add(u);
         const fetched = await Promise.all(list.map((u) => fetchWithNestedImports(u)));
+        if (fallbackDestroyed) return;
         fallbackSources.push(...fetched);
-        fallbackCss = compileStarfall(fallbackSources, options).css;
+        fallbackCss = recompileFallback();
       },
-      ensureTokens() {},
+      ensureTokens(tokens: Iterable<string>) {
+        if (fallbackDestroyed) return;
+        let added = false;
+        for (const raw of tokens) {
+          for (const tok of tokenizeAttributeValue(raw)) {
+            if (!fallbackTokens.has(tok)) {
+              fallbackTokens.add(tok);
+              added = true;
+            }
+          }
+        }
+        if (added) {
+          fallbackCss = recompileFallback();
+        }
+      },
       getCss: () => fallbackCss,
-      destroy() {},
+      destroy() {
+        fallbackDestroyed = true;
+      },
     };
   }
 

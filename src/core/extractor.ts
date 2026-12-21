@@ -45,14 +45,58 @@ export function tokenizeAttributeValue(value: string): string[] {
   );
 }
 
-const GROUPED_MODIFIER_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(([\s\S]+)\)$/;
+const GROUPED_MODIFIER_PREFIX_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(/;
+
+function parseGroupedModifier(rawToken: string): { prefix: string; inner: string } | null {
+  const trimmed = rawToken.trim();
+  if (!trimmed.endsWith(')')) return null;
+  const prefixMatch = GROUPED_MODIFIER_PREFIX_RE.exec(trimmed);
+  if (!prefixMatch) return null;
+
+  const openIdx = prefixMatch[0].length - 1;
+  let depth = 1;
+  for (let i = openIdx + 1; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '(' || ch === '[') {
+      depth++;
+    } else if (ch === ')' || ch === ']') {
+      depth--;
+      if (depth === 0) {
+        if (i !== trimmed.length - 1 || ch !== ')') return null;
+        const inner = trimmed.slice(openIdx + 1, i);
+        return inner.length > 0 ? { prefix: prefixMatch[1], inner } : null;
+      }
+    }
+  }
+  return null;
+}
+
+function replaceTopLevelCommas(input: string): string {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === '(' || ch === '[') {
+      depth++;
+      out += ch;
+    } else if (ch === ')' || ch === ']') {
+      depth = Math.max(0, depth - 1);
+      out += ch;
+    } else if (ch === ',' && depth === 0) {
+      out += ' ';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
 
 /**
  * Returns true when `token` uses grouped modifier shorthand, such as
  * `hover:(lift border:primary/60)` or `@md:(row between pad:6)`.
  */
 export function isGroupedModifierToken(token: string): boolean {
-  return GROUPED_MODIFIER_RE.test(token.trim());
+  return parseGroupedModifier(token) !== null;
 }
 
 /**
@@ -61,16 +105,14 @@ export function isGroupedModifierToken(token: string): boolean {
  */
 export function expandGroupedTokens(rawToken: string): string[] {
   const trimmed = rawToken.trim();
-  const match = trimmed.match(GROUPED_MODIFIER_RE);
-  if (!match) return [trimmed];
+  const parsed = parseGroupedModifier(trimmed);
+  if (!parsed) return [trimmed];
 
-  const prefix = match[1];
-  const innerRaw = match[2].replace(/,/g, ' ');
-  const innerTokens = tokenizeAttributeValue(innerRaw);
+  const innerTokens = tokenizeAttributeValue(replaceTopLevelCommas(parsed.inner));
   const out: string[] = [];
   for (const sub of innerTokens) {
     for (const expandedSub of expandGroupedTokens(sub)) {
-      out.push(`${prefix}${expandedSub}`);
+      out.push(`${parsed.prefix}${expandedSub}`);
     }
   }
   return out;
@@ -293,31 +335,49 @@ function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
   }
 }
 
-function extractStrictSfDictionary(objBody: string, out: Set<string>): void {
-  for (const entry of splitTopLevel(objBody, ',')) {
-    const trimmed = entry.trim();
-    if (!trimmed || trimmed.startsWith('...')) continue;
-    const colonIdx = findTopLevelChar(trimmed, ':');
+interface ParsedObjectEntry {
+  raw: string;
+  key: string | null;
+  value: string;
+}
+
+function parseObjectEntries(objBody: string): ParsedObjectEntry[] {
+  const entries: ParsedObjectEntry[] = [];
+  for (const rawEntry of splitTopLevel(objBody, ',')) {
+    const raw = rawEntry.trim();
+    if (!raw) continue;
+    const colonIdx = findTopLevelChar(raw, ':');
     if (colonIdx === -1) {
-      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(trimmed)) {
-        out.add(trimmed);
+      entries.push({ raw, key: null, value: '' });
+      continue;
+    }
+    const rawKey = raw.slice(0, colonIdx).trim();
+    const value = raw.slice(colonIdx + 1).trim();
+    const key = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    entries.push({ raw, key, value });
+  }
+  return entries;
+}
+
+function extractStrictSfDictionary(objBody: string, out: Set<string>): void {
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) continue;
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
       }
       continue;
     }
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    if (!rawVal) continue;
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-    if (!cleanKey) continue;
+    if (!key || !value) continue;
 
-    if (cleanKey.includes(':') || /\s/.test(cleanKey) || cleanKey.startsWith('[')) {
-      if (rawVal !== 'false' && rawVal !== 'null' && rawVal !== 'undefined') {
-        for (const tok of tokenizeAttributeValue(cleanKey)) {
+    if (key.includes(':') || /\s/.test(key) || key.startsWith('[')) {
+      if (value !== 'false' && value !== 'null' && value !== 'undefined') {
+        for (const tok of tokenizeAttributeValue(key)) {
           out.add(tok);
         }
       }
-    } else if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.-]*$/.test(cleanKey)) {
-      extractKeyValueExpr(cleanKey, rawVal, out);
+    } else if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
     }
   }
 }
@@ -467,15 +527,9 @@ function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
   extractFromJsExpression(variantsBody, out);
 
   // Also extract boolean shorthand keys: `variants: { pill: true, glass: true }`
-  for (const entry of splitTopLevel(variantsBody, ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-    if (rawVal === 'true' && cleanKey) {
-      for (const tok of tokenizeAttributeValue(cleanKey)) {
+  for (const { key, value } of parseObjectEntries(variantsBody)) {
+    if (value === 'true' && key) {
+      for (const tok of tokenizeAttributeValue(key)) {
         out.add(tok);
       }
     }
@@ -483,51 +537,42 @@ function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
 }
 
 function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
-  const entries = splitTopLevel(objBody, ',');
-  for (const entry of entries) {
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('...')) {
-      extractFromJsExpression(trimmed.slice(3), out);
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) {
+      extractFromJsExpression(raw.slice(3), out);
       continue;
     }
 
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) {
-      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(trimmed)) {
-        out.add(trimmed);
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
       }
       continue;
     }
-
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    if (!rawVal) continue;
-
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    if (!value) continue;
 
     // `sf.create()` recipe configuration blocks:
-    if (cleanKey === 'variants' && rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      extractVariantMapTokens(rawVal.slice(1, -1), out);
+    if (key === 'variants' && value.startsWith('{') && value.endsWith('}')) {
+      extractVariantMapTokens(value.slice(1, -1), out);
       continue;
     }
     if (
-      (cleanKey === 'defaults' || cleanKey === 'when') &&
-      rawVal.startsWith('{') &&
-      rawVal.endsWith('}')
+      (key === 'defaults' || key === 'when') &&
+      value.startsWith('{') &&
+      value.endsWith('}')
     ) {
       continue;
     }
 
     // Extract quoted keys, standalone strings, and nested objects/arrays
-    extractFromJsExpression(trimmed, out);
+    extractFromJsExpression(raw, out);
 
-    if (rawVal.startsWith('{') || rawVal.startsWith('[{')) {
+    if (value.startsWith('{') || value.startsWith('[{')) {
       continue;
     }
 
-    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(cleanKey)) {
-      extractKeyValueExpr(cleanKey, rawVal, out);
+    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
     }
   }
 }
@@ -661,28 +706,20 @@ export interface ExtractedCheckSpan {
 }
 
 function extractStrictVariantMapTokens(variantsBody: string, out: Set<string>): void {
-  for (const entry of splitTopLevel(variantsBody, ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-
-    if (rawVal === 'true' && cleanKey) {
-      for (const tok of tokenizeAttributeValue(cleanKey)) {
+  for (const { key, value } of parseObjectEntries(variantsBody)) {
+    if (key === null) continue;
+    if (value === 'true' && key) {
+      for (const tok of tokenizeAttributeValue(key)) {
         out.add(tok);
       }
-    } else if (rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      for (const sub of splitTopLevel(rawVal.slice(1, -1), ',')) {
-        const subTrim = sub.trim();
-        const subColon = findTopLevelChar(subTrim, ':');
-        if (subColon > -1) {
-          scanJsTokens(subTrim.slice(subColon + 1), out, 'strings');
+    } else if (value.startsWith('{') && value.endsWith('}')) {
+      for (const sub of parseObjectEntries(value.slice(1, -1))) {
+        if (sub.key !== null) {
+          scanJsTokens(sub.value, out, 'strings');
         }
       }
     } else {
-      scanJsTokens(rawVal, out, 'strings');
+      scanJsTokens(value, out, 'strings');
     }
   }
 }
@@ -726,29 +763,16 @@ function extractSfCreateRecipeTokens(callBody: string, out: Set<string>): void {
   const cfgRaw = args[1]?.trim() ?? '';
   if (!cfgRaw.startsWith('{') || !cfgRaw.endsWith('}')) return;
 
-  for (const entry of splitTopLevel(cfgRaw.slice(1, -1), ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-
-    if (cleanKey === 'variants' && rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      extractStrictVariantMapTokens(rawVal.slice(1, -1), out);
-    } else if (cleanKey === 'compound' && rawVal.startsWith('[') && rawVal.endsWith(']')) {
-      for (const ruleEntry of splitTopLevel(rawVal.slice(1, -1), ',')) {
+  for (const { key, value } of parseObjectEntries(cfgRaw.slice(1, -1))) {
+    if (key === 'variants' && value.startsWith('{') && value.endsWith('}')) {
+      extractStrictVariantMapTokens(value.slice(1, -1), out);
+    } else if (key === 'compound' && value.startsWith('[') && value.endsWith(']')) {
+      for (const ruleEntry of splitTopLevel(value.slice(1, -1), ',')) {
         const ruleTrimmed = ruleEntry.trim();
         if (!ruleTrimmed.startsWith('{') || !ruleTrimmed.endsWith('}')) continue;
-        for (const propEntry of splitTopLevel(ruleTrimmed.slice(1, -1), ',')) {
-          const pTrim = propEntry.trim();
-          const pColon = findTopLevelChar(pTrim, ':');
-          if (pColon === -1) continue;
-          const pKey = (
-            unquoteLiteral(pTrim.slice(0, pColon).trim()) ?? pTrim.slice(0, pColon)
-          ).trim();
-          if (pKey === 'apply') {
-            scanJsTokens(pTrim.slice(pColon + 1), out, 'strict-sf');
+        for (const prop of parseObjectEntries(ruleTrimmed.slice(1, -1))) {
+          if (prop.key === 'apply') {
+            scanJsTokens(prop.value, out, 'strict-sf');
           }
         }
       }

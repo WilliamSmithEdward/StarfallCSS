@@ -1,7 +1,13 @@
 import { escapeHtml } from './highlight.js';
 
+export type CheatCategory =
+  | 'Templates & Blocks'
+  | 'Pipe Filters'
+  | 'Layout & Spacing'
+  | 'Surface & States';
+
 export interface CheatItem {
-  category: string;
+  category: CheatCategory;
   syntax: string;
   output: string;
   note: string;
@@ -40,19 +46,19 @@ const CHEAT_ITEMS: CheatItem[] = [
     note: 'Child templates can override @block typography inside @slot cell while keeping sibling @block spacing and all other @slots intact.',
   },
   {
-    category: 'Pipe Filters & Tokens',
+    category: 'Pipe Filters',
     syntax: '160ms | scale($speed) | ease(spring) | delay(20ms) | for(transform, opacity)',
     output: 'Expands multi-property CSS transition tuples without repeating calc() or curves',
     note: 'Named curves: spring, snappy, bounce, out, in-out, linear (or custom cubic-bezier).',
   },
   {
-    category: 'Pipe Filters & Tokens',
+    category: 'Pipe Filters',
     syntax: '210px | fluid(270px) | autofit  /  $w | add(1.5rem) | clamp(16rem, 42vw)',
     output: 'repeat(auto-fit, minmax(min(100%, clamp(...)), 1fr)) & bounded CSS math',
     note: 'Also supports autofill, div(n), min(bound), max(bound). Follow the 3-Pipe Rule (@vars) for longer expressions.',
   },
   {
-    category: 'Pipe Filters & Tokens',
+    category: 'Pipe Filters',
     syntax: '12px | fluid(20px) | blur | saturate(165%)  /  $color.primary | elevation(lg) | bevel',
     output: 'Chainable optical filter/backdrop-filter & multi-layer specular box-shadow',
     note: 'Also supports contrast(pct), brightness(pct), and ring(color, pct, width).',

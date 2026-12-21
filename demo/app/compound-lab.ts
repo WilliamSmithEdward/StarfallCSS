@@ -1072,7 +1072,7 @@ export function mountCompoundLab(
     syncTheme(nextMode: 'dark' | 'light') {
       mode = nextMode;
       shadowHost.setAttribute('data-theme', nextMode);
-      renderSpecimen();
+      shadow.querySelector('[data-theme]')?.setAttribute('data-theme', nextMode);
     },
   };
 }

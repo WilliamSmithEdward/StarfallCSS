@@ -1302,13 +1302,11 @@ function formatSingleResolvedUtility(
     fullSel = prefixSelectorBranches(fullSel, `:where([${attribute}~="peer"]${util.peerState}) ~ `);
   }
 
-  const wrapperQuery = util.containerQuery
-    ? `@container ${util.containerQuery}`
-    : util.mediaQuery
-      ? `@media ${util.mediaQuery}`
-      : null;
+  const wrappers: string[] = [];
+  if (util.mediaQuery) wrappers.push(`@media ${util.mediaQuery}`);
+  if (util.containerQuery) wrappers.push(`@container ${util.containerQuery}`);
 
-  const indent = wrapperQuery ? `${outerIndent}  ` : outerIndent;
+  const indent = `${outerIndent}${'  '.repeat(wrappers.length)}`;
   const blocks: string[] = [];
 
   if (
@@ -1337,8 +1335,12 @@ function formatSingleResolvedUtility(
 
   blocks.push(...formatExtraUtilityRules(fullSel, util, indent));
 
-  const combined = blocks.join('\n');
-  return wrapperQuery ? `${outerIndent}${wrapperQuery} {\n${combined}\n${outerIndent}}` : combined;
+  let combined = blocks.join('\n');
+  for (let i = wrappers.length - 1; i >= 0; i--) {
+    const wrapIndent = `${outerIndent}${'  '.repeat(i)}`;
+    combined = `${wrapIndent}${wrappers[i]} {\n${combined}\n${wrapIndent}}`;
+  }
+  return combined;
 }
 
 type EmittedUtilityRule = {
