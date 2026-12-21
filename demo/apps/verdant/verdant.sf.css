@@ -382,11 +382,12 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 68%, transparent);
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 72%, transparent);
   outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-primary);
+  outline-offset: 2px;
 }

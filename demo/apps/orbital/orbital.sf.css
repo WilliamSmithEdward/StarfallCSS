@@ -296,13 +296,18 @@
   }
 }
 
-html[data-xray="on"] [data-sf] {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
   outline: 1px dashed var(--sf-color-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-html[data-xray="on"] [data-sf]:hover {
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-warning);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf~="hud-module"] {
+  outline-offset: -2px;
 }
 
 @keyframes orb-radar-spin {
