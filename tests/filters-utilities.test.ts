@@ -536,6 +536,7 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('self:baseline')?.declarations).toEqual([['align-self', 'baseline']]);
   });
 
+<<<<<<< Updated upstream
   it('supports first-class arbitrary escape hatches (key:[val] and [prop:val]) with $token and \\_ expansion across layers while rejecting invalid bare values', () => {
     expect(resolveUtilityToken('w:[calc(100%_-_2rem)]')?.declarations).toEqual([
       ['width', 'calc(100% - 2rem)'],
@@ -766,4 +767,45 @@ describe('Inline Utility Resolver', () => {
       '0 0 28px -4px color-mix(in oklab, var(--sf-color-accent) 40%, transparent)'
     );
   });
+=======
+  it('composes independent translate/rotate/scale transforms and resolves fraction/full positioning offsets', () => {
+    expect(resolveUtilityToken('top:1/2')?.declarations).toEqual([['top', '50%']]);
+    expect(resolveUtilityToken('left:1/2')?.declarations).toEqual([['left', '50%']]);
+    expect(resolveUtilityToken('top:full')?.declarations).toEqual([['top', '100%']]);
+    expect(resolveUtilityToken('-left:full')?.declarations).toEqual([['left', '-100%']]);
+    expect(resolveUtilityToken('inset-x:0')?.declarations).toEqual([
+      ['left', '0px'],
+      ['right', '0px'],
+    ]);
+    expect(resolveUtilityToken('inset-y:1/2')?.declarations).toEqual([
+      ['top', '50%'],
+      ['bottom', '50%'],
+    ]);
+
+    expect(resolveUtilityToken('-translate-x:1/2')?.declarations).toEqual([
+      ['--sf-tx', '-50%'],
+      ['translate', 'var(--sf-tx, 0) var(--sf-ty, 0)'],
+    ]);
+    expect(resolveUtilityToken('-translate-y:1/2')?.declarations).toEqual([
+      ['--sf-ty', '-50%'],
+      ['translate', 'var(--sf-tx, 0) var(--sf-ty, 0)'],
+    ]);
+    expect(resolveUtilityToken('rotate:45')?.declarations).toEqual([['rotate', '45deg']]);
+    expect(resolveUtilityToken('rotate:$needle')?.declarations).toEqual([
+      ['rotate', 'var(--sf-needle)'],
+    ]);
+    expect(resolveUtilityToken('scale:105')?.declarations).toEqual([['scale', '1.05']]);
+    expect(resolveUtilityToken('active:press')?.declarations).toEqual([['scale', '0.98']]);
+    expect(resolveUtilityToken('press')?.extraActiveDeclarations).toEqual([['scale', '0.97']]);
+    expect(resolveUtilityToken('origin:bottom')?.declarations).toEqual([
+      ['transform-origin', 'bottom'],
+    ]);
+    expect(resolveUtilityToken('origin:top-left')?.declarations).toEqual([
+      ['transform-origin', 'top left'],
+    ]);
+    expect(resolveUtilityToken('origin:50%_100%')?.declarations).toEqual([
+      ['transform-origin', '50% 100%'],
+    ]);
+  });
+>>>>>>> Stashed changes
 });
