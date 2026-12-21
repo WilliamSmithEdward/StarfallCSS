@@ -743,8 +743,8 @@ npx starfall schema --json
 npx starfall schema ui-card --json
 npx starfall schema --stdlib --json
 
-# 5. Inspect which @layer tier and CSS declarations any data-sf string resolves to (supports --json)
-npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)"
+# 5. Inspect @layer tiers, same-scope property conflicts & compiled CSS for any data-sf string
+npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --css
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --json
 
 # 6. Migrate an existing Tailwind HTML/JSX/Vue/Svelte/Twig folder to piped data-sf attributes

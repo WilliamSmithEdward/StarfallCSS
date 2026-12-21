@@ -26,12 +26,15 @@ export {
 export { getAstLocation, parseStarfall, stripComments, type AstLocation } from './core/parser.js';
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
+  analyzeStarfallAttribute,
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
   inspectStarfallTemplate,
   validateStarfallAttribute,
+  type StarfallAttributeAnalysis,
+  type StarfallAttributeConflict,
   type StarfallExplainedToken,
   type StarfallFixResult,
   type StarfallProjectSchema,

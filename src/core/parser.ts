@@ -660,6 +660,103 @@ function isGroupedVariantBody(items: SegmentItem[]): boolean {
   );
 }
 
+function parseTemplateVarsBlock(
+  blkBody: string,
+  innerStart: number,
+  varsMap: Map<string, string>
+): void {
+  const varItems = splitBlockItems(blkBody, innerStart);
+  for (const vItem of varItems) {
+    if (vItem.type !== 'statement') continue;
+    const colonIdx = vItem.header.indexOf(':');
+    if (colonIdx > 0) {
+      const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
+      if (isUnsafeKey(varKey)) continue;
+      varsMap.set(varKey, vItem.header.slice(colonIdx + 1).trim());
+    } else {
+      // Support bare reactive variable declarations like `@vars { $mx; $my; }`
+      const bareKey = vItem.header.trim().replace(/^\$/, '');
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) && !isUnsafeKey(bareKey)) {
+        varsMap.set(bareKey, '');
+      }
+    }
+  }
+}
+
+function parseTemplateVariantBlock(
+  rawVar: string,
+  blkBody: string,
+  innerStart: number,
+  itemLoc: AstLocation,
+  diagnostics: StarfallDiagnostic[],
+  ctx: ParseSourceContext
+): VariantNode[] {
+  const out: VariantNode[] = [];
+  const subItems = splitBlockItems(blkBody, innerStart);
+
+  if (!rawVar.includes(':') && isGroupedVariantBody(subItems)) {
+    for (const sub of subItems) {
+      const parsedSub = parseStatementsAndSlots(
+        sub.body ?? '',
+        diagnostics,
+        ctx,
+        sub.bodyLine ?? sub.line
+      );
+      out.push(
+        setAstLocation(
+          {
+            group: rawVar,
+            name: sub.header.trim(),
+            statements: parsedSub.statements,
+            slots: parsedSub.slots.length > 0 ? parsedSub.slots : undefined,
+          },
+          locFromCtx(ctx, sub.line)
+        )
+      );
+    }
+    return out;
+  }
+
+  const parsedVar = parseStatementsAndSlots(blkBody, diagnostics, ctx, innerStart);
+  const slots = parsedVar.slots.length > 0 ? parsedVar.slots : undefined;
+  const variantTargets = rawVar
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const vTarget of variantTargets) {
+    if (vTarget.includes('+')) {
+      const parts = vTarget
+        .split('+')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      out.push(
+        setAstLocation({ name: parts.join('+'), statements: parsedVar.statements, slots }, itemLoc)
+      );
+      continue;
+    }
+    const colonIdx = vTarget.indexOf(':');
+    if (colonIdx > 0) {
+      out.push(
+        setAstLocation(
+          {
+            group: vTarget.slice(0, colonIdx).trim(),
+            name: vTarget.slice(colonIdx + 1).trim(),
+            statements: parsedVar.statements,
+            slots,
+          },
+          itemLoc
+        )
+      );
+    } else {
+      out.push(
+        setAstLocation({ name: vTarget, statements: parsedVar.statements, slots }, itemLoc)
+      );
+    }
+  }
+  return out;
+}
+
 function parseTemplateNode(
   header: string,
   body: string,
@@ -728,26 +825,7 @@ function parseTemplateNode(
     const blkBody = item.body ?? '';
 
     if (blkHeader === '@vars' || blkHeader.startsWith('@vars ')) {
-      const varItems = splitBlockItems(blkBody, innerStart);
-      for (const vItem of varItems) {
-        if (vItem.type === 'statement') {
-          const colonIdx = vItem.header.indexOf(':');
-          if (colonIdx > 0) {
-            const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
-            if (isUnsafeKey(varKey)) {
-              continue;
-            }
-            const varVal = vItem.header.slice(colonIdx + 1).trim();
-            varsMap.set(varKey, varVal);
-          } else {
-            // Support bare reactive variable declarations like `@vars { $mx; $my; }`
-            const bareKey = vItem.header.trim().replace(/^\$/, '');
-            if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) && !isUnsafeKey(bareKey)) {
-              varsMap.set(bareKey, '');
-            }
-          }
-        }
-      }
+      parseTemplateVarsBlock(blkBody, innerStart, varsMap);
       continue;
     }
 
@@ -774,78 +852,9 @@ function parseTemplateNode(
 
     if (blkHeader.startsWith('@variant ')) {
       const rawVar = blkHeader.slice('@variant '.length).trim();
-      const subItems = splitBlockItems(blkBody, innerStart);
-
-      if (!rawVar.includes(':') && isGroupedVariantBody(subItems)) {
-        for (const sub of subItems) {
-          const parsedSub = parseStatementsAndSlots(
-            sub.body ?? '',
-            diagnostics,
-            ctx,
-            sub.bodyLine ?? sub.line
-          );
-          const vNode: VariantNode = setAstLocation(
-            {
-              group: rawVar,
-              name: sub.header.trim(),
-              statements: parsedSub.statements,
-              slots: parsedSub.slots.length > 0 ? parsedSub.slots : undefined,
-            },
-            locFromCtx(ctx, sub.line)
-          );
-          node.variants.push(vNode);
-        }
-      } else {
-        const parsedVar = parseStatementsAndSlots(blkBody, diagnostics, ctx, innerStart);
-        const variantTargets = rawVar
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        for (const vTarget of variantTargets) {
-          if (vTarget.includes('+')) {
-            const parts = vTarget
-              .split('+')
-              .map((p) => p.trim())
-              .filter(Boolean);
-            node.variants.push(
-              setAstLocation(
-                {
-                  name: parts.join('+'),
-                  statements: parsedVar.statements,
-                  slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
-                },
-                itemLoc
-              )
-            );
-            continue;
-          }
-          const colonIdx = vTarget.indexOf(':');
-          if (colonIdx > 0) {
-            node.variants.push(
-              setAstLocation(
-                {
-                  group: vTarget.slice(0, colonIdx).trim(),
-                  name: vTarget.slice(colonIdx + 1).trim(),
-                  statements: parsedVar.statements,
-                  slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
-                },
-                itemLoc
-              )
-            );
-          } else {
-            node.variants.push(
-              setAstLocation(
-                {
-                  name: vTarget,
-                  statements: parsedVar.statements,
-                  slots: parsedVar.slots.length > 0 ? parsedVar.slots : undefined,
-                },
-                itemLoc
-              )
-            );
-          }
-        }
-      }
+      node.variants.push(
+        ...parseTemplateVariantBlock(rawVar, blkBody, innerStart, itemLoc, diagnostics, ctx)
+      );
       continue;
     }
 

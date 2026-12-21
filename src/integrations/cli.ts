@@ -6,7 +6,7 @@ import { convertTailwindMarkup } from '../core/converter.js';
 import { extractCheckableSpans } from '../core/extractor.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
-  explainStarfall,
+  analyzeStarfallAttribute,
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
@@ -50,7 +50,7 @@ function printHelp(): void {
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch]             Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
-      '  starfall explain "<data-sf>" [--json] Explain the @layer tier and CSS resolution of each token',
+      '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] Inspect project templates (or one template + CSS)',
       '  starfall migrate [path] [--write] [--json] Convert Tailwind class/className markup to data-sf',
       '',
@@ -64,6 +64,7 @@ function printHelp(): void {
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
       '      --json               Emit machine-readable JSON output (check / explain / schema / migrate)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
+      '      --css                Print compiled CSS output in `starfall explain`',
       '  -h, --help               Display this help message',
     ].join('\n')
   );
@@ -79,6 +80,7 @@ interface ParsedCliFlags {
   fix: boolean;
   json: boolean;
   stdlib: boolean;
+  css: boolean;
   rootDir: string;
 }
 
@@ -92,6 +94,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let fix = false;
   let json = false;
   let stdlib = false;
+  let css = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -119,10 +122,12 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       json = true;
     } else if (arg === '--stdlib') {
       stdlib = true;
+    } else if (arg === '--css') {
+      css = true;
     }
   }
 
-  return { templates, content, out, types, attribute, watch, fix, json, stdlib, rootDir };
+  return { templates, content, out, types, attribute, watch, fix, json, stdlib, css, rootDir };
 }
 
 function lineNumberAt(source: string, index: number): number {
@@ -170,16 +175,25 @@ export function runCli(
     const attrString = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
     const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
     const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
-    const items = explainStarfall(attrString, source);
-    const hasUnknown = items.some((i) => i.layer === 'unknown');
+    const analysis = analyzeStarfallAttribute(attrString, source, {
+      attribute: restFlags.attribute,
+    });
     if (restFlags.json) {
-      console.log(JSON.stringify({ ok: !hasUnknown, tokens: items }, null, 2));
+      console.log(JSON.stringify(analysis, null, 2));
     } else {
-      for (const item of items) {
+      for (const item of analysis.tokens) {
         console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
       }
+      for (const conflict of analysis.conflicts) {
+        console.warn(
+          `[conflict] ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
+        );
+      }
+      if (restFlags.css && analysis.css) {
+        console.log(`\n${analysis.css}`);
+      }
     }
-    return hasUnknown ? 1 : 0;
+    return analysis.ok ? 0 : 1;
   }
 
   if (subcommand === 'schema') {

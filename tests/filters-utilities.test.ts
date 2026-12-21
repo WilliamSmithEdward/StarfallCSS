@@ -606,5 +606,9 @@ describe('Inline Utility Resolver', () => {
     expect(captured).toHaveLength(2);
     expect(captured[0].code).toBe('SF_INVALID_PIPE_ARG');
     expect(captured[1].code).toBe('SF_INVALID_PIPE_ARG');
+
+    // Regression: empty parenthesized pipe expressions like `(|)` must not throw
+    expect(evaluateValueExpression('(|)')).toBe('');
+    expect(evaluateValueExpression('((|))')).toBe('');
   });
 });

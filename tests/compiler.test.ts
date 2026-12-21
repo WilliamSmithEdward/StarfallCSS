@@ -10,6 +10,7 @@ import {
 } from '../src/core/converter.js';
 import { extractTokensFromContent } from '../src/core/extractor.js';
 import {
+  analyzeStarfallAttribute,
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
@@ -1482,6 +1483,33 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(migrateJson.convertedAttributes).toBe(1);
         expect(migrateJson.files[0].file).toBe('Legacy.tsx');
         expect(migrateJson.files[0].unmapped).toEqual(['js-hook']);
+
+        // Attribute conflict detection & isolated CSS preview in analyzeStarfallAttribute & `starfall explain --json`
+        const analysis = analyzeStarfallAttribute('billing-card featured | pad:4 pad:8 @md:pad:10', sf);
+        expect(analysis.ok).toBe(true);
+        expect(analysis.conflicts).toEqual([
+          {
+            property: 'padding',
+            scope: 'sf.utilities',
+            tokens: ['pad:4', 'pad:8'],
+            winner: 'pad:8',
+          },
+        ]);
+        expect(analysis.css).toContain('[data-sf~="billing-card"]');
+        expect(analysis.css).toContain('[data-sf~="pad:8"]');
+        expect(analysis.css).not.toContain('[data-sf~="ui-btn"]');
+
+        expect(runCli(['explain', 'billing-card | pad:4 pad:8', '--json'], tmpDir)).toBe(0);
+        const explainAnalysisJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          conflicts: Array<{ property: string; tokens: string[]; winner: string }>;
+          css: string;
+        };
+        expect(explainAnalysisJson.ok).toBe(true);
+        expect(explainAnalysisJson.conflicts).toHaveLength(1);
+        expect(explainAnalysisJson.conflicts[0].property).toBe('padding');
+        expect(explainAnalysisJson.conflicts[0].winner).toBe('pad:8');
+        expect(explainAnalysisJson.css).toContain('[data-sf~="billing-card"]');
       } finally {
         logSpy.mockRestore();
       }
