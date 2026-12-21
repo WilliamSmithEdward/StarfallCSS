@@ -573,11 +573,11 @@ export function mountTutorial(
             </div>
 
             <div data-sf="row between center gap:2">
-              <button id="tut-prev" type="button" data-sf="btn xs ghost">
+              <button id="tut-prev" type="button" data-sf="btn xs ghost | shrink:0">
                 &lt;- Previous
               </button>
-              <span id="tut-step-foot" data-sf="text:xs text:muted mono"></span>
-              <button id="tut-next" type="button" data-sf="btn xs accent">
+              <span id="tut-step-foot" data-sf="text:xs text:muted mono text:center truncate min-w:0"></span>
+              <button id="tut-next" type="button" data-sf="btn xs accent | shrink:0">
                 Next Chapter -&gt;
               </button>
             </div>
@@ -585,7 +585,7 @@ export function mountTutorial(
         </div>
 
         <div data-sf="glass-panel | !p:0 col overflow:hidden @lg:span:7 @lg:min-h:592px">
-          <div data-sf="relative row between center px:4 py:3 border-b bg:surface-2/60 overflow:hidden">
+          <div data-sf="relative row wrap between center gap:2 px:4 py:3 border-b bg:surface-2/60 overflow:hidden">
             <div data-sf="row center gap:2">
               <span id="tut-live-dot" data-sf="size:2.5 pill bg:success"></span>
               <span data-sf="text:xs font:semibold">Live Chapter Output</span>

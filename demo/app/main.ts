@@ -627,7 +627,7 @@ function bootstrap(): void {
     {
       id: 'nav-tut',
       group: 'Navigate',
-      title: 'Start 8-Chapter Zero-to-Master Tutorial',
+      title: 'Start 10-Chapter Zero-to-Master Tutorial',
       subtitle: '#tutorial (step-by-step interactive walkthrough + Tutorial.md)',
       badge: 'Learn',
       run: () => jumpTo('#tutorial'),
