@@ -196,11 +196,11 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
         </div>
 
         <div data-sf="row center gap:2">
-          <span id="sc-counter" data-sf="text:xs mono text:subtle tabular-nums pr:1">01 / 05</span>
+          <span id="sc-counter" data-sf="px:2.5 py:1 radius:lg bg:surface/85 border text:xs mono text:muted tabular-nums">01 / 05</span>
           <button
             id="sc-prev"
             type="button"
-            data-sf="btn xs ghost | border border:border"
+            data-sf="btn xs | bg:surface/90 border:border-strong"
             aria-label="Previous theme slide"
           >
             &larr;
@@ -208,7 +208,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
           <button
             id="sc-toggle-play"
             type="button"
-            data-sf="btn xs ghost | border border:border mono"
+            data-sf="btn xs | bg:surface/90 border:border-strong mono"
             aria-pressed="${isPaused}"
             aria-label="${isPaused ? 'Resume slideshow auto-advance' : 'Pause slideshow auto-advance'}"
           >
@@ -217,7 +217,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
           <button
             id="sc-next"
             type="button"
-            data-sf="btn xs ghost | border border:border"
+            data-sf="btn xs | bg:surface/90 border:border-strong"
             aria-label="Next theme slide"
           >
             &rarr;
@@ -328,7 +328,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
             <button
               type="button"
               data-sc-dot="${idx}"
-              data-sf="tab-pill | mono"
+              data-sf="tab-pill | mono bg:surface/70 border:border/70"
               aria-pressed="${idx === 0}"
             >
               <span>${slide.indexLabel}</span>
