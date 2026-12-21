@@ -225,23 +225,25 @@ export default defineConfig({
 
 Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
-### Standalone CLI (`init`, `build`, `check`, `explain`, `schema`, `migrate`)
+### Standalone CLI (`init`, `build`, `check`, `explain`, `schema`, `migrate`, `contrast`)
 
 ```bash
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
 npx starfall init
 
-# 2. Zero-flag build or watch mode (auto-discovers *.sf.css & markup -> starfall.css + optional .d.ts)
+# 2. Zero-flag build or watch mode (auto-discovers *.sf.css & markup -> starfall.css + optional .d.ts / --json)
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 
-# 3. Lint, auto-repair, inspect project/single-template schema, migrate, or explain tokens as JSON for AI agents
-npx starfall check --json
+# 3. Validate, auto-repair, inspect schema/capabilities, migrate, explain, or audit WCAG contrast (all support --json)
+npx starfall check --strict --json
 npx starfall check --fix --json
 npx starfall schema --json
 npx starfall schema ui-card --json
+npx starfall schema --capabilities --json
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json
 npx starfall migrate src --json
+npx starfall contrast --theme --json
 ```
 
 ### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary
