@@ -1948,12 +1948,32 @@ function resolveBracketedUtilityKey(
   }
 }
 
+const RESOLVED_UTILITY_CACHE = new Map<string, ResolvedUtility | null>();
+const MAX_RESOLVED_UTILITY_CACHE_SIZE = 2048;
+
 /**
  * Resolves a full `data-sf` inline token including stackable modifiers
  * (`@md:`, `@dark:`, `hover:`, `focus:`, `busy:`, `!`).
  */
 export function resolveUtilityToken(rawToken: string): ResolvedUtility | null {
-  let token = rawToken.trim();
+  const trimmed = rawToken.trim();
+  const cacheable = trimmed.length > 0 && !trimmed.startsWith('$') && !trimmed.startsWith('--');
+  if (cacheable && RESOLVED_UTILITY_CACHE.has(trimmed)) {
+    return RESOLVED_UTILITY_CACHE.get(trimmed)!;
+  }
+
+  const resolved = resolveUtilityTokenUncached(trimmed);
+  if (cacheable) {
+    if (RESOLVED_UTILITY_CACHE.size >= MAX_RESOLVED_UTILITY_CACHE_SIZE) {
+      RESOLVED_UTILITY_CACHE.clear();
+    }
+    RESOLVED_UTILITY_CACHE.set(trimmed, resolved);
+  }
+  return resolved;
+}
+
+function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
+  let token = rawToken;
   const allowsEscapedUnderscore =
     token.includes('[') && token.endsWith(']') && !token.replace(/\\_/g, '').includes('\\');
   if (

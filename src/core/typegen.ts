@@ -5,6 +5,7 @@ import { parseStarfall } from './parser.js';
 import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVarName } from './theme.js';
 import { ensureWcagContrast, parseHexRgb, wcagContrastRatio } from '../helper/sf.js';
 import type {
+  StarfallAST,
   StarfallDiagnostic,
   StarfallDiagnosticCode,
   StarfallImportResolver,
@@ -80,17 +81,12 @@ function normalizeSlotToken(rawTarget: string): string[] {
     .map((s) => (s.startsWith('@') ? s : `@${s}`));
 }
 
-/**
- * Inspects `.sf` / `.sf.css` source code (or array of sources) and generates both
- * structured template metadata and a `.d.ts` TypeScript autocomplete declaration file.
- */
-export function generateStarfallTypes(
-  starfallSource: string | string[],
+function generateTypesFromAst(
+  ast: StarfallAST,
   options: StarfallTypegenOptions = {}
 ): StarfallTypegenResult {
   const attribute = options.attribute ?? 'data-sf';
   const augmentJsx = options.augmentJsx ?? true;
-  const ast = parseStarfall(starfallSource, { imports: options.imports });
 
   const schemaMap = new Map<string, TemplateSchemaEntry>();
   const visiting = new Set<string>();
@@ -317,6 +313,18 @@ export function generateStarfallTypes(
 }
 
 /**
+ * Inspects `.sf` / `.sf.css` source code (or array of sources) and generates both
+ * structured template metadata and a `.d.ts` TypeScript autocomplete declaration file.
+ */
+export function generateStarfallTypes(
+  starfallSource: string | string[],
+  options: StarfallTypegenOptions = {}
+): StarfallTypegenResult {
+  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  return generateTypesFromAst(ast, options);
+}
+
+/**
  * Returns a compact, machine-readable manifest of a StarfallCSS project's templates
  * (including inherited blocks, variants, slots, vars, and params), macros, and custom `@theme` tokens.
  */
@@ -325,10 +333,7 @@ export function inspectStarfallSchema(
   options: { imports?: StarfallImportResolver; includeStdlib?: boolean } = {}
 ): StarfallProjectSchema {
   const ast = parseStarfall(starfallSource, { imports: options.imports });
-  const typegen = generateStarfallTypes(starfallSource, {
-    imports: options.imports,
-    augmentJsx: false,
-  });
+  const typegen = generateTypesFromAst(ast, { augmentJsx: false });
 
   const themeTokens = {
     default: {} as Record<string, string>,

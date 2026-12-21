@@ -132,6 +132,7 @@ export function initStarfallRuntime(
   const dynamicRuleChunks: string[] = [];
   const managedElementVars = new WeakMap<HTMLElement, Set<string>>();
   let baseCss = '';
+  let destroyed = false;
 
   const mountTarget = root instanceof ShadowRoot ? root : doc.head;
 
@@ -158,12 +159,12 @@ export function initStarfallRuntime(
 
     const tokens = tokenizeAttributeValue(val);
     const isHtml = typeof HTMLElement !== 'undefined' && el instanceof HTMLElement;
-    const activeVars = isHtml ? new Set<string>() : null;
+    let activeVars: Set<string> | null = null;
     const staticTokens: string[] = [];
 
     for (const tok of tokens) {
       if (tok.startsWith('$') || tok.startsWith('--')) {
-        if (isHtml && activeVars) {
+        if (isHtml) {
           const colonIdx = tok.indexOf(':');
           if (colonIdx > 1) {
             const rawKey = tok.slice(0, colonIdx);
@@ -172,6 +173,7 @@ export function initStarfallRuntime(
             if (el.style.getPropertyValue(cssVar) !== rawVal) {
               el.style.setProperty(cssVar, rawVal);
             }
+            if (!activeVars) activeVars = new Set<string>();
             activeVars.add(cssVar);
           }
         }
@@ -180,16 +182,16 @@ export function initStarfallRuntime(
       }
     }
 
-    if (isHtml && activeVars) {
+    if (isHtml) {
       const prevVars = managedElementVars.get(el);
       if (prevVars) {
         for (const oldVar of prevVars) {
-          if (!activeVars.has(oldVar)) {
+          if (!activeVars?.has(oldVar)) {
             el.style.removeProperty(oldVar);
           }
         }
       }
-      if (activeVars.size > 0) {
+      if (activeVars && activeVars.size > 0) {
         managedElementVars.set(el, activeVars);
       } else if (prevVars) {
         managedElementVars.delete(el);
@@ -243,6 +245,7 @@ export function initStarfallRuntime(
   };
 
   const fullRecompile = () => {
+    if (destroyed) return;
     const inlineSources = collectInlineTemplateBlocks();
     const combinedTemplates = [
       ...templateSources,
@@ -295,6 +298,7 @@ export function initStarfallRuntime(
   };
 
   const ensureTokens = (tokens: Iterable<string>) => {
+    if (destroyed) return;
     let needsTemplateRecompile = false;
     for (const raw of tokens) {
       const subTokens =
@@ -339,6 +343,7 @@ export function initStarfallRuntime(
   };
 
   const loadExternalUrls = async (urls: string | string[]): Promise<void> => {
+    if (destroyed) return;
     const list = (Array.isArray(urls) ? urls : [urls]).filter(
       (u) => u && !fetchedUrlSources.has(u)
     );
@@ -347,13 +352,13 @@ export function initStarfallRuntime(
       list.map(async (u) => {
         try {
           const src = await fetchWithNestedImports(u);
-          fetchedUrlSources.set(u, src);
+          if (!destroyed) fetchedUrlSources.set(u, src);
         } catch (err) {
           console.warn('[starfall]', err);
         }
       })
     );
-    fullRecompile();
+    if (!destroyed) fullRecompile();
   };
 
   fullRecompile();
@@ -365,11 +370,18 @@ export function initStarfallRuntime(
   let observer: MutationObserver | null = null;
   if (options.observe !== false && typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver((mutations) => {
+      if (destroyed) return;
       let needsFullRecompile = false;
       const newTokens: string[] = [];
+      let seenAttrTargets: Set<Element> | null = null;
 
       for (const m of mutations) {
         if (m.type === 'attributes' && m.target instanceof Element) {
+          if (seenAttrTargets?.has(m.target)) continue;
+          if (mutations.length > 1) {
+            if (!seenAttrTargets) seenAttrTargets = new Set<Element>();
+            seenAttrTargets.add(m.target);
+          }
           newTokens.push(...syncElementInlineVars(m.target));
         } else if (m.type === 'childList') {
           m.addedNodes.forEach((added) => {
@@ -414,6 +426,7 @@ export function initStarfallRuntime(
   return {
     refresh: fullRecompile,
     addTemplates(src: string) {
+      if (destroyed) return;
       templateSources.push(src);
       fullRecompile();
     },
@@ -424,6 +437,7 @@ export function initStarfallRuntime(
         ? `${baseCss}\n\n${dynamicRuleChunks.join('\n')}`
         : baseCss,
     destroy() {
+      destroyed = true;
       observer?.disconnect();
       baseStyleEl.remove();
       dynamicStyleEl.remove();
