@@ -920,6 +920,18 @@ export function ensureWcagContrast(
   return rgbToHex(best);
 }
 
+const DEFAULT_DARK_SURFACE_RGB: SfRgbTuple = [20, 30, 54];
+const DEFAULT_LIGHT_SURFACE_RGB: SfRgbTuple = [233, 239, 250];
+
+function defaultSurfaceRgb(mode: 'light' | 'dark'): SfRgbTuple {
+  return mode === 'dark' ? DEFAULT_DARK_SURFACE_RGB : DEFAULT_LIGHT_SURFACE_RGB;
+}
+
+function adjustColorForSurface(color: string, surfRgb: SfRgbTuple, mode: 'light' | 'dark'): string {
+  const rgb = parseHexRgb(color);
+  return rgb ? ensureWcagContrast(rgb, surfRgb, 4.7, mode === 'dark') : color;
+}
+
 /**
  * Derives WCAG 2.1 AA-compliant foreground `primary`, solid button `brand`, and `onBrand` tokens
  * from a single brand seed color against either Light or Dark surfaces.
@@ -932,8 +944,7 @@ export function deriveAccessibleBrandTokens(
 ): { primary: string; brand: string; onBrand: string } {
   const seedRgb = parseHexRgb(seedColor);
   // Default fallback surfaces use surface-2 (brightest dark card / darkest light card) so >= 4.7:1 holds across bg, surface, and surface-2!
-  const surfRgb =
-    parseHexRgb(surfaceHex) ?? (mode === 'dark' ? [20, 30, 54] : [233, 239, 250]);
+  const surfRgb = parseHexRgb(surfaceHex) ?? defaultSurfaceRgb(mode);
 
   if (!seedRgb) {
     return {
@@ -1117,8 +1128,7 @@ function sfBrand(
     opts.target ?? (typeof document !== 'undefined' ? document.documentElement : null);
   const mode = detectActiveThemeMode(target, opts.mode);
   const refSurface = readReferenceSurfaceHex(target, mode);
-  const surfRgb: SfRgbTuple =
-    parseHexRgb(refSurface) ?? (mode === 'dark' ? [20, 30, 54] : [233, 239, 250]);
+  const surfRgb: SfRgbTuple = parseHexRgb(refSurface) ?? defaultSurfaceRgb(mode);
 
   const derived = deriveAccessibleBrandTokens(primaryHex, refSurface, mode, true);
   const colorPatch: Record<string, string> = {
@@ -1128,17 +1138,11 @@ function sfBrand(
   };
 
   if (accent) {
-    const accRgb = parseHexRgb(accent);
-    colorPatch.accent = accRgb
-      ? ensureWcagContrast(accRgb, surfRgb, 4.7, mode === 'dark')
-      : accent;
+    colorPatch.accent = adjustColorForSurface(accent, surfRgb, mode);
   }
 
   if (opts.secondary) {
-    const secRgb = parseHexRgb(opts.secondary);
-    colorPatch.secondary = secRgb
-      ? ensureWcagContrast(secRgb, surfRgb, 4.7, mode === 'dark')
-      : opts.secondary;
+    colorPatch.secondary = adjustColorForSurface(opts.secondary, surfRgb, mode);
   }
 
   return sfTheme({ color: colorPatch }, { ...opts, autoBrand: false });
@@ -1615,20 +1619,27 @@ const sfToast: SfToastFn = Object.assign(sfToastCore, {
       tone: 'primary',
       duration: 0,
     });
+    const resolveOutcome = <V>(
+      spec: string | ((val: V) => string | SfToastOptions),
+      arg: V
+    ): SfToastOptions => {
+      const raw = typeof spec === 'function' ? spec(arg) : spec;
+      return typeof raw === 'string' ? { title: raw, body: '' } : raw;
+    };
     try {
       const value = await promise;
-      const rawSuccess =
-        typeof messages.success === 'function' ? messages.success(value) : messages.success;
-      const successOpts: SfToastOptions =
-        typeof rawSuccess === 'string' ? { title: rawSuccess, body: '' } : rawSuccess;
-      handle.update({ ...successOpts, tone: 'success', duration: options.duration ?? 3600 });
+      handle.update({
+        ...resolveOutcome(messages.success, value),
+        tone: 'success',
+        duration: options.duration ?? 3600,
+      });
       return value;
     } catch (err) {
-      const rawError =
-        typeof messages.error === 'function' ? messages.error(err) : messages.error;
-      const errorOpts: SfToastOptions =
-        typeof rawError === 'string' ? { title: rawError, body: '' } : rawError;
-      handle.update({ ...errorOpts, tone: 'danger', duration: options.duration ?? 4500 });
+      handle.update({
+        ...resolveOutcome(messages.error, err),
+        tone: 'danger',
+        duration: options.duration ?? 4500,
+      });
       throw err;
     }
   },

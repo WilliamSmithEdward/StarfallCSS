@@ -757,8 +757,9 @@ When building responsive apps or demo pages with StarfallCSS, apply these rules 
 Before editing templates or markup in an existing repository, inspect the project's templates, inherited variants, slots, params, macros, and theme tokens in one call:
 
 ```bash
-npx starfall schema --json           # project templates, variants, slots, params, macros & theme tokens
-npx starfall schema --stdlib --json  # include built-in starfall:ui stdlib templates
+npx starfall schema --json                 # project templates, variants, slots, params, macros & theme tokens
+npx starfall schema billing-card --json    # inspect one template's resolved schema + compiled CSS
+npx starfall schema --stdlib --json        # include built-in starfall:ui stdlib templates
 ```
 
 Before completing any task that modifies `.sf.css` templates or `data-sf` markup, run:
@@ -767,11 +768,12 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
 npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers & CSS output
+npx starfall migrate src --json      # machine-readable Tailwind migration dry-run with unmapped classes
 npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
 
 ### Anti-Patterns to Avoid
 

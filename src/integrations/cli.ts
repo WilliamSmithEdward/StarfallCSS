@@ -10,6 +10,7 @@ import {
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
+  inspectStarfallTemplate,
   validateStarfallAttribute,
 } from '../core/typegen.js';
 import {
@@ -50,8 +51,8 @@ function printHelp(): void {
       '  starfall build [--watch]             Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
       '  starfall explain "<data-sf>" [--json] Explain the @layer tier and CSS resolution of each token',
-      '  starfall schema [--json] [--stdlib]  Inspect project templates, variants, slots, params, macros & theme tokens',
-      '  starfall migrate [path] [--write]    Convert Tailwind class/className markup to data-sf',
+      '  starfall schema [name] [--json] [--stdlib] Inspect project templates (or one template + CSS)',
+      '  starfall migrate [path] [--write] [--json] Convert Tailwind class/className markup to data-sf',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
@@ -61,7 +62,7 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
-      '      --json               Emit machine-readable JSON output (check / explain / schema)',
+      '      --json               Emit machine-readable JSON output (check / explain / schema / migrate)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '  -h, --help               Display this help message',
     ].join('\n')
@@ -182,8 +183,31 @@ export function runCli(
   }
 
   if (subcommand === 'schema') {
-    const schemaFlags = parseFlags(flagArgs, rootDir);
+    const targetName = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
+    const schemaFlags = parseFlags(flagArgs.slice(targetName ? 1 : 0), rootDir);
     const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
+    if (targetName) {
+      const inspected = inspectStarfallTemplate(targetName, source, {
+        attribute: schemaFlags.attribute,
+      });
+      if (schemaFlags.json) {
+        console.log(JSON.stringify(inspected, null, 2));
+      } else if (!inspected.found) {
+        console.error(
+          `Unknown template "${targetName}".${inspected.suggestion ? ` Did you mean "${inspected.suggestion}"?` : ''}`
+        );
+      } else {
+        const tpl = inspected.template!;
+        console.log(`Template: ${tpl.name}${tpl.extends ? ` extends ${tpl.extends}` : ''}`);
+        if (tpl.params.length > 0) console.log(`  params: ${tpl.params.join(', ')}`);
+        if (tpl.variants.length > 0) console.log(`  variants: ${tpl.variants.join(', ')}`);
+        if (tpl.blocks.length > 0) console.log(`  blocks: ${tpl.blocks.join(', ')}`);
+        if (tpl.slots.length > 0) console.log(`  slots: ${tpl.slots.join(', ')}`);
+        if (tpl.vars.length > 0) console.log(`  vars: ${tpl.vars.join(', ')}`);
+        if (inspected.css) console.log(`\n${inspected.css}`);
+      }
+      return inspected.found ? 0 : 1;
+    }
     const schema = inspectStarfallSchema(source, { includeStdlib: schemaFlags.stdlib });
     if (schemaFlags.json) {
       console.log(JSON.stringify(schema, null, 2));
@@ -222,10 +246,20 @@ export function runCli(
 
   if (subcommand === 'migrate') {
     const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
+    const jsonOutput = flagArgs.includes('--json');
     const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
     const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
     let touchedFiles = 0;
     let totalAttrs = 0;
+    let totalClassesBefore = 0;
+    let totalTokensAfter = 0;
+    const migratedFiles: Array<{
+      file: string;
+      convertedAttributes: number;
+      classesBefore: number;
+      tokensAfter: number;
+      unmapped: string[];
+    }> = [];
 
     for (const { filePath, content } of scanned) {
       const ext = path.extname(filePath).toLowerCase();
@@ -234,13 +268,43 @@ export function runCli(
       if (migrated.convertedAttributes > 0) {
         touchedFiles++;
         totalAttrs += migrated.convertedAttributes;
+        totalClassesBefore += migrated.classesBefore;
+        totalTokensAfter += migrated.tokensAfter;
+        const relFile = path.relative(rootDir, filePath);
+        migratedFiles.push({
+          file: relFile,
+          convertedAttributes: migrated.convertedAttributes,
+          classesBefore: migrated.classesBefore,
+          tokensAfter: migrated.tokensAfter,
+          unmapped: migrated.unmapped,
+        });
         if (writeInPlace) {
           fs.writeFileSync(filePath, migrated.code, 'utf8');
         }
-        console.log(
-          `${writeInPlace ? 'Migrated' : 'Would migrate'} ${path.relative(rootDir, filePath)} (${migrated.convertedAttributes} attribute(s): ${migrated.classesBefore} classes -> ${migrated.tokensAfter} tokens)`
-        );
+        if (!jsonOutput) {
+          console.log(
+            `${writeInPlace ? 'Migrated' : 'Would migrate'} ${relFile} (${migrated.convertedAttributes} attribute(s): ${migrated.classesBefore} classes -> ${migrated.tokensAfter} tokens)`
+          );
+        }
       }
+    }
+
+    if (jsonOutput) {
+      console.log(
+        JSON.stringify(
+          {
+            dryRun: !writeInPlace,
+            touchedFiles,
+            convertedAttributes: totalAttrs,
+            classesBefore: totalClassesBefore,
+            tokensAfter: totalTokensAfter,
+            files: migratedFiles,
+          },
+          null,
+          2
+        )
+      );
+      return 0;
     }
 
     if (touchedFiles === 0) {

@@ -430,6 +430,34 @@ function validatePercentFilterArg(
   }
 }
 
+function mixOklabPercent(
+  filterName: string,
+  firstColor: string,
+  secondColor: string,
+  rawPct: string | undefined,
+  defaultPct: string,
+  onDiagnostic: ValueDiagnosticHandler | undefined,
+  percentOnFirst: boolean = false
+): string {
+  validatePercentFilterArg(filterName, rawPct, onDiagnostic);
+  const pct = normalizePercent(rawPct ?? defaultPct);
+  return percentOnFirst
+    ? `color-mix(in oklab, ${firstColor} ${pct}, ${secondColor})`
+    : `color-mix(in oklab, ${firstColor}, ${secondColor} ${pct})`;
+}
+
+const WHOLE_VALUE_FILTERS = new Set([
+  'for',
+  'props',
+  'ease',
+  'delay',
+  'bevel',
+  'ring',
+  'important',
+]);
+
+const OPTICAL_FILTERS = new Set(['blur', 'saturate', 'contrast', 'brightness']);
+
 function applyFilter(
   baseValue: string,
   filter: ParsedFilter,
@@ -445,21 +473,15 @@ function applyFilter(
   switch (filter.name) {
     case 'alpha':
     case 'opacity': {
-      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
-      const pct = normalizePercent(resolvedArgs[0] ?? '50%');
-      return `color-mix(in oklab, ${baseValue} ${pct}, transparent)`;
+      return mixOklabPercent(filter.name, baseValue, 'transparent', resolvedArgs[0], '50%', onDiagnostic, true);
     }
     case 'lighten':
     case 'tint': {
-      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
-      const pct = normalizePercent(resolvedArgs[0] ?? '10%');
-      return `color-mix(in oklab, ${baseValue}, white ${pct})`;
+      return mixOklabPercent(filter.name, baseValue, 'white', resolvedArgs[0], '10%', onDiagnostic);
     }
     case 'darken':
     case 'shade': {
-      validatePercentFilterArg(filter.name, resolvedArgs[0], onDiagnostic);
-      const pct = normalizePercent(resolvedArgs[0] ?? '10%');
-      return `color-mix(in oklab, ${baseValue}, black ${pct})`;
+      return mixOklabPercent(filter.name, baseValue, 'black', resolvedArgs[0], '10%', onDiagnostic);
     }
     case 'mix': {
       if (resolvedArgs.length === 0 || !resolvedArgs[0]) {
@@ -469,10 +491,7 @@ function applyFilter(
           message: 'Pipe filter "mix()" requires a target color (e.g. "mix($color.accent, 40%)").',
         });
       }
-      validatePercentFilterArg('mix', resolvedArgs[1], onDiagnostic);
-      const other = resolvedArgs[0] ?? 'transparent';
-      const pct = normalizePercent(resolvedArgs[1] ?? '50%');
-      return `color-mix(in oklab, ${baseValue}, ${other} ${pct})`;
+      return mixOklabPercent('mix', baseValue, resolvedArgs[0] ?? 'transparent', resolvedArgs[1], '50%', onDiagnostic);
     }
     case 'scale':
     case 'mul': {
@@ -570,17 +589,13 @@ function applyFilter(
       return `${baseValue} ${filter.name}(${normalizePercent(resolvedArgs[0])})`;
     }
     case 'bevel': {
-      validatePercentFilterArg('bevel', resolvedArgs[1], onDiagnostic);
-      const hiColor = resolvedArgs[0] ?? 'white';
-      const hiPct = normalizePercent(resolvedArgs[1] ?? '10%');
-      return `${baseValue}, inset 0 1px 0 0 color-mix(in oklab, ${hiColor} ${hiPct}, transparent)`;
+      const mixed = mixOklabPercent('bevel', resolvedArgs[0] ?? 'white', 'transparent', resolvedArgs[1], '10%', onDiagnostic, true);
+      return `${baseValue}, inset 0 1px 0 0 ${mixed}`;
     }
     case 'ring': {
-      validatePercentFilterArg('ring', resolvedArgs[1], onDiagnostic);
-      const ringColor = resolvedArgs[0] ?? 'currentColor';
-      const ringPct = normalizePercent(resolvedArgs[1] ?? '24%');
+      const mixed = mixOklabPercent('ring', resolvedArgs[0] ?? 'currentColor', 'transparent', resolvedArgs[1], '24%', onDiagnostic, true);
       const ringWidth = resolvedArgs[2] ?? '1px';
-      return `${baseValue}, 0 0 0 ${ringWidth} color-mix(in oklab, ${ringColor} ${ringPct}, transparent)`;
+      return `${baseValue}, 0 0 0 ${ringWidth} ${mixed}`;
     }
     case 'fallback':
     case 'default': {
@@ -601,16 +616,14 @@ function applyFilter(
       return buildFluidClamp(baseValue, maxVal, minVp, maxVp);
     }
     case 'glow': {
-      validatePercentFilterArg('glow', resolvedArgs[1], onDiagnostic);
       const spread = resolvedArgs[0] ?? '28px';
-      const pct = normalizePercent(resolvedArgs[1] ?? '38%');
-      return `0 0 ${spread} -4px color-mix(in oklab, ${baseValue} ${pct}, transparent)`;
+      const mixed = mixOklabPercent('glow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
+      return `0 0 ${spread} -4px ${mixed}`;
     }
     case 'drop-shadow': {
-      validatePercentFilterArg('drop-shadow', resolvedArgs[1], onDiagnostic);
       const spread = resolvedArgs[0] ?? '12px';
-      const pct = normalizePercent(resolvedArgs[1] ?? '38%');
-      return `drop-shadow(0 0 ${spread} color-mix(in oklab, ${baseValue} ${pct}, transparent))`;
+      const mixed = mixOklabPercent('drop-shadow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
+      return `drop-shadow(0 0 ${spread} ${mixed})`;
     }
     case 'elevation': {
       const level = (resolvedArgs[0] ?? 'md').trim();
@@ -694,18 +707,8 @@ export function evaluateValueExpression(
   const firstSeg = pipeSegments[0];
   const firstFilter = parsedFilters[0];
   const wholeValueFilter =
-    firstFilter.name === 'for' ||
-    firstFilter.name === 'props' ||
-    firstFilter.name === 'ease' ||
-    firstFilter.name === 'delay' ||
-    firstFilter.name === 'bevel' ||
-    firstFilter.name === 'ring' ||
-    firstFilter.name === 'important' ||
-    ((firstFilter.name === 'blur' ||
-      firstFilter.name === 'saturate' ||
-      firstFilter.name === 'contrast' ||
-      firstFilter.name === 'brightness') &&
-      firstFilter.args.length > 0);
+    WHOLE_VALUE_FILTERS.has(firstFilter.name) ||
+    (OPTICAL_FILTERS.has(firstFilter.name) && firstFilter.args.length > 0);
 
   const spaceAtoms = wholeValueFilter ? [] : splitTopLevel(firstSeg, ' ').filter(Boolean);
   let prefix = '';
