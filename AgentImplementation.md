@@ -754,17 +754,24 @@ When building responsive apps or demo pages with StarfallCSS, apply these rules 
 
 ### Verification Loop
 
+Before editing templates or markup in an existing repository, inspect the project's templates, inherited variants, slots, params, macros, and theme tokens in one call:
+
+```bash
+npx starfall schema --json           # project templates, variants, slots, params, macros & theme tokens
+npx starfall schema --stdlib --json  # include built-in starfall:ui stdlib templates
+```
+
 Before completing any task that modifies `.sf.css` templates or `data-sf` markup, run:
 
 ```bash
-npx starfall check --json   # structured JSON diagnostics (file, line, code, token, suggestion)
-npx starfall check --fix    # optional: auto-repair unambiguous static data-sf typos in place
+npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
+npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers & CSS output
 npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
 
 ### Anti-Patterns to Avoid
 
@@ -794,5 +801,5 @@ When installing StarfallCSS into an application repository, append the block bel
 - Use `sf()`, `sf.create()`, `sf.brand(primaryHex, accentHex?)`, `sf.dialog()`, `sf.toast()`, and `sf.tooltip()` from `starfallcss/helper` for conditional props, typed component recipes, WCAG AA live brand switching, and overlays (use `tip-accent` on `ui-tooltip` to avoid colliding with `ui-btn accent`).
 - Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips. Pair motion with `@motion-reduce` fallbacks.
 - Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0` inside `@layer sf.reset`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
-- Always run `npx starfall check --json` (or `npx starfall check`) after editing `.sf.css` or `data-sf` attributes to catch token, `@block`, `$token`, or pipe typos before finishing.
+- Always run `npx starfall schema --json` to discover project templates/variants/slots/tokens before authoring, and run `npx starfall check --json` after editing `.sf.css` or `data-sf` attributes to catch token, variant, parameter, `@block`, `$token`, or pipe typos before finishing.
 ```

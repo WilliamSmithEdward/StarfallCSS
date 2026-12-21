@@ -13,6 +13,7 @@ import {
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
+  inspectStarfallSchema,
   validateStarfallAttribute,
 } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
@@ -1304,5 +1305,131 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(
       runCli(['check', '-t', 'demo/styles/starfall-site.sf.css', '-c', 'demo/index.html'], process.cwd())
     ).toBe(0);
+  });
+
+  it('validates context-aware variant ownership (SF_MISMATCHED_VARIANT) and template parameter names (SF_UNKNOWN_PARAM)', () => {
+    const sf = `
+      @import "starfall:ui";
+
+      @template metric-card(pad: 6, accent: primary) extends ui-card {
+        @block layout {
+          padding: $space(pad);
+        }
+        @variant highlighted {
+          border-color: $color.primary;
+        }
+      }
+    `;
+
+    // `danger` exists on `ui-btn`/`ui-badge`, NOT on `ui-card`
+    const mismatched = validateStarfallAttribute('ui-card danger', sf);
+    expect(mismatched).toHaveLength(1);
+    expect(mismatched[0].code).toBe('SF_MISMATCHED_VARIANT');
+    expect(mismatched[0].token).toBe('danger');
+    expect(mismatched[0].message).toContain('glass');
+
+    // Close typo on active template variant suggests from the active template's variants
+    const variantTypo = explainStarfall('metric-card highlightd', sf);
+    const typoItem = variantTypo.find((t) => t.token === 'highlightd');
+    expect(typoItem?.layer).toBe('unknown');
+    expect(typoItem?.suggestion).toBe('highlighted');
+
+    // Multi-template element accepts variants owned by ANY active template on the element
+    expect(
+      validateStarfallAttribute('ui-btn sm | ui-tooltip bottom tip-accent', sf)
+    ).toHaveLength(0);
+
+    // Valid named parameter call passes with 0 warnings
+    expect(validateStarfallAttribute('metric-card(pad: 8, accent: accent) highlighted', sf)).toHaveLength(0);
+
+    // Unknown named parameter reports SF_UNKNOWN_PARAM with a full-token suggestion
+    const badParam = validateStarfallAttribute('metric-card(padd: 8)', sf);
+    expect(badParam).toHaveLength(1);
+    expect(badParam[0].code).toBe('SF_UNKNOWN_PARAM');
+    expect(badParam[0].suggestion).toBe('metric-card(pad: 8)');
+  });
+
+  it('exports inspectStarfallSchema, supports `starfall schema [--json] [--stdlib]`, and reports `replacements` in `check --fix --json`', () => {
+    const sf = `
+      @import "starfall:ui";
+      @theme {
+        $color.brand-custom: #10b981;
+      }
+      @macro soft-glow(hue: $color.primary) {
+        box-shadow: $hue | glow(20px, 35%);
+      }
+      @template billing-card(pad: 6) extends ui-card {
+        @vars { $tint: $color.primary; }
+        @variant featured { border-color: $tint; }
+        @slot badge { @apply text:xs bold; }
+      }
+    `;
+
+    const projectOnly = inspectStarfallSchema(sf);
+    expect(projectOnly.templates.map((t) => t.name)).toEqual(['billing-card']);
+    expect(projectOnly.templates[0].extends).toBe('ui-card');
+    expect(projectOnly.templates[0].variants).toContain('featured');
+    expect(projectOnly.templates[0].variants).toContain('glass');
+    expect(projectOnly.templates[0].slots).toContain('badge');
+    expect(projectOnly.templates[0].params).toEqual(['pad']);
+    expect(projectOnly.macros).toEqual([
+      { name: 'soft-glow', params: [{ name: 'hue', defaultValue: '$color.primary' }] },
+    ]);
+    expect(projectOnly.themeTokens.default['color.brand-custom']).toBe('#10b981');
+    expect(projectOnly.layers).toHaveLength(8);
+
+    const withStdlib = inspectStarfallSchema(sf, { includeStdlib: true });
+    expect(withStdlib.templates.some((t) => t.name === 'ui-btn' && t.isStdlib === true)).toBe(true);
+    expect(withStdlib.templates.some((t) => t.name === 'billing-card' && !t.isStdlib)).toBe(true);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-schema-cli-'));
+    try {
+      fs.writeFileSync(path.join(tmpDir, 'app.sf.css'), sf, 'utf8');
+      fs.writeFileSync(
+        path.join(tmpDir, 'index.html'),
+        '<div data-sf="billing-card | padd:4">Hello</div>\n',
+        'utf8'
+      );
+
+      const logOutput: string[] = [];
+      const logSpy = vi.spyOn(console, 'log').mockImplementation((msg: unknown) => {
+        logOutput.push(String(msg));
+      });
+      try {
+        expect(runCli(['schema', '--json'], tmpDir)).toBe(0);
+        const schemaJson = JSON.parse(logOutput.pop()!) as {
+          templates: Array<{ name: string }>;
+          macros: Array<{ name: string; params: Array<{ name: string; defaultValue: string }> }>;
+        };
+        expect(schemaJson.templates.map((t) => t.name)).toEqual(['billing-card']);
+        expect(schemaJson.macros).toEqual([
+          { name: 'soft-glow', params: [{ name: 'hue', defaultValue: '$color.primary' }] },
+        ]);
+
+        expect(runCli(['schema', '--stdlib', '--json'], tmpDir)).toBe(0);
+        const fullSchemaJson = JSON.parse(logOutput.pop()!) as {
+          templates: Array<{ name: string; isStdlib?: boolean }>;
+        };
+        expect(fullSchemaJson.templates.some((t) => t.name === 'ui-card' && t.isStdlib)).toBe(true);
+
+        expect(runCli(['check', '--fix', '--json'], tmpDir)).toBe(0);
+        const fixJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          fixedCount: number;
+          fixedFiles: number;
+          replacements: Array<{ file: string; line: number; from: string; to: string }>;
+        };
+        expect(fixJson.ok).toBe(true);
+        expect(fixJson.fixedCount).toBe(1);
+        expect(fixJson.fixedFiles).toBe(1);
+        expect(fixJson.replacements).toEqual([
+          { file: 'index.html', line: 1, from: 'padd:4', to: 'pad:4' },
+        ]);
+      } finally {
+        logSpy.mockRestore();
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

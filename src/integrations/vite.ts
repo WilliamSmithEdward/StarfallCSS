@@ -2,6 +2,7 @@ import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
 import type { CompileOptions } from '../core/types.js';
 import {
+  formatDiagnostic,
   isStarfallTemplateFile,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -50,6 +51,18 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
   let projectRoot = process.cwd();
   const loadedSfModules = new Set<string>();
 
+  const compileAndEmit = (source: string): string => {
+    writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
+    const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
+    const compiled = compileStarfall(source, { ...options, content });
+    if (!options.onDiagnostic) {
+      for (const diag of compiled.diagnostics) {
+        console.warn(`[starfall] ${formatDiagnostic(diag, projectRoot)}`);
+      }
+    }
+    return compiled.css;
+  };
+
   return {
     name: 'vite-plugin-starfallcss',
     enforce: 'pre',
@@ -70,34 +83,13 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     load(id) {
       if (id === RESOLVED_VIRTUAL_ID) {
         const { source } = loadStarfallTemplates(projectRoot, options.templates);
-        writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
-        const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-        const compiled = compileStarfall(source, { ...options, content });
-        if (!options.onDiagnostic) {
-          for (const d of compiled.diagnostics) {
-            const rel = d.file && path.isAbsolute(d.file) ? path.relative(projectRoot, d.file) : d.file;
-            const loc = rel ? `${rel}${d.line ? `:${d.line}` : ''} ` : '';
-            console.warn(`[starfall] ${loc}${d.message}`);
-          }
-        }
-        return compiled.css;
+        return compileAndEmit(source);
       }
 
       if (id.startsWith('\0starfall:') && id.endsWith('.css')) {
         loadedSfModules.add(id);
         const realPath = id.slice('\0starfall:'.length, -'.css'.length);
-        const source = readTemplateWithLocalImports(realPath);
-        writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
-        const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-        const compiled = compileStarfall(source, { ...options, content });
-        if (!options.onDiagnostic) {
-          for (const d of compiled.diagnostics) {
-            const rel = d.file && path.isAbsolute(d.file) ? path.relative(projectRoot, d.file) : d.file;
-            const loc = rel ? `${rel}${d.line ? `:${d.line}` : ''} ` : '';
-            console.warn(`[starfall] ${loc}${d.message}`);
-          }
-        }
-        return compiled.css;
+        return compileAndEmit(readTemplateWithLocalImports(realPath));
       }
 
       return null;

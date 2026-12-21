@@ -9,14 +9,17 @@ import {
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
+  inspectStarfallSchema,
   validateStarfallAttribute,
 } from '../core/typegen.js';
 import {
+  formatDiagnostic,
   IGNORED_DIRS,
   isStarfallTemplateFile,
   loadScannedMarkup,
   loadStarfallTemplates,
   MARKUP_EXTENSIONS,
+  normalizeDiagnosticFile,
   writeStarfallTypesIfChanged,
 } from './fs-scan.js';
 
@@ -47,6 +50,7 @@ function printHelp(): void {
       '  starfall build [--watch]             Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
       '  starfall explain "<data-sf>" [--json] Explain the @layer tier and CSS resolution of each token',
+      '  starfall schema [--json] [--stdlib]  Inspect project templates, variants, slots, params, macros & theme tokens',
       '  starfall migrate [path] [--write]    Convert Tailwind class/className markup to data-sf',
       '',
       'Options:',
@@ -57,7 +61,8 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
-      '      --json               Emit machine-readable JSON output (starfall check / starfall explain)',
+      '      --json               Emit machine-readable JSON output (check / explain / schema)',
+      '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '  -h, --help               Display this help message',
     ].join('\n')
   );
@@ -72,6 +77,7 @@ interface ParsedCliFlags {
   watch: boolean;
   fix: boolean;
   json: boolean;
+  stdlib: boolean;
   rootDir: string;
 }
 
@@ -84,6 +90,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let watch = false;
   let fix = false;
   let json = false;
+  let stdlib = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -109,23 +116,12 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       fix = true;
     } else if (arg === '--json') {
       json = true;
+    } else if (arg === '--stdlib') {
+      stdlib = true;
     }
   }
 
-  return { templates, content, out, types, attribute, watch, fix, json, rootDir };
-}
-
-function normalizeDiagnosticFile(file: string | undefined, rootDir: string): string | undefined {
-  if (!file || file === 'starfall:ui') return file;
-  return path.isAbsolute(file) ? path.relative(rootDir, file) : file;
-}
-
-function formatTemplateDiagnosticPrefix(diag: StarfallDiagnostic, rootDir: string): string {
-  const rel = normalizeDiagnosticFile(diag.file, rootDir);
-  if (rel && rel !== 'starfall:ui') {
-    return `[${rel}${diag.line ? `:${diag.line}` : ''}]`;
-  }
-  return `[template${diag.line ? `:${diag.line}` : ''}]`;
+  return { templates, content, out, types, attribute, watch, fix, json, stdlib, rootDir };
 }
 
 function lineNumberAt(source: string, index: number): number {
@@ -185,6 +181,45 @@ export function runCli(
     return hasUnknown ? 1 : 0;
   }
 
+  if (subcommand === 'schema') {
+    const schemaFlags = parseFlags(flagArgs, rootDir);
+    const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
+    const schema = inspectStarfallSchema(source, { includeStdlib: schemaFlags.stdlib });
+    if (schemaFlags.json) {
+      console.log(JSON.stringify(schema, null, 2));
+    } else {
+      console.log(
+        `Templates (${schema.templates.length}${schemaFlags.stdlib ? ', including starfall:ui' : ', project only; pass --stdlib for starfall:ui'}):`
+      );
+      for (const tpl of schema.templates) {
+        const parts: string[] = [];
+        if (tpl.extends) parts.push(`extends ${tpl.extends}`);
+        if (tpl.params.length > 0) parts.push(`params(${tpl.params.join(', ')})`);
+        if (tpl.variants.length > 0) parts.push(`variants: ${tpl.variants.join(', ')}`);
+        if (tpl.blocks.length > 0) parts.push(`blocks: ${tpl.blocks.join(', ')}`);
+        if (tpl.slots.length > 0) parts.push(`slots: ${tpl.slots.join(', ')}`);
+        console.log(`  - ${tpl.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
+      }
+      if (schema.macros.length > 0) {
+        console.log(`Macros (${schema.macros.length}):`);
+        for (const m of schema.macros) {
+          const sig = m.params
+            .map((p) => (p.defaultValue ? `${p.name}: ${p.defaultValue}` : p.name))
+            .join(', ');
+          console.log(`  - ${m.name}(${sig})`);
+        }
+      }
+      const defaultTokens = Object.keys(schema.themeTokens.default).length;
+      const lightTokens = Object.keys(schema.themeTokens.light).length;
+      const darkTokens = Object.keys(schema.themeTokens.dark).length;
+      console.log(
+        `Theme tokens: ${defaultTokens} default, ${lightTokens} light, ${darkTokens} dark`
+      );
+      console.log(`Layers: ${schema.layers.join(' -> ')}`);
+    }
+    return 0;
+  }
+
   if (subcommand === 'migrate') {
     const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
     const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
@@ -218,7 +253,7 @@ export function runCli(
 
   if (subcommand !== 'build' && subcommand !== 'check') {
     console.error(
-      `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", or "migrate".`
+      `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", or "migrate".`
     );
     printHelp();
     return 1;
@@ -239,6 +274,7 @@ export function runCli(
     const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
 
     const collectedDiagnostics: StarfallDiagnostic[] = [];
+    const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
     let fixedCount = 0;
     let fixedFiles = 0;
 
@@ -249,7 +285,7 @@ export function runCli(
       };
       collectedDiagnostics.push(normalized);
       if (!flags.json) {
-        console.warn(`${formatTemplateDiagnosticPrefix(diag, rootDir)} ${diag.message}`);
+        console.warn(formatDiagnostic(diag, rootDir, 'template'));
       }
     }
 
@@ -269,7 +305,7 @@ export function runCli(
         let fileChanged = false;
         const updatedContent = activeContent.replace(
           staticAttrRe,
-          (fullMatch, prefix: string, dqVal?: string, sqVal?: string) => {
+          (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
             const quote = dqVal !== undefined ? '"' : "'";
             const rawAttr = dqVal ?? sqVal ?? '';
             if (rawAttr.includes('{') || rawAttr.includes('<%')) return fullMatch;
@@ -278,6 +314,10 @@ export function runCli(
             if (repaired.replacements.length > 0) {
               fileChanged = true;
               fixedCount += repaired.replacements.length;
+              const ln = lineNumberAt(activeContent, typeof offset === 'number' ? offset : 0);
+              for (const r of repaired.replacements) {
+                appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
+              }
               return `${prefix}${quote}${repaired.fixed}${quote}`;
             }
             return fullMatch;
@@ -322,6 +362,7 @@ export function runCli(
             scannedFiles: scannedMarkup.length,
             fixedCount,
             fixedFiles,
+            replacements: appliedReplacements,
             diagnostics: collectedDiagnostics,
           },
           null,
@@ -357,7 +398,7 @@ export function runCli(
     });
 
     for (const diag of compiled.diagnostics) {
-      console.warn(`[starfall] ${diag.message}`);
+      console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
     }
 
     fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });

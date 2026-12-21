@@ -1,7 +1,7 @@
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { isEscapedAt, splitTopLevel } from './filters.js';
 import { STARFALL_UI_STDLIB } from './stdlib.js';
-import { DEFAULT_BREAKPOINTS, suggestClosest } from './theme.js';
+import { DEFAULT_BREAKPOINTS, isUnsafeKey, suggestClosest } from './theme.js';
 import { DEFAULT_CONTAINERS } from './utilities.js';
 import type {
   BlockNode,
@@ -347,7 +347,7 @@ function parseSlotBody(
     }
     if (item.type === 'block' && item.header.startsWith('@block ')) {
       const blockName = item.header.slice('@block '.length).trim();
-      if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
+      if (isUnsafeKey(blockName)) {
         continue;
       }
       if (!blocksMap.has(blockName)) {
@@ -535,7 +535,7 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
       const colonIdx = item.header.indexOf(':');
       if (colonIdx > 0) {
         const key = item.header.slice(0, colonIdx).trim().replace(/^\$/, '');
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        if (isUnsafeKey(key)) {
           continue;
         }
         const val = item.header.slice(colonIdx + 1).trim();
@@ -547,7 +547,7 @@ function parseThemeBlock(header: string, body: string): ThemeBlock {
       const nested = parseThemeBlock('@theme', item.body ?? '');
       for (const [k, v] of Object.entries(nested.tokens)) {
         const fullKey = `${prefix}.${k}`;
-        if (fullKey !== '__proto__' && fullKey !== 'constructor' && fullKey !== 'prototype') {
+        if (!isUnsafeKey(fullKey)) {
           tokensMap.set(fullKey, v);
         }
       }
@@ -734,7 +734,7 @@ function parseTemplateNode(
           const colonIdx = vItem.header.indexOf(':');
           if (colonIdx > 0) {
             const varKey = vItem.header.slice(0, colonIdx).trim().replace(/^\$/, '');
-            if (varKey === '__proto__' || varKey === 'constructor' || varKey === 'prototype') {
+            if (isUnsafeKey(varKey)) {
               continue;
             }
             const varVal = vItem.header.slice(colonIdx + 1).trim();
@@ -742,12 +742,7 @@ function parseTemplateNode(
           } else {
             // Support bare reactive variable declarations like `@vars { $mx; $my; }`
             const bareKey = vItem.header.trim().replace(/^\$/, '');
-            if (
-              /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) &&
-              bareKey !== '__proto__' &&
-              bareKey !== 'constructor' &&
-              bareKey !== 'prototype'
-            ) {
+            if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) && !isUnsafeKey(bareKey)) {
               varsMap.set(bareKey, '');
             }
           }
@@ -758,7 +753,7 @@ function parseTemplateNode(
 
     if (blkHeader.startsWith('@block ')) {
       const blockName = blkHeader.slice('@block '.length).trim();
-      if (blockName === '__proto__' || blockName === 'constructor' || blockName === 'prototype') {
+      if (isUnsafeKey(blockName)) {
         continue;
       }
       if (!blocksMap.has(blockName)) {
@@ -1071,12 +1066,7 @@ export function parseStarfall(
 
     if (header.startsWith('@macro ')) {
       const macro = parseMacroNode(header, body, diagnostics, ctx, item.line, bodyStart);
-      if (
-        macro &&
-        macro.name !== '__proto__' &&
-        macro.name !== 'constructor' &&
-        macro.name !== 'prototype'
-      ) {
+      if (macro && !isUnsafeKey(macro.name)) {
         macrosMap.set(macro.name, macro);
       }
       continue;
@@ -1084,12 +1074,7 @@ export function parseStarfall(
 
     if (header.startsWith('@template ') || header.startsWith('@blueprint ')) {
       const tpl = parseTemplateNode(header, body, diagnostics, ctx, item.line, bodyStart);
-      if (
-        tpl &&
-        tpl.name !== '__proto__' &&
-        tpl.name !== 'constructor' &&
-        tpl.name !== 'prototype'
-      ) {
+      if (tpl && !isUnsafeKey(tpl.name)) {
         if (inStdlib) tpl.isStdlib = true;
         if (!templatesMap.has(tpl.name)) {
           ast.templateOrder.push(tpl.name);

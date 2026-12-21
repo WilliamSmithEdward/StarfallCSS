@@ -49,6 +49,21 @@ const NAMED_TW_STARFALL_COLORS = new Set([
   'danger',
 ]);
 
+const TW_COLOR_PALETTES: Array<[RegExp, string]> = [
+  [/^(indigo|violet|blue)-(?:50|[1-9]00|950)$/, 'primary'],
+  [/^(cyan|sky|teal)-(?:50|[1-9]00|950)$/, 'accent'],
+  [/^(purple|fuchsia|pink)-(?:50|[1-9]00|950)$/, 'secondary'],
+  [/^(emerald|green|lime)-(?:50|[1-9]00|950)$/, 'success'],
+  [/^(amber|yellow|orange)-(?:50|[1-9]00|950)$/, 'warning'],
+  [/^(rose|red)-(?:50|[1-9]00|950)$/, 'danger'],
+  [/^(slate|gray|zinc|neutral|stone)-(950|900)$/, 'surface'],
+  [/^(slate|gray|zinc|neutral|stone)-800$/, 'surface-2'],
+  [/^(slate|gray|zinc|neutral|stone)-700$/, 'border-strong'],
+  [/^(slate|gray|zinc|neutral|stone)-(200|300|600)$/, 'border'],
+  [/^(slate|gray|zinc|neutral|stone)-(400|500)$/, 'muted'],
+  [/^(slate|gray|zinc|neutral|stone)-(50|100)$/, 'fg'],
+];
+
 function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg'): string | null {
   const slashIdx = rawColor.indexOf('/');
   const base = slashIdx > 0 ? rawColor.slice(0, slashIdx) : rawColor;
@@ -69,41 +84,10 @@ function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg
   if (role === 'bg' && !alpha && /^(indigo|violet|blue)-[67]00$/.test(base)) {
     return 'brand';
   }
-  if (/^(indigo|violet|blue)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `primary${alpha}`;
-  }
-  if (/^(cyan|sky|teal)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `accent${alpha}`;
-  }
-  if (/^(purple|fuchsia|pink)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `secondary${alpha}`;
-  }
-  if (/^(emerald|green|lime)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `success${alpha}`;
-  }
-  if (/^(amber|yellow|orange)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `warning${alpha}`;
-  }
-  if (/^(rose|red)-(?:50|[1-9]00|950)$/.test(base)) {
-    return `danger${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-(950|900)$/.test(base)) {
-    return `surface${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-800$/.test(base)) {
-    return `surface-2${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-700$/.test(base)) {
-    return `border-strong${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-(200|300|600)$/.test(base)) {
-    return `border${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-(400|500)$/.test(base)) {
-    return `muted${alpha}`;
-  }
-  if (/^(slate|gray|zinc|neutral|stone)-(50|100)$/.test(base)) {
-    return `fg${alpha}`;
+  for (const [pattern, target] of TW_COLOR_PALETTES) {
+    if (pattern.test(base)) {
+      return `${target}${alpha}`;
+    }
   }
   return null;
 }
@@ -235,8 +219,9 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
     return { token: core, bucket: 'layout' };
   }
 
-  const exact = EXACT_TW_MAP[core];
-  if (exact) return exact;
+  if (Object.hasOwn(EXACT_TW_MAP, core)) {
+    return EXACT_TW_MAP[core];
+  }
 
   // Hover lift patterns e.g. `-translate-y-0.5`, `-translate-y-1`
   if (/^-translate-y-/.test(core)) {
@@ -445,6 +430,19 @@ const TW_STATE_PREFIXES = new Set([
   'focus-within',
 ]);
 
+const TW_SPECIAL_PREFIX_MAP = new Map<string, string>([
+  ['focus', 'focus'],
+  ['focus-visible', 'focus'],
+  ['data-[state=open]', 'open'],
+  ['aria-expanded', 'open'],
+  ['data-[state=closed]', 'closed'],
+  ['data-[state=checked]', 'checked'],
+  ['aria-checked', 'checked'],
+  ['data-[state=active]', 'selected'],
+  ['aria-selected', 'selected'],
+  ['aria-busy', 'busy'],
+]);
+
 /**
  * Converts a Tailwind `class="..."` string into a clean, pipe-grouped Starfall `data-sf` value.
  */
@@ -486,34 +484,17 @@ export function fromTailwind(classString: string): TailwindConversionResult {
           prefixes.push(`@${p}`);
           token = rest;
           scanning = true;
-        } else if (p === 'focus' || p === 'focus-visible') {
-          prefixes.push('focus');
-          token = rest;
-          scanning = true;
         } else if (TW_STATE_PREFIXES.has(p)) {
           prefixes.push(p);
           token = rest;
           scanning = true;
-        } else if (p === 'data-[state=open]' || p === 'aria-expanded') {
-          prefixes.push('open');
-          token = rest;
-          scanning = true;
-        } else if (p === 'data-[state=closed]') {
-          prefixes.push('closed');
-          token = rest;
-          scanning = true;
-        } else if (p === 'data-[state=checked]' || p === 'aria-checked') {
-          prefixes.push('checked');
-          token = rest;
-          scanning = true;
-        } else if (p === 'data-[state=active]' || p === 'aria-selected') {
-          prefixes.push('selected');
-          token = rest;
-          scanning = true;
-        } else if (p === 'aria-busy') {
-          prefixes.push('busy');
-          token = rest;
-          scanning = true;
+        } else {
+          const special = TW_SPECIAL_PREFIX_MAP.get(p);
+          if (special) {
+            prefixes.push(special);
+            token = rest;
+            scanning = true;
+          }
         }
       }
     }

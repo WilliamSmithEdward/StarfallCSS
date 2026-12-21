@@ -1,9 +1,12 @@
 import { compileStarfall, emitUtilityRule } from '../core/compiler.js';
 import { tokenizeAttributeValue } from '../core/extractor.js';
+import { decodeArbitraryCssValue } from '../core/filters.js';
 import { stripComments } from '../core/parser.js';
 import { tokenToCssVarName } from '../core/theme.js';
 import type { CompileOptions } from '../core/types.js';
 import { KEYFRAME_DEFINITIONS } from '../core/utilities.js';
+
+const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/;
 
 export interface StarfallRuntimeOptions extends Omit<CompileOptions, 'tokens' | 'content'> {
   /** Root DOM node or ShadowRoot to observe. Defaults to `document.documentElement`. */
@@ -164,7 +167,7 @@ export function initStarfallRuntime(
           const colonIdx = tok.indexOf(':');
           if (colonIdx > 1) {
             const rawKey = tok.slice(0, colonIdx);
-            const rawVal = tok.slice(colonIdx + 1).replace(/_/g, ' ');
+            const rawVal = decodeArbitraryCssValue(tok.slice(colonIdx + 1));
             const cssVar = rawKey.startsWith('--') ? rawKey : tokenToCssVarName(rawKey);
             if (el.style.getPropertyValue(cssVar) !== rawVal) {
               el.style.setProperty(cssVar, rawVal);
@@ -196,20 +199,18 @@ export function initStarfallRuntime(
     return staticTokens;
   };
 
+  const getQueryScope = (): Element | Document | ShadowRoot =>
+    root instanceof Element || root instanceof Document || root instanceof ShadowRoot ? root : doc;
+
   const collectInlineTemplateBlocks = (): string[] => {
     const blocks: string[] = [];
-    const scope =
-      root instanceof Element || root instanceof Document || root instanceof ShadowRoot
-        ? root
-        : doc;
-    const nodes = scope.querySelectorAll(
-      'style[type="text/starfall"], script[type="text/starfall"]'
-    );
-    nodes.forEach((node) => {
-      if (node.textContent?.trim()) {
-        blocks.push(node.textContent);
-      }
-    });
+    getQueryScope()
+      .querySelectorAll('style[type="text/starfall"], script[type="text/starfall"]')
+      .forEach((node) => {
+        if (node.textContent?.trim()) {
+          blocks.push(node.textContent);
+        }
+      });
     return blocks;
   };
 
@@ -230,17 +231,14 @@ export function initStarfallRuntime(
 
   const collectExternalTemplateUrls = (): string[] => {
     const urls: string[] = [];
-    const scope =
-      root instanceof Element || root instanceof Document || root instanceof ShadowRoot
-        ? root
-        : doc;
-    const nodes = scope.querySelectorAll(
-      'link[rel="starfall"][href], link[type="text/starfall"][href], script[type="text/starfall"][src]'
-    );
-    nodes.forEach((node) => {
-      const ref = node.getAttribute('href') ?? node.getAttribute('src');
-      if (ref && ref.trim()) urls.push(ref.trim());
-    });
+    getQueryScope()
+      .querySelectorAll(
+        'link[rel="starfall"][href], link[type="text/starfall"][href], script[type="text/starfall"][src]'
+      )
+      .forEach((node) => {
+        const ref = node.getAttribute('href') ?? node.getAttribute('src');
+        if (ref && ref.trim()) urls.push(ref.trim());
+      });
     return urls;
   };
 
@@ -267,7 +265,7 @@ export function initStarfallRuntime(
     for (const t of compiled.emittedTemplates) emittedTemplates.add(t);
     emittedParamCalls.clear();
     for (const tok of knownTokens) {
-      const m = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+      const m = PARAM_CALL_RE.exec(tok);
       if (m && definedTemplates.has(m[1])) emittedParamCalls.add(tok);
     }
     baseCss = compiled.css;
@@ -317,7 +315,7 @@ export function initStarfallRuntime(
           needsTemplateRecompile = true;
           continue;
         }
-        const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/);
+        const callMatch = PARAM_CALL_RE.exec(tok);
         if (callMatch && definedTemplates.has(callMatch[1]) && !emittedParamCalls.has(tok)) {
           needsTemplateRecompile = true;
           continue;
@@ -325,8 +323,7 @@ export function initStarfallRuntime(
 
         const rule = emitUtilityRule(attribute, tok);
         if (rule) {
-          const kfs = rule.keyframeNames ?? (rule.keyframeName ? [rule.keyframeName] : []);
-          for (const kf of kfs) {
+          for (const kf of rule.keyframeNames ?? []) {
             if (!emittedKeyframes.has(kf) && KEYFRAME_DEFINITIONS[kf]) {
               emittedKeyframes.add(kf);
               appendDynamicRule(KEYFRAME_DEFINITIONS[kf]);
