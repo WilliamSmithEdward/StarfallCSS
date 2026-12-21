@@ -70,7 +70,7 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
-      '      --strict             Fail `starfall check` when same-scope CSS property conflicts exist',
+      '      --strict             Fail `starfall check` on same-scope conflicts and WCAG @theme contrast failures',
       '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate / contrast)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
@@ -485,6 +485,25 @@ function runCheckCommand(flags: ParsedCliFlags): number {
               `[${relFile}:${ln}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
             );
           }
+        }
+      }
+    }
+  }
+
+  if (flags.strict) {
+    const contrastAudit = auditThemeContrast(templateSource);
+    for (const check of contrastAudit.checks) {
+      if (!check.aaNormal) {
+        const diag: StarfallDiagnostic = {
+          level: 'warning',
+          code: 'SF_CONTRAST_FAILURE',
+          token: `[${check.mode}] ${check.pair}`,
+          suggestion: check.suggestedFg,
+          message: `WCAG AA contrast failure in @theme ${check.mode} for "${check.pair}" (${check.fg} on ${check.bg}: ${check.ratio}:1 < 4.5:1).${check.suggestedFg ? ` Suggested fg: ${check.suggestedFg}.` : ''}`,
+        };
+        collectedDiagnostics.push(diag);
+        if (!flags.json) {
+          console.warn(`[theme:${check.mode}] ${diag.message}`);
         }
       }
     }

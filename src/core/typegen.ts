@@ -949,8 +949,27 @@ export interface StarfallFixResult {
   unresolved: string[];
 }
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function isTokenLeftBoundary(ch: string | undefined): boolean {
+  return ch === undefined || /\s/.test(ch) || ch === '(' || ch === '|' || ch === ',';
+}
+
+function isTokenRightBoundary(ch: string | undefined): boolean {
+  return ch === undefined || /\s/.test(ch) || ch === ')' || ch === '|' || ch === ',';
+}
+
+function replaceTokenBoundary(input: string, from: string, to: string): string | null {
+  if (!from) return null;
+  let idx = input.indexOf(from);
+  while (idx !== -1) {
+    if (
+      isTokenLeftBoundary(idx > 0 ? input[idx - 1] : undefined) &&
+      isTokenRightBoundary(input[idx + from.length])
+    ) {
+      return `${input.slice(0, idx)}${to}${input.slice(idx + from.length)}`;
+    }
+    idx = input.indexOf(from, idx + 1);
+  }
+  return null;
 }
 
 function candidateGroupedPrefixes(a: string, b: string): string[] {
@@ -994,11 +1013,9 @@ export function fixStarfallAttribute(
       continue;
     }
 
-    const directRe = new RegExp(
-      `(^|[\\s(|,])${escapeRegExp(item.token)}(?=$|[\\s)|,])`
-    );
-    if (directRe.test(fixed)) {
-      fixed = fixed.replace(directRe, (_m, p1: string) => `${p1}${item.suggestion}`);
+    const directReplaced = replaceTokenBoundary(fixed, item.token, item.suggestion);
+    if (directReplaced !== null) {
+      fixed = directReplaced;
       replacements.push({ from: item.token, to: item.suggestion });
       continue;
     }
@@ -1008,11 +1025,9 @@ export function fixStarfallAttribute(
     for (const modPrefix of candidateGroupedPrefixes(item.token, item.suggestion)) {
       const bareFrom = item.token.slice(modPrefix.length);
       const bareTo = item.suggestion.slice(modPrefix.length);
-      const groupedRe = new RegExp(
-        `(^|[\\s(|,])${escapeRegExp(bareFrom)}(?=$|[\\s)|,])`
-      );
-      if (groupedRe.test(fixed)) {
-        fixed = fixed.replace(groupedRe, (_m, p1: string) => `${p1}${bareTo}`);
+      const groupedReplaced = replaceTokenBoundary(fixed, bareFrom, bareTo);
+      if (groupedReplaced !== null) {
+        fixed = groupedReplaced;
         replacements.push({ from: item.token, to: item.suggestion });
         matchedGrouped = true;
         break;
