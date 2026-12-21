@@ -1589,6 +1589,33 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(tplMigrateJson.templateCss).toContain('@block layout');
         expect(tplMigrateJson.usageHtml).toContain('data-sf="promo-card"');
         expect(tplMigrateJson.unmapped).toEqual([]);
+
+        // `explain --json` includes one-shot `fixed` attribute when unambiguous typos exist
+        expect(runCli(['explain', 'billing-card | padd:4', '--json'], tmpDir)).toBe(1);
+        const explainFixedJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          fixed?: string;
+        };
+        expect(explainFixedJson.ok).toBe(false);
+        expect(explainFixedJson.fixed).toBe('billing-card | pad:4');
+
+        // `check --strict --json` fails on same-scope property conflicts even when diagnostics === 0
+        fs.writeFileSync(
+          path.join(tmpDir, 'recipes.ts'),
+          `import { sf } from 'starfallcss/helper';\nexport const goodBtn = sf('billing-card | pad:4');\n`,
+          'utf8'
+        );
+        expect(runCli(['check', '--json'], tmpDir)).toBe(0);
+        logOutput.pop();
+        expect(runCli(['check', '--strict', '--json'], tmpDir)).toBe(1);
+        const strictJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          diagnostics: unknown[];
+          conflicts: Array<{ property: string }>;
+        };
+        expect(strictJson.ok).toBe(false);
+        expect(strictJson.diagnostics).toHaveLength(0);
+        expect(strictJson.conflicts).toHaveLength(1);
       } finally {
         logSpy.mockRestore();
       }

@@ -495,6 +495,8 @@ function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
   return index;
 }
 
+const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
+
 /**
  * Inspects a `data-sf` attribute string and explains which deterministic `@layer` tier,
  * template inheritance chain, or CSS declarations each token resolves to.
@@ -513,8 +515,6 @@ export function explainStarfall(
 
   const { templateMap, variantOwners, slotOwners, schemaPool, candidatePool } =
     getTypegenIndex(typegen);
-
-  const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
 
   // Collect templates active on this element so variant ownership can be verified in context
   const activeTemplates: TemplateSchemaEntry[] = [];
@@ -749,14 +749,11 @@ export interface StarfallAttributeAnalysis {
   tokens: StarfallExplainedToken[];
   conflicts: StarfallAttributeConflict[];
   css: string;
+  /** Auto-repaired `data-sf` attribute string when `!ok` and unambiguous fixes exist. */
+  fixed?: string;
 }
 
-/**
- * Detects same-scope CSS property conflicts among utilities in a single `data-sf` attribute string
- * (e.g. `pad:4 pad:8` both writing `padding` in `sf.utilities`).
- */
-export function findAttributeConflicts(attrString: string): StarfallAttributeConflict[] {
-  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
+function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeConflict[] {
   const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
 
   for (const tok of expanded) {
@@ -803,8 +800,17 @@ export function findAttributeConflicts(attrString: string): StarfallAttributeCon
 }
 
 /**
- * Performs a full explanation, same-scope CSS property conflict analysis, and isolated
- * CSS preview for a single `data-sf` attribute string.
+ * Detects same-scope CSS property conflicts among utilities in a single `data-sf` attribute string
+ * (e.g. `pad:4 pad:8` both writing `padding` in `sf.utilities`).
+ */
+export function findAttributeConflicts(attrString: string): StarfallAttributeConflict[] {
+  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
+  return findConflictsInExpandedTokens(expanded);
+}
+
+/**
+ * Performs a full explanation, same-scope CSS property conflict analysis, optional auto-fix
+ * suggestion, and isolated CSS preview for a single `data-sf` attribute string.
  */
 export function analyzeStarfallAttribute(
   attrString: string,
@@ -819,11 +825,10 @@ export function analyzeStarfallAttribute(
   const tokens = explainStarfall(attrString, typegen);
   const ok = !tokens.some((t) => t.layer === 'unknown');
   const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
-  const conflicts = findAttributeConflicts(attrString);
+  const conflicts = findConflictsInExpandedTokens(expanded);
 
   const { templateMap } = getTypegenIndex(typegen);
   const referencedTemplates = new Set<string>();
-  const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/;
   for (const tok of expanded) {
     if (templateMap.has(tok)) {
       referencedTemplates.add(tok);
@@ -844,7 +849,15 @@ export function analyzeStarfallAttribute(
     onlyTemplates: [...referencedTemplates],
   });
 
-  return { ok, tokens, conflicts, css: compiled.css };
+  let fixed: string | undefined;
+  if (!ok) {
+    const repaired = fixStarfallAttribute(attrString, typegen);
+    if (repaired.replacements.length > 0) {
+      fixed = repaired.fixed;
+    }
+  }
+
+  return { ok, tokens, conflicts, css: compiled.css, ...(fixed ? { fixed } : {}) };
 }
 
 export interface StarfallFixResult {
