@@ -129,9 +129,14 @@
               <span data-sf="text:xs mono uppercase tracking:wider text:accent">Arched Specimen Collection</span>
               <h2 data-sf="vd-serif | m:0 text:3xl leading:tight">Living Conservatory Specimens</h2>
             </div>
-            <button id="vd-water-all" type="button" data-sf="vd-btn sm clay">
-              Hydrate All Low Moisture
-            </button>
+            <div data-sf="row wrap center gap:2">
+              <button id="vd-filter-wing" type="button" data-sf="vd-btn xs ghost" aria-pressed="false">
+                Filter to Active Wing
+              </button>
+              <button id="vd-water-all" type="button" data-sf="vd-btn sm clay">
+                Hydrate All Low Moisture
+              </button>
+            </div>
           </div>
 
           <div id="vd-specimen-grid" data-sf="grid cols:1 @sm:cols:2 @lg:cols:3 gap:6"></div>

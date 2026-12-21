@@ -74,6 +74,28 @@
   box-shadow: 0 24px 52px -24px ($color.fg | alpha(24%));
 }
 
+@template horizon-pill extends ui-focus {
+  @apply inline-row center gap:1.5 px:3.5 py:1.5 pill text:xs font:semibold no-underline pointer transition;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fffaf2;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+
+  @state hover {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.52);
+  }
+
+  @variant lit {
+    background: #fde68a;
+    color: #102a43;
+    border-color: #fde68a;
+
+    &:hover {
+      background: #fef3c7;
+    }
+  }
+}
+
 @template sol-btn extends ui-btn {
   @block layout {
     @parent;
@@ -89,6 +111,12 @@
 
   @state hover {
     background: $color.surface-2;
+  }
+
+  @state disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 
   @variant azure {
@@ -129,8 +157,8 @@
 }
 
 // Wide Luxury Suite Editorial Spread Card
-@template suite-spread {
-  @apply grid cols:1 @md:cols:12 overflow:hidden radius:2xl transition;
+@template suite-spread extends ui-focus {
+  @apply grid cols:1 @md:cols:12 overflow:hidden radius:2xl pointer transition;
   background: $color.surface;
   border: 1px solid $color.border;
   box-shadow: 0 14px 36px -22px ($color.fg | alpha(20%));

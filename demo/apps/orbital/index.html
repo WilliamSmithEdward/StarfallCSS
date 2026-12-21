@@ -94,15 +94,20 @@
             </div>
           </div>
 
-          <button id="orb-fire-btn" type="button" data-sf="hud-btn nominal sm | w:full" aria-busy="false">
-            EXECUTE 2S RCS BURN
-          </button>
+          <div data-sf="row gap:2">
+            <button id="orb-fire-btn" type="button" data-sf="hud-btn nominal sm | flex:1" aria-busy="false">
+              EXECUTE 2S BURN
+            </button>
+            <button id="orb-refuel-btn" type="button" data-sf="hud-btn sm" title="Restore tanks and cool thermal shield">
+              REFUEL
+            </button>
+          </div>
         </div>
 
         <div data-sf="hud-module">
           <div data-sf="@cap">
             <span>ATTITUDE TRIM (@VARS)</span>
-            <span>GYRO LOCK</span>
+            <button id="orb-zero-trim" type="button" data-sf="hud-btn xs">ZERO</button>
           </div>
 
           <label data-sf="col gap:1 text:xs text:muted">

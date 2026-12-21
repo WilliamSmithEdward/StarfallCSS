@@ -108,6 +108,10 @@ function suiteArchSvg(sunColor: string): string {
 }
 
 function bootstrapSolarium(): void {
+  const nightsDecBtn = document.getElementById('sol-nights-dec') as HTMLButtonElement;
+  const nightsIncBtn = document.getElementById('sol-nights-inc') as HTMLButtonElement;
+  const guestsDecBtn = document.getElementById('sol-guests-dec') as HTMLButtonElement;
+  const guestsIncBtn = document.getElementById('sol-guests-inc') as HTMLButtonElement;
   const nightsValEl = document.getElementById('sol-nights-val')!;
   const guestsValEl = document.getElementById('sol-guests-val')!;
   const seasonGroupEl = document.getElementById('sol-season-group')!;
@@ -127,8 +131,8 @@ function bootstrapSolarium(): void {
     lightLabel: 'Aegean Sun',
     darkLabel: 'Twilight',
     xrayBtn: document.getElementById('sol-xray-btn') as HTMLButtonElement,
-    xrayIdleAttr: 'sol-btn xs ghost | text:#fffaf2',
-    xrayActiveAttr: 'sol-btn xs terracotta',
+    xrayIdleAttr: 'horizon-pill',
+    xrayActiveAttr: 'horizon-pill lit',
     sourceDialog: document.getElementById('sol-source-dialog') as HTMLDialogElement,
     sourceOpenButtons: [
       document.getElementById('sol-view-source') as HTMLButtonElement | null,
@@ -155,6 +159,10 @@ function bootstrapSolarium(): void {
   const renderAll = (): void => {
     nightsValEl.textContent = String(nights);
     guestsValEl.textContent = String(guests);
+    nightsDecBtn.disabled = nights <= 1;
+    nightsIncBtn.disabled = nights >= 10;
+    guestsDecBtn.disabled = guests <= 1;
+    guestsIncBtn.disabled = guests >= 4;
     stayCaptionEl.textContent = `Showing totals for ${nights} night${nights === 1 ? '' : 's'} · ${guests} guest${guests === 1 ? '' : 's'}`;
 
     seasonGroupEl.innerHTML = SEASONS.map(

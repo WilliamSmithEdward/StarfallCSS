@@ -178,6 +178,7 @@ function bootstrapVerdant(): void {
   const sunSlider = document.getElementById('vd-sun-slider') as HTMLInputElement;
   const sunValEl = document.getElementById('vd-sun-val')!;
   const specimenGridEl = document.getElementById('vd-specimen-grid')!;
+  const filterWingBtn = document.getElementById('vd-filter-wing') as HTMLButtonElement;
   const waterAllBtn = document.getElementById('vd-water-all') as HTMLButtonElement;
   const careListEl = document.getElementById('vd-care-list')!;
 
@@ -201,6 +202,7 @@ function bootstrapVerdant(): void {
   });
 
   let activeZoneId = ZONES[0].id;
+  let filterToActiveWing = false;
   let isMisting = false;
 
   const syncAtrium = (): void => {
@@ -245,14 +247,27 @@ function bootstrapVerdant(): void {
   };
 
   const renderSpecimens = (): void => {
-    specimenGridEl.innerHTML = SPECIMENS.map((s) => {
+    const visible = filterToActiveWing
+      ? SPECIMENS.filter((s) => s.zoneId === activeZoneId)
+      : [...SPECIMENS].sort((a, b) =>
+          a.zoneId === activeZoneId ? -1 : b.zoneId === activeZoneId ? 1 : 0
+        );
+
+    specimenGridEl.innerHTML = visible.map((s) => {
       const low = s.moisture < 55;
+      const inWing = s.zoneId === activeZoneId;
       return `
-        <article data-sf="specimen-arch">
+        <article
+          data-specimen-id="${s.id}"
+          data-sf="specimen-arch ${inWing ? 'active-wing' : ''}"
+          title="Click to hydrate ${escapeHtml(s.common)}"
+        >
           <div data-sf="@dome-art">${specimenSvg(s.leafColor, s.potColor)}</div>
 
           <div data-sf="col gap:1 text:center">
-            <span data-sf="text:xs mono text:accent">${escapeHtml(s.origin)}</span>
+            <span data-sf="text:xs mono ${inWing ? 'text:primary font:bold' : 'text:accent'}">
+              ${inWing ? 'IN THIS WING · ' : ''}${escapeHtml(s.origin)}
+            </span>
             <h3 data-sf="vd-serif | m:0 text:xl leading:tight">${escapeHtml(s.common)}</h3>
             <span data-sf="text:xs italic text:muted">${escapeHtml(s.latin)}</span>
           </div>
@@ -301,6 +316,18 @@ function bootstrapVerdant(): void {
     activeZoneId = btn.dataset.zoneId;
     renderZones();
     syncAtrium();
+    renderSpecimens();
+  });
+
+  filterWingBtn.addEventListener('click', () => {
+    filterToActiveWing = !filterToActiveWing;
+    filterWingBtn.setAttribute('aria-pressed', String(filterToActiveWing));
+    filterWingBtn.setAttribute(
+      'data-sf',
+      filterToActiveWing ? 'vd-btn xs primary' : 'vd-btn xs ghost'
+    );
+    filterWingBtn.textContent = filterToActiveWing ? 'Showing Active Wing' : 'Filter to Active Wing';
+    renderSpecimens();
   });
 
   mistBtn.addEventListener('click', () => {
@@ -311,11 +338,14 @@ function bootstrapVerdant(): void {
   sunSlider.addEventListener('input', syncAtrium);
 
   specimenGridEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-water-id]');
-    if (!btn?.dataset.waterId) return;
-    const target = SPECIMENS.find((s) => s.id === btn.dataset.waterId);
-    if (!target) return;
-    target.moisture = target.moisture < 55 ? 92 : Math.min(100, target.moisture + 10);
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-water-id], [data-specimen-id]'
+    );
+    const id = target?.dataset.waterId ?? target?.dataset.specimenId;
+    if (!id) return;
+    const specimen = SPECIMENS.find((s) => s.id === id);
+    if (!specimen) return;
+    specimen.moisture = specimen.moisture < 55 ? 92 : Math.min(100, specimen.moisture + 10);
     renderSpecimens();
   });
 

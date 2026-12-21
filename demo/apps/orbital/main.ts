@@ -259,11 +259,26 @@ function bootstrapOrbital(): void {
       thermalK = Math.min(410, thermalK + 18);
       syncTelemetry();
       fireBtn.setAttribute('aria-busy', 'false');
-      fireBtn.textContent = 'EXECUTE 2S RCS BURN';
+      fireBtn.textContent = 'EXECUTE 2S BURN';
       burnStatusEl.textContent = 'TRACKING';
       sf.set(radarEl, { burning: false });
       pushLog('BURN CUTOFF CONFIRMED · ATTITUDE STABLE');
     }, 2000);
+  });
+
+  document.getElementById('orb-refuel-btn')?.addEventListener('click', () => {
+    fuel = 100;
+    rcs = 100;
+    thermalK = 294;
+    syncTelemetry();
+    pushLog('TANKS REFILLED · THERMAL SHIELD COOLED');
+  });
+
+  document.getElementById('orb-zero-trim')?.addEventListener('click', () => {
+    pitchInput.value = '0';
+    rollInput.value = '0';
+    syncAttitude();
+    pushLog('ATTITUDE GYRO RE-ZEROED (0.0° / 0.0°)');
   });
 
   pitchInput.addEventListener('input', syncAttitude);
