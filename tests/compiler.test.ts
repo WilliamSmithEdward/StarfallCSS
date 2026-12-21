@@ -1675,6 +1675,19 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         );
         expect(failedCheck?.aaNormal).toBe(false);
         expect(failedCheck?.suggestedFg).toMatch(/^#[0-9a-f]{6}$/i);
+
+        // `check --strict --json` surfaces WCAG @theme failures as structured SF_CONTRAST_FAILURE diagnostics
+        expect(runCli(['check', '--strict', '-t', 'bad-theme.sf.css', '--json'], tmpDir)).toBe(1);
+        const strictContrastJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          diagnostics: Array<{ code?: string; token?: string; suggestion?: string }>;
+        };
+        expect(strictContrastJson.ok).toBe(false);
+        expect(
+          strictContrastJson.diagnostics.some(
+            (d) => d.code === 'SF_CONTRAST_FAILURE' && d.token === '[dark] muted on surface' && Boolean(d.suggestion)
+          )
+        ).toBe(true);
       } finally {
         logSpy.mockRestore();
       }

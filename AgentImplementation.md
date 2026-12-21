@@ -767,7 +767,7 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 
 ```bash
 npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
-npx starfall check --strict --json   # also fail on same-scope CSS property conflicts (e.g. pad:4 pad:8)
+npx starfall check --strict --json   # also fail on same-scope property conflicts & WCAG @theme contrast failures
 npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
 npx starfall contrast --theme --json             # audit resolved Light & Dark @theme pairs for WCAG 2.1 AA
@@ -778,7 +778,7 @@ npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command (`build`, `check`, `explain`, `schema`, `migrate`) supports `--json`.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
 
 ### Anti-Patterns to Avoid
 
