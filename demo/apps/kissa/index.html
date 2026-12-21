@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KISSA | Analog Vinyl &amp; Hi-Fi Listening Room — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: a warm Japanese jazz kissa and analog vinyl listening room styled cleanly with one .sf.css file and single data-sf attributes."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#kissa-main"
+      data-sf="kissa-btn primary sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to listening room
+    </a>
+
+    <!-- Sticky Listening Room Header -->
+    <header data-sf="kissa-header">
+      <div data-sf="row wrap between center gap:3 w:full max-w:80rem mx:auto px:4 @md:px:6 py:3">
+        <div data-sf="row center gap:3">
+          <a
+            href="../../index.html"
+            data-sf="kissa-btn xs ghost | no-underline"
+            title="Return to StarfallCSS main demo site"
+          >
+            &larr; StarfallCSS
+          </a>
+          <span data-sf="text:border-strong hidden @sm:inline" aria-hidden="true">|</span>
+          <div data-sf="row center gap:2">
+            <span data-sf="kissa-serif | text:xl font:semibold tracking:tight text:fg">喫茶 KISSA</span>
+            <span data-sf="ui-badge accent | hidden @sm:inline-row mono">SHIMOKITAZAWA HI-FI</span>
+          </div>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button
+            id="kissa-view-source"
+            type="button"
+            data-sf="kissa-btn xs accent | mono"
+            title="Inspect the raw kissa.sf.css file powering this entire app"
+          >
+            View kissa.sf.css
+          </button>
+          <button
+            id="kissa-xray-btn"
+            type="button"
+            aria-pressed="false"
+            data-sf="kissa-btn xs ghost"
+            title="Outline every element styled with a single data-sf attribute"
+          >
+            X-Ray
+          </button>
+          <button
+            id="kissa-theme-btn"
+            type="button"
+            aria-label="Switch to Washi Day light mode"
+            data-sf="kissa-btn xs"
+          >
+            Night Room
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="kissa-main" data-sf="col gap:14 w:full max-w:80rem mx:auto px:4 @md:px:6 py:8 @md:py:12">
+      <!-- Editorial Intro Ribbon -->
+      <section data-sf="row wrap between items:end gap:4 border-b pb:6">
+        <div data-sf="col gap:2 max-w:3xl">
+          <div data-sf="row wrap center gap:2">
+            <span data-sf="ui-badge primary">STARFALLCSS SUB-APP #01</span>
+            <span data-sf="text:xs mono text:subtle">1 FILE &middot; @THEME + @TEMPLATE + @SLOT + @VARS</span>
+          </div>
+          <h1 data-sf="kissa-serif | m:0 text:4xl @md:text:5xl leading:tight tracking:tight balance">
+            Analog warmth, declarative layers.
+          </h1>
+          <p data-sf="m:0 text:sm @md:text:base text:muted leading:relaxed max-w:2xl">
+            Every turntable bezel, donut-scoped vinyl sleeve, spring VU needle, and washi/walnut theme token
+            on this page is styled with clean semantic <code>data-sf</code> attributes compiled from a single
+            Starfall stylesheet.
+          </p>
+        </div>
+
+        <div data-sf="row wrap center gap:2">
+          <span id="kissa-status-pill" data-sf="ui-badge accent | mono">33&#x2153; RPM &middot; SPINNING</span>
+          <span id="kissa-seat-pill" data-sf="ui-badge | mono">COUNTER SEAT 04</span>
+        </div>
+      </section>
+
+      <!-- Hero Listening Deck + Now Spinning Editorial Card -->
+      <section data-sf="grid cols:1 @lg:cols:12 gap:6">
+        <!-- Left: Live Analog Turntable Chassis -->
+        <div id="kissa-deck" data-sf="kissa-deck playing | col gap:5 @lg:span:7">
+          <div data-sf="row between center gap:2">
+            <div data-sf="row center gap:2">
+              <span data-sf="@tube-led" aria-hidden="true"></span>
+              <span data-sf="text:xs mono uppercase tracking:wider text:muted">Direct-Drive Deck &middot; Model SL-04</span>
+            </div>
+            <div data-sf="row center gap:1.5" role="group" aria-label="Turntable speed">
+              <button id="rpm-33" type="button" data-sf="kissa-pill | mono" aria-pressed="true">33&#x2153; RPM</button>
+              <button id="rpm-45" type="button" data-sf="kissa-pill | mono" aria-pressed="false">45 RPM</button>
+            </div>
+          </div>
+
+          <div data-sf="@plinth">
+            <div data-sf="@tube-glow" aria-hidden="true"></div>
+            <div data-sf="@platter" aria-label="Spinning vinyl record platter">
+              <div data-sf="@vinyl">
+                <div data-sf="@label">
+                  <span id="deck-cat-no" data-sf="text:xs mono tracking:wider">KS-014</span>
+                  <span data-sf="@spindle"></span>
+                  <span id="deck-side-label" data-sf="text:xs mono">SIDE A</span>
+                </div>
+              </div>
+            </div>
+
+            <div data-sf="@tonearm" aria-hidden="true">
+              <div data-sf="@arm-wand">
+                <div data-sf="@headshell"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Twin Spring-Physics Analog VU Meters -->
+          <div data-sf="grid cols:2 gap:3">
+            <div data-sf="@vu-meter" aria-hidden="true">
+              <div data-sf="row between text:xs mono text:subtle">
+                <span>CH-L</span>
+                <span data-sf="text:accent">dB VU</span>
+              </div>
+              <div data-sf="@vu-needle-l"></div>
+            </div>
+            <div data-sf="@vu-meter" aria-hidden="true">
+              <div data-sf="row between text:xs mono text:subtle">
+                <span>CH-R</span>
+                <span data-sf="text:accent">dB VU</span>
+              </div>
+              <div data-sf="@vu-needle-r"></div>
+            </div>
+          </div>
+
+          <!-- Transport & Reactive Tube Warmth Controls -->
+          <div data-sf="row wrap between center gap:4 pt:1">
+            <div data-sf="row center gap:2">
+              <button id="deck-prev" type="button" data-sf="kissa-btn sm ghost" aria-label="Previous record">
+                &larr; Prev
+              </button>
+              <button id="deck-play" type="button" data-sf="kissa-btn primary sm" aria-pressed="true">
+                Pause Platter
+              </button>
+              <button id="deck-next" type="button" data-sf="kissa-btn sm ghost" aria-label="Next record">
+                Next &rarr;
+              </button>
+            </div>
+
+            <label data-sf="row center gap:2.5 text:xs mono text:muted">
+              <span>Tube Bias</span>
+              <input
+                id="deck-warmth"
+                type="range"
+                min="20"
+                max="100"
+                value="68"
+                aria-label="Tube amplifier warmth bias"
+              />
+              <span id="deck-warmth-val" data-sf="text:accent tabular-nums">68%</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Right: Now Spinning Liner Notes & Interactive Tracklist -->
+        <aside data-sf="kissa-panel | col between gap:5 @lg:span:5">
+          <div data-sf="col gap:4">
+            <div data-sf="row between center gap:2">
+              <span id="now-genre" data-sf="ui-badge primary | mono">LATE NIGHT JAZZ</span>
+              <span id="now-spec" data-sf="text:xs mono text:subtle">1978 &middot; 180g JAPAN PRESS</span>
+            </div>
+
+            <div data-sf="col gap:1">
+              <h2 id="now-title" data-sf="kissa-serif | m:0 text:3xl leading:tight">
+                Midnight in Shimokitazawa
+              </h2>
+              <p id="now-artist" data-sf="m:0 text:sm font:semibold text:accent">
+                Haruto Sato Quartet
+              </p>
+            </div>
+
+            <p id="now-notes" data-sf="m:0 text:sm text:muted leading:relaxed">
+              Recorded live to two-track quarter-inch tape after midnight; brushed cymbals, upright bass
+              resonance, and warm Fender Rhodes chords built for rainy Tokyo avenues.
+            </p>
+
+            <!-- Track Progress Bar -->
+            <div data-sf="col gap:1.5">
+              <div data-sf="row between text:xs mono text:subtle tabular-nums">
+                <span id="now-track-label">A1 &middot; Rain on Chazawa-dori</span>
+                <span id="now-time">01:12 / 04:38</span>
+              </div>
+              <div id="now-progress" data-sf="ui-progress sm">
+                <div data-sf="@bar"></div>
+              </div>
+            </div>
+
+            <!-- Interactive Tracklist -->
+            <div data-sf="col gap:1">
+              <span data-sf="text:xs mono uppercase tracking:wider text:subtle">Side A Tracklist</span>
+              <div id="now-tracklist" data-sf="col gap:1"></div>
+            </div>
+          </div>
+
+          <div data-sf="row wrap between center gap:2 pt:3 border-t">
+            <span id="now-pairing-hint" data-sf="text:xs text:muted italic">
+              Pairs with Smoked Cedar Old Fashioned
+            </span>
+            <button id="now-queue-btn" type="button" data-sf="kissa-btn xs accent">
+              + Add to Queue
+            </button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Curated Listening Crate (Donut-Scoped @slot Vinyl Cards) -->
+      <section data-sf="col gap:5">
+        <div data-sf="row wrap between center gap:4">
+          <div data-sf="col gap:1">
+            <span data-sf="text:xs mono uppercase tracking:wider text:accent">Curated Pressings</span>
+            <h2 data-sf="kissa-serif | m:0 text:3xl leading:tight">From the Listening Crate</h2>
+          </div>
+
+          <div id="crate-filters" data-sf="row wrap center gap:2" role="group" aria-label="Filter vinyl crate by genre"></div>
+        </div>
+
+        <div id="crate-grid" data-sf="grid cols:1 @md:cols:2 @lg:cols:3 gap:5"></div>
+      </section>
+
+      <!-- Listening Bar Pairings & Up-Next Queue Bento -->
+      <section data-sf="grid cols:1 @lg:cols:12 gap:6">
+        <!-- Left: Bar Pairings (extends kissa-panel -> ui-card) -->
+        <div data-sf="kissa-panel | col gap:4 @lg:span:7">
+          <div data-sf="row wrap between center gap:2">
+            <div data-sf="col gap:0.5">
+              <span data-sf="text:xs mono uppercase tracking:wider text:accent">Counter Service</span>
+              <h2 data-sf="kissa-serif | m:0 text:2xl leading:tight">Pour-Over &amp; Nightcap Pairings</h2>
+            </div>
+            <span id="pairing-total" data-sf="ui-badge primary | mono tabular-nums">TAB: $0</span>
+          </div>
+
+          <div id="pairings-grid" data-sf="grid cols:1 @sm:cols:2 gap:3"></div>
+        </div>
+
+        <!-- Right: Up Next Queue + StarfallCSS Architecture Callout -->
+        <div data-sf="col gap:5 @lg:span:5">
+          <div data-sf="kissa-panel | col gap:3.5">
+            <div data-sf="row between center gap:2">
+              <h2 data-sf="kissa-serif | m:0 text:2xl leading:tight">Up Next Queue</h2>
+              <span id="queue-count" data-sf="text:xs mono text:subtle">0 queued</span>
+            </div>
+            <div id="queue-list" data-sf="col gap:2"></div>
+          </div>
+
+          <div data-sf="kissa-panel | col gap:3">
+            <span data-sf="text:xs mono uppercase tracking:wider text:primary">Why StarfallCSS shines here</span>
+            <p data-sf="m:0 text:sm text:muted leading:relaxed">
+              This entire app uses <strong>one</strong> <code>kissa.sf.css</code> file extending
+              <code>starfall:ui</code>. Swapping between <em>Washi Day</em> and <em>Night Room</em>
+              re-derives every glass tint, shadow, and vinyl glow automatically via <code>oklab</code>
+              pipes.
+            </p>
+            <div data-sf="row wrap gap:2">
+              <button id="callout-view-source" type="button" data-sf="kissa-btn sm primary">
+                Inspect kissa.sf.css
+              </button>
+              <a href="../../index.html" data-sf="kissa-btn sm ghost | no-underline">
+                Back to Gallery
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Native <dialog> Source Inspector (inherits Starfall ui-dialog!) -->
+    <dialog id="kissa-source-dialog" data-sf="ui-dialog xl" aria-labelledby="kissa-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="kissa-source-title" data-sf="kissa-serif | m:0 text:2xl">
+            kissa.sf.css — Complete Theme Source
+          </h2>
+          <span id="kissa-source-stats" data-sf="text:xs mono text:muted">
+            Loading stylesheet telemetry...
+          </span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="kissa-copy-source" type="button" data-sf="kissa-btn xs primary">Copy Source</button>
+          <button id="kissa-close-source" type="button" data-sf="kissa-btn xs ghost" aria-label="Close source dialog">
+            Close
+          </button>
+        </div>
+      </div>
+
+      <div data-sf="@body">
+        <div data-sf="source-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/kissa/kissa.sf.css</span>
+            <span>@import "starfall:ui" + @theme + @template + @slot + @vars</span>
+          </div>
+          <pre
+            id="kissa-source-code"
+            data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"
+          ></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

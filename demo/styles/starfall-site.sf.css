@@ -291,6 +291,254 @@
   tab-size: 2;
 }
 
+// Looping Accordion Sub-App Showcase Hero Gallery (120fps GPU shutter & progress bar!)
+@template showcase-track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+
+  @media (min-width: 900px) {
+    flex-direction: row;
+    align-items: stretch;
+    height: clamp(430px, 54vh, 520px);
+  }
+}
+
+@template showcase-slide extends ui-focus {
+  @vars {
+    $slide-bg: #140e0a;
+    $slide-accent: #f08b57;
+    $slide-glow: #e5b25d;
+    $progress: 0;
+  }
+
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  height: 4.5rem;
+  min-width: 0;
+  cursor: pointer;
+  background: $slide-bg;
+  color: #f4eee6;
+  border: 1px solid color-mix(in oklab, $slide-accent 26%, rgba(255, 255, 255, 0.12));
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px -16px rgba(0, 0, 0, 0.55);
+  transition:
+    height 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 320ms ease,
+    box-shadow 460ms ease;
+
+  @media (min-width: 900px) {
+    height: auto;
+    flex: 1 1 0%;
+    min-width: 4.75rem;
+    transition:
+      flex-grow 760ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 320ms ease,
+      box-shadow 460ms ease;
+  }
+
+  @motion-reduce {
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  @state hover {
+    border-color: color-mix(in oklab, $slide-accent 58%, rgba(255, 255, 255, 0.2));
+
+    @slot backdrop {
+      opacity: 0.78;
+    }
+  }
+
+  @slot backdrop {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.55;
+    transform: scale(1.07);
+    transition:
+      opacity 640ms ease,
+      transform 860ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+
+    @motion-reduce {
+      transform: none;
+      transition: opacity 150ms ease;
+    }
+  }
+
+  @slot scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      110deg,
+      rgba(7, 9, 16, 0.88) 0%,
+      rgba(7, 9, 16, 0.66) 54%,
+      rgba(7, 9, 16, 0.28) 100%
+    );
+  }
+
+  @slot spine {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 1.25rem;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 260ms ease 120ms,
+      transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+
+    @media (min-width: 900px) {
+      flex-direction: column;
+      padding: 1.5rem 0.75rem;
+    }
+  }
+
+  @slot spine-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #f4eee6;
+    white-space: nowrap;
+
+    @media (min-width: 900px) {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+    }
+  }
+
+  @slot stage {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: 1.35rem 1.4rem 1.75rem;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(0, 14px, 0);
+    transition:
+      opacity 180ms ease,
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+
+    @media (min-width: 900px) {
+      min-width: 34rem;
+      padding: 2rem 2.25rem 2.25rem;
+    }
+
+    @motion-reduce {
+      transform: none;
+      transition: opacity 120ms ease;
+    }
+  }
+
+  @slot preview-art {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 1.4rem;
+    width: 11.5rem;
+    height: 11.5rem;
+    pointer-events: none;
+    opacity: 0.26;
+    transform: translate3d(18px, 12px, 0) scale(0.92);
+    transition:
+      opacity 520ms ease,
+      transform 780ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    @media (min-width: 900px) {
+      right: 2rem;
+      top: 50%;
+      bottom: auto;
+      width: 16.5rem;
+      height: 16.5rem;
+      opacity: 0.92;
+      transform: translate3d(24px, -50%, 0) scale(0.92);
+    }
+  }
+
+  @slot progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.14);
+    opacity: 0;
+    transition: opacity 260ms ease;
+    pointer-events: none;
+  }
+
+  @slot progress-bar {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, $slide-accent, $slide-glow);
+    transform-origin: left center;
+    transform: scaleX($progress);
+    will-change: transform;
+  }
+
+  @variant active {
+    height: 25rem;
+    cursor: default;
+    border-color: color-mix(in oklab, $slide-accent 66%, rgba(255, 255, 255, 0.22));
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+      0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72));
+
+    @media (min-width: 900px) {
+      height: auto;
+      flex-grow: 5.8;
+    }
+
+    @slot backdrop {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    @slot spine {
+      opacity: 0;
+      transform: translate3d(0, -10px, 0);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 240ms ease;
+    }
+
+    @slot stage {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate3d(0, 0, 0);
+      transition:
+        opacity 420ms ease 140ms,
+        transform 640ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+    }
+
+    @slot preview-art {
+      transform: translate3d(0, 0, 0) scale(1);
+
+      @media (min-width: 900px) {
+        transform: translate3d(0, -50%, 0) scale(1);
+      }
+    }
+
+    @slot progress-track {
+      opacity: 1;
+    }
+  }
+}
+
 // Layer-safe baseline site chrome & grid blowout guards (inside @layer sf.reset so sf.utilities overrides always win!)
 @layer sf.reset {
   // Gentle inline code pills inside prose (eliminates harsh unstyled inline code jumps)

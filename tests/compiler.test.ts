@@ -1312,10 +1312,36 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).toContain('@media (prefers-reduced-motion: reduce)');
     expect(res.layers.templates).toContain('@starting-style');
 
-    // Dogfood check on the repository's own demo stylesheet and index.html
+    // Dogfood check on the repository's own demo stylesheet, showcase gallery, and standalone KISSA sub-app
     expect(
-      runCli(['check', '-t', 'demo/styles/starfall-site.sf.css', '-c', 'demo/index.html'], process.cwd())
+      runCli(
+        [
+          'check',
+          '-t',
+          'demo/styles/starfall-site.sf.css',
+          '-c',
+          'demo/index.html',
+          '-c',
+          'demo/app/showcase-gallery.ts',
+        ],
+        process.cwd()
+      )
     ).toBe(0);
+
+    expect(
+      runCli(
+        ['check', '-t', 'demo/apps/kissa/kissa.sf.css', '-c', 'demo/apps/kissa'],
+        process.cwd()
+      )
+    ).toBe(0);
+
+    const kissaSf = fs.readFileSync(
+      path.resolve(process.cwd(), 'demo/apps/kissa/kissa.sf.css'),
+      'utf8'
+    );
+    const kissaCompiled = compileStarfall(kissaSf);
+    expect(kissaCompiled.diagnostics).toHaveLength(0);
+    expect(auditThemeContrast(kissaSf).ok).toBe(true);
   });
 
   it('validates context-aware variant ownership (SF_MISMATCHED_VARIANT) and template parameter names (SF_UNKNOWN_PARAM)', () => {

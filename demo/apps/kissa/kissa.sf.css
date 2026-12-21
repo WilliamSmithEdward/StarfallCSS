@@ -1,0 +1,506 @@
+// KISSA — Analog Vinyl & Hi-Fi Listening Room
+// Standalone StarfallCSS showcase: one cohesive .sf.css file, zero utility class soup.
+@import "starfall:ui";
+
+@theme {
+  $font.display: "Newsreader", Georgia, "Times New Roman", serif;
+  $color.primary: #9e3718;
+  $color.brand: #9e3718;
+  $color.on-brand: #fdf9f3;
+  $color.accent: #734c0e;
+  $color.secondary: #2f5d4e;
+  $color.success: #235c44;
+  $color.warning: #8a4b08;
+  $color.danger: #a82424;
+  $color.bg: #f6f1e8;
+  $color.surface: #fcf9f4;
+  $color.surface-2: #ede5d8;
+  $color.surface-3: #e2d7c5;
+  $color.fg: #1e1611;
+  $color.muted: #594a3e;
+  $color.subtle: #68584a;
+  $color.border: #dfd4c3;
+  $color.border-strong: #c8b8a0;
+}
+
+@theme dark {
+  $font.display: "Newsreader", Georgia, "Times New Roman", serif;
+  $color.primary: #f08b57;
+  $color.brand: #9e3718;
+  $color.on-brand: #fdf9f3;
+  $color.accent: #e5b25d;
+  $color.secondary: #7bc4a8;
+  $color.success: #6ee7b7;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #100c09;
+  $color.surface: #19130f;
+  $color.surface-2: #231b15;
+  $color.surface-3: #2f241c;
+  $color.fg: #f3eadc;
+  $color.muted: #bba994;
+  $color.subtle: #9e8b76;
+  $color.border: #2d221a;
+  $color.border-strong: #453428;
+}
+
+@macro tube-halo(color: $color.accent, blur: 36px) {
+  box-shadow: 0 0 $blur ($color | alpha(22%));
+}
+
+@template kissa-serif {
+  font-family: $font.display;
+  font-optical-sizing: auto;
+}
+
+@template kissa-header {
+  @apply sticky top:0 z:40 w:full;
+  background: $color.bg | alpha(84%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid $color.border;
+}
+
+@template kissa-btn extends ui-btn {
+  @block surface {
+    @parent;
+    border-radius: $radius.lg;
+  }
+
+  @state hover {
+    background: $color.surface-3;
+    border-color: $color.border-strong;
+  }
+
+  @variant primary {
+    @parent;
+    @include tube-halo($color.primary, 24px);
+
+    &:hover {
+      background: $color.brand | lighten(6%);
+      border-color: $color.primary | alpha(70%);
+    }
+  }
+
+  @variant accent {
+    @parent;
+    background: $color.accent | alpha(15%);
+    color: $color.accent;
+    border-color: $color.accent | alpha(42%);
+
+    &:hover {
+      background: $color.accent | alpha(24%);
+      border-color: $color.accent | alpha(68%);
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    &:hover {
+      color: $color.fg;
+      background: $color.fg | alpha(6%);
+    }
+  }
+}
+
+@template kissa-pill extends ui-focus {
+  @apply inline-row center gap:1.5 px:3.5 py:1.5 pill text:xs font:semibold nowrap-text select:none pointer transition;
+  background: $color.surface;
+  color: $color.muted;
+  border: 1px solid $color.border;
+
+  @state hover {
+    color: $color.fg;
+    border-color: $color.border-strong;
+  }
+
+  @state pressed {
+    background: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+    @include tube-halo($color.primary, 18px);
+  }
+}
+
+@template kissa-panel(pad: 6, radius: 2xl) extends ui-card {
+  @block surface {
+    @parent;
+    background: $color.surface | alpha(92%);
+    border-color: $color.border;
+    box-shadow:
+      inset 0 1px 0 0 ($color.fg | alpha(5%)),
+      $shadow.sm;
+  }
+}
+
+// Centerpiece analog turntable chassis driven by reactive @vars and GPU transforms
+@template kissa-deck extends kissa-panel {
+  @vars {
+    $sleeve: #c85a32;
+    $warmth: 0.68;
+    $rpm-duration: 1.8s;
+    $vu-l: -26deg;
+    $vu-r: -22deg;
+  }
+
+  @block surface {
+    @parent;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(360px circle at 24% 18%, color-mix(in oklab, $sleeve 20%, transparent), transparent 68%),
+      radial-gradient(300px circle at 82% 84%, ($color.accent | alpha(14%)), transparent 70%),
+      $color.surface;
+    border-color: $color.border-strong;
+  }
+
+  @slot plinth {
+    @apply relative middle w:full radius:xl p:5 @md:p:7 overflow:hidden;
+    background:
+      linear-gradient(145deg, ($color.surface-2 | alpha(96%)), ($color.bg | alpha(96%)));
+    border: 1px solid $color.border-strong;
+    box-shadow:
+      inset 0 2px 18px ($color.bg | alpha(45%)),
+      0 14px 36px -14px rgba(0, 0, 0, 0.42);
+  }
+
+  @slot tube-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: $warmth;
+    background:
+      radial-gradient(280px circle at 82% 16%, ($color.accent | alpha(30%)), transparent 68%),
+      radial-gradient(240px circle at 18% 84%, color-mix(in oklab, $sleeve 24%, transparent), transparent 72%);
+    transition: opacity 160ms ease;
+  }
+
+  @slot platter {
+    @apply relative circle middle shrink:0;
+    width: clamp(210px, 52vw, 276px);
+    height: clamp(210px, 52vw, 276px);
+    background:
+      radial-gradient(circle at center, #0e0c0b 0%, #191512 42%, #110e0c 44%, #1d1815 62%, #0d0b0a 64%, #1b1613 84%, #0c0a09 100%);
+    border: 6px solid $color.surface-3;
+    box-shadow:
+      0 0 0 1px ($color.accent | alpha(28%)),
+      0 18px 34px -10px rgba(0, 0, 0, 0.55),
+      inset 0 0 28px rgba(0, 0, 0, 0.72);
+  }
+
+  @slot vinyl {
+    @apply absolute inset:0 circle middle;
+    background:
+      repeating-radial-gradient(
+        circle at center,
+        rgba(255, 245, 232, 0.045) 0px,
+        rgba(255, 245, 232, 0.045) 1px,
+        transparent 1.5px,
+        transparent 4.5px
+      ),
+      conic-gradient(
+        from 24deg,
+        transparent 0deg,
+        rgba(255, 244, 224, 0.14) 24deg,
+        transparent 52deg,
+        transparent 180deg,
+        rgba(255, 244, 224, 0.1) 206deg,
+        transparent 236deg
+      );
+    animation: kissa-spin $rpm-duration linear infinite;
+    animation-play-state: paused;
+    will-change: transform;
+
+    @motion-reduce {
+      animation: none;
+    }
+  }
+
+  @slot label {
+    @apply circle middle col gap:0.5 text:center select:none;
+    width: 36%;
+    height: 36%;
+    background:
+      radial-gradient(circle at 32% 28%, color-mix(in oklab, $sleeve 72%, #fff6e6), $sleeve 64%, color-mix(in oklab, $sleeve 65%, #120c08));
+    color: #fdf8f0;
+    border: 2px solid rgba(255, 248, 235, 0.24);
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+  }
+
+  @slot spindle {
+    @apply circle;
+    width: 10px;
+    height: 10px;
+    background: radial-gradient(circle at 35% 35%, #f5e6c8, #8c6a34);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  }
+
+  @slot tonearm {
+    position: absolute;
+    top: 1.15rem;
+    right: 1.15rem;
+    width: 48px;
+    height: 48px;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 38% 35%, #d6b272, #7a5926 70%, #3d2c12);
+    border: 2px solid $color.border-strong;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.42);
+    transform-origin: center center;
+    transform: rotate(0deg);
+    transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  @slot arm-wand {
+    position: absolute;
+    top: 24px;
+    left: 21px;
+    width: 6px;
+    height: 138px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #9a7439, #eed39b 50%, #7d5b28);
+    box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.38);
+  }
+
+  @slot headshell {
+    position: absolute;
+    bottom: -10px;
+    left: -5px;
+    width: 16px;
+    height: 24px;
+    border-radius: 3px;
+    background: #231b15;
+    border: 1px solid #d6b272;
+    transform: rotate(16deg);
+  }
+
+  @slot vu-meter {
+    @apply relative overflow:hidden radius:lg px:3 py:2;
+    height: 54px;
+    background:
+      radial-gradient(ellipse 90% 90% at 50% 100%, ($color.accent | alpha(28%)), transparent 75%),
+      #1a140f;
+    border: 1px solid $color.border-strong;
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.6);
+  }
+
+  @slot vu-needle-l {
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    width: 2px;
+    height: 42px;
+    background: linear-gradient(to top, #e5b25d, #f08b57);
+    transform-origin: bottom center;
+    transform: translateX(-50%) rotate($vu-l);
+    will-change: transform;
+  }
+
+  @slot vu-needle-r {
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    width: 2px;
+    height: 42px;
+    background: linear-gradient(to top, #e5b25d, #f08b57);
+    transform-origin: bottom center;
+    transform: translateX(-50%) rotate($vu-r);
+    will-change: transform;
+  }
+
+  @slot tube-led {
+    @apply circle shrink:0;
+    width: 9px;
+    height: 9px;
+    background: $color.subtle;
+    transition: background 240ms ease, box-shadow 240ms ease;
+  }
+
+  @variant playing {
+    @slot vinyl {
+      animation-play-state: running;
+    }
+
+    @slot tonearm {
+      transform: rotate(24deg);
+    }
+
+    @slot tube-led {
+      background: $color.accent;
+      box-shadow: 0 0 12px $color.accent;
+    }
+  }
+
+  @variant rpm-45 {
+    --sf-rpm-duration: 1.33s;
+  }
+}
+
+// Donut-scoped Vinyl Crate card: hovering glides the grooved LP disc smoothly out of the sleeve!
+@template vinyl-card extends kissa-panel {
+  @block layout {
+    @apply relative col gap:3.5 p:4 radius:2xl;
+  }
+
+  @block motion {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms ease, box-shadow 280ms ease;
+  }
+
+  @slot stage {
+    @apply relative row center overflow:hidden radius:xl p:3;
+    min-height: 158px;
+    background: $color.surface-2;
+    border: 1px solid $color.border;
+  }
+
+  @slot sleeve {
+    @apply relative col between p:3.5 radius:lg shrink:0;
+    width: 132px;
+    height: 132px;
+    z-index: 2;
+    box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 248, 236, 0.22);
+  }
+
+  @slot disc {
+    @apply absolute circle middle;
+    width: 122px;
+    height: 122px;
+    left: 2.2rem;
+    z-index: 1;
+    background:
+      radial-gradient(circle at center, #f08b57 0%, #f08b57 18%, #151210 19%, #231d19 52%, #120f0d 54%, #1f1a16 82%, #0e0c0a 100%);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+    transform: translateX(0px) rotate(0deg);
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @state hover {
+    transform: translateY(-3px);
+    border-color: $color.accent | alpha(58%);
+    box-shadow: $shadow.md;
+
+    @slot disc {
+      transform: translateX(48px) rotate(28deg);
+    }
+  }
+
+  @state pressed {
+    border-color: $color.primary | alpha(75%);
+    @include tube-halo($color.primary, 24px);
+
+    @slot disc {
+      transform: translateX(48px) rotate(42deg);
+    }
+  }
+}
+
+@template track-row extends ui-focus {
+  @apply row between center gap:3 w:full px:3 py:2 radius:lg text:sm pointer transition;
+  background: transparent;
+  color: $color.fg;
+  border: 1px solid transparent;
+  text-align: left;
+
+  @state hover {
+    background: $color.surface-2;
+    border-color: $color.border;
+  }
+
+  @state pressed {
+    background: $color.primary | alpha(13%);
+    border-color: $color.primary | alpha(38%);
+    color: $color.primary;
+  }
+}
+
+@template pairing-card extends kissa-panel {
+  @block layout {
+    @apply col gap:2 p:4 radius:xl pointer;
+    text-align: left;
+  }
+
+  @state hover {
+    border-color: $color.accent | alpha(52%);
+    transform: translateY(-2px);
+  }
+
+  @state pressed {
+    background: $color.accent | alpha(12%);
+    border-color: $color.accent | alpha(62%);
+    @include tube-halo($color.accent, 20px);
+  }
+}
+
+@template source-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden radius:xl;
+  background: #120e0b;
+  color: #e9dfd1;
+  border: 1px solid #35281f;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #1b1510;
+    color: #c2b09b;
+    border-bottom: 1px solid #35281f;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  input[type="range"] {
+    accent-color: var(--sf-color-primary);
+    cursor: pointer;
+  }
+
+  .hl-comment {
+    color: #8f7e6c;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #f08b57;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #e5b25d;
+  }
+  .hl-pipe {
+    color: #7bc4a8;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #a7d7b8;
+  }
+  .hl-sf {
+    color: #f5c27a;
+    font-weight: 700;
+  }
+}
+
+@keyframes kissa-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html[data-xray="on"] [data-sf] {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 62%, transparent);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:hover {
+  outline: 2px solid var(--sf-color-primary);
+}

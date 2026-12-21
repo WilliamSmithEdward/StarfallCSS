@@ -15,6 +15,12 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'demo/index.html'),
+        kissa: path.resolve(__dirname, 'demo/apps/kissa/index.html'),
+      },
+    },
   },
   plugins: [
     starfallVite({
