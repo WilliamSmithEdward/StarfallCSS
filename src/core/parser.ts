@@ -298,6 +298,20 @@ function parseLayeredCssDirective(
   return null;
 }
 
+const NAMED_ASSIGNMENT_PREFIX_RE = /^\$?([a-zA-Z_][a-zA-Z0-9_-]*)\s*[:=]/;
+
+/**
+ * Parses a named `key: value` or `key = value` parameter/argument entry in linear time
+ * (supporting optional leading `$` and multi-line values without regex backtracking).
+ */
+export function parseNamedAssignment(entry: string): { name: string; value: string } | null {
+  const match = NAMED_ASSIGNMENT_PREFIX_RE.exec(entry);
+  if (!match) return null;
+  const value = entry.slice(match[0].length).trim();
+  if (!value) return null;
+  return { name: match[1], value };
+}
+
 function parseParamList(rawParams: string | undefined): TemplateParam[] {
   if (!rawParams || !rawParams.trim()) return [];
   const entries = splitTopLevel(rawParams.trim(), ',');
@@ -306,12 +320,12 @@ function parseParamList(rawParams: string | undefined): TemplateParam[] {
   for (const entry of entries) {
     if (!entry) continue;
     // Support both `pad: 6` and `pad = 6` (including multi-line default expressions)
-    const sepMatch = entry.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*[:=]\s*([\s\S]+)$/);
-    const name = (sepMatch ? sepMatch[1] : entry).replace(/^\$/, '').trim();
+    const named = parseNamedAssignment(entry);
+    const name = (named ? named.name : entry.replace(/^\$/, '')).trim();
     if (!name || isUnsafeKey(name)) continue;
     params.push({
       name,
-      defaultValue: sepMatch ? sepMatch[2].trim() : '',
+      defaultValue: named ? named.value : '',
     });
   }
   return params;
@@ -642,8 +656,8 @@ function parseTemplateHeader(
 
   let parentsRaw = '';
   if (parsed.remainder) {
-    const extMatch = parsed.remainder.match(/^extends\s+([a-zA-Z0-9_,\s-]+)$/);
-    if (!extMatch) {
+    const extArg = extractDirectiveArg(parsed.remainder, 'extends');
+    if (!extArg || !/^[a-zA-Z0-9_,\s-]+$/.test(extArg)) {
       diagnostics.push({
         level: 'error',
         code: 'SF_INVALID_TEMPLATE_HEADER',
@@ -653,7 +667,7 @@ function parseTemplateHeader(
       });
       return null;
     }
-    parentsRaw = extMatch[1];
+    parentsRaw = extArg;
   }
 
   const parents = parentsRaw

@@ -9,7 +9,13 @@ import {
   type ParamScope,
   type ValueDiagnostic,
 } from './filters.js';
-import { getAstLocation, parseStarfall, splitBlockItems, type AstLocation } from './parser.js';
+import {
+  getAstLocation,
+  parseNamedAssignment,
+  parseStarfall,
+  splitBlockItems,
+  type AstLocation,
+} from './parser.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
@@ -977,19 +983,13 @@ function bindMacroParams(
   }
 
   rawArgs.forEach((rawArg, idx) => {
-    const namedMatch = rawArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*(?::|=)\s*(.+)$/);
-    if (namedMatch) {
-      const key = namedMatch[1].replace(/^\$/, '').trim();
-      if (isUnsafeKey(key)) return;
+    const trimmedArg = rawArg.trim();
+    const named = parseNamedAssignment(trimmedArg);
+    if (named) {
+      if (isUnsafeKey(named.name)) return;
       boundMap.set(
-        key,
-        evaluateValueExpression(
-          namedMatch[2].trim(),
-          callerScope,
-          onDiag,
-          new Set(),
-          knownTokens
-        )
+        named.name,
+        evaluateValueExpression(named.value, callerScope, onDiag, new Set(), knownTokens)
       );
     } else if (macro.params[idx]) {
       const paramName = macro.params[idx].name;
@@ -998,7 +998,7 @@ function bindMacroParams(
       }
       boundMap.set(
         paramName,
-        evaluateValueExpression(rawArg.trim(), callerScope, onDiag, new Set(), knownTokens)
+        evaluateValueExpression(trimmedArg, callerScope, onDiag, new Set(), knownTokens)
       );
     }
   });
