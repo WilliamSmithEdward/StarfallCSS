@@ -4,6 +4,7 @@ import path from 'node:path';
 import { compileStarfall } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import { extractCheckableSpans } from '../core/extractor.js';
+import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
   analyzeStarfallAttribute,
@@ -16,6 +17,12 @@ import {
   validateStarfallAttribute,
   type StarfallAttributeConflict,
 } from '../core/typegen.js';
+import {
+  deriveAccessibleBrandTokens,
+  ensureWcagContrast,
+  parseHexRgb,
+  wcagContrastRatio,
+} from '../helper/sf.js';
 import {
   formatDiagnostic,
   IGNORED_DIRS,
@@ -56,6 +63,7 @@ function printHelp(): void {
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
+      '  starfall contrast <fg> <bg> [--json] | --brand <hex> [--json] Check WCAG 2.1 contrast or derive brand tokens',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
@@ -66,7 +74,7 @@ function printHelp(): void {
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
       '      --strict             Fail `starfall check` when same-scope CSS property conflicts exist',
-      '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate)',
+      '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate / contrast)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
       '      --template <name>    Refactor a Tailwind class string into a Twig-style `@template` (`starfall migrate`)',
@@ -628,6 +636,69 @@ function runBuildCommand(flags: ParsedCliFlags): number {
   return 0;
 }
 
+function runContrastCommand(flagArgs: string[]): number {
+  const jsonOutput = flagArgs.includes('--json');
+  const brandIdx = flagArgs.indexOf('--brand');
+  if (brandIdx !== -1) {
+    const seed = flagArgs[brandIdx + 1] ?? '';
+    if (!seed || !parseHexRgb(seed)) {
+      console.error('Usage: starfall contrast --brand <#hex> [--json]');
+      return 1;
+    }
+    const light = deriveAccessibleBrandTokens(
+      seed,
+      DEFAULT_THEME_LIGHT['color.surface-2'],
+      'light',
+      true
+    );
+    const dark = deriveAccessibleBrandTokens(
+      seed,
+      DEFAULT_THEME_DARK['color.surface-2'],
+      'dark',
+      true
+    );
+    if (jsonOutput) {
+      console.log(JSON.stringify({ seed, light, dark }, null, 2));
+    } else {
+      console.log(`Brand seed: ${seed}`);
+      console.log(`  light -> primary: ${light.primary}, brand: ${light.brand}, on-brand: ${light.onBrand}`);
+      console.log(`  dark  -> primary: ${dark.primary}, brand: ${dark.brand}, on-brand: ${dark.onBrand}`);
+    }
+    return 0;
+  }
+
+  const positional = flagArgs.filter((a) => !a.startsWith('-'));
+  const [fg = '', bg = ''] = positional;
+  const fgRgb = parseHexRgb(fg);
+  const bgRgb = parseHexRgb(bg);
+  if (!fgRgb || !bgRgb) {
+    console.error('Usage: starfall contrast <#fgHex> <#bgHex> [--json] | --brand <#hex> [--json]');
+    return 1;
+  }
+
+  const ratio = Math.round(wcagContrastRatio(fgRgb, bgRgb) * 100) / 100;
+  const aaNormal = ratio >= 4.5;
+  const aaLarge = ratio >= 3.0;
+  const aaaNormal = ratio >= 7.0;
+  const isDarkBg = bgRgb[0] * 0.2126 + bgRgb[1] * 0.7152 + bgRgb[2] * 0.0722 < 128;
+  const suggestedFg = aaNormal ? undefined : ensureWcagContrast(fgRgb, bgRgb, 4.7, isDarkBg);
+
+  if (jsonOutput) {
+    console.log(
+      JSON.stringify(
+        { fg, bg, ratio, aaNormal, aaLarge, aaaNormal, ...(suggestedFg ? { suggestedFg } : {}) },
+        null,
+        2
+      )
+    );
+  } else {
+    console.log(
+      `${fg} on ${bg}: ${ratio}:1 (AA normal: ${aaNormal ? 'PASS' : 'FAIL'}, AA large: ${aaLarge ? 'PASS' : 'FAIL'}, AAA: ${aaaNormal ? 'PASS' : 'FAIL'})${suggestedFg ? ` -> suggested fg: ${suggestedFg}` : ''}`
+    );
+  }
+  return aaNormal ? 0 : 1;
+}
+
 export function runCli(
   argv: string[] = process.argv.slice(2),
   rootDir: string = process.cwd()
@@ -649,13 +720,15 @@ export function runCli(
       return runSchemaCommand(flagArgs, rootDir);
     case 'migrate':
       return runMigrateCommand(flagArgs, rootDir);
+    case 'contrast':
+      return runContrastCommand(flagArgs);
     case 'check':
       return runCheckCommand(parseFlags(flagArgs, rootDir));
     case 'build':
       return runBuildCommand(parseFlags(flagArgs, rootDir));
     default:
       console.error(
-        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", or "migrate".`
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", "migrate", or "contrast".`
       );
       printHelp();
       return 1;

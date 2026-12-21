@@ -1616,6 +1616,34 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(strictJson.ok).toBe(false);
         expect(strictJson.diagnostics).toHaveLength(0);
         expect(strictJson.conflicts).toHaveLength(1);
+
+        // `starfall contrast` WCAG checker & brand seed token derivation
+        expect(runCli(['contrast', '#6366f1', '#0d1426', '--json'], tmpDir)).toBe(1);
+        const failContrastJson = JSON.parse(logOutput.pop()!) as {
+          ratio: number;
+          aaNormal: boolean;
+          suggestedFg?: string;
+        };
+        expect(failContrastJson.aaNormal).toBe(false);
+        expect(failContrastJson.suggestedFg).toMatch(/^#[0-9a-f]{6}$/i);
+
+        expect(runCli(['contrast', '#eef2ff', '#0d1426', '--json'], tmpDir)).toBe(0);
+        const passContrastJson = JSON.parse(logOutput.pop()!) as {
+          ratio: number;
+          aaNormal: boolean;
+        };
+        expect(passContrastJson.aaNormal).toBe(true);
+        expect(passContrastJson.ratio).toBeGreaterThan(10);
+
+        expect(runCli(['contrast', '--brand', '#10b981', '--json'], tmpDir)).toBe(0);
+        const brandJson = JSON.parse(logOutput.pop()!) as {
+          seed: string;
+          light: { primary: string; brand: string; onBrand: string };
+          dark: { primary: string; brand: string; onBrand: string };
+        };
+        expect(brandJson.seed).toBe('#10b981');
+        expect(brandJson.light.onBrand).toBe('#f8fafc');
+        expect(brandJson.dark.primary).toMatch(/^#[0-9a-f]{6}$/i);
       } finally {
         logSpy.mockRestore();
       }

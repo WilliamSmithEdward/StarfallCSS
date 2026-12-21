@@ -1055,20 +1055,7 @@ function emitStatementsForSelector(
             }
             decls.push(`${p}: ${v};`);
           }
-          if (util.extraHoverDeclarations) {
-            const hoverLines = util.extraHoverDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, ':hover')} {\n${hoverLines.join('\n')}\n${indent}}`);
-          }
-          if (util.extraActiveDeclarations) {
-            const activeLines = util.extraActiveDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, ':active')} {\n${activeLines.join('\n')}\n${indent}}`);
-          }
-          if (util.extraSelectorRules) {
-            for (const sub of util.extraSelectorRules) {
-              const subLines = sub.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-              subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, sub.suffix)} {\n${subLines.join('\n')}\n${indent}}`);
-            }
-          }
+          subRules.push(...formatExtraUtilityRules(effectiveSel, util, indent));
         } else {
           const formatted = formatSingleResolvedUtility(attribute, effectiveSel, tok, util, indent);
           if (formatted) subRules.push(formatted);
@@ -1223,6 +1210,29 @@ function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): s
   return expanded.join(', ');
 }
 
+function formatExtraUtilityRules(
+  baseSel: string,
+  util: Pick<
+    ReturnType<typeof resolveUtilityToken> & object,
+    'extraHoverDeclarations' | 'extraActiveDeclarations' | 'extraSelectorRules'
+  >,
+  indent: string
+): string[] {
+  const blocks: string[] = [];
+  const pushRule = (suffix: string, declarations: Array<[string, string]>) => {
+    const lines = declarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
+    blocks.push(`${indent}${appendSelectorSuffix(baseSel, suffix)} {\n${lines}\n${indent}}`);
+  };
+  if (util.extraHoverDeclarations) pushRule(':hover', util.extraHoverDeclarations);
+  if (util.extraActiveDeclarations) pushRule(':active', util.extraActiveDeclarations);
+  if (util.extraSelectorRules) {
+    for (const sub of util.extraSelectorRules) {
+      pushRule(sub.suffix, sub.declarations);
+    }
+  }
+  return blocks;
+}
+
 function formatSingleResolvedUtility(
   attribute: string,
   baseSel: string,
@@ -1278,22 +1288,7 @@ function formatSingleResolvedUtility(
     blocks.push(`${indent}${fullSel} {\n${lines}\n${indent}}`);
   }
 
-  if (util.extraHoverDeclarations) {
-    const lines = util.extraHoverDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
-    blocks.push(`${indent}${appendSelectorSuffix(fullSel, ':hover')} {\n${lines}\n${indent}}`);
-  }
-
-  if (util.extraActiveDeclarations) {
-    const lines = util.extraActiveDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
-    blocks.push(`${indent}${appendSelectorSuffix(fullSel, ':active')} {\n${lines}\n${indent}}`);
-  }
-
-  if (util.extraSelectorRules) {
-    for (const sub of util.extraSelectorRules) {
-      const lines = sub.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`).join('\n');
-      blocks.push(`${indent}${appendSelectorSuffix(fullSel, sub.suffix)} {\n${lines}\n${indent}}`);
-    }
-  }
+  blocks.push(...formatExtraUtilityRules(fullSel, util, indent));
 
   const combined = blocks.join('\n');
   return wrapperQuery ? `${outerIndent}${wrapperQuery} {\n${combined}\n${outerIndent}}` : combined;
