@@ -1,0 +1,305 @@
+// VERDANT — Botanical Conservatory & Living Greenhouse Atelier
+// Architecture: Persistent Left Conservatory Sidebar Rail + Roman-Arch Glasshouse Frames.
+@import "starfall:ui";
+
+@theme {
+  $font.botanical: "Fraunces", Georgia, serif;
+  $color.primary: #1b633c;
+  $color.brand: #1b633c;
+  $color.on-brand: #f7fcf8;
+  $color.accent: #9e4b22;
+  $color.secondary: #2a5d66;
+  $color.success: #1b633c;
+  $color.warning: #8a4b08;
+  $color.danger: #a82424;
+  $color.bg: #edf4ee;
+  $color.surface: #f9fcf9;
+  $color.surface-2: #e1ece2;
+  $color.surface-3: #d1e2d3;
+  $color.fg: #12291e;
+  $color.muted: #3c5849;
+  $color.subtle: #496656;
+  $color.border: #c9dccb;
+  $color.border-strong: #a6c2aa;
+}
+
+@theme dark {
+  $font.botanical: "Fraunces", Georgia, serif;
+  $color.primary: #5ee292;
+  $color.brand: #1b633c;
+  $color.on-brand: #f7fcf8;
+  $color.accent: #f29c6b;
+  $color.secondary: #6fd3e3;
+  $color.success: #5ee292;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #09140f;
+  $color.surface: #102018;
+  $color.surface-2: #172c21;
+  $color.surface-3: #203a2d;
+  $color.fg: #e5f3e9;
+  $color.muted: #9fc0ab;
+  $color.subtle: #86a993;
+  $color.border: #213c2e;
+  $color.border-strong: #325744;
+}
+
+@template vd-serif {
+  font-family: $font.botanical;
+  font-variation-settings: "SOFT" 65, "opsz" 32;
+}
+
+// Persistent two-column conservatory shell (left botanical wing rail + airy sunlit main atrium)
+@template conservatory-shell {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 100dvh;
+
+  @media (min-width: 960px) {
+    grid-template-columns: 18.5rem minmax(0, 1fr);
+  }
+}
+
+@template conservatory-rail {
+  @apply col between gap:6 p:5;
+  background: $color.surface;
+  border-bottom: 1px solid $color.border;
+
+  @media (min-width: 960px) {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    border-bottom: none;
+    border-right: 1px solid $color.border;
+  }
+}
+
+@template vd-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 9999px;
+  }
+
+  @block surface {
+    @parent;
+    border-radius: 9999px;
+    border-color: $color.border-strong;
+  }
+
+  @state hover {
+    background: $color.surface-3;
+  }
+
+  @variant primary {
+    @parent;
+    &:hover {
+      background: $color.brand | lighten(6%);
+    }
+  }
+
+  @variant clay {
+    background: $color.accent | alpha(14%);
+    color: $color.accent;
+    border-color: $color.accent | alpha(45%);
+
+    &:hover {
+      background: $color.accent | alpha(22%);
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background: $color.primary | alpha(9%);
+      color: $color.fg;
+    }
+  }
+}
+
+// Biome zone selector item inside the left rail
+@template biome-nav-item extends ui-focus {
+  @apply row between center gap:2 w:full px:3.5 py:2.5 radius:xl text:sm font:semibold pointer transition;
+  background: transparent;
+  color: $color.muted;
+  border: 1px solid transparent;
+  text-align: left;
+
+  @state hover {
+    background: $color.surface-2;
+    color: $color.fg;
+  }
+
+  @state pressed {
+    background: $color.primary | alpha(13%);
+    color: $color.primary;
+    border-color: $color.primary | alpha(38%);
+  }
+}
+
+// Living Glasshouse Skylight Hero driven by reactive $sunlight & @variant misting!
+@template glasshouse-atrium {
+  @vars {
+    $sunlight: 0.72;
+    $biome-tint: #1b633c;
+  }
+
+  @apply relative overflow:hidden p:6 @md:p:8;
+  border-radius: 2rem;
+  background:
+    radial-gradient(480px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
+    linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
+  border: 1px solid $color.border-strong;
+  box-shadow: 0 20px 44px -26px ($color.fg | alpha(18%));
+
+  @slot skylight {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: $sunlight;
+    background:
+      repeating-linear-gradient(
+        108deg,
+        rgba(255, 250, 224, 0.22) 0px,
+        rgba(255, 250, 224, 0.22) 28px,
+        transparent 28px,
+        transparent 74px
+      );
+    transition: opacity 240ms ease;
+  }
+
+  @slot mist-veil {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background:
+      radial-gradient(circle at 25% 75%, rgba(255, 255, 255, 0.42), transparent 55%),
+      radial-gradient(circle at 72% 40%, rgba(190, 238, 214, 0.34), transparent 58%);
+    transition: opacity 500ms ease;
+  }
+
+  @variant misting {
+    border-color: $color.primary | alpha(65%);
+
+    @slot mist-veil {
+      opacity: 1;
+      animation: vd-mist-drift 4.2s ease-in-out infinite alternate;
+
+      @motion-reduce {
+        animation: none;
+      }
+    }
+  }
+}
+
+// Roman-Arch Botanical Specimen Card (signature organic silhouette!)
+@template specimen-arch {
+  @apply relative col between gap:4 p:5 transition;
+  background: $color.surface;
+  border: 1px solid $color.border;
+  border-radius: 999px 999px 1.5rem 1.5rem;
+  box-shadow: 0 10px 26px -18px ($color.fg | alpha(22%));
+
+  @slot dome-art {
+    @apply middle w:full overflow:hidden;
+    aspect-ratio: 1 / 0.88;
+    border-radius: 999px 999px 1rem 1rem;
+    background: $color.surface-2;
+    border: 1px solid $color.border;
+  }
+
+  @state hover {
+    transform: translateY(-4px);
+    border-color: $color.primary | alpha(55%);
+    box-shadow: 0 20px 36px -20px ($color.primary | alpha(28%));
+  }
+}
+
+// Zero-JS :has(:checked) Botanical Care Checklist item!
+@template care-task {
+  @apply row between center gap:3 px:4 py:3 radius:2xl pointer transition;
+  background: $color.surface;
+  border: 1px solid $color.border;
+
+  @state has-checked {
+    background: $color.primary | alpha(10%);
+    border-color: $color.primary | alpha(45%);
+    opacity: 0.78;
+  }
+}
+
+@template vd-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden radius:2xl;
+  background: #0a1611;
+  color: #e2f2e8;
+  border: 1px solid #244032;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #102119;
+    color: #9ec0ab;
+    border-bottom: 1px solid #244032;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  input[type="range"] {
+    accent-color: var(--sf-color-primary);
+    cursor: pointer;
+  }
+
+  .hl-comment {
+    color: #7ea18b;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #5ee292;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #f29c6b;
+  }
+  .hl-pipe {
+    color: #6fd3e3;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #bef264;
+  }
+  .hl-sf {
+    color: #86efac;
+    font-weight: 700;
+  }
+}
+
+@keyframes vd-mist-drift {
+  from {
+    transform: translate3d(-10px, 4px, 0) scale(1);
+  }
+  to {
+    transform: translate3d(12px, -6px, 0) scale(1.04);
+  }
+}
+
+html[data-xray="on"] [data-sf] {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 68%, transparent);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:hover {
+  outline: 2px solid var(--sf-color-primary);
+}

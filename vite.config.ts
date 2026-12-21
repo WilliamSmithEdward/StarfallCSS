@@ -19,6 +19,10 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'demo/index.html'),
         kissa: path.resolve(__dirname, 'demo/apps/kissa/index.html'),
+        verdant: path.resolve(__dirname, 'demo/apps/verdant/index.html'),
+        monolith: path.resolve(__dirname, 'demo/apps/monolith/index.html'),
+        solarium: path.resolve(__dirname, 'demo/apps/solarium/index.html'),
+        orbital: path.resolve(__dirname, 'demo/apps/orbital/index.html'),
       },
     },
   },

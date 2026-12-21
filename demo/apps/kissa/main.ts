@@ -1,5 +1,6 @@
 import { sf } from '../../../src/helper/sf.js';
-import { escapeHtml, highlightStarfallCode } from '../../app/highlight.js';
+import { escapeHtml } from '../../app/highlight.js';
+import { mountSubAppChrome } from '../shared.js';
 import './kissa.sf.css';
 import kissaSfRaw from './kissa.sf.css?raw';
 
@@ -12,6 +13,7 @@ interface TrackItem {
 interface VinylRecord {
   id: string;
   catalog: string;
+  obiLabel: string;
   title: string;
   artist: string;
   year: number;
@@ -36,13 +38,14 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'shimokitazawa',
     catalog: 'KS-014',
+    obiLabel: '下北沢 · 1978',
     title: 'Midnight in Shimokitazawa',
     artist: 'Haruto Sato Quartet',
     year: 1978,
     genre: 'Late Night Jazz',
     spec: '1978 · 180g Japan Press',
-    sleeveColor: '#c4532b',
-    sleeveGradient: 'linear-gradient(145deg, #c4532b 0%, #6d2814 58%, #26120c 100%)',
+    sleeveColor: '#9b3416',
+    sleeveGradient: 'linear-gradient(145deg, #b84220 0%, #6d2814 58%, #26120c 100%)',
     notes:
       'Recorded live to two-track quarter-inch tape after midnight; brushed cymbals, upright bass resonance, and warm Fender Rhodes chords built for rainy Tokyo avenues.',
     pairingHint: 'Pairs with Smoked Cedar Old Fashioned',
@@ -55,12 +58,13 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'kyoto-rain',
     catalog: 'KS-021',
+    obiLabel: '京都雨 · 1984',
     title: 'Kyoto Rain Sessions',
     artist: 'Aoi Takahashi',
     year: 1984,
     genre: 'Ambient Tape',
     spec: '1984 · First Obi Pressing',
-    sleeveColor: '#3d705e',
+    sleeveColor: '#2b5a4b',
     sleeveGradient: 'linear-gradient(145deg, #3d705e 0%, #1d3c32 58%, #0f1f1a 100%)',
     notes:
       'Felt-muted upright piano, cedar temple chimes, and gentle cassette saturation captured on a portable Nagra reel deck beside the Kamo River.',
@@ -74,13 +78,14 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'pacific-drift',
     catalog: 'KS-009',
+    obiLabel: '鎌倉波 · 1979',
     title: "Pacific Drift '79",
     artist: 'Kenji & The Coastline',
     year: 1979,
     genre: 'City Pop',
     spec: '1979 · Half-Speed Master',
-    sleeveColor: '#c78a2e',
-    sleeveGradient: 'linear-gradient(145deg, #d99b38 0%, #8c4d19 55%, #341b0b 100%)',
+    sleeveColor: '#9c6419',
+    sleeveGradient: 'linear-gradient(145deg, #c78529 0%, #7d4515 55%, #341b0b 100%)',
     notes:
       'Sun-drenched electric piano, crisp slap-bass grooves, and brass stabs recorded overlooking Kamakura bay during late-summer twilight.',
     pairingHint: 'Pairs with Yuzu Espresso Tonic',
@@ -93,13 +98,14 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'amber-valve',
     catalog: 'KS-032',
+    obiLabel: '真空管 · 1982',
     title: 'Amber Valve Study',
     artist: 'Mina Mori Trio',
     year: 1982,
     genre: 'Late Night Jazz',
     spec: '1982 · Direct-to-Disc LP',
-    sleeveColor: '#a84732',
-    sleeveGradient: 'linear-gradient(145deg, #b84a39 0%, #5e221b 58%, #210e0c 100%)',
+    sleeveColor: '#8f3328',
+    sleeveGradient: 'linear-gradient(145deg, #ad3e30 0%, #5e221b 58%, #210e0c 100%)',
     notes:
       'Intimate tenor saxophone ballads cut straight to lacquer through vintage 300B triode vacuum tubes with zero overdubs.',
     pairingHint: 'Pairs with Hojicha Cold Brew',
@@ -112,13 +118,14 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'solstice-bossa',
     catalog: 'KS-018',
+    obiLabel: '夏至音 · 1975',
     title: 'Solstice Bossa',
     artist: 'Sora & Rafael',
     year: 1975,
     genre: 'Acoustic',
     spec: '1975 · Gatefold Reissue',
-    sleeveColor: '#9c6b32',
-    sleeveGradient: 'linear-gradient(145deg, #b8823f 0%, #6b4319 58%, #29190a 100%)',
+    sleeveColor: '#8c5d26',
+    sleeveGradient: 'linear-gradient(145deg, #ad7736 0%, #6b4319 58%, #29190a 100%)',
     notes:
       'Nylon-string guitar harmonics, whispered flute lines, and airy woodblock percussion recorded in a sunlit wooden studio.',
     pairingHint: 'Pairs with Yuzu Espresso Tonic',
@@ -131,13 +138,14 @@ const VINYL_CRATE: VinylRecord[] = [
   {
     id: 'cedar-tape',
     catalog: 'KS-044',
+    obiLabel: '杉磁気 · 1988',
     title: 'Cedar & Tape Loops',
     artist: 'Renji Kobayashi',
     year: 1988,
     genre: 'Ambient Tape',
     spec: '1988 · Limited 45 RPM Cut',
-    sleeveColor: '#56647a',
-    sleeveGradient: 'linear-gradient(145deg, #63738c 0%, #2d3748 58%, #141922 100%)',
+    sleeveColor: '#485970',
+    sleeveGradient: 'linear-gradient(145deg, #5c6e87 0%, #2d3748 58%, #141922 100%)',
     notes:
       'Warm analog synthesizer pads layered over rain-soaked field recordings and hypnotic quarter-inch delay trails.',
     pairingHint: 'Pairs with Hojicha Cold Brew',
@@ -196,7 +204,6 @@ function formatDuration(sec: number): string {
 }
 
 function bootstrapKissa(): void {
-  const htmlEl = document.documentElement;
   const deckEl = document.getElementById('kissa-deck')!;
   const statusPillEl = document.getElementById('kissa-status-pill')!;
   const deckCatEl = document.getElementById('deck-cat-no')!;
@@ -227,15 +234,24 @@ function bootstrapKissa(): void {
   const queueListEl = document.getElementById('queue-list')!;
   const queueCountEl = document.getElementById('queue-count')!;
 
-  const themeBtn = document.getElementById('kissa-theme-btn') as HTMLButtonElement;
-  const xrayBtn = document.getElementById('kissa-xray-btn') as HTMLButtonElement;
-  const viewSourceBtn = document.getElementById('kissa-view-source') as HTMLButtonElement;
-  const calloutSourceBtn = document.getElementById('callout-view-source') as HTMLButtonElement;
-  const sourceDialog = document.getElementById('kissa-source-dialog') as HTMLDialogElement;
-  const sourceStatsEl = document.getElementById('kissa-source-stats')!;
-  const sourceCodeEl = document.getElementById('kissa-source-code')!;
-  const copySourceBtn = document.getElementById('kissa-copy-source') as HTMLButtonElement;
-  const closeSourceBtn = document.getElementById('kissa-close-source') as HTMLButtonElement;
+  mountSubAppChrome({
+    rawCss: kissaSfRaw,
+    themeBtn: document.getElementById('kissa-theme-btn') as HTMLButtonElement,
+    lightLabel: 'Washi Day',
+    darkLabel: 'Night Room',
+    xrayBtn: document.getElementById('kissa-xray-btn') as HTMLButtonElement,
+    xrayIdleAttr: 'kissa-btn xs ghost',
+    xrayActiveAttr: 'kissa-btn xs accent',
+    sourceDialog: document.getElementById('kissa-source-dialog') as HTMLDialogElement,
+    sourceOpenButtons: [
+      document.getElementById('kissa-view-source') as HTMLButtonElement | null,
+      document.getElementById('callout-view-source') as HTMLButtonElement | null,
+    ],
+    sourceCloseBtn: document.getElementById('kissa-close-source') as HTMLButtonElement,
+    sourceCopyBtn: document.getElementById('kissa-copy-source') as HTMLButtonElement,
+    sourceStatsEl: document.getElementById('kissa-source-stats')!,
+    sourceCodeEl: document.getElementById('kissa-source-code')!,
+  });
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -248,10 +264,9 @@ function bootstrapKissa(): void {
   const selectedPairings = new Set<string>(['cedar-of']);
   const queueIds: string[] = ['kyoto-rain', 'pacific-drift'];
 
-  // Spring-physics analog VU needles powered directly by sf.spring() -> reactive @vars!
   const vuSpring = sf.spring(
     deckEl,
-    { '$vu-l': -26, '$vu-r': -22 },
+    { '$vu-l': -24, '$vu-r': -20 },
     { stiffness: 150, damping: 14, units: { '$vu-l': 'deg', '$vu-r': 'deg' } }
   );
 
@@ -318,7 +333,7 @@ function bootstrapKissa(): void {
         <button
           type="button"
           data-genre="${escapeHtml(g)}"
-          data-sf="kissa-pill"
+          data-sf="kissa-tab"
           aria-pressed="${g === activeGenre}"
         >
           ${escapeHtml(g)}
@@ -345,6 +360,7 @@ function bootstrapKissa(): void {
           >
             <div data-sf="@stage">
               <div data-sf="@sleeve" style="background:${rec.sleeveGradient}">
+                <div data-sf="@obi-strip" aria-hidden="true">${escapeHtml(rec.obiLabel)}</div>
                 <div data-sf="row between center">
                   <span data-sf="text:xs mono text:#fdf8f0">${rec.catalog}</span>
                   <span data-sf="text:xs mono text:#fdf8f0">${rec.year}</span>
@@ -366,7 +382,7 @@ function bootstrapKissa(): void {
               <p data-sf="m:0 text:xs text:muted">${escapeHtml(rec.artist)} &middot; ${rec.year}</p>
             </div>
 
-            <div data-sf="row between center gap:2 pt:1">
+            <div data-sf="row between center gap:2 pt:2 border-t">
               <button
                 type="button"
                 data-spin-id="${rec.id}"
@@ -431,7 +447,7 @@ function bootstrapKissa(): void {
         const rec = VINYL_CRATE.find((r) => r.id === id);
         if (!rec) return '';
         return `
-          <div data-sf="row between center gap:2 px:3 py:2 radius:lg bg:surface-2 border">
+          <div data-sf="row between center gap:2 px:3 py:2 bg:surface-2 border">
             <div data-sf="row center gap:2.5 min-w:0">
               <span data-sf="text:xs mono text:subtle shrink:0">0${pos + 1}</span>
               <div data-sf="col min-w:0">
@@ -458,7 +474,6 @@ function bootstrapKissa(): void {
     renderCrate();
   };
 
-  // Transport events
   playBtn.addEventListener('click', () => {
     isPlaying = !isPlaying;
     if (!isPlaying) {
@@ -506,8 +521,7 @@ function bootstrapKissa(): void {
   });
 
   nowQueueBtn.addEventListener('click', () => {
-    const current = VINYL_CRATE[activeIndex];
-    queueIds.push(current.id);
+    queueIds.push(VINYL_CRATE[activeIndex].id);
     renderQueue();
   });
 
@@ -565,57 +579,6 @@ function bootstrapKissa(): void {
     }
   });
 
-  // Theme & X-Ray toggles
-  themeBtn.addEventListener('click', () => {
-    const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    htmlEl.setAttribute('data-theme', next);
-    themeBtn.textContent = next === 'dark' ? 'Night Room' : 'Washi Day';
-    themeBtn.setAttribute(
-      'aria-label',
-      next === 'dark' ? 'Switch to Washi Day light mode' : 'Switch to Night Room dark mode'
-    );
-  });
-
-  xrayBtn.addEventListener('click', () => {
-    const next = htmlEl.getAttribute('data-xray') === 'on' ? 'off' : 'on';
-    htmlEl.setAttribute('data-xray', next);
-    xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
-    xrayBtn.setAttribute('data-sf', next === 'on' ? 'kissa-btn xs accent' : 'kissa-btn xs ghost');
-    xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray';
-  });
-
-  // Native <dialog> kissa.sf.css Source Inspector
-  const lineCount = kissaSfRaw.trim().split('\n').length;
-  const tplCount = (kissaSfRaw.match(/^@template\s+/gm) ?? []).length;
-  const slotCount = (kissaSfRaw.match(/^\s*@slot\s+/gm) ?? []).length;
-  sourceStatsEl.textContent = `${lineCount} lines · ${tplCount} @templates · ${slotCount} donut @slots · 0 utility class soup`;
-  sourceCodeEl.innerHTML = highlightStarfallCode(kissaSfRaw);
-
-  const openSourceDialog = () => {
-    if (!sourceDialog.open) sourceDialog.showModal();
-  };
-  viewSourceBtn.addEventListener('click', openSourceDialog);
-  calloutSourceBtn.addEventListener('click', openSourceDialog);
-  closeSourceBtn.addEventListener('click', () => sourceDialog.close());
-  sourceDialog.addEventListener('click', (e) => {
-    if (e.target === sourceDialog) sourceDialog.close();
-  });
-
-  let copyTimer = 0;
-  copySourceBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(kissaSfRaw);
-    } catch {
-      // Clipboard API may be unavailable in restricted contexts
-    }
-    copySourceBtn.textContent = 'Copied!';
-    window.clearTimeout(copyTimer);
-    copyTimer = window.setTimeout(() => {
-      copySourceBtn.textContent = 'Copy Source';
-    }, 1800);
-  });
-
-  // Simulated playback clock & organic analog VU meter springs (paused cleanly when hidden)
   let lastVuBeat = 0;
   const tickPlayback = window.setInterval(() => {
     if (!isPlaying || document.hidden) return;
