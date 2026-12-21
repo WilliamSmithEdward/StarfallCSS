@@ -622,19 +622,20 @@ function applyFilter(
       return buildFluidClamp(baseValue, maxVal, minVp, maxVp);
     }
     case 'glow': {
-      const spread = resolvedArgs[0] ?? '28px';
+      const spread = resolvedArgs[0]?.trim() || '28px';
       const mixed = mixOklabPercent('glow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
       return `0 0 ${spread} -4px ${mixed}`;
     }
     case 'drop-shadow': {
-      const spread = resolvedArgs[0] ?? '12px';
+      const spread = resolvedArgs[0]?.trim() || '12px';
       const mixed = mixOklabPercent('drop-shadow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
       return `drop-shadow(0 0 ${spread} ${mixed})`;
     }
     case 'elevation': {
       const level = (resolvedArgs[0] ?? 'md').trim();
-      validatePercentFilterArg('elevation', resolvedArgs[1], onDiagnostic);
-      const pct = normalizePercent(resolvedArgs[1] ?? '32%');
+      const rawPct = resolvedArgs[1];
+      validatePercentFilterArg('elevation', rawPct, onDiagnostic);
+      const pct = normalizePercent(rawPct && rawPct.trim().length > 0 ? rawPct : '32%');
       switch (level) {
         case 'sm':
           return `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`;
@@ -691,8 +692,15 @@ export function evaluateValueExpression(
   let expr = raw.trim();
   if (!expr) return expr;
 
+  // Fast path: plain CSS values without any `|` pipe skip recursive parenthesized-pipe scanning and top-level pipe splitting
+  if (!expr.includes('|')) {
+    return resolveTokensInSegment(expr, params, onDiagnostic, activeParams, knownTokens);
+  }
+
   // First evaluate parenthesized pipe expressions like `0 0 24px ($color.primary | alpha(35%))`
-  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams, knownTokens);
+  if (expr.includes('(')) {
+    expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams, knownTokens);
+  }
 
   // Split top-level pipe chain if present
   const pipeSegments = splitTopLevel(expr, '|');

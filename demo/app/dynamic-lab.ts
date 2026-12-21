@@ -467,7 +467,7 @@ const tracker = sf.pointer(pass, {
         type="button"
         data-flag="${flag}"
         data-sf="tab-pill"
-        aria-selected="${on}"
+        aria-pressed="${on}"
       >
         ${on ? '✓' : '+'} ${flag}
       </button>
@@ -479,7 +479,7 @@ const tracker = sf.pointer(pass, {
     chipsEl.querySelectorAll<HTMLButtonElement>('button[data-flag]').forEach((btn) => {
       const f = btn.dataset.flag!;
       const on = builderFlags[f];
-      btn.setAttribute('aria-selected', String(on));
+      btn.setAttribute('aria-pressed', String(on));
       btn.textContent = `${on ? '✓' : '+'} ${f}`;
     });
   };
@@ -611,11 +611,11 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
   recipeControlsEl.innerHTML = [
     ...recipeTones.map(
       (t) =>
-        `<button type="button" data-rtone="${t}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rTone === t}">tone:${t}</button>`
+        `<button type="button" data-rtone="${t}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${rTone === t}">tone:${t}</button>`
     ),
-    `<button type="button" id="dl-rsize" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rSize === 'lg'}">size:${rSize}</button>`,
-    `<button type="button" id="dl-rpill" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rPill}">pill:${rPill}</button>`,
-    `<button type="button" id="dl-rgroup" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${rGroupedHover}">hover:(...)</button>`,
+    `<button type="button" id="dl-rsize" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${rSize === 'lg'}">size:${rSize}</button>`,
+    `<button type="button" id="dl-rpill" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${rPill}">pill:${rPill}</button>`,
+    `<button type="button" id="dl-rgroup" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${rGroupedHover}">hover:(...)</button>`,
   ].join('');
 
   const recipeSizeBtn = recipeControlsEl.querySelector<HTMLButtonElement>('#dl-rsize')!;
@@ -631,13 +631,13 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
     recipeCodeEl.innerHTML = highlightStarfallCode(buildRecipeSnippet());
 
     recipeControlsEl.querySelectorAll<HTMLButtonElement>('button[data-rtone]').forEach((b) => {
-      b.setAttribute('aria-selected', String(b.dataset.rtone === rTone));
+      b.setAttribute('aria-pressed', String(b.dataset.rtone === rTone));
     });
-    recipeSizeBtn.setAttribute('aria-selected', String(rSize === 'lg'));
+    recipeSizeBtn.setAttribute('aria-pressed', String(rSize === 'lg'));
     recipeSizeBtn.textContent = `size:${rSize}`;
-    recipePillBtn.setAttribute('aria-selected', String(rPill));
+    recipePillBtn.setAttribute('aria-pressed', String(rPill));
     recipePillBtn.textContent = `pill:${rPill}`;
-    recipeGroupBtn.setAttribute('aria-selected', String(rGroupedHover));
+    recipeGroupBtn.setAttribute('aria-pressed', String(rGroupedHover));
   };
 
   recipeControlsEl.addEventListener('click', (e) => {
@@ -693,11 +693,11 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
   modalControlsEl.innerHTML = [
     ...modalVariants.map(
       (v) =>
-        `<button type="button" data-mvar="${v}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mVariant === v}">${v}</button>`
+        `<button type="button" data-mvar="${v}" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${mVariant === v}">${v}</button>`
     ),
-    `<button type="button" id="dl-mglass" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mGlass}">glass</button>`,
-    `<button type="button" id="dl-mdanger" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mDanger}">danger</button>`,
-    `<button type="button" id="dl-mlock" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-selected="${mLocked}">static-lock</button>`,
+    `<button type="button" id="dl-mglass" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${mGlass}">glass</button>`,
+    `<button type="button" id="dl-mdanger" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${mDanger}">danger</button>`,
+    `<button type="button" id="dl-mlock" data-sf="tab-pill | !px:2.5 !py:1 mono" aria-pressed="${mLocked}">static-lock</button>`,
   ].join('');
 
   const modalGlassBtn = modalControlsEl.querySelector<HTMLButtonElement>('#dl-mglass')!;
@@ -737,11 +737,11 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
     syncConfirmGuard();
 
     modalControlsEl.querySelectorAll<HTMLButtonElement>('button[data-mvar]').forEach((b) => {
-      b.setAttribute('aria-selected', String(b.dataset.mvar === mVariant));
+      b.setAttribute('aria-pressed', String(b.dataset.mvar === mVariant));
     });
-    modalGlassBtn.setAttribute('aria-selected', String(mGlass));
-    modalDangerBtn.setAttribute('aria-selected', String(mDanger));
-    modalLockBtn.setAttribute('aria-selected', String(mLocked));
+    modalGlassBtn.setAttribute('aria-pressed', String(mGlass));
+    modalDangerBtn.setAttribute('aria-pressed', String(mDanger));
+    modalLockBtn.setAttribute('aria-pressed', String(mLocked));
   };
 
   modalControlsEl.addEventListener('click', (e) => {

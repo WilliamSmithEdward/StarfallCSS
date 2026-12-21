@@ -653,7 +653,7 @@ export function mountCompoundLab(
                   type="button"
                   data-gen="${g.id}"
                   data-sf="tab-pill | !text:xs"
-                  aria-selected="${gridGen === g.id}"
+                  aria-pressed="${gridGen === g.id}"
                 >
                   ${g.label}
                 </button>
@@ -666,7 +666,7 @@ export function mountCompoundLab(
             type="button"
             id="cl-grid-compact"
             data-sf="tab-pill | !text:xs"
-            aria-selected="${isCompact}"
+            aria-pressed="${isCompact}"
           >
             ${isCompact ? '[x]' : '[ ]'} density:compact
           </button>
@@ -674,7 +674,7 @@ export function mountCompoundLab(
             type="button"
             id="cl-grid-busy"
             data-sf="tab-pill | !text:xs"
-            aria-selected="${isBusy}"
+            aria-pressed="${isBusy}"
           >
             ${isBusy ? '[x]' : '[ ]'} aria-busy (@state busy)
           </button>
@@ -744,7 +744,7 @@ export function mountCompoundLab(
           type="button"
           id="cl-btn-collapse"
           data-sf="tab-pill | !text:xs"
-          aria-selected="${isCollapsed}"
+          aria-pressed="${isCollapsed}"
         >
           ${isCollapsed ? '[x]' : '[ ]'} @variant collapsed
         </button>
@@ -752,7 +752,7 @@ export function mountCompoundLab(
           type="button"
           id="cl-btn-glass"
           data-sf="tab-pill | !text:xs"
-          aria-selected="${useGlassChild}"
+          aria-pressed="${useGlassChild}"
         >
           ${useGlassChild ? '[x]' : '[ ]'} extends app-sidebar
         </button>
@@ -760,7 +760,7 @@ export function mountCompoundLab(
           type="button"
           id="cl-btn-override"
           data-sf="tab-pill | !text:xs"
-          aria-selected="${useInlineSlotOverride}"
+          aria-pressed="${useInlineSlotOverride}"
         >
           ${useInlineSlotOverride ? '[x]' : '[ ]'} @nav-item | ring:accent
         </button>
@@ -1022,7 +1022,7 @@ export function mountCompoundLab(
                 type="button"
                 data-kind="${fk.id}"
                 data-sf="tab-pill | !text:xs !px:2.5 !py:1"
-                aria-selected="${kindFilter === fk.id}"
+                aria-pressed="${kindFilter === fk.id}"
               >
                 ${fk.label}
               </button>
@@ -1047,7 +1047,7 @@ export function mountCompoundLab(
     kindBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         kindFilter = btn.dataset.kind as typeof kindFilter;
-        kindBtns.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+        kindBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
         renderIdeCompletions(listEl, diagEl);
       });
     });

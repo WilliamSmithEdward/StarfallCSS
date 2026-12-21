@@ -750,5 +750,20 @@ describe('Inline Utility Resolver', () => {
     expect(twBang.attribute).toContain('min-h:lvh');
     expect(twBang.attribute).toContain('w:dvw');
     expect(twBang.attribute).toContain('pressed:bg:primary');
+
+    // Pass 5: empty trailing percent in elevation() and empty spread in glow() fall back safely
+    const elevDiags: Array<{ code: string }> = [];
+    const elevEmpty = evaluateValueExpression(
+      '$color.primary | elevation(lg, )',
+      {},
+      (_msg, detail) => {
+        if (detail) elevDiags.push(detail);
+      }
+    );
+    expect(elevDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
+    expect(elevEmpty).toContain('var(--sf-color-primary) 32%');
+    expect(evaluateValueExpression('$color.accent | glow(, 40%)')).toBe(
+      '0 0 28px -4px color-mix(in oklab, var(--sf-color-accent) 40%, transparent)'
+    );
   });
 });

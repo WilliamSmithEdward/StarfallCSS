@@ -637,5 +637,41 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     rt.addTemplates('@template after-destroy { display: none; }');
     expect(rt.getCss()).not.toContain('margin: var(--sf-space-8);');
     expect(rt.getCss()).not.toContain('after-destroy');
+
+    // Relative `../` import resolution, concurrent load() deduplication, and retry after transient error
+    let nestedFetches = 0;
+    let shouldFail = true;
+    const files: Record<string, string> = {
+      '/styles/components/btn.sf.css': '@import "../tokens.sf.css";\n@template sub-btn { padding: $space.4; }',
+      '/styles/tokens.sf.css': '@template base-tok { color: var(--sf-color-fg); }',
+    };
+    const rt2 = initStarfallRuntime({
+      includeReset: false,
+      includeTheme: false,
+      fetcher: async (url) => {
+        if (url === '/styles/flaky.sf.css') {
+          if (shouldFail) {
+            shouldFail = false;
+            throw new Error('transient network error');
+          }
+          return '@template recovered-box { display: block; }';
+        }
+        nestedFetches++;
+        return files[url] ?? '';
+      },
+    });
+
+    await Promise.all([
+      rt2.load('/styles/components/btn.sf.css'),
+      rt2.load('/styles/components/btn.sf.css'),
+    ]);
+    expect(nestedFetches).toBe(2);
+    expect(rt2.getCss()).toContain('[data-sf~="base-tok"]');
+    expect(rt2.getCss()).toContain('[data-sf~="sub-btn"]');
+
+    await expect(rt2.load('/styles/flaky.sf.css')).rejects.toThrow('transient network error');
+    await rt2.load('/styles/flaky.sf.css');
+    expect(rt2.getCss()).toContain('[data-sf~="recovered-box"]');
+    rt2.destroy();
   });
 });

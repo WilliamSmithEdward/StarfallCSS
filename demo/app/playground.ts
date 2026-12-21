@@ -119,10 +119,10 @@ export function mountPlayground(
                 <span data-sf="text:xs font:semibold nowrap-text">Live Shadow-DOM Sandbox</span>
               </div>
               <div data-sf="row center gap:1.5 shrink:0">
-                <div data-sf="row center gap:0.5 p:0.5 radius:lg bg:surface-3/65 border">
-                  <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="true">Full</button>
-                  <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Tablet</button>
-                  <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Mobile</button>
+                <div data-sf="row center gap:0.5 p:0.5 radius:lg bg:surface-3/65 border" role="group" aria-label="Preview viewport width">
+                  <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="true">Full</button>
+                  <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="false">Tablet</button>
+                  <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="false">Mobile</button>
                 </div>
                 <button id="pg-theme-btn" type="button" data-sf="btn xs ghost" title="Toggle sandbox light/dark">
                   Sandbox: Dark
@@ -155,13 +155,13 @@ export function mountPlayground(
               data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f min-w:0 max-w:full"
             >
               <span data-sf="text:xs mono text:subtle pr:1 nowrap-text">@layer:</span>
-              <button type="button" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
-              <button type="button" data-layer="templates" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">templates</button>
-              <button type="button" data-layer="slots" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">slots</button>
-              <button type="button" data-layer="variants" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">variants</button>
-              <button type="button" data-layer="utilities" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">utilities</button>
-              <button type="button" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
-              <button type="button" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
+              <button type="button" role="tab" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
+              <button type="button" role="tab" data-layer="templates" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">templates</button>
+              <button type="button" role="tab" data-layer="slots" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">slots</button>
+              <button type="button" role="tab" data-layer="variants" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">variants</button>
+              <button type="button" role="tab" data-layer="utilities" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">utilities</button>
+              <button type="button" role="tab" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
+              <button type="button" role="tab" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
             </div>
             <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px text:#cbd5e1"></pre>
           </div>
@@ -474,7 +474,7 @@ export function mountPlayground(
     btn.addEventListener('click', () => {
       previewWidth = btn.dataset.width ?? '100%';
       container.querySelectorAll<HTMLButtonElement>('.pg-width-btn').forEach((b) => {
-        b.setAttribute('aria-selected', String(b === btn));
+        b.setAttribute('aria-pressed', String(b === btn));
       });
       previewHost.style.maxWidth = previewWidth;
     });

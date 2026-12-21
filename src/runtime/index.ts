@@ -7,6 +7,31 @@ import type { CompileOptions } from '../core/types.js';
 import { KEYFRAME_DEFINITIONS } from '../core/utilities.js';
 
 const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\([\s\S]*\)$/;
+const CSS_CUSTOM_PROP_RE = /^--[a-zA-Z0-9_-]+$/;
+const STARFALL_VAR_RE = /^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/;
+
+function normalizeTemplateSources(templates?: string | string[]): string[] {
+  if (Array.isArray(templates)) return [...templates];
+  return templates ? [templates] : [];
+}
+
+function resolveRelativeImportUrl(spec: string, baseUrl?: string): string {
+  if (/^https?:\/\//i.test(spec) || spec.startsWith('/')) return spec;
+  if (!baseUrl) return spec;
+  try {
+    if (/^https?:\/\//i.test(baseUrl)) {
+      return new URL(spec, baseUrl).toString();
+    }
+    const hasLeadingSlash = baseUrl.startsWith('/');
+    const base = hasLeadingSlash
+      ? `https://starfall.local${baseUrl}`
+      : `https://starfall.local/${baseUrl}`;
+    const resolvedPath = new URL(spec, base).pathname;
+    return hasLeadingSlash ? resolvedPath : resolvedPath.slice(1);
+  } catch {
+    return spec;
+  }
+}
 
 export interface StarfallRuntimeOptions extends Omit<CompileOptions, 'tokens' | 'content'> {
   /** Root DOM node or ShadowRoot to observe. Defaults to `document.documentElement`. */
@@ -36,6 +61,10 @@ export interface StarfallRuntimeController {
   destroy(): void;
 }
 
+/**
+ * Initializes the optional browser micro-runtime (or SSR/Node fallback when `document` is absent)
+ * for zero-build `.sf.css` compilation, live DOM `MutationObserver` token synthesis, and 120fps `$var` syncing.
+ */
 export function initStarfallRuntime(
   options: StarfallRuntimeOptions = {}
 ): StarfallRuntimeController {
@@ -49,23 +78,6 @@ export function initStarfallRuntime(
       return res.text();
     }
     return '';
-  };
-
-  const resolveRelativeUrl = (spec: string, baseUrl?: string): string => {
-    if (/^https?:\/\//i.test(spec) || spec.startsWith('/')) return spec;
-    if (baseUrl) {
-      try {
-        if (/^https?:\/\//i.test(baseUrl)) {
-          return new URL(spec, baseUrl).toString();
-        }
-        const slashIdx = baseUrl.lastIndexOf('/');
-        const dir = slashIdx >= 0 ? baseUrl.slice(0, slashIdx + 1) : '';
-        return `${dir}${spec}`.replace(/\/\.\//g, '/');
-      } catch {
-        return spec;
-      }
-    }
-    return spec;
   };
 
   const fetchWithNestedImports = async (
@@ -83,7 +95,7 @@ export function initStarfallRuntime(
     for (const m of matches) {
       const spec = m[1].trim();
       if (spec === 'starfall:ui' || spec.startsWith('url(')) continue;
-      const childUrl = resolveRelativeUrl(spec, url);
+      const childUrl = resolveRelativeImportUrl(spec, url);
       const childSrc = await fetchWithNestedImports(childUrl, visited);
       expanded = expanded.replace(m[0], () => childSrc);
     }
@@ -91,13 +103,10 @@ export function initStarfallRuntime(
   };
 
   if (!doc) {
-    const fallbackSources: string[] = Array.isArray(options.templates)
-      ? [...options.templates]
-      : options.templates
-        ? [options.templates]
-        : [];
+    const fallbackSources = normalizeTemplateSources(options.templates);
     const fallbackTokens = new Set<string>();
     const loadedUrls = new Set<string>();
+    const inFlightUrls = new Set<string>();
     let fallbackDestroyed = false;
     const recompileFallback = () =>
       compileStarfall(
@@ -118,14 +127,19 @@ export function initStarfallRuntime(
       async load(urls: string | string[]) {
         if (fallbackDestroyed) return;
         const list = (Array.isArray(urls) ? urls : [urls]).filter(
-          (u) => u && !loadedUrls.has(u)
+          (u) => u && !loadedUrls.has(u) && !inFlightUrls.has(u)
         );
         if (list.length === 0) return;
-        for (const u of list) loadedUrls.add(u);
-        const fetched = await Promise.all(list.map((u) => fetchWithNestedImports(u)));
-        if (fallbackDestroyed) return;
-        fallbackSources.push(...fetched);
-        fallbackCss = recompileFallback();
+        for (const u of list) inFlightUrls.add(u);
+        try {
+          const fetched = await Promise.all(list.map((u) => fetchWithNestedImports(u)));
+          if (fallbackDestroyed) return;
+          for (const u of list) loadedUrls.add(u);
+          fallbackSources.push(...fetched);
+          fallbackCss = recompileFallback();
+        } finally {
+          for (const u of list) inFlightUrls.delete(u);
+        }
       },
       ensureTokens(tokens: Iterable<string>) {
         if (fallbackDestroyed) return;
@@ -150,12 +164,9 @@ export function initStarfallRuntime(
   }
 
   const root = options.root ?? doc.documentElement;
-  const templateSources: string[] = Array.isArray(options.templates)
-    ? [...options.templates]
-    : options.templates
-      ? [options.templates]
-      : [];
+  const templateSources = normalizeTemplateSources(options.templates);
   const fetchedUrlSources = new Map<string, string>();
+  const inFlightUrls = new Set<string>();
   const knownTokens = new Set<string>();
   const definedTemplates = new Set<string>();
   const emittedTemplates = new Set<string>();
@@ -198,8 +209,11 @@ export function initStarfallRuntime(
       if (tok.startsWith('$') || tok.startsWith('--')) {
         if (isHtml) {
           const colonIdx = tok.indexOf(':');
-          if (colonIdx > 1) {
-            const rawKey = tok.slice(0, colonIdx);
+          const rawKey = colonIdx > 1 ? tok.slice(0, colonIdx) : '';
+          const validKey = rawKey.startsWith('--')
+            ? CSS_CUSTOM_PROP_RE.test(rawKey)
+            : STARFALL_VAR_RE.test(rawKey);
+          if (validKey) {
             const rawVal = decodeArbitraryCssValue(tok.slice(colonIdx + 1));
             const cssVar = rawKey.startsWith('--') ? rawKey : tokenToCssVarName(rawKey);
             if (el.style.getPropertyValue(cssVar) !== rawVal) {
@@ -377,20 +391,29 @@ export function initStarfallRuntime(
   const loadExternalUrls = async (urls: string | string[]): Promise<void> => {
     if (destroyed) return;
     const list = (Array.isArray(urls) ? urls : [urls]).filter(
-      (u) => u && !fetchedUrlSources.has(u)
+      (u) => u && !fetchedUrlSources.has(u) && !inFlightUrls.has(u)
     );
     if (list.length === 0) return;
-    await Promise.all(
-      list.map(async (u) => {
-        try {
-          const src = await fetchWithNestedImports(u);
-          if (!destroyed) fetchedUrlSources.set(u, src);
-        } catch (err) {
-          console.warn('[starfall]', err);
-        }
-      })
-    );
-    if (!destroyed) fullRecompile();
+    for (const u of list) inFlightUrls.add(u);
+    let loadedAny = false;
+    try {
+      await Promise.all(
+        list.map(async (u) => {
+          try {
+            const src = await fetchWithNestedImports(u);
+            if (!destroyed) {
+              fetchedUrlSources.set(u, src);
+              loadedAny = true;
+            }
+          } catch (err) {
+            console.warn('[starfall]', err);
+          }
+        })
+      );
+    } finally {
+      for (const u of list) inFlightUrls.delete(u);
+    }
+    if (!destroyed && loadedAny) fullRecompile();
   };
 
   fullRecompile();
