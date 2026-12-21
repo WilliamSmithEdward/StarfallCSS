@@ -1321,29 +1321,31 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       }
     `;
 
+    const typegen = generateStarfallTypes(sf);
+
     // `danger` exists on `ui-btn`/`ui-badge`, NOT on `ui-card`
-    const mismatched = validateStarfallAttribute('ui-card danger', sf);
+    const mismatched = validateStarfallAttribute('ui-card danger', typegen);
     expect(mismatched).toHaveLength(1);
     expect(mismatched[0].code).toBe('SF_MISMATCHED_VARIANT');
     expect(mismatched[0].token).toBe('danger');
     expect(mismatched[0].message).toContain('glass');
 
     // Close typo on active template variant suggests from the active template's variants
-    const variantTypo = explainStarfall('metric-card highlightd', sf);
+    const variantTypo = explainStarfall('metric-card highlightd', typegen);
     const typoItem = variantTypo.find((t) => t.token === 'highlightd');
     expect(typoItem?.layer).toBe('unknown');
     expect(typoItem?.suggestion).toBe('highlighted');
 
     // Multi-template element accepts variants owned by ANY active template on the element
     expect(
-      validateStarfallAttribute('ui-btn sm | ui-tooltip bottom tip-accent', sf)
+      validateStarfallAttribute('ui-btn sm | ui-tooltip bottom tip-accent', typegen)
     ).toHaveLength(0);
 
     // Valid named parameter call passes with 0 warnings
-    expect(validateStarfallAttribute('metric-card(pad: 8, accent: accent) highlighted', sf)).toHaveLength(0);
+    expect(validateStarfallAttribute('metric-card(pad: 8, accent: accent) highlighted', typegen)).toHaveLength(0);
 
     // Unknown named parameter reports SF_UNKNOWN_PARAM with a full-token suggestion
-    const badParam = validateStarfallAttribute('metric-card(padd: 8)', sf);
+    const badParam = validateStarfallAttribute('metric-card(padd: 8)', typegen);
     expect(badParam).toHaveLength(1);
     expect(badParam[0].code).toBe('SF_UNKNOWN_PARAM');
     expect(badParam[0].suggestion).toBe('metric-card(pad: 8)');
@@ -1370,7 +1372,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(projectOnly.templates[0].extends).toBe('ui-card');
     expect(projectOnly.templates[0].variants).toContain('featured');
     expect(projectOnly.templates[0].variants).toContain('glass');
-    expect(projectOnly.templates[0].slots).toContain('badge');
+    expect(projectOnly.templates[0].slots).toContain('@badge');
     expect(projectOnly.templates[0].params).toEqual(['pad']);
     expect(projectOnly.macros).toEqual([
       { name: 'soft-glow', params: [{ name: 'hue', defaultValue: '$color.primary' }] },
