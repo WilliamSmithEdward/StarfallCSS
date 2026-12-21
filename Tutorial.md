@@ -729,9 +729,10 @@ Enable `dts: true` in `starfallVite({ dts: true })`, `starfallPostcss({ dts: tru
 # 1. Create a zero-boilerplate starfall.sf.css starter file
 npx starfall init
 
-# 2. Compile (or live-watch!) all discovered *.sf.css + markup tokens -> starfall.css (+ optional .d.ts)
+# 2. Compile (or live-watch!) all discovered *.sf.css + markup tokens -> starfall.css (+ optional .d.ts / --json)
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
+npx starfall build --json
 
 # 3. Lint (or auto-repair!) templates, JSX/sf()/sf.create() calls & data-sf attributes (supports --json)
 npx starfall check

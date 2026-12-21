@@ -9,7 +9,7 @@ import {
   type ParamScope,
   type ValueDiagnostic,
 } from './filters.js';
-import { getAstLocation, parseStarfall, splitBlockItems } from './parser.js';
+import { getAstLocation, parseStarfall, splitBlockItems, type AstLocation } from './parser.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
@@ -966,6 +966,22 @@ function bindMacroParams(
   return Object.fromEntries(boundMap);
 }
 
+function makeValueDiagHandler(
+  diagnostics: StarfallDiagnostic[],
+  loc?: AstLocation
+): (msg: string, detail?: ValueDiagnostic) => void {
+  return (msg, detail) => {
+    diagnostics.push({
+      level: 'warning',
+      code: detail?.code,
+      token: detail?.token,
+      suggestion: detail?.suggestion,
+      ...(loc ?? {}),
+      message: msg,
+    });
+  };
+}
+
 function emitStatementsForSelector(
   selector: string,
   statements: RuleStatement[],
@@ -990,15 +1006,7 @@ function emitStatementsForSelector(
       const evaluated = evaluateValueExpression(
         stmt.value,
         params,
-        (msg, detail) =>
-          diagnostics.push({
-            level: 'warning',
-            code: detail?.code,
-            token: detail?.token,
-            suggestion: detail?.suggestion,
-            ...(stmtLoc ?? {}),
-            message: msg,
-          }),
+        makeValueDiagHandler(diagnostics, stmtLoc),
         new Set(),
         knownTokens
       );
@@ -1098,15 +1106,7 @@ function emitStatementsForSelector(
         stmt.args,
         params,
         knownTokens,
-        (msg, detail) =>
-          diagnostics.push({
-            level: 'warning',
-            code: detail?.code,
-            token: detail?.token,
-            suggestion: detail?.suggestion,
-            ...(stmtLoc ?? {}),
-            message: msg,
-          })
+        makeValueDiagHandler(diagnostics, stmtLoc)
       );
       const macroKnownTokens = knownTokens
         ? new Set([...knownTokens, ...Object.keys(macroScope)])
@@ -1394,14 +1394,7 @@ function evaluateRawCssBody(
         const evaluated = evaluateValueExpression(
           rawVal,
           {},
-          (msg, detail) =>
-            diagnostics.push({
-              level: 'warning',
-              code: detail?.code,
-              token: detail?.token,
-              suggestion: detail?.suggestion,
-              message: msg,
-            }),
+          makeValueDiagHandler(diagnostics),
           new Set(),
           knownTokens
         );
@@ -1520,15 +1513,7 @@ function emitTemplateRules(
       return `${cssVar}: ${evaluateValueExpression(
         v,
         effectiveParams,
-        (msg, detail) =>
-          diagnostics.push({
-            level: 'warning',
-            code: detail?.code,
-            token: detail?.token,
-            suggestion: detail?.suggestion,
-            ...(tplLoc ?? {}),
-            message: msg,
-          }),
+        makeValueDiagHandler(diagnostics, tplLoc),
         new Set(),
         templateKnownTokens
       )};`;

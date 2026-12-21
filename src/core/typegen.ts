@@ -719,22 +719,10 @@ export interface StarfallAttributeAnalysis {
 }
 
 /**
- * Performs a full explanation, same-scope CSS property conflict analysis, and isolated
- * CSS preview for a single `data-sf` attribute string.
+ * Detects same-scope CSS property conflicts among utilities in a single `data-sf` attribute string
+ * (e.g. `pad:4 pad:8` both writing `padding` in `sf.utilities`).
  */
-export function analyzeStarfallAttribute(
-  attrString: string,
-  starfallSource: string | string[] = '',
-  options: { imports?: StarfallImportResolver; attribute?: string } = {}
-): StarfallAttributeAnalysis {
-  const typegen = generateStarfallTypes(starfallSource, {
-    imports: options.imports,
-    attribute: options.attribute,
-    augmentJsx: false,
-  });
-  const tokens = explainStarfall(attrString, typegen);
-  const ok = !tokens.some((t) => t.layer === 'unknown');
-
+export function findAttributeConflicts(attrString: string): StarfallAttributeConflict[] {
   const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
   const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
 
@@ -778,6 +766,27 @@ export function analyzeStarfallAttribute(
       });
     }
   }
+  return conflicts;
+}
+
+/**
+ * Performs a full explanation, same-scope CSS property conflict analysis, and isolated
+ * CSS preview for a single `data-sf` attribute string.
+ */
+export function analyzeStarfallAttribute(
+  attrString: string,
+  starfallSource: string | string[] = '',
+  options: { imports?: StarfallImportResolver; attribute?: string } = {}
+): StarfallAttributeAnalysis {
+  const typegen = generateStarfallTypes(starfallSource, {
+    imports: options.imports,
+    attribute: options.attribute,
+    augmentJsx: false,
+  });
+  const tokens = explainStarfall(attrString, typegen);
+  const ok = !tokens.some((t) => t.layer === 'unknown');
+  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
+  const conflicts = findAttributeConflicts(attrString);
 
   const { templateMap } = getTypegenIndex(typegen);
   const referencedTemplates = new Set<string>();

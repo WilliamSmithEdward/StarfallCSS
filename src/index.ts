@@ -28,6 +28,7 @@ export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   analyzeStarfallAttribute,
   explainStarfall,
+  findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
