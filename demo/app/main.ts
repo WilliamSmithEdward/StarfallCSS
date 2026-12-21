@@ -11,6 +11,7 @@ import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { mountPlayground } from './playground.js';
 import { SHOWDOWN_APPROACHES } from './presets.js';
 import { mountRefactorizer } from './refactorizer.js';
+import { mountShowcaseGallery } from './showcase-gallery.js';
 import { mountStarfield, type StarfieldController } from './starfield.js';
 import { mountThemeStudio } from './theme-studio.js';
 import { mountTutorial } from './tutorial.js';
@@ -421,6 +422,12 @@ function bootstrap(): void {
     starfield?.triggerShower(7);
   });
 
+  const showcaseRoot = document.getElementById('showcase-gallery-root');
+  const showcaseCtrl = showcaseRoot ? mountShowcaseGallery(showcaseRoot) : null;
+  if (showcaseCtrl) {
+    window.addEventListener('beforeunload', () => showcaseCtrl.destroy());
+  }
+
   const heroCtrl = mountHeroInteractions(starfield);
 
   const showdownRoot = document.getElementById('showdown-root');
@@ -629,6 +636,24 @@ function bootstrap(): void {
   };
 
   const commands: PaletteCommand[] = [
+    {
+      id: 'nav-showcase',
+      group: 'Navigate',
+      title: 'Open Live Theme Showcase Gallery',
+      subtitle: '#showcase (looping accordion hero of themed StarfallCSS sub-apps)',
+      badge: 'New',
+      run: () => jumpTo('#showcase'),
+    },
+    {
+      id: 'launch-kissa',
+      group: 'Navigate',
+      title: 'Launch KISSA — Analog Vinyl & Hi-Fi Sub-App',
+      subtitle: './apps/kissa/index.html (standalone StarfallCSS themed application)',
+      badge: 'App',
+      run: () => {
+        window.location.href = './apps/kissa/index.html';
+      },
+    },
     {
       id: 'nav-tut',
       group: 'Navigate',
