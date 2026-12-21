@@ -969,7 +969,7 @@ function expandImportsInSource(
 ): string {
   const stripped = stripComments(rawSource);
   return stripped.replace(
-    /^\s*@(?:import|use)\s+["']([^"']+)["']\s*;/gm,
+    /^[ \t]*@(?:import|use)\s+["']([^"']+)["'][ \t]*;/gm,
     (fullMatch, spec: string) => {
       const cleanSpec = spec.trim();
       if (cleanSpec === 'starfall:ui') {

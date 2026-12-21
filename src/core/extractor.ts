@@ -1047,5 +1047,6 @@ export function extractCheckableSpans(
     }
   }
 
+  spans.sort((a, b) => a.offset - b.offset);
   return spans;
 }
