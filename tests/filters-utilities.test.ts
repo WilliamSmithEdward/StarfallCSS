@@ -722,5 +722,33 @@ describe('Inline Utility Resolver', () => {
     );
     expect(mixDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
     expect(mixedEmpty).toBe('color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)');
+
+    // Pass 4: valid @media print ordering, WAI-ARIA pressed state, clip-path sr-only, strict ident/$token validation, and converter fixes
+    expect(resolveUtilityToken('@md:@print:hidden')?.mediaQuery).toBe('print and (min-width: 768px)');
+    expect(resolveUtilityToken('pressed:bg:primary')?.pseudoSuffix).toBe(
+      ':is([aria-pressed="true"], [data-pressed="true"])'
+    );
+    expect(resolveUtilityToken('not-pressed:opacity:70')?.pseudoSuffix).toBe(
+      ':not(:is([aria-pressed="true"], [data-pressed="true"]))'
+    );
+    expect(resolveUtilityToken('view-transition:hero-card')?.declarations).toEqual([
+      ['view-transition-name', 'hero-card'],
+    ]);
+    expect(resolveUtilityToken('view-transition:123')).toBeNull();
+    expect(resolveUtilityToken('view-transition:a:b')).toBeNull();
+    expect(resolveUtilityToken('opacity:$')).toBeNull();
+    expect(resolveUtilityToken('shadow:$')).toBeNull();
+    expect(resolveUtilityToken('scale:$')).toBeNull();
+    expect(resolveUtilityToken('sr-only')?.declarations).toContainEqual(['clip-path', 'inset(50%)']);
+    expect(resolveUtilityToken('not-sr-only')?.declarations).toContainEqual(['clip-path', 'none']);
+
+    const twBang = fromTailwind('!text-lg !text-white min-h-lvh w-dvw aria-pressed:bg-indigo-500');
+    expect(twBang.unmapped).toEqual([]);
+    expect(twBang.attribute).toContain('!text:lg');
+    expect(twBang.attribute).toContain('!text:on-brand');
+    expect(twBang.attribute).not.toContain('!text:(');
+    expect(twBang.attribute).toContain('min-h:lvh');
+    expect(twBang.attribute).toContain('w:dvw');
+    expect(twBang.attribute).toContain('pressed:bg:primary');
   });
 });

@@ -145,6 +145,9 @@ export function tokenToCssVarName(rawKey: string): string {
   return `--sf-${normalized}`;
 }
 
+/**
+ * Wraps a Starfall token key (e.g. `color.primary` or `$space.4`) in a CSS `var(--sf-...)` expression.
+ */
 export function tokenToCssVar(rawKey: string, fallback?: string): string {
   const varName = tokenToCssVarName(rawKey);
   return fallback ? `var(${varName}, ${fallback})` : `var(${varName})`;
@@ -212,6 +215,9 @@ export function levenshtein(a: string, b: string): number {
   return row[n];
 }
 
+/**
+ * Finds the closest candidate string within a Levenshtein edit-distance threshold for typo suggestions.
+ */
 export function suggestClosest(
   target: string,
   candidates: Iterable<string>,

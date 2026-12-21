@@ -770,6 +770,10 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
   return evaluated.aaNormal ? 0 : 1;
 }
 
+/**
+ * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `explain`,
+ * `schema`, `migrate`, and `contrast`), returning the process exit code (`0` on success).
+ */
 export function runCli(
   argv: string[] = process.argv.slice(2),
   rootDir: string = process.cwd()

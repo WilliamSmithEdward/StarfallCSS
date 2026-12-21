@@ -27,7 +27,7 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @block motion {
-    transition: all 170ms $ease.out;
+    transition: background-color 170ms $ease.out, border-color 170ms $ease.out, color 170ms $ease.out, transform 170ms $ease.out, box-shadow 170ms $ease.out, opacity 170ms $ease.out;
   }
 
   @state hover {
@@ -390,6 +390,11 @@ export const STARFALL_UI_STDLIB = `
     list-style: none;
   }
 
+  @slot summary:focus-visible, trigger:focus-visible {
+    outline: 2px solid $color.primary;
+    outline-offset: -2px;
+  }
+
   @slot summary::-webkit-details-marker {
     display: none;
   }
@@ -432,6 +437,11 @@ export const STARFALL_UI_STDLIB = `
 
   @slot tab:hover {
     color: $color.fg;
+  }
+
+  @slot tab:focus-visible {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
   }
 
   @slot tab[aria-selected="true"], tab[data-state="active"] {
@@ -819,11 +829,21 @@ export const STARFALL_UI_STDLIB = `
     border: 1px solid $color.primary | alpha(35%);
   }
 
+  @slot action:focus-visible {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
+  }
+
   @slot close {
     @apply inline-row middle px:1.5 py:0.5 radius:md text:xs pointer shrink:0 transition;
     background: transparent;
     color: $color.muted;
     border: 0;
+  }
+
+  @slot close:focus-visible {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
   }
 
   @variant glass {

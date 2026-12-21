@@ -280,6 +280,10 @@ function applyThemeTokensToPalette(
   }
 }
 
+/**
+ * Resolves the final Light and Dark `@theme` token maps from a parsed `StarfallAST`
+ * and optional runtime overrides, including WCAG AA brand-token derivation.
+ */
 export function resolveThemePalettes(
   ast: StarfallAST,
   options: Pick<CompileOptions, 'themeOverrides'> = {}
@@ -375,18 +379,7 @@ function cloneSlotBlocks(
   blockOrder?: string[];
   blocks?: Record<string, { name: string; statements: RuleStatement[] }>;
 } {
-  if (!order || order.length === 0 || !blocks) return {};
-  const nextOrder = [...order];
-  const nextMap = new Map<string, { name: string; statements: RuleStatement[] }>();
-  for (const bName of nextOrder) {
-    if (!Object.hasOwn(blocks, bName)) continue;
-    const blk = blocks[bName];
-    nextMap.set(bName, {
-      name: blk.name,
-      statements: blk.statements.filter((s) => s.kind !== 'parent'),
-    });
-  }
-  return { blockOrder: nextOrder, blocks: Object.fromEntries(nextMap) };
+  return mergeSlotBlocks(order, blocks, undefined, undefined);
 }
 
 function mergeSlotBlocks(

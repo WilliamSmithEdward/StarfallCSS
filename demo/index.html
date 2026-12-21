@@ -17,6 +17,13 @@
     />
   </head>
   <body class="sf-hero-backdrop" data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#main-content"
+      data-sf="sr-only focus:(not-sr-only fixed top:3 left:3 z:50 btn primary sm)"
+    >
+      Skip to main content
+    </a>
+
     <!-- Ambient Celestial Starfall Sky Canvas -->
     <canvas id="sf-starfield" aria-hidden="true"></canvas>
 
@@ -67,6 +74,7 @@
             <button
               id="site-xray-toggle"
               type="button"
+              aria-pressed="false"
               data-sf="btn xs ghost"
               title="Outline every element on this page styled with data-sf"
             >
@@ -75,6 +83,7 @@
             <button
               id="site-theme-toggle"
               type="button"
+              aria-label="Switch to Light mode"
               data-sf="btn xs"
               title="Switch between Dark and Light mode"
             >
@@ -88,7 +97,7 @@
         </div>
       </header>
 
-      <main data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
+      <main id="main-content" data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
         <!-- Hero Section -->
         <section data-sf="col center text:center gap:6 pt:2 @md:pt:6">
           <div data-sf="row wrap middle gap:2 animate:rise">

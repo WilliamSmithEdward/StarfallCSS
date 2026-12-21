@@ -54,6 +54,8 @@ const HERO_MORPH_RECIPES: Array<{ label: string; attr: string; layers: string }>
   },
 ];
 
+let copyToastTimer = 0;
+
 function showCopyToast(label: string): void {
   const toast = document.getElementById('sf-toast');
   const toastText = document.getElementById('sf-toast-text');
@@ -62,8 +64,8 @@ function showCopyToast(label: string): void {
   toastText.textContent = `Copied ${label} to clipboard`;
   toast.setAttribute('data-open', 'true');
 
-  window.clearTimeout((toast as unknown as { _timer?: number })._timer);
-  (toast as unknown as { _timer?: number })._timer = window.setTimeout(() => {
+  window.clearTimeout(copyToastTimer);
+  copyToastTimer = window.setTimeout(() => {
     toast.removeAttribute('data-open');
   }, 2000);
 }
@@ -120,7 +122,6 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
           data-mood="${m.id}"
           data-sf="mood-pill"
           aria-checked="${m.id === activeMood.id}"
-          aria-selected="${m.id === activeMood.id}"
         >
           <span style="width:9px;height:9px;border-radius:99px;background:${m.swatch};display:inline-block;box-shadow:0 0 10px ${m.swatch};"></span>
           ${m.label}
@@ -137,9 +138,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
   const renderMoodButtons = () => {
     if (!moodStrip) return;
     moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
-      const selected = String(btn.dataset.mood === activeMood.id);
-      btn.setAttribute('aria-checked', selected);
-      btn.setAttribute('aria-selected', selected);
+      btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
     });
   };
 
@@ -171,7 +170,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
           type="button"
           data-morph-idx="${idx}"
           data-sf="tab-pill | w:full justify:between font:mono !text:xs"
-          aria-selected="${idx === activeRecipeIdx}"
+          aria-pressed="${idx === activeRecipeIdx}"
         >
           <span data-sf="truncate">data-sf="${r.attr.replace(' animate:pop', '')}"</span>
           <span data-sf="font:sans text:subtle shrink:0">${r.label}</span>
@@ -205,7 +204,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     morphRecipesEl
       .querySelectorAll<HTMLButtonElement>('button[data-morph-idx]')
       .forEach((btn) => {
-        btn.setAttribute('aria-selected', String(Number(btn.dataset.morphIdx) === activeRecipeIdx));
+        btn.setAttribute('aria-pressed', String(Number(btn.dataset.morphIdx) === activeRecipeIdx));
       });
   };
 
@@ -491,6 +490,10 @@ function bootstrap(): void {
     if (themeLabel) {
       themeLabel.textContent = nextTheme === 'dark' ? 'Dark' : 'Light';
     }
+    themeToggleBtn?.setAttribute(
+      'aria-label',
+      nextTheme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'
+    );
     heroCtrl.applyMoodForTheme();
     refactorCtrl?.syncTheme(nextTheme);
     tutorialCtrl?.syncTheme(nextTheme);
@@ -519,6 +522,7 @@ function bootstrap(): void {
 
   const xrayHud = document.createElement('aside');
   xrayHud.id = 'sf-xray-hud';
+  xrayHud.setAttribute('aria-label', 'X-Ray layer inspector');
   xrayHud.setAttribute('aria-live', 'polite');
   xrayHud.setAttribute(
     'data-sf',
@@ -549,6 +553,7 @@ function bootstrap(): void {
     lastXrayAttr = '';
     sf.set(xrayHud, { hidden: next === 'off' });
     if (xrayBtn) {
+      xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
       xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
       xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray';
     }
@@ -644,7 +649,7 @@ function bootstrap(): void {
       id: 'nav-pg',
       group: 'Navigate',
       title: 'Jump to Live Starfall Studio Playground',
-      subtitle: '#playground (10 presets + Share Link + Shadow-DOM compiler)',
+      subtitle: '#playground (11 presets + Share Link + Shadow-DOM compiler)',
       badge: 'Jump',
       run: () => jumpTo('#playground'),
     },

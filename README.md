@@ -16,10 +16,10 @@ Every element gets styled through a single `data-sf` attribute that is 100% vali
 
 ## Start Here: Step-by-Step Zero-to-Master Tutorial
 
-New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
+New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first HTML attribute to complete design-system mastery:
 
 - **[Read the Full Step-by-Step Walkthrough (`Tutorial.md`)](./Tutorial.md)**
-- **[Try the Interactive 9-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
+- **[Try the Interactive 10-Chapter Tutorial & Live Studio](https://williamsmithedward.github.io/StarfallCSS/#tutorial)**
 - **[AI Coding Agent Implementation Guide (`AgentImplementation.md`)](./AgentImplementation.md)**
 
 | Chapter | What You Learn |
@@ -33,6 +33,7 @@ New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your ve
 | **[7. Reactive `@vars` & `sf.create()`](./Tutorial.md#chapter-7-reactive-vars-typed-sfcreate-recipes-and-120fps-spring-motion)** | Typed variant recipes (`SfVariantProps`), `sf.theme()`, and 120fps `sf.pointer()` / `sf.spring()` |
 | **[8. Modals, Toasts & Tooltips](./Tutorial.md#chapter-8-modals-toasts--tooltips-ui-dialog-ui-toast-ui-tooltip)** | Native `ui-dialog` (`drawer`/`sheet`/`glass`/`danger`), `ui-toast` (`sf.toast.promise`), and `ui-tooltip` |
 | **[9. Production, `.d.ts` Types & Migration](./Tutorial.md#chapter-9-scaling-in-production-multi-file-import-dts-types-cli--tailwind-migration)** | Multi-file `@import`, IDE `.d.ts` autocomplete, `starfall check`, and `starfall migrate` |
+| **[10. Mobile, Tablet & iOS Safari Polish](./Tutorial.md#chapter-10-mobile-tablet--ios-safari-polish)** | Overflow-proof grid guards, `100lvh` fixed canvases, `fixed` headers, and touch-safe springs |
 
 ---
 
@@ -62,7 +63,7 @@ New to StarfallCSS? Follow the **10-minute, 9-chapter walkthrough** from your ve
   - **One-line `sf.brand()`, `sf.theme()`, `sf.dialog()`, `sf.toast()`, `sf.tooltip()`, `sf.stagger()`, `sf.pointer()`, `sf.scroll()`, `sf.morph()`, `sf.spring()`, & `sf.state()`:** Derive accessible WCAG AA palettes live, drive native `<dialog>` modals, pause-on-hover toast stacks (`sf.toast.promise()`), event-driven tooltips, staggered entrances, 3D tilt, scroll progress, View Transitions, Hooke spring physics, and reactive JS Proxies directly via `data-sf`.
   - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(min(100%, 240px), 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
   - **Instant Tailwind Migration (`npx starfall migrate`, `convertTailwindMarkup`, `fromTailwind`):** Batch-convert entire HTML, React JSX/TSX, Vue, Svelte, or Twig files from Tailwind `class`/`className` to piped `data-sf` attributes while preserving custom class hooks.
-  - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, and `current:` match native HTML5, ARIA, and Radix/Headless-UI `data-state="..."` attributes automatically.
+  - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, `selected:`, `pressed:`, and `current:` match native HTML5, WAI-ARIA (`aria-pressed`, `aria-expanded`, `aria-checked`, `aria-selected`), and Radix/Headless-UI `data-state="..."` attributes automatically.
   - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
   - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `line-clamp:2`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
 

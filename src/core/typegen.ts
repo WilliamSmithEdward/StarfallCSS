@@ -81,6 +81,10 @@ function normalizeSlotToken(rawTarget: string): string[] {
     .map((s) => (s.startsWith('@') ? s : `@${s}`));
 }
 
+/**
+ * Generates TypeScript `.d.ts` autocomplete declarations and resolved template schemas
+ * from a pre-parsed `StarfallAST` (avoids reparsing when compiling and generating types together).
+ */
 export function generateTypesFromAst(
   ast: StarfallAST,
   options: StarfallTypegenOptions = {}
@@ -459,8 +463,9 @@ export function evaluateContrastPair(fg: string, bg: string): StarfallContrastPa
   const aaNormal = ratio >= 4.5;
   const aaLarge = ratio >= 3.0;
   const aaaNormal = ratio >= 7.0;
-  const isDarkBg = bgRgb[0] * 0.2126 + bgRgb[1] * 0.7152 + bgRgb[2] * 0.0722 < 128;
-  const suggestedFg = aaNormal ? undefined : ensureWcagContrast(fgRgb, bgRgb, 4.7, isDarkBg);
+  const preferLighter =
+    wcagContrastRatio([255, 255, 255], bgRgb) >= wcagContrastRatio([0, 0, 0], bgRgb);
+  const suggestedFg = aaNormal ? undefined : ensureWcagContrast(fgRgb, bgRgb, 4.7, preferLighter);
 
   return { fg, bg, ratio, aaNormal, aaLarge, aaaNormal, ...(suggestedFg ? { suggestedFg } : {}) };
 }
@@ -484,6 +489,10 @@ const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
   ['on-brand on brand', 'color.on-brand', 'color.brand'],
 ];
 
+/**
+ * Audits resolved Light & Dark `@theme` palettes from a pre-parsed `StarfallAST`
+ * against WCAG 2.1 AA (`>= 4.5:1`) across core foreground/background semantic pairs.
+ */
 export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContrastAudit {
   const palettes = resolveThemePalettes(ast);
   const checks: StarfallThemeContrastCheck[] = [];
@@ -948,6 +957,10 @@ function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeCon
 /**
  * Detects same-scope CSS property conflicts among utilities in a single `data-sf` attribute string
  * (e.g. `pad:4 pad:8` both writing `padding` in `sf.utilities`).
+ */
+/**
+ * Detects same-scope CSS property conflicts within a single `data-sf` attribute string
+ * (e.g. `pad:4 pad:8` or `hover:bg:primary hover:bg:accent`) and identifies the winning token.
  */
 export function findAttributeConflicts(attrString: string): StarfallAttributeConflict[] {
   const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));

@@ -12,6 +12,7 @@ import { extractTokensFromContent } from '../src/core/extractor.js';
 import {
   analyzeStarfallAttribute,
   auditThemeContrast,
+  evaluateContrastPair,
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
@@ -1871,5 +1872,24 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+
+    // 5. WCAG contrast suggestion uses exact WCAG pole luminance (never suggests AA-failing #ffffff on mid-gray #7c7c7c)
+    const midGrayCheck = evaluateContrastPair('#9ca3af', '#7c7c7c');
+    expect(midGrayCheck?.aaNormal).toBe(false);
+    expect(midGrayCheck?.suggestedFg).toBeTruthy();
+    const verifiedFix = evaluateContrastPair(midGrayCheck!.suggestedFg!, '#7c7c7c');
+    expect(verifiedFix?.aaNormal).toBe(true);
+
+    // 6. starfall:ui uses explicit transition properties (never transition: all) and focus-visible rings on interactive slots
+    const stdlibCheck = compileStarfall('@import "starfall:ui";', {
+      content: [
+        '<button data-sf="ui-btn">Go</button>',
+        '<details data-sf="ui-accordion"><summary>Q</summary></details>',
+        '<div data-sf="ui-tabs"><button data-sf="@tab">A</button></div>',
+      ],
+    });
+    expect(stdlibCheck.css).not.toContain('transition: all');
+    expect(stdlibCheck.layers.slots).toContain('summary:focus-visible');
+    expect(stdlibCheck.layers.slots).toContain('[data-sf~="@tab"]:focus-visible');
   });
 });

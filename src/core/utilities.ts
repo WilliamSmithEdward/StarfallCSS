@@ -320,6 +320,7 @@ export const STATE_PSEUDO_MAP: Record<string, string> = {
   busy: '[aria-busy="true"]',
   loading: ':is([aria-busy="true"], [data-loading="true"])',
   selected: ':is([aria-selected="true"], [data-selected="true"], [data-state="active"])',
+  pressed: ':is([aria-pressed="true"], [data-pressed="true"])',
   open: ':is([open], :popover-open, [aria-expanded="true"], [data-state="open"], [data-open="true"])',
   closed: ':is([aria-expanded="false"], [data-state="closed"])',
   checked: ':is(:checked, [aria-checked="true"], [data-state="checked"])',
@@ -772,25 +773,250 @@ function resolveBorderDeclarations(
   return null;
 }
 
-/**
- * Resolves a core (unprefixed) Starfall utility token into CSS declarations.
- * Returns null if the token is not a recognized utility (e.g. it is a template or variant name).
- */
-export function resolveCoreUtility(
-  rawCoreToken: string
-): {
+export type CoreUtilityResult = {
   declarations: Array<[string, string]>;
   extraHoverDeclarations?: Array<[string, string]>;
   extraActiveDeclarations?: Array<[string, string]>;
   extraSelectorRules?: Array<{ suffix: string; declarations: Array<[string, string]> }>;
   keyframeName?: string;
-} | null {
+};
+
+function buildStaticSingleWordUtilities(): Map<string, CoreUtilityResult> {
+  const map = new Map<string, CoreUtilityResult>();
+  const add = (keys: string | string[], result: CoreUtilityResult) => {
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      map.set(key, result);
+    }
+  };
+
+  add(['row', 'flex'], { declarations: [['display', 'flex'], ['flex-direction', 'row']] });
+  add(['hstack', 'h-stack'], {
+    declarations: [
+      ['display', 'flex'],
+      ['flex-direction', 'row'],
+      ['align-items', 'center'],
+    ],
+  });
+  add(['inline-row', 'inline-flex'], {
+    declarations: [['display', 'inline-flex'], ['flex-direction', 'row']],
+  });
+  add(['col', 'stack', 'flex-col', 'vstack', 'v-stack'], {
+    declarations: [['display', 'flex'], ['flex-direction', 'column']],
+  });
+  add('inline-col', { declarations: [['display', 'inline-flex'], ['flex-direction', 'column']] });
+  add('wrap', { declarations: [['flex-wrap', 'wrap']] });
+  add('nowrap', { declarations: [['flex-wrap', 'nowrap']] });
+  add('grid', { declarations: [['display', 'grid']] });
+  add('inline-grid', { declarations: [['display', 'inline-grid']] });
+  add('subgrid', { declarations: [['display', 'grid'], ['grid-template-rows', 'subgrid']] });
+  add('cover', {
+    declarations: [
+      ['object-fit', 'cover'],
+      ['width', '100%'],
+      ['height', '100%'],
+    ],
+  });
+  add('contain', { declarations: [['object-fit', 'contain']] });
+  add('balance', { declarations: [['text-wrap', 'balance']] });
+  add('pretty', { declarations: [['text-wrap', 'pretty']] });
+  add('tabular-nums', { declarations: [['font-variant-numeric', 'tabular-nums']] });
+  for (const disp of ['block', 'inline-block', 'inline']) {
+    add(disp, { declarations: [['display', disp]] });
+  }
+  add('hidden', { declarations: [['display', 'none']] });
+  add(['center', 'items-center'], { declarations: [['align-items', 'center']] });
+  add('middle', { declarations: [['align-items', 'center'], ['justify-content', 'center']] });
+  add('place-center', { declarations: [['display', 'grid'], ['place-items', 'center']] });
+  add(['between', 'justify-between'], { declarations: [['justify-content', 'space-between']] });
+  add('around', { declarations: [['justify-content', 'space-around']] });
+  add('evenly', { declarations: [['justify-content', 'space-evenly']] });
+  add('start', { declarations: [['align-items', 'flex-start']] });
+  add('end', { declarations: [['align-items', 'flex-end']] });
+  add('stretch', { declarations: [['align-items', 'stretch']] });
+  add(['grow', 'flex-1'], { declarations: [['flex', '1 1 0%']] });
+  add('auto-grid', {
+    declarations: [
+      ['display', 'grid'],
+      ['grid-template-columns', 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'],
+    ],
+  });
+  add('collapse-rows', { declarations: [['display', 'grid'], ['grid-template-rows', '0fr']] });
+  add('expand-rows', { declarations: [['display', 'grid'], ['grid-template-rows', '1fr']] });
+  add('divide-y', {
+    declarations: [],
+    extraSelectorRules: [
+      {
+        suffix: ' > :where(* + *)',
+        declarations: [['border-top', '1px solid var(--sf-color-border)']],
+      },
+    ],
+  });
+  add('divide-x', {
+    declarations: [],
+    extraSelectorRules: [
+      {
+        suffix: ' > :where(* + *)',
+        declarations: [['border-left', '1px solid var(--sf-color-border)']],
+      },
+    ],
+  });
+  add('stagger', {
+    declarations: [['--sf-stagger', '65ms']],
+    extraSelectorRules: STAGGER_RULES,
+  });
+  for (const [borderKey, props] of BORDER_SIDE_PROPS) {
+    add(borderKey, {
+      declarations: props.map((prop): [string, string] => [
+        prop,
+        '1px solid var(--sf-color-border)',
+      ]),
+    });
+  }
+  add(['pill', 'circle'], { declarations: [['border-radius', '9999px']] });
+  add('rounded', { declarations: [['border-radius', 'var(--sf-radius-lg)']] });
+  add('ring', { declarations: [['box-shadow', '0 0 0 2px var(--sf-color-primary)']] });
+  add('glass', {
+    declarations: [
+      ['background', 'color-mix(in oklab, var(--sf-color-surface) 65%, transparent)'],
+      ['backdrop-filter', 'blur(16px)'],
+      ['-webkit-backdrop-filter', 'blur(16px)'],
+      ['border', '1px solid color-mix(in oklab, var(--sf-color-fg) 10%, transparent)'],
+    ],
+  });
+  add('italic', { declarations: [['font-style', 'italic']] });
+  for (const tf of ['uppercase', 'lowercase', 'capitalize']) {
+    add(tf, { declarations: [['text-transform', tf]] });
+  }
+  add('underline', { declarations: [['text-decoration', 'underline']] });
+  add('no-underline', { declarations: [['text-decoration', 'none']] });
+  add('truncate', {
+    declarations: [
+      ['overflow', 'hidden'],
+      ['text-overflow', 'ellipsis'],
+      ['white-space', 'nowrap'],
+    ],
+  });
+  add('nowrap-text', { declarations: [['white-space', 'nowrap']] });
+  add('pre', { declarations: [['white-space', 'pre-wrap']] });
+  add('break-all', { declarations: [['word-break', 'break-all']] });
+  add('break-words', { declarations: [['overflow-wrap', 'break-word']] });
+  add('break-keep', { declarations: [['word-break', 'keep-all']] });
+  add('break-normal', { declarations: [['overflow-wrap', 'normal'], ['word-break', 'normal']] });
+  for (const pos of ['relative', 'absolute', 'fixed', 'sticky', 'static']) {
+    add(pos, { declarations: [['position', pos]] });
+  }
+  add('transition', {
+    declarations: [
+      [
+        'transition',
+        'transform 180ms var(--sf-ease-out), box-shadow 180ms var(--sf-ease-out), background-color 180ms var(--sf-ease-out), border-color 180ms var(--sf-ease-out), color 180ms var(--sf-ease-out), opacity 180ms var(--sf-ease-out)',
+      ],
+    ],
+  });
+  add('lift', { declarations: [['transform', 'translateY(-3px)']] });
+  add('press', { declarations: [['transform', 'scale(0.98)']] });
+  add('container', { declarations: [['container-type', 'inline-size']] });
+  add('glow', { declarations: [['box-shadow', 'var(--sf-shadow-glow)']] });
+  add('gradient-text', {
+    declarations: [
+      [
+        'background-image',
+        'linear-gradient(135deg, var(--sf-color-fg) 15%, var(--sf-color-primary) 58%, var(--sf-color-accent) 100%)',
+      ],
+      ['-webkit-background-clip', 'text'],
+      ['background-clip', 'text'],
+      ['color', 'transparent'],
+      ['-webkit-text-fill-color', 'transparent'],
+    ],
+  });
+  // Telepathic one-word aliases
+  add('bold', { declarations: [['font-weight', '700']] });
+  add('semibold', { declarations: [['font-weight', '600']] });
+  add('medium', { declarations: [['font-weight', '500']] });
+  add('mono', { declarations: [['font-family', 'var(--sf-font-mono)']] });
+  add('sans', { declarations: [['font-family', 'var(--sf-font-sans)']] });
+  add('pointer', { declarations: [['cursor', 'pointer']] });
+  add('no-select', { declarations: [['user-select', 'none']] });
+  add('divider', {
+    declarations: [
+      ['width', '100%'],
+      ['height', '1px'],
+      ['background', 'var(--sf-color-border)'],
+      ['border', 'none'],
+    ],
+  });
+  add('skeleton', {
+    declarations: [
+      [
+        'background-image',
+        'linear-gradient(90deg, var(--sf-color-surface-2) 0%, var(--sf-color-surface-3) 50%, var(--sf-color-surface-2) 100%)',
+      ],
+      ['background-size', '200% 100%'],
+      ['animation', 'sf-shimmer 2.2s linear infinite'],
+    ],
+    keyframeName: 'sf-shimmer',
+  });
+  add('sr-only', {
+    declarations: [
+      ['position', 'absolute'],
+      ['width', '1px'],
+      ['height', '1px'],
+      ['padding', '0'],
+      ['margin', '-1px'],
+      ['overflow', 'hidden'],
+      ['clip', 'rect(0, 0, 0, 0)'],
+      ['clip-path', 'inset(50%)'],
+      ['white-space', 'nowrap'],
+      ['border-width', '0'],
+    ],
+  });
+  add('not-sr-only', {
+    declarations: [
+      ['position', 'static'],
+      ['width', 'auto'],
+      ['height', 'auto'],
+      ['padding', '0'],
+      ['margin', '0'],
+      ['overflow', 'visible'],
+      ['clip', 'auto'],
+      ['clip-path', 'none'],
+      ['white-space', 'normal'],
+    ],
+  });
+  add('border-collapse', { declarations: [['border-collapse', 'collapse']] });
+  add('border-separate', { declarations: [['border-collapse', 'separate']] });
+  add('table-fixed', { declarations: [['table-layout', 'fixed']] });
+  add('table-auto', { declarations: [['table-layout', 'auto']] });
+  add('list-none', { declarations: [['list-style-type', 'none']] });
+  add('appearance-none', {
+    declarations: [
+      ['appearance', 'none'],
+      ['-webkit-appearance', 'none'],
+    ],
+  });
+  add('scroll-smooth', { declarations: [['scroll-behavior', 'smooth']] });
+  add('isolate', { declarations: [['isolation', 'isolate']] });
+  add('outline-none', { declarations: [['outline', 'none']] });
+
+  return map;
+}
+
+const STATIC_SINGLE_WORD_UTILITIES = buildStaticSingleWordUtilities();
+const NEGATIVE_CORE_UTILITY_RE =
+  /^-(m|mx|my|mt|mr|mb|ml|top|right|bottom|left|inset|x|y|translate-x|translate-y|rotate|z)(?::|-)(.+)$/;
+const HYPHEN_KEY_VALUE_RE =
+  /^(p|pad|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|w|h|radius|rounded|shadow|cols|span|z|opacity)-(.+)$/;
+const VIEW_TRANSITION_IDENT_RE = /^(?:none|-?[a-zA-Z_][a-zA-Z0-9_-]*)$/;
+
+/**
+ * Resolves a core (unprefixed) Starfall utility token into CSS declarations.
+ * Returns null if the token is not a recognized utility (e.g. it is a template or variant name).
+ */
+export function resolveCoreUtility(rawCoreToken: string): CoreUtilityResult | null {
   // Normalize leading-minus negative tokens like `-mt:2`, `-mx-4`, `-top:2`, `-translate-y:2`, `-rotate:45`
   let coreToken = rawCoreToken;
   if (coreToken.startsWith('-') && !coreToken.startsWith('--')) {
-    const negMatch = coreToken.match(
-      /^-(m|mx|my|mt|mr|mb|ml|top|right|bottom|left|inset|x|y|translate-x|translate-y|rotate|z)(?::|-)(.+)$/
-    );
+    const negMatch = NEGATIVE_CORE_UTILITY_RE.exec(coreToken);
     if (negMatch && !negMatch[2].startsWith('-')) {
       coreToken = `${negMatch[1]}:-${negMatch[2]}`;
     }
@@ -803,10 +1029,7 @@ export function resolveCoreUtility(
     if (colonIdx > 0) {
       const prop = inner.slice(0, colonIdx).trim();
       const rawVal = inner.slice(colonIdx + 1).trim();
-      if (
-        rawVal.length > 0 &&
-        /^(?:--[a-zA-Z0-9_-]+|-?[a-zA-Z][a-zA-Z0-9-]*)$/.test(prop)
-      ) {
+      if (rawVal.length > 0 && /^(?:--[a-zA-Z0-9_-]+|-?[a-zA-Z][a-zA-Z0-9-]*)$/.test(prop)) {
         return { declarations: [[prop, decodeArbitraryCssValue(rawVal)]] };
       }
     }
@@ -837,329 +1060,9 @@ export function resolveCoreUtility(
     return null;
   }
 
-  // 3. Standalone single-word utilities
-  switch (coreToken) {
-    case 'row':
-    case 'flex':
-      return { declarations: [['display', 'flex'], ['flex-direction', 'row']] };
-    case 'hstack':
-    case 'h-stack':
-      return {
-        declarations: [
-          ['display', 'flex'],
-          ['flex-direction', 'row'],
-          ['align-items', 'center'],
-        ],
-      };
-    case 'inline-row':
-    case 'inline-flex':
-      return { declarations: [['display', 'inline-flex'], ['flex-direction', 'row']] };
-    case 'col':
-    case 'stack':
-    case 'flex-col':
-    case 'vstack':
-    case 'v-stack':
-      return { declarations: [['display', 'flex'], ['flex-direction', 'column']] };
-    case 'inline-col':
-      return { declarations: [['display', 'inline-flex'], ['flex-direction', 'column']] };
-    case 'wrap':
-      return { declarations: [['flex-wrap', 'wrap']] };
-    case 'nowrap':
-      return { declarations: [['flex-wrap', 'nowrap']] };
-    case 'grid':
-      return { declarations: [['display', 'grid']] };
-    case 'inline-grid':
-      return { declarations: [['display', 'inline-grid']] };
-    case 'subgrid':
-      return {
-        declarations: [
-          ['display', 'grid'],
-          ['grid-template-rows', 'subgrid'],
-        ],
-      };
-    case 'cover':
-      return {
-        declarations: [
-          ['object-fit', 'cover'],
-          ['width', '100%'],
-          ['height', '100%'],
-        ],
-      };
-    case 'contain':
-      return { declarations: [['object-fit', 'contain']] };
-    case 'balance':
-      return { declarations: [['text-wrap', 'balance']] };
-    case 'pretty':
-      return { declarations: [['text-wrap', 'pretty']] };
-    case 'tabular-nums':
-      return { declarations: [['font-variant-numeric', 'tabular-nums']] };
-    case 'block':
-    case 'inline-block':
-    case 'inline':
-      return { declarations: [['display', coreToken]] };
-    case 'hidden':
-      return { declarations: [['display', 'none']] };
-    case 'center':
-    case 'items-center':
-      return { declarations: [['align-items', 'center']] };
-    case 'middle':
-      return { declarations: [['align-items', 'center'], ['justify-content', 'center']] };
-    case 'place-center':
-      return { declarations: [['display', 'grid'], ['place-items', 'center']] };
-    case 'between':
-    case 'justify-between':
-      return { declarations: [['justify-content', 'space-between']] };
-    case 'around':
-      return { declarations: [['justify-content', 'space-around']] };
-    case 'evenly':
-      return { declarations: [['justify-content', 'space-evenly']] };
-    case 'start':
-      return { declarations: [['align-items', 'flex-start']] };
-    case 'end':
-      return { declarations: [['align-items', 'flex-end']] };
-    case 'stretch':
-      return { declarations: [['align-items', 'stretch']] };
-    case 'grow':
-    case 'flex-1':
-      return { declarations: [['flex', '1 1 0%']] };
-    case 'auto-grid':
-      return {
-        declarations: [
-          ['display', 'grid'],
-          ['grid-template-columns', 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))'],
-        ],
-      };
-    case 'collapse-rows':
-      return {
-        declarations: [
-          ['display', 'grid'],
-          ['grid-template-rows', '0fr'],
-        ],
-      };
-    case 'expand-rows':
-      return {
-        declarations: [
-          ['display', 'grid'],
-          ['grid-template-rows', '1fr'],
-        ],
-      };
-    case 'divide-y':
-      return {
-        declarations: [],
-        extraSelectorRules: [
-          {
-            suffix: ' > :where(* + *)',
-            declarations: [['border-top', '1px solid var(--sf-color-border)']],
-          },
-        ],
-      };
-    case 'divide-x':
-      return {
-        declarations: [],
-        extraSelectorRules: [
-          {
-            suffix: ' > :where(* + *)',
-            declarations: [['border-left', '1px solid var(--sf-color-border)']],
-          },
-        ],
-      };
-    case 'stagger':
-      return {
-        declarations: [['--sf-stagger', '65ms']],
-        extraSelectorRules: STAGGER_RULES,
-      };
-    case 'border':
-    case 'border-t':
-    case 'border-b':
-    case 'border-l':
-    case 'border-r':
-    case 'border-x':
-    case 'border-y': {
-      const props = BORDER_SIDE_PROPS.get(coreToken)!;
-      return {
-        declarations: props.map((prop): [string, string] => [
-          prop,
-          '1px solid var(--sf-color-border)',
-        ]),
-      };
-    }
-    case 'pill':
-    case 'circle':
-      return { declarations: [['border-radius', '9999px']] };
-    case 'rounded':
-      return { declarations: [['border-radius', 'var(--sf-radius-lg)']] };
-    case 'ring':
-      return { declarations: [['box-shadow', '0 0 0 2px var(--sf-color-primary)']] };
-    case 'glass':
-      return {
-        declarations: [
-          ['background', 'color-mix(in oklab, var(--sf-color-surface) 65%, transparent)'],
-          ['backdrop-filter', 'blur(16px)'],
-          ['-webkit-backdrop-filter', 'blur(16px)'],
-          ['border', '1px solid color-mix(in oklab, var(--sf-color-fg) 10%, transparent)'],
-        ],
-      };
-    case 'italic':
-      return { declarations: [['font-style', 'italic']] };
-    case 'uppercase':
-    case 'lowercase':
-    case 'capitalize':
-      return { declarations: [['text-transform', coreToken]] };
-    case 'underline':
-      return { declarations: [['text-decoration', 'underline']] };
-    case 'no-underline':
-      return { declarations: [['text-decoration', 'none']] };
-    case 'truncate':
-      return {
-        declarations: [
-          ['overflow', 'hidden'],
-          ['text-overflow', 'ellipsis'],
-          ['white-space', 'nowrap'],
-        ],
-      };
-    case 'nowrap-text':
-      return { declarations: [['white-space', 'nowrap']] };
-    case 'pre':
-      return { declarations: [['white-space', 'pre-wrap']] };
-    case 'break-all':
-      return { declarations: [['word-break', 'break-all']] };
-    case 'break-words':
-      return { declarations: [['overflow-wrap', 'break-word']] };
-    case 'break-keep':
-      return { declarations: [['word-break', 'keep-all']] };
-    case 'break-normal':
-      return { declarations: [['overflow-wrap', 'normal'], ['word-break', 'normal']] };
-    case 'relative':
-    case 'absolute':
-    case 'fixed':
-    case 'sticky':
-    case 'static':
-      return { declarations: [['position', coreToken]] };
-    case 'transition':
-      return {
-        declarations: [
-          [
-            'transition',
-            'transform 180ms var(--sf-ease-out), box-shadow 180ms var(--sf-ease-out), background-color 180ms var(--sf-ease-out), border-color 180ms var(--sf-ease-out), color 180ms var(--sf-ease-out), opacity 180ms var(--sf-ease-out)',
-          ],
-        ],
-      };
-    case 'lift':
-      return {
-        declarations: [['transform', 'translateY(-3px)']],
-      };
-    case 'press':
-      return {
-        declarations: [['transform', 'scale(0.98)']],
-      };
-    case 'container':
-      return {
-        declarations: [['container-type', 'inline-size']],
-      };
-    case 'glow':
-      return {
-        declarations: [['box-shadow', 'var(--sf-shadow-glow)']],
-      };
-    case 'gradient-text':
-      return {
-        declarations: [
-          [
-            'background-image',
-            'linear-gradient(135deg, var(--sf-color-fg) 15%, var(--sf-color-primary) 58%, var(--sf-color-accent) 100%)',
-          ],
-          ['-webkit-background-clip', 'text'],
-          ['background-clip', 'text'],
-          ['color', 'transparent'],
-          ['-webkit-text-fill-color', 'transparent'],
-        ],
-      };
-    // Telepathic one-word aliases so developers never get tripped up by prefixes
-    case 'bold':
-      return { declarations: [['font-weight', '700']] };
-    case 'semibold':
-      return { declarations: [['font-weight', '600']] };
-    case 'medium':
-      return { declarations: [['font-weight', '500']] };
-    case 'mono':
-      return { declarations: [['font-family', 'var(--sf-font-mono)']] };
-    case 'sans':
-      return { declarations: [['font-family', 'var(--sf-font-sans)']] };
-    case 'pointer':
-      return { declarations: [['cursor', 'pointer']] };
-    case 'no-select':
-      return { declarations: [['user-select', 'none']] };
-    case 'divider':
-      return {
-        declarations: [
-          ['width', '100%'],
-          ['height', '1px'],
-          ['background', 'var(--sf-color-border)'],
-          ['border', 'none'],
-        ],
-      };
-    case 'skeleton':
-      return {
-        declarations: [
-          [
-            'background-image',
-            'linear-gradient(90deg, var(--sf-color-surface-2) 0%, var(--sf-color-surface-3) 50%, var(--sf-color-surface-2) 100%)',
-          ],
-          ['background-size', '200% 100%'],
-          ['animation', 'sf-shimmer 2.2s linear infinite'],
-        ],
-        keyframeName: 'sf-shimmer',
-      };
-    case 'sr-only':
-      return {
-        declarations: [
-          ['position', 'absolute'],
-          ['width', '1px'],
-          ['height', '1px'],
-          ['padding', '0'],
-          ['margin', '-1px'],
-          ['overflow', 'hidden'],
-          ['clip', 'rect(0, 0, 0, 0)'],
-          ['white-space', 'nowrap'],
-          ['border-width', '0'],
-        ],
-      };
-    case 'not-sr-only':
-      return {
-        declarations: [
-          ['position', 'static'],
-          ['width', 'auto'],
-          ['height', 'auto'],
-          ['padding', '0'],
-          ['margin', '0'],
-          ['overflow', 'visible'],
-          ['clip', 'auto'],
-          ['white-space', 'normal'],
-        ],
-      };
-    case 'border-collapse':
-      return { declarations: [['border-collapse', 'collapse']] };
-    case 'border-separate':
-      return { declarations: [['border-collapse', 'separate']] };
-    case 'table-fixed':
-      return { declarations: [['table-layout', 'fixed']] };
-    case 'table-auto':
-      return { declarations: [['table-layout', 'auto']] };
-    case 'list-none':
-      return { declarations: [['list-style-type', 'none']] };
-    case 'appearance-none':
-      return {
-        declarations: [
-          ['appearance', 'none'],
-          ['-webkit-appearance', 'none'],
-        ],
-      };
-    case 'scroll-smooth':
-      return { declarations: [['scroll-behavior', 'smooth']] };
-    case 'isolate':
-      return { declarations: [['isolation', 'isolate']] };
-    case 'outline-none':
-      return { declarations: [['outline', 'none']] };
-  }
+  // 3. O(1) static single-word utility lookup (zero per-call allocations)
+  const staticHit = STATIC_SINGLE_WORD_UTILITIES.get(coreToken);
+  if (staticHit) return staticHit;
 
   // 4. Key:Value utilities (also accept unambiguous hyphen form like pad-4, gap-3, rounded-lg)
   let key = '';
@@ -1169,9 +1072,7 @@ export function resolveCoreUtility(
     key = coreToken.slice(0, colonIdx);
     val = coreToken.slice(colonIdx + 1);
   } else {
-    const hyphenMatch = coreToken.match(
-      /^(p|pad|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|w|h|radius|rounded|shadow|cols|span|z|opacity)-(.+)$/
-    );
+    const hyphenMatch = HYPHEN_KEY_VALUE_RE.exec(coreToken);
     if (hyphenMatch) {
       key = hyphenMatch[1];
       val = hyphenMatch[2];
@@ -1184,13 +1085,10 @@ export function resolveCoreUtility(
   // e.g. `w:[calc(100%_-_2rem)]`, `cols:[220px_1fr]`, `shadow:[0_12px_32px_rgb(0_0_0/0.3)]`, `bg:[$color.primary]`
   if (val.startsWith('[') && val.endsWith(']')) {
     const arb = decodeArbitraryCssValue(val.slice(1, -1).trim());
-    if (!arb) return null;
-    const resolvedArb = resolveBracketedUtilityKey(key, arb);
-    if (resolvedArb) return resolvedArb;
-    return null;
+    return arb ? resolveBracketedUtilityKey(key, arb) : null;
   }
 
-  // 4b. Table-driven spacing (gap / padding / margin) and sizing (w / h / min-* / max-*)
+  // 4b. Table-driven spacing, sizing, border, and radius families
   const spaceSpec = SPACE_UTILITY_PROPS.get(key);
   if (spaceSpec) {
     const sp = tryResolveSpaceValue(val, spaceSpec.allowAuto);
@@ -1211,6 +1109,11 @@ export function resolveCoreUtility(
     const r = resolveRadiusValue(val);
     return r ? { declarations: radiusProps.map((prop): [string, string] => [prop, r]) } : null;
   }
+
+  return resolveKeyValueUtility(key, val);
+}
+
+function resolveKeyValueUtility(key: string, val: string): CoreUtilityResult | null {
 
   switch (key) {
     // Grid & Flex
@@ -1400,7 +1303,7 @@ export function resolveCoreUtility(
     }
     case 'shadow': {
       if (val === 'none') return { declarations: [['box-shadow', 'none']] };
-      if (val.startsWith('$')) return { declarations: [['box-shadow', tokenToCssVar(val)]] };
+      if (TOKEN_REF_RE.test(val)) return { declarations: [['box-shadow', tokenToCssVar(val)]] };
       if (ALLOWED_SHADOWS.has(val)) {
         return { declarations: [['box-shadow', tokenToCssVar(`shadow.${val}`)]] };
       }
@@ -1432,7 +1335,7 @@ export function resolveCoreUtility(
       return null;
     case 'leading': {
       if (Object.hasOwn(LEADING_MAP, val)) return { declarations: [['line-height', LEADING_MAP[val]]] };
-      if (val.startsWith('$')) return { declarations: [['line-height', tokenToCssVar(val)]] };
+      if (TOKEN_REF_RE.test(val)) return { declarations: [['line-height', tokenToCssVar(val)]] };
       if (/^\d+(?:\.\d+)?$/.test(val) || isRawCssUnit(val)) {
         return { declarations: [['line-height', val]] };
       }
@@ -1440,7 +1343,7 @@ export function resolveCoreUtility(
     }
     case 'tracking': {
       if (Object.hasOwn(TRACKING_MAP, val)) return { declarations: [['letter-spacing', TRACKING_MAP[val]]] };
-      if (val.startsWith('$')) return { declarations: [['letter-spacing', tokenToCssVar(val)]] };
+      if (TOKEN_REF_RE.test(val)) return { declarations: [['letter-spacing', tokenToCssVar(val)]] };
       if (isRawCssUnit(val)) return { declarations: [['letter-spacing', val]] };
       return null;
     }
@@ -1470,7 +1373,7 @@ export function resolveCoreUtility(
 
     // Effects, Positioning & Misc
     case 'opacity': {
-      if (val.startsWith('$')) return { declarations: [['opacity', tokenToCssVar(val)]] };
+      if (TOKEN_REF_RE.test(val)) return { declarations: [['opacity', tokenToCssVar(val)]] };
       if (!/^\d+(?:\.\d+)?%?$/.test(val)) return null;
       const num = Number(val.replace(/%$/, ''));
       const op = val.endsWith('%') || num > 1 ? String(num / 100) : val;
@@ -1493,7 +1396,9 @@ export function resolveCoreUtility(
       };
     }
     case 'view-transition':
-      return { declarations: [['view-transition-name', val]] };
+      return VIEW_TRANSITION_IDENT_RE.test(val)
+        ? { declarations: [['view-transition-name', val]] }
+        : null;
     case 'scrollbar':
       if (val === 'none') {
         return { declarations: [['scrollbar-width', 'none']] };
@@ -1503,7 +1408,7 @@ export function resolveCoreUtility(
       }
       return null;
     case 'scale': {
-      if (val.startsWith('$')) return { declarations: [['transform', `scale(${tokenToCssVar(val)})`]] };
+      if (TOKEN_REF_RE.test(val)) return { declarations: [['transform', `scale(${tokenToCssVar(val)})`]] };
       if (!/^-?\d+(?:\.\d+)?%?$/.test(val)) return null;
       const num = Number(val.replace(/%$/, ''));
       const sc = val.endsWith('%') || Math.abs(num) > 4 ? String(num / 100) : val;
@@ -2018,8 +1923,12 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
   let groupState: string | undefined;
   let peerState: string | undefined;
 
-  const appendQuery = (prev: string | undefined, next: string) =>
-    prev ? `${prev} and ${next}` : next;
+  const appendQuery = (prev: string | undefined, next: string) => {
+    if (!prev) return next;
+    // CSS media types (e.g. `print`) must precede media feature expressions in `@media`
+    if (!next.startsWith('(') && prev.startsWith('(')) return `${next} and ${prev}`;
+    return `${prev} and ${next}`;
+  };
 
   // Ignore single-attribute slot role tokens like `@item`, `@label`, `@chevron`
   if (/^@[a-zA-Z][a-zA-Z0-9_-]*$/.test(token)) {

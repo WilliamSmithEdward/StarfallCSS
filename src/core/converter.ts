@@ -215,17 +215,150 @@ const SPACE_LAYOUT_KEYS = new Set([
 const TW_TEXT_SIZES = new Set(['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl']);
 const TW_TEXT_ALIGNS = new Set(['left', 'center', 'right', 'justify']);
 
+const TW_SPACE_SIZE_RE =
+  /^(-)?(gap|gap-x|gap-y|space-x|space-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/;
+const TW_NEGATIVE_SPACE_KEYS_RE = /^(?:m|mx|my|mt|mr|mb|ml|inset|top|right|bottom|left|z)$/;
+const TW_VALID_SPACE_SCALE_RE =
+  /^(?:\d+(?:\.\d+)?(?:\/\d+)?(?:px|rem|em|%|vh|vw|dvh|svh|lvh|dvw|svw|lvw|ch)?|px|auto|full|screen|dvh|svh|lvh|dvw|svw|lvw|min|max|fit|prose|none|xs|sm|md|lg|xl|[2-7]xl)$/;
+const TW_VISUAL_PROP_RE =
+  /^(rounded|shadow|blur|backdrop-blur|opacity|duration|delay|line-clamp|overflow|overflow-x|overflow-y|leading|tracking)-(.+)$/;
+
+function unwrapBracketValue(raw: string): { isBracket: boolean; inner: string; emitted: string } {
+  const isBracket = raw.startsWith('[') && raw.endsWith(']');
+  const inner = isBracket ? raw.slice(1, -1) : raw;
+  const emitted = isBracket && inner.includes('_') ? raw : inner;
+  return { isBracket, inner, emitted };
+}
+
+function convertSpaceOrSizeToken(core: string): BucketedToken | null {
+  const spaceMatch = TW_SPACE_SIZE_RE.exec(core);
+  if (!spaceMatch) return null;
+  const [, neg, k, rawVal] = spaceMatch;
+  if (neg && !TW_NEGATIVE_SPACE_KEYS_RE.test(k)) return null;
+
+  const { isBracket, emitted } = unwrapBracketValue(rawVal);
+  if (!isBracket && !TW_VALID_SPACE_SCALE_RE.test(rawVal)) return null;
+
+  const bucket = SPACE_LAYOUT_KEYS.has(k) ? 'layout' : 'surface';
+  return { token: `${neg ?? ''}${k === 'p' ? 'pad' : k}:${emitted}`, bucket };
+}
+
+function convertVisualPropertyToken(core: string): BucketedToken | null {
+  const propMatch = TW_VISUAL_PROP_RE.exec(core);
+  if (!propMatch) return null;
+  const [, k, v] = propMatch;
+  const { isBracket, inner: innerV, emitted: cleanV } = unwrapBracketValue(v);
+
+  if (k === 'rounded' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full)$/.test(v))) {
+    return { token: `radius:${cleanV}`, bucket: 'surface' };
+  }
+  if (k === 'shadow') {
+    if (isBracket) return { token: `[box-shadow:${innerV}]`, bucket: 'surface' };
+    if (v === '2xs') return { token: 'shadow:xs', bucket: 'surface' };
+    if (v === 'inner') {
+      return { token: '[box-shadow:inset_0_2px_4px_0_rgb(0_0_0/0.15)]', bucket: 'surface' };
+    }
+    if (/^(?:none|xs|sm|md|lg|xl|2xl|glow)$/.test(v)) {
+      return { token: `shadow:${v}`, bucket: 'surface' };
+    }
+  }
+  if (k === 'backdrop-blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
+    return { token: `backdrop:${cleanV}`, bucket: 'effects' };
+  }
+  if (k === 'blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
+    return { token: `blur:${cleanV}`, bucket: 'effects' };
+  }
+  if (k === 'leading' && (isBracket || /^(?:none|tight|snug|normal|relaxed|loose|\d+)$/.test(v))) {
+    return { token: `leading:${cleanV}`, bucket: 'typography' };
+  }
+  if (k === 'tracking' && (isBracket || /^(?:tighter|tight|normal|wide|wider|widest)$/.test(v))) {
+    return { token: `tracking:${cleanV}`, bucket: 'typography' };
+  }
+  if (k === 'line-clamp' && /^(?:none|\d+)$/.test(v)) {
+    return { token: `line-clamp:${v}`, bucket: 'typography' };
+  }
+  if (k.startsWith('overflow') && /^(?:auto|hidden|clip|visible|scroll)$/.test(v)) {
+    return { token: `${k}:${v}`, bucket: 'layout' };
+  }
+  if ((k === 'opacity' || k === 'duration' || k === 'delay') && (isBracket || /^\d+$/.test(v))) {
+    return { token: `${k}:${cleanV}`, bucket: 'effects' };
+  }
+  return null;
+}
+
+function convertColorPrefixedToken(core: string): BucketedToken | null {
+  if (core.startsWith('text-')) {
+    const rest = core.slice('text-'.length);
+    if (TW_TEXT_SIZES.has(rest) || TW_TEXT_ALIGNS.has(rest)) {
+      return { token: `text:${rest}`, bucket: 'typography' };
+    }
+    const mapped = mapTailwindColor(rest, 'text');
+    return mapped ? { token: `text:${mapped}`, bucket: 'typography' } : null;
+  }
+
+  if (core.startsWith('bg-')) {
+    const rest = core.slice('bg-'.length);
+    const gradDirMatch = rest.match(/^(?:gradient|linear)-(to-(?:tr|tl|br|bl|r|l|t|b))$/);
+    if (gradDirMatch) {
+      return { token: `gradient:${gradDirMatch[1]}`, bucket: 'surface' };
+    }
+    if (rest === 'radial') {
+      return { token: 'gradient:radial', bucket: 'surface' };
+    }
+    const mapped = mapTailwindColor(rest, 'bg');
+    return mapped ? { token: `bg:${mapped}`, bucket: 'surface' } : null;
+  }
+
+  if (core.startsWith('from-') || core.startsWith('via-') || core.startsWith('to-')) {
+    const dashIdx = core.indexOf('-');
+    const stopKey = core.slice(0, dashIdx);
+    const rest = core.slice(dashIdx + 1);
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `${stopKey}:${mapped}`, bucket: 'surface' } : null;
+  }
+
+  if (core.startsWith('border-')) {
+    const rest = core.slice('border-'.length);
+    if (/^\d+$/.test(rest)) return { token: `border-w:${rest}`, bucket: 'surface' };
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `border:${mapped}`, bucket: 'surface' } : null;
+  }
+
+  if (core.startsWith('ring-')) {
+    const rest = core.slice('ring-'.length);
+    if (!/^\d+$/.test(rest) && !rest.startsWith('offset')) {
+      const mapped = mapTailwindColor(rest, 'border');
+      return mapped ? { token: `ring:${mapped}`, bucket: 'surface' } : null;
+    }
+    return null;
+  }
+
+  if (core.startsWith('accent-')) {
+    const rest = core.slice('accent-'.length);
+    if (rest === 'auto') return { token: 'accent:auto', bucket: 'effects' };
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `accent:${mapped}`, bucket: 'effects' } : null;
+  }
+
+  if (core.startsWith('caret-')) {
+    const rest = core.slice('caret-'.length);
+    const mapped = mapTailwindColor(rest, 'border');
+    return mapped ? { token: `caret:${mapped}`, bucket: 'effects' } : null;
+  }
+
+  return null;
+}
+
 function convertCoreTailwindToken(core: string): BucketedToken | null {
   // Arbitrary bracket property e.g. `[grid-template-columns:1fr_2fr]`
   if (core.startsWith('[') && core.endsWith(']')) {
     return { token: core, bucket: 'layout' };
   }
-
   if (Object.hasOwn(EXACT_TW_MAP, core)) {
     return EXACT_TW_MAP[core];
   }
 
-  // Hover lift patterns e.g. `-translate-y-0.5`, `-translate-y-1`
+  // Hover lift & simple transform patterns
   if (/^-translate-y-/.test(core)) {
     return { token: 'lift', bucket: 'effects' };
   }
@@ -243,132 +376,19 @@ function convertCoreTailwindToken(core: string): BucketedToken | null {
   const spanMatch = core.match(/^col-span-(full|\d+)$/);
   if (spanMatch) return { token: `span:${spanMatch[1]}`, bucket: 'layout' };
 
-  // Gap, Space-x/y, Padding, Margin (including leading-minus negatives), Sizing, Positioning
-  const spaceMatch = core.match(
-    /^(-)?(gap|gap-x|gap-y|space-x|space-y|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|size|min-w|max-w|min-h|max-h|inset|top|right|bottom|left|z)-(.+)$/
+  return (
+    convertSpaceOrSizeToken(core) ??
+    convertVisualPropertyToken(core) ??
+    convertColorPrefixedToken(core)
   );
-  if (spaceMatch) {
-    const [, neg, k, rawVal] = spaceMatch;
-    if (neg && !/^(?:m|mx|my|mt|mr|mb|ml|inset|top|right|bottom|left|z)$/.test(k)) {
-      return null;
-    }
-    const isBracket = rawVal.startsWith('[') && rawVal.endsWith(']');
-    const isValidScale =
-      isBracket ||
-      /^(?:\d+(?:\.\d+)?(?:\/\d+)?(?:px|rem|em|%|vh|vw|dvh|svh|ch)?|px|auto|full|screen|dvh|svh|min|max|fit|prose|none|xs|sm|md|lg|xl|[2-7]xl)$/.test(
-        rawVal
-      );
-    if (isValidScale) {
-      const innerVal = isBracket ? rawVal.slice(1, -1) : rawVal;
-      const emittedVal = isBracket && innerVal.includes('_') ? rawVal : innerVal;
-      const bucket = SPACE_LAYOUT_KEYS.has(k) ? 'layout' : 'surface';
-      return { token: `${neg ?? ''}${k === 'p' ? 'pad' : k}:${emittedVal}`, bucket };
-    }
-  }
+}
 
-  // Rounded, Shadow, Blur, Backdrop-blur, Opacity, Duration, Delay, Line-clamp
-  const propMatch = core.match(
-    /^(rounded|shadow|blur|backdrop-blur|opacity|duration|delay|line-clamp|overflow|overflow-x|overflow-y|leading|tracking)-(.+)$/
-  );
-  if (propMatch) {
-    const [, k, v] = propMatch;
-    const isBracket = v.startsWith('[') && v.endsWith(']');
-    const innerV = isBracket ? v.slice(1, -1) : v;
-    const cleanV = isBracket && innerV.includes('_') ? v : innerV;
-    if (k === 'rounded' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl|full)$/.test(v))) {
-      return { token: `radius:${cleanV}`, bucket: 'surface' };
-    }
-    if (k === 'shadow') {
-      if (isBracket) return { token: `[box-shadow:${innerV}]`, bucket: 'surface' };
-      if (v === '2xs') return { token: 'shadow:xs', bucket: 'surface' };
-      if (v === 'inner') {
-        return { token: '[box-shadow:inset_0_2px_4px_0_rgb(0_0_0/0.15)]', bucket: 'surface' };
-      }
-      if (/^(?:none|xs|sm|md|lg|xl|2xl|glow)$/.test(v)) {
-        return { token: `shadow:${v}`, bucket: 'surface' };
-      }
-    }
-    if (k === 'backdrop-blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
-      return { token: `backdrop:${cleanV}`, bucket: 'effects' };
-    }
-    if (k === 'blur' && (isBracket || /^(?:none|xs|sm|md|lg|xl|2xl|3xl)$/.test(v))) {
-      return { token: `blur:${cleanV}`, bucket: 'effects' };
-    }
-    if (k === 'leading' && (isBracket || /^(?:none|tight|snug|normal|relaxed|loose|\d+)$/.test(v))) {
-      return { token: `leading:${cleanV}`, bucket: 'typography' };
-    }
-    if (k === 'tracking' && (isBracket || /^(?:tighter|tight|normal|wide|wider|widest)$/.test(v))) {
-      return { token: `tracking:${cleanV}`, bucket: 'typography' };
-    }
-    if (k === 'line-clamp' && /^(?:none|\d+)$/.test(v)) {
-      return { token: `line-clamp:${v}`, bucket: 'typography' };
-    }
-    if (k.startsWith('overflow') && /^(?:auto|hidden|clip|visible|scroll)$/.test(v)) {
-      return { token: `${k}:${v}`, bucket: 'layout' };
-    }
-    if ((k === 'opacity' || k === 'duration' || k === 'delay') && (isBracket || /^\d+$/.test(v))) {
-      return { token: `${k}:${cleanV}`, bucket: 'effects' };
-    }
-  }
+const COLLAPSIBLE_STATE_PREFIXES = new Set<string>();
 
-  // Text size, alignment, or color
-  if (core.startsWith('text-')) {
-    const rest = core.slice('text-'.length);
-    if (TW_TEXT_SIZES.has(rest) || TW_TEXT_ALIGNS.has(rest)) {
-      return { token: `text:${rest}`, bucket: 'typography' };
-    }
-    const mapped = mapTailwindColor(rest, 'text');
-    return mapped ? { token: `text:${mapped}`, bucket: 'typography' } : null;
-  }
-
-  // Backgrounds & Gradients (`bg-gradient-to-r`, Tailwind v4 `bg-linear-to-br`, `from-*`, `via-*`, `to-*`)
-  if (core.startsWith('bg-')) {
-    const rest = core.slice('bg-'.length);
-    const gradDirMatch = rest.match(/^(?:gradient|linear)-(to-(?:tr|tl|br|bl|r|l|t|b))$/);
-    if (gradDirMatch) {
-      return { token: `gradient:${gradDirMatch[1]}`, bucket: 'surface' };
-    }
-    if (rest === 'radial') {
-      return { token: 'gradient:radial', bucket: 'surface' };
-    }
-    const mapped = mapTailwindColor(rest, 'bg');
-    return mapped ? { token: `bg:${mapped}`, bucket: 'surface' } : null;
-  }
-  if (core.startsWith('from-') || core.startsWith('via-') || core.startsWith('to-')) {
-    const dashIdx = core.indexOf('-');
-    const stopKey = core.slice(0, dashIdx);
-    const rest = core.slice(dashIdx + 1);
-    const mapped = mapTailwindColor(rest, 'border');
-    return mapped ? { token: `${stopKey}:${mapped}`, bucket: 'surface' } : null;
-  }
-  if (core.startsWith('border-')) {
-    const rest = core.slice('border-'.length);
-    if (/^\d+$/.test(rest)) return { token: `border-w:${rest}`, bucket: 'surface' };
-    const mapped = mapTailwindColor(rest, 'border');
-    return mapped ? { token: `border:${mapped}`, bucket: 'surface' } : null;
-  }
-  if (core.startsWith('ring-')) {
-    const rest = core.slice('ring-'.length);
-    if (!/^\d+$/.test(rest) && !rest.startsWith('offset')) {
-      const mapped = mapTailwindColor(rest, 'border');
-      return mapped ? { token: `ring:${mapped}`, bucket: 'surface' } : null;
-    }
-    return null;
-  }
-
-  if (core.startsWith('accent-')) {
-    const rest = core.slice('accent-'.length);
-    if (rest === 'auto') return { token: 'accent:auto', bucket: 'effects' };
-    const mapped = mapTailwindColor(rest, 'border');
-    return mapped ? { token: `accent:${mapped}`, bucket: 'effects' } : null;
-  }
-  if (core.startsWith('caret-')) {
-    const rest = core.slice('caret-'.length);
-    const mapped = mapTailwindColor(rest, 'border');
-    return mapped ? { token: `caret:${mapped}`, bucket: 'effects' } : null;
-  }
-
-  return null;
+function isCollapsibleModifierPrefix(rawPrefix: string): boolean {
+  const clean = rawPrefix.startsWith('!') ? rawPrefix.slice(1) : rawPrefix;
+  if (clean.startsWith('@')) return true;
+  return TW_STATE_PREFIXES.has(clean) || COLLAPSIBLE_STATE_PREFIXES.has(clean);
 }
 
 function collapseSharedStatePrefixes(rawStates: string[]): string[] {
@@ -376,9 +396,9 @@ function collapseSharedStatePrefixes(rawStates: string[]): string[] {
   const order: Array<{ kind: 'raw'; token: string } | { kind: 'group'; prefix: string }> = [];
 
   for (const st of rawStates) {
-    // Only peel the top-level modifier prefix (e.g. `hover`, `disabled`, `@md`, `open`)
+    // Only peel genuine modifier prefixes (e.g. `hover`, `disabled`, `@md`, `open`, `!hover`), never utility keys like `!text`
     const m = st.match(/^(!?(?:@?[a-zA-Z0-9_-]+)):(.+)$/);
-    if (!m) {
+    if (!m || !isCollapsibleModifierPrefix(m[1])) {
       order.push({ kind: 'raw', token: st });
       continue;
     }
@@ -444,8 +464,86 @@ const TW_SPECIAL_PREFIX_MAP = new Map<string, string>([
   ['aria-checked', 'checked'],
   ['data-[state=active]', 'selected'],
   ['aria-selected', 'selected'],
+  ['aria-pressed', 'pressed'],
   ['aria-busy', 'busy'],
 ]);
+for (const mapped of TW_SPECIAL_PREFIX_MAP.values()) {
+  COLLAPSIBLE_STATE_PREFIXES.add(mapped);
+}
+
+function peelTailwindModifiers(raw: string): { token: string; prefixes: string[]; bang: string } {
+  let token = raw;
+  let bang = '';
+  if (token.startsWith('!')) {
+    bang = '!';
+    token = token.slice(1);
+  }
+
+  const prefixes: string[] = [];
+  let scanning = true;
+  while (scanning) {
+    scanning = false;
+    const colonIdx = token.indexOf(':');
+    if (colonIdx > 0 && !token.startsWith('[')) {
+      const p = token.slice(0, colonIdx);
+      const rest = token.slice(colonIdx + 1);
+      if (TW_AT_PREFIXES.has(p)) {
+        prefixes.push(`@${p}`);
+        token = rest;
+        scanning = true;
+      } else if (TW_STATE_PREFIXES.has(p)) {
+        prefixes.push(p);
+        token = rest;
+        scanning = true;
+      } else {
+        const special = TW_SPECIAL_PREFIX_MAP.get(p);
+        if (special) {
+          prefixes.push(special);
+          token = rest;
+          scanning = true;
+        }
+      }
+    }
+  }
+
+  // Handle Tailwind important modifier placed after prefixes (e.g. `md:!p-8`, `hover:!bg-red-500`)
+  if (token.startsWith('!')) {
+    bang = '!';
+    token = token.slice(1);
+  }
+
+  return { token, prefixes, bang };
+}
+
+function collapseSemanticShortcuts(layout: string[], surface: string[], effects: string[]): void {
+  // Collapse `row` + `col` (from Tailwind `flex flex-col`) into `col`
+  if (layout.includes('col')) {
+    const rowIdx = layout.indexOf('row');
+    if (rowIdx >= 0) layout.splice(rowIdx, 1);
+  }
+
+  // Collapse `center` + `justify:center` into `middle`
+  const centerIdx = layout.indexOf('center');
+  const justCenterIdx = layout.indexOf('justify:center');
+  if (centerIdx >= 0 && justCenterIdx >= 0) {
+    layout.splice(justCenterIdx, 1);
+    layout[layout.indexOf('center')] = 'middle';
+  }
+
+  // Collapse `bg:surface` + `backdrop:md` + `border` into `glass` when all three appear
+  if (
+    (surface.includes('bg:surface') || surface.some((s) => s.startsWith('bg:surface/'))) &&
+    effects.includes('backdrop:md') &&
+    surface.includes('border')
+  ) {
+    const bgIdx = surface.findIndex((s) => s === 'bg:surface' || s.startsWith('bg:surface/'));
+    if (bgIdx >= 0) surface[bgIdx] = 'glass';
+    const borderIdx = surface.indexOf('border');
+    if (borderIdx >= 0) surface.splice(borderIdx, 1);
+    const blurIdx = effects.indexOf('backdrop:md');
+    if (blurIdx >= 0) effects.splice(blurIdx, 1);
+  }
+}
 
 /**
  * Converts a Tailwind `class="..."` string into a clean, pipe-grouped Starfall `data-sf` value.
@@ -469,45 +567,7 @@ export function fromTailwind(classString: string): TailwindConversionResult {
   };
 
   for (const raw of rawClasses) {
-    let token = raw;
-    let bang = '';
-    if (token.startsWith('!')) {
-      bang = '!';
-      token = token.slice(1);
-    }
-
-    const prefixes: string[] = [];
-    let scanning = true;
-    while (scanning) {
-      scanning = false;
-      const colonIdx = token.indexOf(':');
-      if (colonIdx > 0 && !token.startsWith('[')) {
-        const p = token.slice(0, colonIdx);
-        const rest = token.slice(colonIdx + 1);
-        if (TW_AT_PREFIXES.has(p)) {
-          prefixes.push(`@${p}`);
-          token = rest;
-          scanning = true;
-        } else if (TW_STATE_PREFIXES.has(p)) {
-          prefixes.push(p);
-          token = rest;
-          scanning = true;
-        } else {
-          const special = TW_SPECIAL_PREFIX_MAP.get(p);
-          if (special) {
-            prefixes.push(special);
-            token = rest;
-            scanning = true;
-          }
-        }
-      }
-    }
-
-    // Handle Tailwind important modifier placed after prefixes (e.g. `md:!p-8`, `hover:!bg-red-500`)
-    if (token.startsWith('!')) {
-      bang = '!';
-      token = token.slice(1);
-    }
+    const { token, prefixes, bang } = peelTailwindModifiers(raw);
 
     if (token === 'group' || token === 'peer') {
       pushUnique(layout, token);
@@ -531,42 +591,18 @@ export function fromTailwind(classString: string): TailwindConversionResult {
     if (prefixes.length > 0 || bang) {
       const prefixChain = prefixes.length > 0 ? `${prefixes.join(':')}:` : '';
       pushUnique(states, `${bang}${prefixChain}${converted.token}`);
+    } else if (converted.bucket === 'layout') {
+      pushUnique(layout, converted.token);
+    } else if (converted.bucket === 'surface') {
+      pushUnique(surface, converted.token);
+    } else if (converted.bucket === 'typography') {
+      pushUnique(typography, converted.token);
     } else {
-      if (converted.bucket === 'layout') pushUnique(layout, converted.token);
-      else if (converted.bucket === 'surface') pushUnique(surface, converted.token);
-      else if (converted.bucket === 'typography') pushUnique(typography, converted.token);
-      else pushUnique(effects, converted.token);
+      pushUnique(effects, converted.token);
     }
   }
 
-  // Collapse `row` + `col` (from Tailwind `flex flex-col`) into `col`
-  if (layout.includes('col')) {
-    const rowIdx = layout.indexOf('row');
-    if (rowIdx >= 0) layout.splice(rowIdx, 1);
-  }
-
-  // Collapse `row` + `center` + `justify:center` into `row middle`
-  const centerIdx = layout.indexOf('center');
-  const justCenterIdx = layout.indexOf('justify:center');
-  if (centerIdx >= 0 && justCenterIdx >= 0) {
-    layout.splice(justCenterIdx, 1);
-    layout[layout.indexOf('center')] = 'middle';
-  }
-
-  // Collapse `bg:surface` + `backdrop:md` + `border` into `glass` when all three appear
-  if (
-    (surface.includes('bg:surface') || surface.some((s) => s.startsWith('bg:surface/'))) &&
-    effects.includes('backdrop:md') &&
-    surface.includes('border')
-  ) {
-    const bgIdx = surface.findIndex((s) => s === 'bg:surface' || s.startsWith('bg:surface/'));
-    if (bgIdx >= 0) surface[bgIdx] = 'glass';
-    const borderIdx = surface.indexOf('border');
-    if (borderIdx >= 0) surface.splice(borderIdx, 1);
-    const blurIdx = effects.indexOf('backdrop:md');
-    if (blurIdx >= 0) effects.splice(blurIdx, 1);
-  }
-
+  collapseSemanticShortcuts(layout, surface, effects);
   const compactStates = collapseSharedStatePrefixes(states);
 
   const groups = [

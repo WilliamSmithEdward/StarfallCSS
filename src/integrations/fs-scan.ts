@@ -25,11 +25,13 @@ export const MARKUP_EXTENSIONS = new Set([
 
 export const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
 
+/** Returns true when `filePath` uses a Starfall template extension (`.sf.css` or `.sf`). */
 export function isStarfallTemplateFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
   return lower.endsWith('.sf.css') || lower.endsWith('.sf');
 }
 
+/** Recursively walks file and directory targets, skipping hidden/build directories, and collects paths matching `predicate`. */
 export function collectProjectFiles(
   targets: string[],
   predicate: (filePath: string) => boolean
@@ -157,6 +159,7 @@ export function loadStarfallTemplates(
   return { files: visited.size > 0 ? [...visited] : files, source };
 }
 
+/** Reads all scannable markup/source files under `scanDirs` (or `rootDir`), excluding `.d.ts` declarations. */
 export function loadScannedMarkup(
   rootDir: string,
   scanDirs?: string[]
@@ -174,6 +177,10 @@ export function loadScannedMarkup(
   }));
 }
 
+/**
+ * Generates TypeScript `.d.ts` declarations from template source or a pre-parsed `StarfallAST`
+ * and writes to disk only when the contents change (prevents HMR/watch rebuild loops).
+ */
 export function writeStarfallTypesIfChanged(
   rootDir: string,
   dtsOption: string | boolean | undefined,
