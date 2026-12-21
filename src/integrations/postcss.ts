@@ -70,6 +70,23 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
       const compiled = compileStarfall(source, { ...options, content });
 
       const messages = helpers?.result?.messages;
+      if (!options.onDiagnostic) {
+        for (const diag of compiled.diagnostics) {
+          const rel =
+            diag.file && path.isAbsolute(diag.file) ? path.relative(rootDir, diag.file) : diag.file;
+          const loc = rel ? `[${rel}${diag.line ? `:${diag.line}` : ''}] ` : '';
+          const formatted = `${loc}${diag.message}`;
+          if (messages) {
+            messages.push({
+              type: 'warning',
+              plugin: 'postcss-starfallcss',
+              text: formatted,
+            });
+          } else {
+            console.warn(`[starfall] ${formatted}`);
+          }
+        }
+      }
       const parentFile = root.source?.input?.file;
       if (messages) {
         for (const tf of templateFiles) {

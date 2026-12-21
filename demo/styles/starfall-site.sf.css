@@ -285,77 +285,80 @@
   tab-size: 2;
 }
 
-// Gentle inline code pills inside prose (eliminates harsh unstyled inline code jumps)
-p code,
-li code,
-span code {
-  font-family: var(--sf-font-mono);
-  font-size: 0.88em;
-  padding: 0.1rem 0.36rem;
-  border-radius: 0.35rem;
-  background: color-mix(in oklab, var(--sf-color-primary) 10%, var(--sf-color-surface-2));
-  color: var(--sf-color-fg);
-}
+// Layer-safe baseline site chrome & grid blowout guards (inside @layer sf.reset so sf.utilities overrides always win!)
+@layer sf.reset {
+  // Gentle inline code pills inside prose (eliminates harsh unstyled inline code jumps)
+  p code,
+  li code,
+  span code {
+    font-family: var(--sf-font-mono);
+    font-size: 0.88em;
+    padding: 0.1rem 0.36rem;
+    border-radius: 0.35rem;
+    background: color-mix(in oklab, var(--sf-color-primary) 10%, var(--sf-color-surface-2));
+    color: var(--sf-color-fg);
+  }
 
-// Heading hierarchy: soft celestial pearl instead of stark pure white
-h1, h2, h3, strong {
-  color: color-mix(in oklab, var(--sf-color-fg) 92%, var(--sf-color-primary) 8%);
-}
+  // Heading hierarchy: soft celestial pearl instead of stark pure white
+  h1, h2, h3, strong {
+    color: color-mix(in oklab, var(--sf-color-fg) 92%, var(--sf-color-primary) 8%);
+  }
 
-// Dark code-window scrollbar track overrides (global floating pill scrollbars come automatically from sf.reset!)
-[data-sf~="code-window"] ::-webkit-scrollbar-track,
-[data-sf~="code-editor"]::-webkit-scrollbar-track {
-  background: #070b17;
-}
+  // Dark code-window scrollbar track overrides (global floating pill scrollbars come automatically from sf.reset!)
+  [data-sf~="code-window"] ::-webkit-scrollbar-track,
+  [data-sf~="code-editor"]::-webkit-scrollbar-track {
+    background: #070b17;
+  }
 
-[data-sf~="code-window"] ::-webkit-scrollbar-thumb,
-[data-sf~="code-editor"]::-webkit-scrollbar-thumb {
-  background: #233252;
-  border: 2px solid #070b17;
-  background-clip: padding-box;
-}
+  [data-sf~="code-window"] ::-webkit-scrollbar-thumb,
+  [data-sf~="code-editor"]::-webkit-scrollbar-thumb {
+    background: #233252;
+    border: 2px solid #070b17;
+    background-clip: padding-box;
+  }
 
-[data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
-[data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklab, var(--sf-color-primary) 58%, #233252);
-}
+  [data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
+  [data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--sf-color-primary) 58%, #233252);
+  }
 
-// Clean custom color swatch input (removes bright white Windows bevel border)
-input[type="color"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 30px;
-  height: 24px;
-  padding: 2px;
-  border-radius: 7px;
-  border: 1px solid var(--sf-color-border-strong);
-  background: var(--sf-color-surface-3);
-  cursor: pointer;
-}
+  // Clean custom color swatch input (removes bright white Windows bevel border)
+  input[type="color"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 30px;
+    height: 24px;
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid var(--sf-color-border-strong);
+    background: var(--sf-color-surface-3);
+    cursor: pointer;
+  }
 
-input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
+  input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
 
-input[type="color"]::-webkit-color-swatch {
-  border: none;
-  border-radius: 4px;
-}
+  input[type="color"]::-webkit-color-swatch {
+    border: none;
+    border-radius: 4px;
+  }
 
-// Global horizontal overflow, scroll-anchor offset, and CSS Grid track-blowout protection
-html {
-  overflow-x: clip;
-  overscroll-behavior-x: none;
-  scroll-padding-top: 72px;
-}
+  // Global horizontal overflow, scroll-anchor offset, and CSS Grid track-blowout protection
+  html {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    scroll-padding-top: 72px;
+  }
 
-body {
-  overflow-x: clip;
-  overscroll-behavior-x: none;
-}
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
 
-[data-sf*="grid"] > * {
-  min-width: 0;
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
 }
 
 // Ambient aurora mesh & Starfall canvas layer (100lvh prevents iOS Safari address-bar resize flicker on scroll)

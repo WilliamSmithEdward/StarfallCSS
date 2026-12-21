@@ -3,8 +3,13 @@ import {
   extractTokensFromContent,
   isGroupedModifierToken,
 } from './extractor.js';
-import { evaluateValueExpression, splitTopLevel, type ParamScope } from './filters.js';
-import { parseStarfall } from './parser.js';
+import {
+  evaluateValueExpression,
+  splitTopLevel,
+  type ParamScope,
+  type ValueDiagnostic,
+} from './filters.js';
+import { getAstLocation, parseStarfall, splitBlockItems } from './parser.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
@@ -21,6 +26,7 @@ import type {
   SlotNode,
   StarfallAST,
   StarfallDiagnostic,
+  StarfallLayerTier,
   StateNode,
   TemplateNode,
   VariantNode,
@@ -30,6 +36,7 @@ import {
   KNOWN_UTILITY_EXAMPLES,
   resolveStateSelector,
   resolveUtilityToken,
+  STATE_PSEUDO_MAP,
   suggestUtilityFix,
 } from './utilities.js';
 
@@ -131,7 +138,29 @@ function prefixSelectorBranches(selectorList: string, prefix: string): string {
     .join(', ');
 }
 
+const VALID_NATIVE_PSEUDOS = new Set([
+  'focus-visible',
+  'visited',
+  'link',
+  'target',
+  'indeterminate',
+  'read-only',
+  'read-write',
+  'required',
+  'optional',
+  'valid',
+  'in-range',
+  'out-of-range',
+  'autofill',
+  'modal',
+  'fullscreen',
+  'popover-open',
+]);
+
 function combineNestedSelector(baseSelector: string, nestedSelector: string): string {
+  if (!baseSelector.trim()) {
+    return nestedSelector.replace(/&/g, '').trim() || ':root';
+  }
   const baseBranches = baseSelector.includes(',')
     ? splitTopLevel(baseSelector, ',').filter(Boolean)
     : [baseSelector];
@@ -459,9 +488,13 @@ function resolveTemplateGraph(
 
   const node = ast.templates[name];
   if (!node) {
+    const hint = suggestClosest(name, ast.templateOrder);
     diagnostics.push({
       level: 'error',
-      message: `Referenced template "${name}" is not defined.`,
+      code: 'SF_UNKNOWN_TEMPLATE',
+      token: name,
+      suggestion: hint ?? undefined,
+      message: `Referenced template "${name}" is not defined.${hint ? ` Did you mean "${hint}"?` : ''}`,
     });
     return null;
   }
@@ -469,6 +502,9 @@ function resolveTemplateGraph(
   if (visiting.has(name)) {
     diagnostics.push({
       level: 'error',
+      code: 'SF_CIRCULAR_INHERITANCE',
+      token: name,
+      ...(getAstLocation(node) ?? {}),
       message: `Circular template inheritance detected involving "${name}".`,
     });
     return null;
@@ -603,6 +639,9 @@ function resolveTemplateGraph(
       if (chainSeen.has(current.extends)) {
         diagnostics.push({
           level: 'error',
+          code: 'SF_CIRCULAR_INHERITANCE',
+          token: current.extends,
+          ...(getAstLocation(current) ?? {}),
           message: `Circular extends chain on "${current.name}" -> "${current.extends}".`,
         });
         break;
@@ -612,6 +651,10 @@ function resolveTemplateGraph(
         const hint = suggestClosest(current.extends, ast.templateOrder);
         diagnostics.push({
           level: 'error',
+          code: 'SF_UNKNOWN_TEMPLATE',
+          token: current.extends,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(current) ?? {}),
           message: `Template "${current.name}" extends unknown template "${current.extends}".${hint ? ` Did you mean "${hint}"?` : ''}`,
         });
         break;
@@ -647,7 +690,201 @@ function resolveTemplateGraph(
         mergeDefaults(traitResolved.defaults);
       }
     }
+
+    // Validate leaf override targets (orphaned @parent; and near-miss @block / @slot names) against accumulated ancestors
+    if (chainNode === node && !node.isStdlib) {
+      const orphanBaseParent = node.baseStatements.find((s) => s.kind === 'parent');
+      if (orphanBaseParent) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_ORPHAN_PARENT',
+          token: '@parent',
+          ...(getAstLocation(orphanBaseParent) ?? getAstLocation(node) ?? {}),
+          message: `"@parent;" at the root of "@template ${node.name}" has no enclosing @block, @slot, @variant, or @state.`,
+        });
+      }
+
+      if (node.extends) {
+        const ancestorBlockNames = Object.keys(resolvedBlocks);
+        for (const bName of node.blockOrder) {
+          const blk = node.blocks[bName];
+          if (!blk || resolvedBlocks[bName]) continue;
+          const hasParent = blk.statements.some((s) => s.kind === 'parent');
+          if (hasParent) {
+            const hint = suggestClosest(bName, ancestorBlockNames);
+            diagnostics.push({
+              level: 'warning',
+              code: 'SF_ORPHAN_PARENT',
+              token: bName,
+              suggestion: hint ?? undefined,
+              ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
+              message: `"@parent;" in "@block ${bName}" of template "${node.name}" has no matching parent @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
+            });
+          } else if (ancestorBlockNames.length > 0 && bName.length >= 4) {
+            const hint = suggestClosest(
+              bName,
+              ancestorBlockNames.filter((c) => c.length >= 4),
+              2
+            );
+            if (hint) {
+              diagnostics.push({
+                level: 'warning',
+                code: 'SF_SUSPICIOUS_BLOCK',
+                token: bName,
+                suggestion: hint,
+                ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
+                message: `Template "${node.name}" defines new "@block ${bName}", which does not match any block on "${node.extends}". Did you mean "@block ${hint}"?`,
+              });
+            }
+          }
+        }
+
+        const ancestorSlotTargets = slots.map((s) => s.target);
+        for (const sl of node.slots) {
+          const prevSlot = slots.find((s) => s.target === sl.target);
+          if (!prevSlot) {
+            if (sl.statements.some((s) => s.kind === 'parent')) {
+              const hint = suggestClosest(sl.target, ancestorSlotTargets);
+              diagnostics.push({
+                level: 'warning',
+                code: 'SF_ORPHAN_PARENT',
+                token: sl.target,
+                suggestion: hint ?? undefined,
+                ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
+                message: `"@parent;" in "@slot ${sl.target}" of template "${node.name}" has no matching parent @slot.${hint ? ` Did you mean "@slot ${hint}"?` : ''}`,
+              });
+            } else if (
+              ancestorSlotTargets.length > 0 &&
+              sl.target.length >= 4 &&
+              !STANDARD_HTML_TAGS.has(sl.target)
+            ) {
+              const hint = suggestClosest(
+                sl.target,
+                ancestorSlotTargets.filter((c) => c.length >= 4),
+                1
+              );
+              if (hint) {
+                diagnostics.push({
+                  level: 'warning',
+                  code: 'SF_SUSPICIOUS_SLOT',
+                  token: sl.target,
+                  suggestion: hint,
+                  ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
+                  message: `Template "${node.name}" defines new "@slot ${sl.target}", which is 1 edit away from inherited "@slot ${hint}". Did you mean "@slot ${hint}"?`,
+                });
+              }
+            }
+          } else {
+            const prevSlotBlocks = prevSlot.blockOrder ?? [];
+            for (const sbName of sl.blockOrder ?? []) {
+              const sb = sl.blocks?.[sbName];
+              if (!sb || prevSlotBlocks.includes(sbName)) continue;
+              if (sb.statements.some((s) => s.kind === 'parent')) {
+                const hint = suggestClosest(sbName, prevSlotBlocks);
+                diagnostics.push({
+                  level: 'warning',
+                  code: 'SF_ORPHAN_PARENT',
+                  token: sbName,
+                  suggestion: hint ?? undefined,
+                  ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
+                  message: `"@parent;" in "@slot ${sl.target} -> @block ${sbName}" of template "${node.name}" has no matching parent slot @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
+                });
+              } else if (prevSlotBlocks.length > 0 && sbName.length >= 4) {
+                const hint = suggestClosest(
+                  sbName,
+                  prevSlotBlocks.filter((c) => c.length >= 4),
+                  2
+                );
+                if (hint) {
+                  diagnostics.push({
+                    level: 'warning',
+                    code: 'SF_SUSPICIOUS_BLOCK',
+                    token: sbName,
+                    suggestion: hint,
+                    ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
+                    message: `"@slot ${sl.target}" in template "${node.name}" defines new "@block ${sbName}" instead of overriding inherited "@block ${hint}". Did you mean "@block ${hint}"?`,
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        for (const v of node.variants) {
+          if (!v.statements.some((s) => s.kind === 'parent')) continue;
+          const exists = variants.some((ev) => ev.name === v.name && ev.group === v.group);
+          if (!exists) {
+            const vLabel = v.group ? `${v.group}:${v.name}` : v.name;
+            const varPool = variants.flatMap((ev) =>
+              ev.group ? [ev.name, `${ev.group}:${ev.name}`] : [ev.name]
+            );
+            const hint = suggestClosest(vLabel, varPool);
+            diagnostics.push({
+              level: 'warning',
+              code: 'SF_ORPHAN_PARENT',
+              token: vLabel,
+              suggestion: hint ?? undefined,
+              ...(getAstLocation(v) ?? getAstLocation(node) ?? {}),
+              message: `"@parent;" in "@variant ${vLabel}" of template "${node.name}" has no matching parent @variant.${hint ? ` Did you mean "${hint}"?` : ''}`,
+            });
+          }
+        }
+
+        for (const st of node.states) {
+          if (!st.statements.some((s) => s.kind === 'parent')) continue;
+          const exists = states.some((es) => es.name === st.name);
+          if (!exists) {
+            const hint = suggestClosest(
+              st.name,
+              states.map((es) => es.name)
+            );
+            diagnostics.push({
+              level: 'warning',
+              code: 'SF_ORPHAN_PARENT',
+              token: st.name,
+              suggestion: hint ?? undefined,
+              ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
+              message: `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`,
+            });
+          }
+        }
+      }
+    }
+
     mergeFromNode(chainNode);
+  }
+
+  if (!node.isStdlib) {
+    for (const defTok of node.defaults ?? []) {
+      if (!findMatchingVariant(defTok, variants)) {
+        const varPool = variants.flatMap((v) =>
+          v.group ? [v.name, `${v.group}:${v.name}`] : [v.name]
+        );
+        const hint = suggestClosest(defTok, varPool);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_UNKNOWN_DEFAULT',
+          token: defTok,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(node) ?? {}),
+          message: `Unknown @default variant "${defTok}" on template "${name}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+      }
+    }
+
+    for (const st of node.states) {
+      if (!resolveStateSelector(st.name) && !VALID_NATIVE_PSEUDOS.has(st.name)) {
+        const hint = suggestClosest(st.name, Object.keys(STATE_PSEUDO_MAP));
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_UNKNOWN_STATE',
+          token: st.name,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
+          message: `Unknown @state "${st.name}" on template "${name}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+      }
+    }
   }
 
   const orderedBlockStatements: RuleStatement[] = [];
@@ -675,24 +912,49 @@ function resolveTemplateGraph(
 function bindMacroParams(
   macro: MacroNode,
   rawArgs: string[],
-  callerScope: ParamScope
+  callerScope: ParamScope,
+  knownTokens?: ReadonlySet<string>,
+  onDiag?: (msg: string, detail?: ValueDiagnostic) => void
 ): ParamScope {
-  const bound: ParamScope = {};
+  const boundMap = new Map<string, string>();
   for (const p of macro.params) {
-    bound[p.name] = p.defaultValue ? evaluateValueExpression(p.defaultValue, callerScope) : '';
+    if (p.name === '__proto__' || p.name === 'constructor' || p.name === 'prototype') continue;
+    boundMap.set(
+      p.name,
+      p.defaultValue
+        ? evaluateValueExpression(p.defaultValue, callerScope, onDiag, new Set(), knownTokens)
+        : ''
+    );
   }
 
   rawArgs.forEach((rawArg, idx) => {
     const namedMatch = rawArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*(?::|=)\s*(.+)$/);
     if (namedMatch) {
       const key = namedMatch[1].replace(/^\$/, '').trim();
-      bound[key] = evaluateValueExpression(namedMatch[2].trim(), callerScope);
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      boundMap.set(
+        key,
+        evaluateValueExpression(
+          namedMatch[2].trim(),
+          callerScope,
+          onDiag,
+          new Set(),
+          knownTokens
+        )
+      );
     } else if (macro.params[idx]) {
-      bound[macro.params[idx].name] = evaluateValueExpression(rawArg.trim(), callerScope);
+      const paramName = macro.params[idx].name;
+      if (paramName === '__proto__' || paramName === 'constructor' || paramName === 'prototype') {
+        return;
+      }
+      boundMap.set(
+        paramName,
+        evaluateValueExpression(rawArg.trim(), callerScope, onDiag, new Set(), knownTokens)
+      );
     }
   });
 
-  return bound;
+  return Object.fromEntries(boundMap);
 }
 
 function emitStatementsForSelector(
@@ -705,17 +967,31 @@ function emitStatementsForSelector(
   indent: string = '',
   initialDecls: string[] = [],
   attribute: string = 'data-sf',
-  activeMacros: Set<string> = new Set()
+  activeMacros: Set<string> = new Set(),
+  knownTokens?: ReadonlySet<string>
 ): string[] {
   const decls: string[] = [...initialDecls];
   const subRules: string[] = [];
 
   for (const stmt of statements) {
     if (stmt.kind === 'parent') continue;
+    const stmtLoc = getAstLocation(stmt);
 
     if (stmt.kind === 'declaration') {
-      const evaluated = evaluateValueExpression(stmt.value, params, (msg) =>
-        diagnostics.push({ level: 'warning', message: msg })
+      const evaluated = evaluateValueExpression(
+        stmt.value,
+        params,
+        (msg, detail) =>
+          diagnostics.push({
+            level: 'warning',
+            code: detail?.code,
+            token: detail?.token,
+            suggestion: detail?.suggestion,
+            ...(stmtLoc ?? {}),
+            message: msg,
+          }),
+        new Set(),
+        knownTokens
       );
       decls.push(`${stmt.property}: ${evaluated};`);
       continue;
@@ -729,6 +1005,10 @@ function emitStatementsForSelector(
           const hint = suggestUtilityFix(tok) ?? suggestClosest(tok, KNOWN_UTILITY_EXAMPLES);
           diagnostics.push({
             level: 'warning',
+            code: 'SF_UNKNOWN_UTILITY',
+            token: tok,
+            suggestion: hint ?? undefined,
+            ...(stmtLoc ?? {}),
             message: `Unknown utility token "${tok}" in @apply.${hint ? ` Did you mean "${hint}"?` : ''}`,
           });
           continue;
@@ -738,6 +1018,7 @@ function emitStatementsForSelector(
           usedKeyframes.add(util.keyframeName);
         }
 
+        const effectiveSel = selector || ':root';
         if (
           !util.pseudoSuffix &&
           !util.mediaQuery &&
@@ -759,20 +1040,20 @@ function emitStatementsForSelector(
           }
           if (util.extraHoverDeclarations) {
             const hoverLines = util.extraHoverDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${appendSelectorSuffix(selector, ':hover')} {\n${hoverLines.join('\n')}\n${indent}}`);
+            subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, ':hover')} {\n${hoverLines.join('\n')}\n${indent}}`);
           }
           if (util.extraActiveDeclarations) {
             const activeLines = util.extraActiveDeclarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-            subRules.push(`${indent}${appendSelectorSuffix(selector, ':active')} {\n${activeLines.join('\n')}\n${indent}}`);
+            subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, ':active')} {\n${activeLines.join('\n')}\n${indent}}`);
           }
           if (util.extraSelectorRules) {
             for (const sub of util.extraSelectorRules) {
               const subLines = sub.declarations.map(([p, v]) => `${indent}  ${p}: ${v};`);
-              subRules.push(`${indent}${appendSelectorSuffix(selector, sub.suffix)} {\n${subLines.join('\n')}\n${indent}}`);
+              subRules.push(`${indent}${appendSelectorSuffix(effectiveSel, sub.suffix)} {\n${subLines.join('\n')}\n${indent}}`);
             }
           }
         } else {
-          const formatted = formatSingleResolvedUtility(attribute, selector, tok, util, indent);
+          const formatted = formatSingleResolvedUtility(attribute, effectiveSel, tok, util, indent);
           if (formatted) subRules.push(formatted);
         }
       }
@@ -785,6 +1066,10 @@ function emitStatementsForSelector(
         const hint = suggestClosest(stmt.name, Object.keys(ast.macros));
         diagnostics.push({
           level: 'warning',
+          code: 'SF_UNKNOWN_MACRO',
+          token: stmt.name,
+          suggestion: hint ?? undefined,
+          ...(stmtLoc ?? {}),
           message: `Included macro "${stmt.name}" is not defined.${hint ? ` Did you mean "${hint}"?` : ''}`,
         });
         continue;
@@ -792,11 +1077,31 @@ function emitStatementsForSelector(
       if (activeMacros.has(stmt.name)) {
         diagnostics.push({
           level: 'warning',
+          code: 'SF_CIRCULAR_MACRO',
+          token: stmt.name,
+          ...(stmtLoc ?? {}),
           message: `Circular @macro inclusion detected involving "${stmt.name}".`,
         });
         continue;
       }
-      const macroScope = bindMacroParams(macro, stmt.args, params);
+      const macroScope = bindMacroParams(
+        macro,
+        stmt.args,
+        params,
+        knownTokens,
+        (msg, detail) =>
+          diagnostics.push({
+            level: 'warning',
+            code: detail?.code,
+            token: detail?.token,
+            suggestion: detail?.suggestion,
+            ...(stmtLoc ?? {}),
+            message: msg,
+          })
+      );
+      const macroKnownTokens = knownTokens
+        ? new Set([...knownTokens, ...Object.keys(macroScope)])
+        : undefined;
       activeMacros.add(stmt.name);
       const expanded = emitStatementsForSelector(
         selector,
@@ -808,7 +1113,8 @@ function emitStatementsForSelector(
         indent,
         [],
         attribute,
-        activeMacros
+        activeMacros,
+        macroKnownTokens
       );
       activeMacros.delete(stmt.name);
       subRules.push(...expanded);
@@ -833,7 +1139,8 @@ function emitStatementsForSelector(
           `${indent}  `,
           [],
           attribute,
-          activeMacros
+          activeMacros,
+          knownTokens
         );
         if (inner.length > 0) {
           subRules.push(`${indent}${nestedSel} {\n${inner.join('\n')}\n${indent}}`);
@@ -850,7 +1157,8 @@ function emitStatementsForSelector(
           indent,
           [],
           attribute,
-          activeMacros
+          activeMacros,
+          knownTokens
         );
         subRules.push(...inner);
       }
@@ -859,8 +1167,9 @@ function emitStatementsForSelector(
 
   const output: string[] = [];
   if (decls.length > 0) {
+    const targetSel = selector || ':root';
     const body = decls.map((d) => `${indent}  ${d}`).join('\n');
-    output.push(`${indent}${selector} {\n${body}\n${indent}}`);
+    output.push(`${indent}${targetSel} {\n${body}\n${indent}}`);
   }
   output.push(...subRules);
   return output;
@@ -1062,6 +1371,67 @@ function wrapLayer(layerName: string, content: string): string {
   return `@layer ${layerName} {\n${indented}\n}`;
 }
 
+function evaluateRawCssBody(
+  body: string,
+  knownTokens: ReadonlySet<string>,
+  diagnostics: StarfallDiagnostic[],
+  indent: string = '  '
+): string {
+  const items = splitBlockItems(body, 1);
+  const lines: string[] = [];
+  for (const item of items) {
+    if (item.type === 'statement') {
+      const colonIdx = item.header.indexOf(':');
+      if (colonIdx > 0 && (item.header.includes('$') || item.header.includes('|'))) {
+        const prop = item.header.slice(0, colonIdx).trim();
+        const rawVal = item.header.slice(colonIdx + 1).trim();
+        const evaluated = evaluateValueExpression(
+          rawVal,
+          {},
+          (msg, detail) =>
+            diagnostics.push({
+              level: 'warning',
+              code: detail?.code,
+              token: detail?.token,
+              suggestion: detail?.suggestion,
+              message: msg,
+            }),
+          new Set(),
+          knownTokens
+        );
+        lines.push(`${indent}${prop}: ${evaluated};`);
+      } else {
+        lines.push(`${indent}${item.header};`);
+      }
+    } else {
+      const inner = evaluateRawCssBody(
+        item.body ?? '',
+        knownTokens,
+        diagnostics,
+        `${indent}  `
+      );
+      lines.push(`${indent}${item.header} {\n${inner}\n${indent}}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function evaluateRawCssChunk(
+  chunk: string,
+  knownTokens: ReadonlySet<string>,
+  diagnostics: StarfallDiagnostic[]
+): string {
+  if (!chunk.includes('$') && !chunk.includes('|')) {
+    return chunk;
+  }
+  const top = splitBlockItems(chunk, 1);
+  if (top.length !== 1 || top[0].type !== 'block') {
+    return chunk;
+  }
+  const inner = evaluateRawCssBody(top[0].body ?? '', knownTokens, diagnostics, '  ');
+  return `${top[0].header} {\n${inner}\n}`;
+}
+
 /**
  * Compiles Starfall `.sf` / `.sf.css` source code and optional markup content/tokens
  * into standard, `@layer`-structured CSS.
@@ -1074,7 +1444,7 @@ export function compileStarfall(
   const includeReset = options.includeReset ?? true;
   const includeTheme = options.includeTheme ?? true;
 
-  const ast = parseStarfall(starfallSource, { imports: options.imports });
+  const ast = parseStarfall(starfallSource, { imports: options.imports, file: options.file });
   const diagnostics: StarfallDiagnostic[] = [...ast.diagnostics];
 
   // Gather candidate markup tokens
@@ -1089,6 +1459,31 @@ export function compileStarfall(
       const extracted = extractTokensFromContent(markup, attribute);
       for (const tok of extracted) {
         candidateTokens.add(tok);
+      }
+    }
+  }
+
+  // Build baseline set of known theme tokens + inline $var tokens for `$token` typo diagnostics
+  const baseKnownTokens = new Set<string>([
+    ...Object.keys(DEFAULT_THEME_LIGHT),
+    ...Object.keys(DEFAULT_THEME_DARK),
+  ]);
+  for (const themeBlk of ast.themes) {
+    for (const k of Object.keys(themeBlk.tokens)) {
+      baseKnownTokens.add(k);
+    }
+  }
+  for (const k of Object.keys(options.themeOverrides?.default ?? {})) {
+    baseKnownTokens.add(k);
+  }
+  for (const k of Object.keys(options.themeOverrides?.dark ?? {})) {
+    baseKnownTokens.add(k);
+  }
+  for (const tok of candidateTokens) {
+    if (tok.startsWith('$')) {
+      const colonIdx = tok.indexOf(':');
+      if (colonIdx > 1) {
+        baseKnownTokens.add(tok.slice(1, colonIdx));
       }
     }
   }
@@ -1113,12 +1508,32 @@ export function compileStarfall(
       ? { ...resolved.vars, ...varOverrides }
       : resolved.vars;
 
+    const tplNode = ast.templates[resolved.name];
+    const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
+    const templateKnownTokens = new Set<string>([
+      ...baseKnownTokens,
+      ...Object.keys(effectiveVars),
+      ...Object.keys(effectiveParams),
+    ]);
+
     const varDecls = Object.entries(effectiveVars)
       .filter(([, v]) => v.trim().length > 0)
       .map(([k, v]) => {
         const cssVar = tokenToCssVarName(k);
-        return `${cssVar}: ${evaluateValueExpression(v, effectiveParams, (msg) =>
-          diagnostics.push({ level: 'warning', message: msg })
+        return `${cssVar}: ${evaluateValueExpression(
+          v,
+          effectiveParams,
+          (msg, detail) =>
+            diagnostics.push({
+              level: 'warning',
+              code: detail?.code,
+              token: detail?.token,
+              suggestion: detail?.suggestion,
+              ...(tplLoc ?? {}),
+              message: msg,
+            }),
+          new Set(),
+          templateKnownTokens
         )};`;
       });
 
@@ -1159,7 +1574,9 @@ export function compileStarfall(
       usedKeyframes,
       '',
       varDecls,
-      attribute
+      attribute,
+      new Set(),
+      templateKnownTokens
     );
     templateChunks.push(...baseRules);
 
@@ -1181,7 +1598,9 @@ export function compileStarfall(
             usedKeyframes,
             '  ',
             [],
-            attribute
+            attribute,
+            new Set(),
+            templateKnownTokens
           )
         );
       }
@@ -1214,7 +1633,9 @@ export function compileStarfall(
         usedKeyframes,
         '',
         [],
-        attribute
+        attribute,
+        new Set(),
+        templateKnownTokens
       );
       templateChunks.push(...stRules);
 
@@ -1243,7 +1664,9 @@ export function compileStarfall(
         usedKeyframes,
         '',
         [],
-        attribute
+        attribute,
+        new Set(),
+        templateKnownTokens
       );
       variantChunks.push(...varRules);
 
@@ -1345,6 +1768,34 @@ export function compileStarfall(
     }
   }
 
+  // Emit explicit layer-safe raw CSS blocks (`@layer sf.<tier> { ... }` / `@raw(<tier>) { ... }`)
+  const extraLayerChunks: Record<StarfallLayerTier, string[]> = {
+    reset: [],
+    tokens: [],
+    templates: [],
+    slots: [],
+    variants: [],
+    utilities: [],
+    states: [],
+    overrides: [],
+  };
+  for (const layeredBlk of ast.layeredCss) {
+    const emittedLayered = emitStatementsForSelector(
+      '',
+      layeredBlk.statements,
+      {},
+      ast,
+      diagnostics,
+      usedKeyframes,
+      '',
+      [],
+      attribute,
+      new Set(),
+      baseKnownTokens
+    );
+    extraLayerChunks[layeredBlk.layer].push(...emittedLayered);
+  }
+
   const keyframeChunks: string[] = [];
   for (const kf of usedKeyframes) {
     if (KEYFRAME_DEFINITIONS[kf]) {
@@ -1352,15 +1803,21 @@ export function compileStarfall(
     }
   }
 
+  const joinWithExtra = (base: string, extras: string[]): string =>
+    [base, ...extras].filter(Boolean).join('\n\n');
+
   const layers: CompiledLayers = {
-    reset: includeReset ? buildResetCss() : '',
-    tokens: includeTheme ? buildThemeTokensCss(ast, options) : '',
-    templates: templateChunks.join('\n\n'),
-    slots: slotChunks.join('\n\n'),
-    variants: variantChunks.join('\n\n'),
-    utilities: utilityChunks.join('\n\n'),
-    states: stateChunks.join('\n\n'),
-    overrides: overrideChunks.join('\n\n'),
+    reset: joinWithExtra(includeReset ? buildResetCss() : '', extraLayerChunks.reset),
+    tokens: joinWithExtra(
+      includeTheme ? buildThemeTokensCss(ast, options) : '',
+      extraLayerChunks.tokens
+    ),
+    templates: joinWithExtra(templateChunks.join('\n\n'), extraLayerChunks.templates),
+    slots: joinWithExtra(slotChunks.join('\n\n'), extraLayerChunks.slots),
+    variants: joinWithExtra(variantChunks.join('\n\n'), extraLayerChunks.variants),
+    utilities: joinWithExtra(utilityChunks.join('\n\n'), extraLayerChunks.utilities),
+    states: joinWithExtra(stateChunks.join('\n\n'), extraLayerChunks.states),
+    overrides: joinWithExtra(overrideChunks.join('\n\n'), extraLayerChunks.overrides),
   };
 
   const layerOrderHeader =
@@ -1372,7 +1829,13 @@ export function compileStarfall(
     if (/^\s*@import\b/i.test(chunk)) {
       rawImports.push(chunk);
     } else {
-      trailingRawCss.push(chunk);
+      trailingRawCss.push(evaluateRawCssChunk(chunk, baseKnownTokens, diagnostics));
+    }
+  }
+
+  if (options.onDiagnostic) {
+    for (const d of diagnostics) {
+      options.onDiagnostic(d);
     }
   }
 

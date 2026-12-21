@@ -533,4 +533,78 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('self:auto')?.declarations).toEqual([['align-self', 'auto']]);
     expect(resolveUtilityToken('self:baseline')?.declarations).toEqual([['align-self', 'baseline']]);
   });
+
+  it('supports first-class arbitrary escape hatches (key:[val] and [prop:val]) with $token and \\_ expansion across layers while rejecting invalid bare values', () => {
+    expect(resolveUtilityToken('w:[calc(100%_-_2rem)]')?.declarations).toEqual([
+      ['width', 'calc(100% - 2rem)'],
+    ]);
+    expect(resolveUtilityToken('cols:[220px_1fr_auto]')?.declarations).toEqual([
+      ['grid-template-columns', '220px 1fr auto'],
+    ]);
+    expect(resolveUtilityToken('top:[calc($space.16_+_4px)]')?.declarations).toEqual([
+      ['top', 'calc(var(--sf-space-16) + 4px)'],
+    ]);
+    expect(resolveUtilityToken('bg:[$color.primary]')?.declarations).toEqual([
+      ['background', 'var(--sf-color-primary)'],
+    ]);
+    expect(resolveUtilityToken('[border-color:$color.primary]')?.declarations).toEqual([
+      ['border-color', 'var(--sf-color-primary)'],
+    ]);
+    expect(resolveUtilityToken('[font-family:var(--brand\\_display)]')?.declarations).toEqual([
+      ['font-family', 'var(--brand_display)'],
+    ]);
+
+    const mdArb = resolveUtilityToken('@md:w:[320px]');
+    expect(mdArb?.layer).toBe('states');
+    expect(mdArb?.declarations).toEqual([['width', '320px']]);
+
+    const overrideArb = resolveUtilityToken('!pad:[18px]');
+    expect(overrideArb?.layer).toBe('overrides');
+    expect(overrideArb?.declarations).toEqual([['padding', '18px']]);
+
+    // Unbracketed typos and malformed escape hatches are rejected cleanly
+    expect(resolveUtilityToken('pad:lg')).toBeNull();
+    expect(resolveUtilityToken('gap:small')).toBeNull();
+    expect(resolveUtilityToken('w:medium')).toBeNull();
+    expect(resolveUtilityToken('cols:thre')).toBeNull();
+    expect(resolveUtilityToken('rotate:fast')).toBeNull();
+    expect(resolveUtilityToken('border-w:thick')).toBeNull();
+    expect(resolveUtilityToken('outline-offset:wide')).toBeNull();
+    expect(resolveUtilityToken('aspect:wide')).toBeNull();
+    expect(resolveUtilityToken('[prop:]')).toBeNull();
+    expect(resolveUtilityToken('[:12px]')).toBeNull();
+    expect(resolveUtilityToken('[color:var(--bad\\escape)]')).toBeNull();
+    expect(resolveUtilityToken('constructor:[12px]')).toBeNull();
+
+    expect(suggestUtilityFix('cols:auto-fti')).toBe('cols:auto-fit');
+    expect(suggestUtilityFix('max-w:proes')).toBe('max-w:prose');
+  });
+
+  it('validates pipe filter arguments with structured ValueDiagnostic codes and prototype safety', () => {
+    const captured: Array<{ code?: string; token?: string; suggestion?: string; message: string }> = [];
+    evaluateValueExpression('$color.primary | elevation(huge)', {}, (message, detail) => {
+      captured.push({ message, ...detail });
+    });
+    expect(captured).toHaveLength(1);
+    expect(captured[0].code).toBe('SF_INVALID_PIPE_ARG');
+    expect(captured[0].token).toBe('huge');
+
+    captured.length = 0;
+    evaluateValueExpression('160ms | ease(sprng) | for()', {}, (message, detail) => {
+      captured.push({ message, ...detail });
+    });
+    expect(captured).toHaveLength(2);
+    expect(captured[0].code).toBe('SF_INVALID_PIPE_ARG');
+    expect(captured[0].suggestion).toBe('spring');
+    expect(captured[1].code).toBe('SF_INVALID_PIPE_ARG');
+    expect(captured[1].token).toBe('for');
+
+    captured.length = 0;
+    evaluateValueExpression('$color.primary | ease(constructor) | elevation(toString)', {}, (message, detail) => {
+      captured.push({ message, ...detail });
+    });
+    expect(captured).toHaveLength(2);
+    expect(captured[0].code).toBe('SF_INVALID_PIPE_ARG');
+    expect(captured[1].code).toBe('SF_INVALID_PIPE_ARG');
+  });
 });

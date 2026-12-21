@@ -8,17 +8,22 @@ export {
 } from './core/converter.js';
 export {
   expandGroupedTokens,
+  extractCheckableSpans,
   extractTokensFromContent,
   isGroupedModifierToken,
   tokenizeAttributeValue,
+  type ExtractedCheckSpan,
 } from './core/extractor.js';
 export {
   buildFluidClamp,
+  decodeArbitraryCssValue,
   evaluateValueExpression,
   splitTopLevel,
   type ParamScope,
+  type ValueDiagnostic,
+  type ValueDiagnosticHandler,
 } from './core/filters.js';
-export { parseStarfall, stripComments } from './core/parser.js';
+export { getAstLocation, parseStarfall, stripComments, type AstLocation } from './core/parser.js';
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   explainStarfall,
@@ -46,12 +51,15 @@ export type {
   CompiledLayers,
   CompileOptions,
   CompileResult,
+  LayeredCssBlock,
   MacroNode,
   RuleStatement,
   SlotNode,
   StarfallAST,
   StarfallDiagnostic,
+  StarfallDiagnosticCode,
   StarfallImportResolver,
+  StarfallLayerTier,
   StateNode,
   TemplateNode,
   TemplateParam,

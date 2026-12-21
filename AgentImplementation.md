@@ -282,11 +282,48 @@ All tokens below work inside `data-sf="..."`, `sf(...)`, and `.sf.css` `@apply .
   ```html
   <div data-sf="ui-card | @md:(hstack between pad:8) hover:(lift border:primary/60 shadow:lg)">
   ```
-- **Inline Escape Hatches:**
-  - Top-layer override: `!pad:0`, `!radius:none` (emits into `@layer sf.overrides`).
-  - Parameterized template call: `data-sf="panel(pad: 8, radius: 3xl)"`.
-  - Inline reactive CSS variable: `data-sf="panel | $tint:#10b981"` (sets `--sf-tint: #10b981`).
-  - Arbitrary CSS declaration (underscores become spaces): `data-sf="grid [grid-template-columns:220px_1fr]"`.
+
+---
+
+## 5B. Controlled Escape Hatches & Layer-Safety Ladder
+
+When a design requires an arbitrary value or raw CSS selector not covered by built-in tokens, climb this **5-rung ladder in order** so you never break the deterministic 8-tier `@layer` cascade:
+
+| Rung | Mechanism | Example | Emitted `@layer` Tier | When to Use |
+| --- | --- | --- | --- | --- |
+| **1** | **Reactive `$var:value`** | `data-sf="panel \| $tint:#10b981"` | `sf.utilities` | Runtime/CMS colors, coordinates, or percentages consumed by `@vars` (`0 KB` extra CSS rules; 120fps `sf.set()` fast path). |
+| **2** | **Parameterized template call** | `data-sf="ui-card(pad: 10, radius: 3xl)"` | `sf.templates` | One-off template parameter tweaks that must remain overrideable by inline utilities and responsive states. |
+| **3** | **Cascade tier promotion (`!`)** | `data-sf="!pad:0 !radius:none"` | `sf.overrides` | Beating a `hover:` or `@md:` rule in `sf.states` cleanly without CSS `!important`. |
+| **4** | **Arbitrary value (`key:[val]`) or property (`[prop:val]`)** | `data-sf="w:[calc(100%_-_2rem)] [mask-image:linear-gradient(black,transparent)]"` | `sf.utilities` (`sf.states` with `@md:`/`hover:`, `sf.overrides` with `!`) | Exact one-off CSS geometry, grid tracks (`cols:[220px_1fr_auto]`), `$token` math (`top:[calc($space.16_+_4px)]`), or uncommon CSS properties. |
+| **5** | **Layer-safe raw CSS (`@layer sf.<tier>`)** | `@layer sf.reset { ... }` or `@layer sf.utilities { ... }` in `.sf.css` | Explicit `sf.<tier>` | Baseline element resets, custom pseudo-elements, or third-party child selectors that must stay inside the `@layer` graph. |
+
+### Escape-Hatch Syntax & Layer Rules
+
+1. **Underscores, Literal `\_`, and `$token` Expansion in `[...]`:**
+   Inside both `key:[val]` and `[prop:val]`, unescaped `_` compiles to a space, escaped `\_` compiles to a literal underscore, and `$token` expands to `var(--sf-...)`:
+   ```html
+   <div
+     data-sf="grid cols:[240px_minmax(0,1fr)] @lg:w:[calc(100%_-_3rem)] [border-color:$color.primary] [font-family:var(--brand\_display)] ![padding-inline:18px]"
+   >
+   ```
+2. **Never Write Unlayered Reset/Utility Selectors in `.sf.css`:**
+   In native CSS Cascade Layers, **any unlayered rule beats every `@layer` rule**—including `sf.utilities`, `sf.states`, and `sf.overrides` (`!`). Always wrap custom `.sf.css` rules in an explicit `@layer sf.<tier>` block (where `$token`s, `|` pipe filters, `@apply`, `@include`, `@dark`, and `@md` all compile normally):
+   ```css
+   @layer sf.reset {
+     [data-sf*="grid"] > * {
+       min-width: 0;
+     }
+   }
+
+   @layer sf.utilities {
+     .chart-tooltip {
+       @apply px:3 py:2 radius:lg text:xs;
+       background: $color.surface | alpha(88%);
+       border: 1px solid $color.primary | alpha(35%);
+     }
+   }
+   ```
+   Reserve unlayered top-level CSS or the `$val | important` pipe filter strictly for overriding external third-party stylesheets outside your control.
 
 ---
 
@@ -400,18 +437,307 @@ const tpl = tailwindToTemplate('header-bar', 'flex items-center justify-between 
 
 ---
 
+## 7B. Non-Trivial Composition Reference Blueprints
+
+Use these three canonical patterns when architecting complex multi-part widgets, nested slot hierarchies, and theme-aware motion.
+
+### Pattern 1: Multi-Part Compound Component + Slot-Level `@block` Inheritance + Typed JSX Recipe
+
+When a component has 5+ sub-parts (command palettes, data grids, inspector shells), expose **slot-level `@block`s** (`@block spacing`, `@block typography`) inside complex `@slot`s so subclasses can surgically customize one concern without rewriting sibling rules, and pair it with `sf.create()` in JSX/TSX:
+
+```css
+/* command-palette.sf.css */
+@template command-palette {
+  @vars {
+    $row-motion: 150ms | ease(out);
+  }
+
+  @block frame {
+    @apply col overflow:hidden radius:2xl;
+    border: 1px solid $color.border-strong;
+    box-shadow: $color.primary | elevation(lg, 24%);
+  }
+
+  @block surface {
+    background: $color.surface;
+    color: $color.fg;
+  }
+
+  @slot search-bar {
+    @apply hstack gap:2.5 px:4 py:3 border-b;
+    background: $color.surface-2 | alpha(60%);
+  }
+
+  @slot input {
+    @apply grow bg:transparent border:0 outline:none text:sm;
+    color: $color.fg;
+  }
+
+  @slot group-label {
+    @apply px:4 pt:2.5 pb:1 text:xs font:bold uppercase tracking:wider;
+    color: $color.subtle;
+  }
+
+  @slot item {
+    @apply hstack between gap:3 w:full radius:lg pointer select:none;
+    background: transparent;
+    transition: $row-motion | for(background-color, color);
+
+    @block spacing {
+      @apply px:3 py:2;
+    }
+
+    @block typography {
+      font-size: $text.sm;
+      color: $color.fg;
+    }
+
+    &:hover,
+    &[aria-selected="true"] {
+      background: $color.primary | alpha(14%);
+    }
+  }
+
+  @slot shortcut {
+    @apply inline-row middle px:1.5 py:0.5 radius:xs mono text:xs shrink:0;
+    background: $color.surface-3;
+    color: $color.muted;
+  }
+
+  // Parent variant restyles multiple inner @slots simultaneously:
+  @variant dense {
+    @slot search-bar { @apply px:3 py:2; }
+    @slot item { @apply py:1.5 px:2.5 text:xs; }
+  }
+
+  @state busy {
+    opacity: 0.65;
+    pointer-events: none;
+  }
+}
+
+// Subclass overrides ONLY surface glass + @slot item typography, inheriting all 5 slots & @block spacing!
+@template telemetry-palette extends command-palette {
+  @block surface {
+    @parent;
+    background: $color.surface | alpha(82%);
+    backdrop-filter: 14px | fluid(20px) | blur | saturate(160%);
+  }
+
+  @slot item {
+    @block typography {
+      font-family: $font.mono;
+      font-size: $text.xs;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}
+```
+
+```tsx
+// CommandPalette.tsx
+import type { ReactNode } from 'react';
+import { sf, type SfVariantProps } from 'starfallcss/helper';
+
+const paletteRecipe = sf.create('telemetry-palette', {
+  variants: {
+    dense: true,
+  },
+});
+
+export type CommandPaletteProps = SfVariantProps<typeof paletteRecipe> & {
+  busy?: boolean;
+  sf?: string;
+  children: ReactNode;
+};
+
+export function CommandPalette({ dense, busy, sf: overrides, children }: CommandPaletteProps) {
+  return (
+    <div role="listbox" aria-busy={busy || undefined} data-sf={paletteRecipe({ dense }, overrides)}>
+      {children}
+    </div>
+  );
+}
+
+export function CommandItem({
+  label,
+  hotkey,
+  selected,
+  sf: overrides,
+}: {
+  label: string;
+  hotkey?: string;
+  selected?: boolean;
+  sf?: string;
+}) {
+  return (
+    <button type="button" role="option" aria-selected={selected} data-sf={sf('@item', overrides)}>
+      <span data-sf="truncate">{label}</span>
+      {hotkey && <kbd data-sf="@shortcut">{hotkey}</kbd>}
+    </button>
+  );
+}
+```
+
+### Pattern 2: Nested Slots, Cross-Component Boundaries & Recursive Donut `@scope`
+
+Keep two structural rules in mind whenever slots nest in the DOM:
+
+1. **DOM-nested slots are declared as flat sibling `@slot`s in `.sf.css`:** Never write `@slot header { @slot actions { ... } }` (rejected with `SF_NESTED_SLOT`). Declare `@slot header` and `@slot actions` side-by-side inside `@template`, then nest the HTML elements freely.
+2. **Same-template recursion vs. cross-component children:**
+   - `@slot` compiles to `@scope ([data-sf~="tree-node"]) to ([data-sf~="tree-node"])` inside `@layer sf.slots`. Recursive instances of the **same** template (such as nested `tree-node` folders or threaded comments) stop outer slot rules automatically at the inner `tree-node` boundary.
+   - Because `@layer sf.slots` sits *above* `@layer sf.templates`, avoid overly broad bare HTML tag slots (like `@slot span` or `@slot button`) on outer container shells—use explicit named `@slot` roles (`@slot row`, `@slot actions`, `@slot meta` matched via `data-sf="@row"`) so embedded child components (`status-chip`, `ui-btn`) keep their `@template` base styles untouched:
+
+```css
+@template tree-node {
+  @apply col;
+
+  // Flat sibling @slots in .sf.css, even though @badge and @chevron sit inside @row in HTML:
+  @slot row {
+    @apply hstack between gap:2 px:2.5 py:1.5 radius:lg text:sm pointer;
+    color: $color.fg;
+    &:hover {
+      background: $color.surface-2;
+    }
+  }
+
+  @slot chevron {
+    @apply mono text:xs transition;
+    color: $color.muted;
+  }
+
+  @slot children {
+    @apply col gap:0.5 pl:4 ml:2.5;
+    border-left: 1px solid $color.border;
+  }
+
+  // Only rotates THIS tree-node's @chevron; donut @scope halts before nested child tree-nodes!
+  @state open {
+    @slot chevron {
+      transform: rotate(90deg);
+      color: $color.primary;
+    }
+  }
+}
+
+@template status-chip {
+  @apply inline-row center px:2 py:0.5 pill text:xs font:semibold;
+  background: $color.success | alpha(15%);
+  color: $color.success;
+}
+```
+
+```html
+<!-- Outer node is open (@chevron rotated 90deg); inner recursive node stays closed (@chevron 0deg) -->
+<div data-sf="tree-node" aria-expanded="true">
+  <div data-sf="@row">
+    <span data-sf="hstack gap:2">
+      <span data-sf="@chevron">&gt;</span>
+      <span>edge-cluster-us</span>
+    </span>
+    <!-- Independent child @template inside @row: unaffected by parent @slots -->
+    <span data-sf="status-chip">Healthy</span>
+  </div>
+
+  <div data-sf="@children">
+    <div data-sf="tree-node" aria-expanded="false">
+      <div data-sf="@row">
+        <span data-sf="hstack gap:2">
+          <span data-sf="@chevron">&gt;</span>
+          <span>worker-01</span>
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+### Pattern 3: Theme-Aware & Reduced-Motion-Safe Choreography
+
+Light and Dark surfaces require different optical treatments during motion: Light Mode relies on crisp border contrast and soft cast shadows, while Dark Mode benefits from translucent `oklab` ambient glow and top-edge specular bevels. Combine `@vars` (following the 3-Pipe Rule), `@dark`, `@starting`, and `@motion-reduce` in one template:
+
+```css
+@template interactive-callout {
+  // 3-Pipe Rule: bind named choreography & spotlight tokens in @vars
+  @vars {
+    $mx: 50%;
+    $my: 50%;
+    $enter-motion: 220ms | ease(spring);
+    $hover-motion: 180ms | ease(out);
+  }
+
+  @block layout {
+    @apply relative col gap:3 p:5 radius:2xl overflow:hidden;
+  }
+
+  @block surface {
+    background:
+      radial-gradient(240px circle at $mx $my, ($color.primary | alpha(9%)), transparent 72%),
+      $color.surface;
+    border: 1px solid $color.border-strong;
+    box-shadow: $shadow.sm;
+
+    // Dark theme boosts spotlight luminosity and adds a subtle specular top bevel
+    @dark {
+      background:
+        radial-gradient(260px circle at $mx $my, ($color.accent | alpha(18%)), transparent 72%),
+        ($color.surface | alpha(86%));
+      border-color: $color.primary | alpha(34%);
+      box-shadow: $color.primary | elevation(md, 22%) | bevel(white, 8%);
+    }
+  }
+
+  @block motion {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition: $hover-motion | for(transform, border-color, box-shadow, opacity);
+
+    @starting {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+      transition: $enter-motion | for(transform, opacity);
+    }
+
+    // Mandatory accessibility guard: instant state changes when prefers-reduced-motion is active
+    @motion-reduce {
+      transition: none;
+      transform: none;
+    }
+  }
+
+  @state hover {
+    transform: translateY(-2px);
+    border-color: $color.primary | alpha(55%);
+    box-shadow: $shadow.lg;
+
+    @dark {
+      border-color: $color.accent | alpha(60%);
+      box-shadow: $color.accent | elevation(lg, 30%) | bevel(white, 12%);
+    }
+
+    @motion-reduce {
+      transform: none;
+    }
+  }
+}
+```
+
+---
+
 ## 8. Mobile, Tablet & iOS Safari Engineering Rules
 
 When building responsive apps or demo pages with StarfallCSS, apply these rules by default to prevent horizontal scroll, tablet card bleeds, and iOS Safari glitches:
 
-1. **Prevent CSS Grid Track Blowouts:** CSS Grid items default to `min-width: auto`, allowing long `<code>` strings or scrollable tab bars to push a grid column wider than `390px`. Always guard grid children and card/code containers:
+1. **Prevent CSS Grid Track Blowouts (Inside `@layer sf.reset`):** CSS Grid items default to `min-width: auto`, allowing long `<code>` strings or scrollable tab bars to push a grid column wider than `390px`. Always guard grid children inside `@layer sf.reset` so inline utilities like `min-w:64` can still override them cleanly:
    ```css
-   html, body {
-     overflow-x: clip;
-     overscroll-behavior-x: none;
-     scroll-padding-top: 72px;
+   @layer sf.reset {
+     html, body {
+       overflow-x: clip;
+       overscroll-behavior-x: none;
+       scroll-padding-top: 72px;
+     }
+     [data-sf*="grid"] > * { min-width: 0; }
    }
-   [data-sf*="grid"] > * { min-width: 0; }
    ```
    Give custom card/panel templates `min-width: 0; max-width: 100%;` and wrap flex header rows (`row wrap between center gap:2`) on code windows and cards.
 2. **Make Badges Shrinkable Inside Narrow Headers:** `ui-badge` ships with `nowrap-text shrink:0`. When placing a badge next to a heading inside a card, use `row wrap @sm:nowrap between center gap:2 min-w:0` on the header row and add `!shrink:1 min-w:0 max-w:full truncate` on the badge (and keep dynamic badge labels uniform in length so cycling states never shifts card height).
@@ -431,19 +757,22 @@ When building responsive apps or demo pages with StarfallCSS, apply these rules 
 Before completing any task that modifies `.sf.css` templates or `data-sf` markup, run:
 
 ```bash
-npx starfall check
-npx starfall check --fix # optional: auto-repair unambiguous data-sf typos in place
-npx starfall explain "ui-btn primary | px:8 hover:lift" # optional token & @layer debugger
+npx starfall check --json   # structured JSON diagnostics (file, line, code, token, suggestion)
+npx starfall check --fix    # optional: auto-repair unambiguous static data-sf typos in place
+npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers & CSS output
 npx tsc --noEmit
 ```
 
-- `npx starfall check` compiles all `.sf.css` templates and validates static `data-sf="..."` attributes across `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file:line` numbers, exiting non-zero with Levenshtein `"Did you mean ...?"` diagnostics if any template, variant, `@slot`, or utility token is misspelled (`--fix` repairs unambiguous typos automatically).
+- `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
 
 ### Anti-Patterns to Avoid
 
 | Do NOT Do This | Do This Instead | Why |
 | --- | --- | --- |
 | Dynamic string prefixing: ``data-sf={`bg:${tone}`}`` | Static branches `{ 'bg:primary': isPrimary }`, `sf.create()`, or `@vars { $tint }` + `$tint:${hex}` | Build-time static scanning requires complete utility token names, while `$var:value` updates CSS custom properties dynamically at `0 KB` CSS cost. |
+| Unlayered raw CSS rules in `.sf.css` | `@layer sf.reset { ... }` or `@layer sf.utilities { ... }` (or inline `w:[calc(100%_-_2rem)]` / `[prop:val]`) | Unlayered CSS beats *every* `@layer` tier (including `sf.utilities` and `sf.overrides`), breaking inline override guarantees. |
+| Nesting `@slot` inside `@slot` in `.sf.css` | Flat sibling `@slot` blocks inside `@template` | DOM slots can nest arbitrarily in HTML, while `.sf.css` declares all `@slot` targets as siblings on the owning `@template`. |
 | Adding `data-sf-slot="item"` alongside `data-sf="..."` | Single attribute: `data-sf="@item \| bold"` | `@slot item` automatically matches `[data-sf~="@item"]` while preserving full `@layer` inline overrides. |
 | Putting light text on `bg:primary` (`bg:primary text:white`) | `bg:brand text:on-brand` or `ui-btn primary` | `color.primary` is tuned for foreground contrast on dark cards; `color.brand` + `color.on-brand` guarantees `>= 4.5:1` solid fill contrast in both Light and Dark themes. |
 | Duplicating templates to tweak one card's padding | `<div data-sf="my-card \| pad:8">` or `@template child extends my-card` | `@layer sf.utilities` (`pad:8`) always overrides `@layer sf.templates` (`pad:6`) deterministically. |
@@ -459,10 +788,11 @@ When installing StarfallCSS into an application repository, append the block bel
 ## Styling Rules (StarfallCSS)
 
 - Style all UI via the single `data-sf` attribute (`data-sf="template variant | utilities | states"`). Do not use Tailwind `className` soup, `clsx`, `cva`, or `tailwind-merge`.
-- Reuse and extend `@import "starfall:ui";` primitives (`ui-btn`, `ui-card`, `ui-spotlight`, `ui-badge`, `ui-input`, `ui-select`, `ui-textarea`, `ui-checkbox`, `ui-switch`, `ui-table`, `ui-progress`, `ui-accordion`, `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-popover`, `ui-dialog`, `ui-toast-stack`, `ui-toast`, `ui-tooltip`, `ui-prose`, `ui-skeleton`, `ui-kbd`) in `.sf.css` files using Twig-style `extends`, `@block` (`@parent;`), `@slot` (`data-sf="@slotName"`), `@variant`, and `@state`.
+- Reuse and extend `@import "starfall:ui";` primitives (`ui-btn`, `ui-card`, `ui-spotlight`, `ui-badge`, `ui-input`, `ui-select`, `ui-textarea`, `ui-checkbox`, `ui-switch`, `ui-table`, `ui-progress`, `ui-accordion`, `ui-tabs`, `ui-alert`, `ui-avatar`, `ui-popover`, `ui-dialog`, `ui-toast-stack`, `ui-toast`, `ui-tooltip`, `ui-prose`, `ui-skeleton`, `ui-kbd`) in `.sf.css` files using Twig-style `extends`, `@block` (`@parent;`), sibling `@slot`s (`data-sf="@slotName"`), `@variant`, and `@state`.
 - Group repeated modifiers cleanly (`@md:(hstack between pad:6)`, `hover:(lift border:primary/50)`), and use 2-token oklab inline gradients (`from:primary/20 to:accent/10`) when needed.
+- For one-off arbitrary values or raw CSS escape hatches, preserve the `@layer` model: use `$var:val`, `!token` (`sf.overrides`), `key:[val]` (`w:[calc(100%_-_2rem)]`), `[prop:val]` (`_` -> space, `\_` -> `_`, `$token` -> `var(--sf-...)`), or `@layer sf.reset` / `@layer sf.utilities` blocks in `.sf.css` (never unlayered raw CSS except for third-party overrides).
 - Use `sf()`, `sf.create()`, `sf.brand(primaryHex, accentHex?)`, `sf.dialog()`, `sf.toast()`, and `sf.tooltip()` from `starfallcss/helper` for conditional props, typed component recipes, WCAG AA live brand switching, and overlays (use `tip-accent` on `ui-tooltip` to avoid colliding with `ui-btn accent`).
-- Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips.
-- Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
-- Always run `npx starfall check` after editing `.sf.css` or `data-sf` attributes to catch typos before finishing.
+- Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips. Pair motion with `@motion-reduce` fallbacks.
+- Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0` inside `@layer sf.reset`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
+- Always run `npx starfall check --json` (or `npx starfall check`) after editing `.sf.css` or `data-sf` attributes to catch token, `@block`, `$token`, or pipe typos before finishing.
 ```

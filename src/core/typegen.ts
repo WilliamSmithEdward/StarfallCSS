@@ -568,9 +568,17 @@ export function fixStarfallAttribute(
  */
 export function validateStarfallAttribute(
   attrValue: string,
-  typegen: StarfallTypegenResult
+  typegen: StarfallTypegenResult,
+  location?: { file?: string; line?: number }
 ): StarfallDiagnostic[] {
   return explainStarfall(attrValue, typegen)
     .filter((item) => item.layer === 'unknown')
-    .map((item) => ({ level: 'warning', message: item.detail }));
+    .map((item) => ({
+      level: 'warning',
+      code: 'SF_UNKNOWN_UTILITY',
+      token: item.token,
+      suggestion: item.suggestion,
+      ...(location ?? {}),
+      message: item.detail,
+    }));
 }

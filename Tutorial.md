@@ -167,6 +167,26 @@ Look at that order from lowest to highest priority:
 
 Because `sf.utilities` sits above `sf.templates` and `sf.variants`, an inline tweak like `pad:10` **always wins** in pure browser CSS. And if you ever need a utility to beat a `hover:` state rule in `sf.states`, prefix it with `!` (`!pad:0`), which routes it cleanly to `sf.overrides` without polluting your page with CSS `!important`.
 
+### Controlled Escape Hatches (Arbitrary Values & Layer-Safe Raw CSS)
+
+Need an exact one-off geometry or custom CSS rule without breaking the 8-tier `@layer` model?
+
+1. **Arbitrary utility values (`key:[val]`) & arbitrary declarations (`[prop:val]`):**
+   Unescaped `_` becomes a space, `\_` keeps a literal underscore, and `$token` expands to `var(--sf-...)`:
+   ```html
+   <div data-sf="grid cols:[240px_1fr] @md:w:[calc(100%_-_2rem)] [border-color:$color.primary] [mask-image:linear-gradient(black_80%,transparent)]">
+   ```
+2. **Layer-safe raw CSS in `.sf.css` (`@layer sf.<tier> { ... }`):**
+   Unlayered CSS beats every `@layer` in the browser cascade. Wrap custom baseline or helper rules in `@layer sf.reset` or `@layer sf.utilities` so `$token`s, `|` pipes, and `@apply` work while keeping inline `data-sf` overrides victorious:
+   ```css
+   @layer sf.utilities {
+     .chart-tooltip {
+       @apply px:3 py:2 radius:lg text:xs;
+       border: 1px solid $color.primary | alpha(35%);
+     }
+   }
+   ```
+
 ---
 
 ## Chapter 3: Twig-Style Inheritance (`extends`, `@block`, `@parent;`, and `@use`)
@@ -397,7 +417,7 @@ StarfallCSS compiles `@slot` rules into native W3C CSS `@scope`:
 }
 ```
 
-1. **Zero Nesting Leaks:** If one component is nested inside another, `@slot header` stops at the inner component boundary ("donut scope").
+1. **Zero Nesting Leaks:** If one component is nested inside another instance of itself (like recursive tree folders or comment threads), `@slot` stops at the inner component boundary ("donut scope"). *(Note: even when slots nest in HTML, declare all `@slot` blocks as flat siblings inside `@template`, and prefer named `@slot` roles like `data-sf="@row"` over bare HTML tag slots on outer shells.)*
 2. **Inline Overrides Still Win:** `@slot` rules live in `@layer sf.slots` (and variant/state slot rules live in `@layer sf.variants`), so writing `data-sf="@item | bg:accent/15 bold"` on one child still wins cleanly via `sf.utilities`!
 
 ### Scaling Multi-Slot Components Across a Codebase (Slot-Level `@block`s)
@@ -482,7 +502,7 @@ Inside `.sf.css` declarations, pipe any `$token` (or `@macro` parameter) left-to
   box-shadow: $color.primary | elevation(lg);
 
   // 3. Zero-breakpoint fluid clamp() typography & spacing (interpolates 360px -> 1280px)
-  padding: $space.5 | fluid($space.9);
+  padding: $space.5 | fluid($space.10);
 
   @slot h2 {
     font-size: $text.xl | fluid($text.4xl);
@@ -713,12 +733,14 @@ npx starfall init
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 
-# 3. Lint (or auto-repair!) templates & HTML/JSX/Vue/Twig data-sf attributes ("Did you mean ...?")
+# 3. Lint (or auto-repair!) templates, JSX/sf()/sf.create() calls & data-sf attributes (supports --json)
 npx starfall check
+npx starfall check --json
 npx starfall check --fix
 
-# 4. Inspect which @layer tier and CSS declarations any data-sf string resolves to
+# 4. Inspect which @layer tier and CSS declarations any data-sf string resolves to (supports --json)
 npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)"
+npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --json
 
 # 5. Migrate an existing Tailwind HTML/JSX/Vue/Svelte/Twig folder to piped data-sf attributes
 npx starfall migrate src          # dry run preview
@@ -740,17 +762,19 @@ Desktop layouts often look great until you open them on a `390px` iPhone or `768
 
 ### 1. Zero Horizontal Scroll & Grid Blowout Guards
 
-CSS Grid items default to `min-width: auto`, so a single long `<code>` snippet or horizontally scrollable tab strip can push a grid column past `390px` on iPhone Safari. Guard your root document and panels once in your `.sf.css`:
+CSS Grid items default to `min-width: auto`, so a single long `<code>` snippet or horizontally scrollable tab strip can push a grid column past `390px` on iPhone Safari. Guard your root document inside `@layer sf.reset` (so inline `min-w:*` utilities can still override when needed):
 
 ```css
-html, body {
-  overflow-x: clip;
-  overscroll-behavior-x: none;
-  scroll-padding-top: 72px;
-}
+@layer sf.reset {
+  html, body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    scroll-padding-top: 72px;
+  }
 
-[data-sf*="grid"] > * {
-  min-width: 0;
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
 }
 
 @template app-panel extends ui-card {
