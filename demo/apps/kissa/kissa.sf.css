@@ -533,7 +533,7 @@
 
 @template pairing-card extends kissa-folio, ui-focus {
   @block layout {
-    @apply col gap:2 p:4 pointer;
+    @apply col gap:2 p:4 h:full pointer;
     border-radius: 3px;
     text-align: left;
   }

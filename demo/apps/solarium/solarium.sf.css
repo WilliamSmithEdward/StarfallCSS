@@ -262,12 +262,22 @@
   }
 }
 
-// Thermal Spa Ritual Selectable Card
+// Equal-height Thermal Spa Ritual Grid & Selectable Card
+@template ritual-grid {
+  @apply grid cols:1 @sm:cols:2 gap:4;
+  grid-auto-rows: 1fr;
+}
+
 @template ritual-tile extends ui-focus {
-  @apply col between gap:2.5 p:5 radius:2xl pointer transition;
+  @apply col gap:2.5 p:5 radius:2xl h:full pointer transition;
   background: $color.surface;
   border: 1px solid $color.border;
   text-align: left;
+
+  & > span:last-child {
+    margin-top: auto;
+    padding-top: 0.25rem;
+  }
 
   @state hover {
     border-color: $color.accent | alpha(60%);
