@@ -418,10 +418,7 @@ function bootstrap(): void {
   const starfield = canvasEl ? mountStarfield(canvasEl) : null;
 
   const logoTrigger = document.getElementById('site-logo-trigger');
-  logoTrigger?.addEventListener('click', (e) => {
-    if (window.scrollY < 40) {
-      e.preventDefault();
-    }
+  logoTrigger?.addEventListener('click', () => {
     starfield?.triggerShower(7);
   });
 

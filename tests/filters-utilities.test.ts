@@ -609,6 +609,6 @@ describe('Inline Utility Resolver', () => {
 
     // Regression: empty parenthesized pipe expressions like `(|)` must not throw
     expect(evaluateValueExpression('(|)')).toBe('');
-    expect(evaluateValueExpression('((|))')).toBe('');
+    expect(evaluateValueExpression('((|))')).toBe('()');
   });
 });

@@ -1903,17 +1903,6 @@ function resolveBracketedUtilityKey(
   if (singleProp) {
     return { declarations: [[singleProp, arb]] };
   }
-  // 4b. Table-driven spacing (gap / padding / margin) and sizing (w / h / min-* / max-*)
-  const spaceSpec = SPACE_UTILITY_PROPS.get(key);
-  if (spaceSpec) {
-    const sp = tryResolveSpaceValue(val, spaceSpec.allowAuto);
-    return sp ? { declarations: [[spaceSpec.prop, sp]] } : null;
-  }
-  const sizeSpec = SIZE_UTILITY_PROPS.get(key);
-  if (sizeSpec) {
-    const sz = tryResolveSizeValue(val, sizeSpec.axis);
-    return sz ? { declarations: [[sizeSpec.prop, sz]] } : null;
-  }
 
   switch (key) {
     case 'size':

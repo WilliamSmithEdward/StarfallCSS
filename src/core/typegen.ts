@@ -735,7 +735,7 @@ export function analyzeStarfallAttribute(
   const tokens = explainStarfall(attrString, typegen);
   const ok = !tokens.some((t) => t.layer === 'unknown');
 
-  const expanded = expandGroupedTokens(tokenizeAttributeValue(attrString));
+  const expanded = tokenizeAttributeValue(attrString).flatMap((t) => expandGroupedTokens(t));
   const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
 
   for (const tok of expanded) {
@@ -747,9 +747,10 @@ export function analyzeStarfallAttribute(
       `sf.${util.layer}`,
       util.mediaQuery ?? '',
       util.containerQuery ?? '',
-      util.themePrefix ?? '',
-      util.parentPrefix ?? '',
-      util.selectorSuffix ?? '',
+      util.themeScope ?? '',
+      util.groupState ? `group-${util.groupState}` : '',
+      util.peerState ? `peer-${util.peerState}` : '',
+      util.pseudoSuffix ?? '',
     ].filter(Boolean);
     const scope = scopeParts.join(' | ');
 
