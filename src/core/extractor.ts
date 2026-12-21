@@ -119,6 +119,24 @@ export function expandGroupedTokens(rawToken: string): string[] {
 }
 
 /**
+ * If `source` starts a JS line comment or block comment at `index`,
+ * returns the index immediately after the comment; otherwise returns `-1`.
+ */
+function skipJsComment(source: string, index: number): number {
+  if (source[index] !== '/') return -1;
+  const next = source[index + 1];
+  if (next === '/') {
+    const nl = source.indexOf('\n', index + 2);
+    return nl === -1 ? source.length : nl + 1;
+  }
+  if (next === '*') {
+    const end = source.indexOf('*/', index + 2);
+    return end === -1 ? source.length : end + 2;
+  }
+  return -1;
+}
+
+/**
  * Finds balanced delimited slices such as `{ ... }` or `( ... )` starting at `openIndex`,
  * properly handling single quotes, double quotes, and JS template literals with `${...}`.
  */
@@ -135,15 +153,9 @@ function readBalancedSlice(
   while (i < source.length && depth > 0) {
     const ch = source[i];
 
-    // Skip JS line comments `// ...` and block comments `/* ... */`
-    if (ch === '/' && source[i + 1] === '/') {
-      const nl = source.indexOf('\n', i + 2);
-      i = nl === -1 ? source.length : nl + 1;
-      continue;
-    }
-    if (ch === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
       continue;
     }
 
@@ -218,15 +230,9 @@ function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
   while (i < expr.length) {
     const ch = expr[i];
 
-    // Skip JS line comments `// ...` and block comments `/* ... */`
-    if (ch === '/' && expr[i + 1] === '/') {
-      const nl = expr.indexOf('\n', i + 2);
-      i = nl === -1 ? expr.length : nl + 1;
-      continue;
-    }
-    if (ch === '/' && expr[i + 1] === '*') {
-      const end = expr.indexOf('*/', i + 2);
-      i = end === -1 ? expr.length : end + 2;
+    const afterComment = skipJsComment(expr, i);
+    if (afterComment !== -1) {
+      i = afterComment;
       continue;
     }
 
@@ -658,6 +664,7 @@ export function extractTokensFromContent(
   // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
   SF_CALL_PREFIX_RE.lastIndex = 0;
   while ((match = SF_CALL_PREFIX_RE.exec(content)) !== null) {
+    if (match.index > 0 && content[match.index - 1] === '.') continue;
     const callHead = match[0];
     if (callHead.includes('.toast')) {
       tokens.add('ui-toast-stack');
@@ -792,6 +799,16 @@ export function extractCheckableSpans(
   const spans: ExtractedCheckSpan[] = [];
   const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
 
+  const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
+    if (subTokens.size > 0) {
+      spans.push({
+        attrValue: [...subTokens].join(' '),
+        offset,
+        isStaticAttribute: false,
+      });
+    }
+  };
+
   // 1. Plain & interpolated HTML / Twig / Svelte string attributes
   plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -800,13 +817,7 @@ export function extractCheckableSpans(
     if (raw.includes('{') || raw.includes('<%')) {
       const subTokens = new Set<string>();
       extractInterpolatedAttribute(raw, subTokens, 'strings');
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     } else {
       spans.push({
         attrValue: raw,
@@ -822,13 +833,7 @@ export function extractCheckableSpans(
     const expr = match[1] ?? match[2] ?? '';
     const subTokens = new Set<string>();
     extractBoundAttributeExprTokens(expr, subTokens);
-    if (subTokens.size > 0) {
-      spans.push({
-        attrValue: [...subTokens].join(' '),
-        offset: match.index,
-        isStaticAttribute: false,
-      });
-    }
+    pushDynamicSpan(subTokens, match.index);
   }
 
   // 3. JSX / Svelte curly expression attributes `data-sf={...}`
@@ -839,13 +844,7 @@ export function extractCheckableSpans(
     if (slice) {
       const subTokens = new Set<string>();
       extractBoundAttributeExprTokens(slice.content, subTokens);
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 
@@ -858,31 +857,20 @@ export function extractCheckableSpans(
     if (slice) {
       const subTokens = new Set<string>();
       scanJsTokens(slice.content, subTokens, 'strict-sf');
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 
-  // 5. Typed `sf.create('base', { variants, compound })` recipes
+  // 5. Typed `sf.create('base', { variants, compound })` recipes (excluding member calls like `obj.sf.create(...)`)
   SF_CREATE_RE.lastIndex = 0;
   while ((match = SF_CREATE_RE.exec(content)) !== null) {
+    if (match.index > 0 && content[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
     if (slice) {
       const subTokens = new Set<string>();
       extractSfCreateRecipeTokens(slice.content, subTokens);
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 

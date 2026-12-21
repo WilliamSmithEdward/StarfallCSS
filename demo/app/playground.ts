@@ -1,32 +1,39 @@
 import {
-  compileStarfall,
+  compileStarfallAst,
   explainStarfall,
   fixStarfallAttribute,
-  generateStarfallTypes,
+  generateTypesFromAst,
+  parseStarfall,
   type CompiledLayers,
   type CompileResult,
+  type StarfallAST,
 } from '../../src/index.js';
 import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { PLAYGROUND_PRESETS } from './presets.js';
 
 type LayerFilter = 'all' | keyof CompiledLayers;
 
+const MAX_PLAYGROUND_HASH_LENGTH = 65536;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
+const PLAYGROUND_ATTR_RE = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
 function encodePlaygroundHash(sf: string, html: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ sf, html }));
+  const bytes = UTF8_ENCODER.encode(JSON.stringify({ sf, html }));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function decodePlaygroundHash(hash: string): { sf: string; html: string } | null {
-  if (!hash.startsWith('#pg=')) return null;
+  if (!hash.startsWith('#pg=') || hash.length > MAX_PLAYGROUND_HASH_LENGTH) return null;
   try {
     const b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
     const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
     const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { sf?: unknown; html?: unknown };
+    const parsed = JSON.parse(UTF8_DECODER.decode(bytes)) as { sf?: unknown; html?: unknown };
     if (typeof parsed.sf === 'string' && typeof parsed.html === 'string') {
       return { sf: parsed.sf, html: parsed.html };
     }
@@ -189,7 +196,7 @@ export function mountPlayground(
   const layerTabsEl = container.querySelector<HTMLElement>('#pg-layer-tabs')!;
 
   const shadow = previewHost.attachShadow({ mode: 'open' });
-  const utf8Encoder = new TextEncoder();
+  let latestAst: StarfallAST | null = null;
   let latestResult: CompileResult | null = null;
   let latestCss = '';
   let latestDisplayedCss = '';
@@ -263,7 +270,7 @@ export function mountPlayground(
 
     latestDisplayedCss = displayedCss;
     cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
-    byteSizeEl.textContent = formatBytes(utf8Encoder.encode(displayedCss).length);
+    byteSizeEl.textContent = formatBytes(UTF8_ENCODER.encode(displayedCss).length);
   };
 
   const compileAndRender = () => {
@@ -271,7 +278,10 @@ export function mountPlayground(
       window.cancelAnimationFrame(compileRafId);
       compileRafId = 0;
     }
-    const result = compileStarfall(sfEditor.value, {
+    // Parse once per keystroke and reuse the AST for both compilation and attribute validation
+    const ast = parseStarfall(sfEditor.value);
+    latestAst = ast;
+    const result = compileStarfallAst(ast, {
       content: [htmlEditor.value],
     });
     latestResult = result;
@@ -308,12 +318,12 @@ export function mountPlayground(
     renderCssOutput();
 
     // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
-    const typegen = generateStarfallTypes(sfEditor.value, { augmentJsx: false });
+    const typegen = generateTypesFromAst(ast, { augmentJsx: false });
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
-    const attrRe = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    PLAYGROUND_ATTR_RE.lastIndex = 0;
     let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = attrRe.exec(htmlEditor.value)) !== null) {
+    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlEditor.value)) !== null) {
       const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
       for (const item of explainStarfall(rawVal, typegen)) {
         if (item.layer === 'unknown' && !seenBad.has(item.token)) {
@@ -497,7 +507,8 @@ export function mountPlayground(
 
   copyHtmlBtn.addEventListener('click', () => {
     const bodyTag = '<body data-sf="min-h:screen bg:bg text:fg font:sans middle p:6">';
-    const standaloneCss = compileStarfall(sfEditor.value, {
+    const ast = latestAst ?? parseStarfall(sfEditor.value);
+    const standaloneCss = compileStarfallAst(ast, {
       content: [bodyTag, htmlEditor.value],
     }).css;
     const standalone = [

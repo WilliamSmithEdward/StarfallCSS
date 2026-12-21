@@ -1,4 +1,4 @@
-export { compileStarfall, emitUtilityRule } from './core/compiler.js';
+export { compileStarfall, compileStarfallAst, emitUtilityRule } from './core/compiler.js';
 export {
   convertTailwindMarkup,
   fromTailwind,
@@ -28,11 +28,13 @@ export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   analyzeStarfallAttribute,
   auditThemeContrast,
+  auditThemeContrastFromAst,
   evaluateContrastPair,
   explainStarfall,
   findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
+  generateTypesFromAst,
   inspectStarfallCapabilities,
   inspectStarfallSchema,
   inspectStarfallTemplate,

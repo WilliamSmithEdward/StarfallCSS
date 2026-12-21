@@ -260,14 +260,27 @@ npx starfall contrast --theme --json
 ### Programmatic Compiler API
 
 ```ts
-import { compileStarfall } from 'starfallcss';
+import {
+  auditThemeContrastFromAst,
+  compileStarfall,
+  compileStarfallAst,
+  generateTypesFromAst,
+  parseStarfall,
+} from 'starfallcss';
 
+// One-shot compile
 const result = compileStarfall(sfTemplateSource, {
   content: [htmlSource],
   attribute: 'data-sf', // configurable (e.g. 'sf')
 });
 
-console.log(result.css);
+// Single-parse AST reuse (compile + typegen + WCAG contrast audit without re-parsing)
+const ast = parseStarfall(sfTemplateSource);
+const compiled = compileStarfallAst(ast, { content: [htmlSource] });
+const types = generateTypesFromAst(ast);
+const contrast = auditThemeContrastFromAst(ast);
+
+console.log(result.css, compiled.emittedTemplates, types.schema.length, contrast.ok);
 ```
 
 ---

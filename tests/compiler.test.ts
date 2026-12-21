@@ -8,7 +8,13 @@ import {
   fromTailwind,
   tailwindToTemplate,
 } from '../src/core/converter.js';
-import { extractTokensFromContent } from '../src/core/extractor.js';
+import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
+import {
+  auditThemeContrastFromAst,
+  compileStarfallAst,
+  generateTypesFromAst,
+  parseStarfall,
+} from '../src/index.js';
 import {
   analyzeStarfallAttribute,
   auditThemeContrast,
@@ -1891,5 +1897,89 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(stdlibCheck.css).not.toContain('transition: all');
     expect(stdlibCheck.layers.slots).toContain('summary:focus-visible');
     expect(stdlibCheck.layers.slots).toContain('[data-sf~="@tab"]:focus-visible');
+  });
+
+  it('supports tab/newline whitespace after directives, skips member .sf/.sf.create calls, and exports single-parse AST helpers', () => {
+    // 1. Multi-line and tab-separated Starfall directives + multi-line parameter defaults
+    const whitespaceSource = [
+      '@theme\tdark {',
+      '  $color.brand-tab: #38bdf8;',
+      '}',
+      '@macro\tfocus-accent(ring: 2px solid',
+      '  $color.primary) {',
+      '  outline: $ring;',
+      '}',
+      '@template\ttab-card(bg: linear-gradient(',
+      '  180deg, #111827, #0f172a)) {',
+      '  @default\tprimary;',
+      '  @block\tsurface {',
+      '    @apply\n      col gap:4;',
+      '    background: $bg;',
+      '  }',
+      '  @variant\tprimary {',
+      '    @include\tfocus-accent;',
+      '  }',
+      '  @state\thover {',
+      '    opacity: 0.95;',
+      '  }',
+      '  @slot\theader {',
+      '    @block\tinner {',
+      '      @apply\trow between;',
+      '    }',
+      '  }',
+      '}',
+      '@layer\tsf.overrides {',
+      '  .tab-override { opacity: 1; }',
+      '}',
+      '@raw\tutilities {',
+      '  .tab-raw { display: block; }',
+      '}',
+    ].join('\n');
+
+    const ast = parseStarfall(whitespaceSource);
+    expect(ast.diagnostics).toHaveLength(0);
+    expect(ast.templates['tab-card']).toBeDefined();
+    expect(ast.templates['tab-card'].defaults).toEqual(['primary']);
+    expect(ast.templates['tab-card'].params[0].defaultValue).toContain('linear-gradient');
+
+    const compiled = compileStarfallAst(ast);
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('display: flex');
+    expect(compiled.layers.templates).toContain('linear-gradient');
+    expect(compiled.layers.templates).toContain(':hover');
+    expect(compiled.layers.variants).toMatch(/outline:\s*2px solid\s+var\(--sf-color-primary\)/);
+    expect(compiled.layers.slots).toContain('justify-content: space-between');
+    expect(compiled.layers.overrides).toContain('.tab-override');
+    expect(compiled.layers.utilities).toContain('.tab-raw');
+
+    const types = generateTypesFromAst(ast, { augmentJsx: false });
+    expect(types.schema.some((entry) => entry.name === 'tab-card')).toBe(true);
+
+    const contrast = auditThemeContrastFromAst(ast);
+    expect(contrast.checks.length).toBeGreaterThan(0);
+
+    // Malformed `@raw(utilities) extra` emits SF_UNKNOWN_LAYER cleanly without mis-slicing
+    const badRaw = parseStarfall('@raw(utilities) extra { .x { color: red; } }');
+    expect(badRaw.diagnostics).toHaveLength(1);
+    expect(badRaw.diagnostics[0].code).toBe('SF_UNKNOWN_LAYER');
+    expect(badRaw.diagnostics[0].token).toBe('(utilities) extra');
+
+    // 2. Member calls `other.sf(...)` and `other.sf.create(...)` are ignored, while standalone calls extract
+    const jsSample = `
+      other.sf('not-a-starfall-token');
+      other.sf.create('not-a-recipe', { variants: { bad: 'not-a-variant' } });
+      const real = sf('tab-card primary');
+      const btn = sf.create('tab-card', { variants: { primary: 'primary' } });
+    `;
+    const extractedTokens = extractTokensFromContent(jsSample);
+    expect(extractedTokens.has('not-a-starfall-token')).toBe(false);
+    expect(extractedTokens.has('not-a-recipe')).toBe(false);
+    expect(extractedTokens.has('tab-card')).toBe(true);
+    expect(extractedTokens.has('primary')).toBe(true);
+
+    const checkSpans = extractCheckableSpans(jsSample);
+    expect(checkSpans.every((s) => !s.attrValue.includes('not-a-starfall-token'))).toBe(true);
+    expect(checkSpans.every((s) => !s.attrValue.includes('not-a-recipe'))).toBe(true);
+    expect(checkSpans.some((s) => s.attrValue.includes('tab-card'))).toBe(true);
   });
 });
