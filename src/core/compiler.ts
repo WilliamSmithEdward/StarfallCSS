@@ -1085,6 +1085,9 @@ function emitStatementsForSelector(
           !util.groupState &&
           !util.peerState
         ) {
+          if (tok === 'middle' && !decls.some((d) => d.startsWith('display:'))) {
+            decls.push('display: flex;');
+          }
           for (const [p, v] of util.declarations) {
             // Preserve inline-flex / inline-grid when combining `@apply inline-row middle`
             if (

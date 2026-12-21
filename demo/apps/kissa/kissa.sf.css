@@ -298,8 +298,9 @@
 
   @slot tonearm {
     position: absolute;
-    top: 1rem;
-    right: 1rem;
+    top: 1.5rem;
+    left: calc(50% + clamp(78px, 22vw, 116px));
+    z-index: 4;
     width: 44px;
     height: 44px;
     border-radius: 9999px;
@@ -317,13 +318,13 @@
     top: 22px;
     left: 19px;
     width: 5px;
-    height: 108px;
+    height: 118px;
     border-radius: 9999px;
     background: linear-gradient(90deg, #9a7439, #eed39b 50%, #7d5b28);
     box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.42);
 
     @md {
-      height: 126px;
+      height: 152px;
     }
   }
 
@@ -423,7 +424,7 @@
     }
 
     @slot tonearm {
-      transform: rotate(24deg);
+      transform: rotate(26deg);
     }
 
     @slot tube-led {
