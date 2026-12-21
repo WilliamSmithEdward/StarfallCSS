@@ -1373,7 +1373,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(projectOnly.templates[0].variants).toContain('featured');
     expect(projectOnly.templates[0].variants).toContain('glass');
     expect(projectOnly.templates[0].slots).toContain('@badge');
-    expect(projectOnly.templates[0].params).toEqual(['pad']);
+    expect(projectOnly.templates[0].params).toEqual(['pad', 'radius']);
     expect(projectOnly.macros).toEqual([
       { name: 'soft-glow', params: [{ name: 'hue', defaultValue: '$color.primary' }] },
     ]);

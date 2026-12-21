@@ -622,8 +622,11 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const nextWidth = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
-    const nextHeight = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+    // Use Math.max with viewport dimensions so an unstyled/pre-CSS <canvas> (default 300x150)
+    // can never lock the backing store to 300x150 and get stretched 5x once CSS loads,
+    // while still honoring iOS Safari's larger 100lvh box when CSS is active.
+    const nextWidth = Math.max(1, Math.round(canvas.clientWidth), window.innerWidth || 0);
+    const nextHeight = Math.max(1, Math.round(canvas.clientHeight), window.innerHeight || 0);
 
     // Ignore iOS Safari toolbar collapse/expand height jitter during vertical scroll
     if (width > 0 && nextWidth === width && Math.abs(nextHeight - height) < 160) {
@@ -1143,7 +1146,11 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
   const showerTimers: number[] = [];
 
+  const resizeObserver =
+    typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+
   resize();
+  resizeObserver?.observe(canvas);
   window.addEventListener('resize', onResize, { passive: true });
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
@@ -1164,6 +1171,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
       for (const id of showerTimers) window.clearTimeout(id);
       showerTimers.length = 0;
+      resizeObserver?.disconnect();
       themeObserver.disconnect();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
