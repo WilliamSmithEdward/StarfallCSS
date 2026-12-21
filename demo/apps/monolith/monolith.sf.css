@@ -103,11 +103,18 @@
   }
 }
 
-// Exposed architectural blueprint viewer with pure-CSS @variant grid & section overlays!
+// Exposed architectural blueprint viewer with pure-CSS @variant overlays & 120fps CAD crosshair!
 @template elevation-stage {
+  @vars {
+    $cx: 50%;
+    $cy: 50%;
+  }
+
   @apply relative overflow:hidden p:6 @md:p:8;
   background: $color.surface;
   border: 2px solid $color.border-strong;
+  cursor: crosshair;
+  transition: background 320ms ease, color 320ms ease, border-color 320ms ease;
 
   @slot grid-mesh {
     position: absolute;
@@ -118,7 +125,7 @@
       linear-gradient(to right, ($color.accent | alpha(18%)) 1px, transparent 1px),
       linear-gradient(to bottom, ($color.accent | alpha(18%)) 1px, transparent 1px);
     background-size: 28px 28px;
-    transition: opacity 200ms ease;
+    transition: opacity 240ms ease;
   }
 
   @slot section-line {
@@ -130,7 +137,63 @@
     background: $color.primary;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 200ms ease;
+    transition: opacity 240ms ease;
+  }
+
+  @slot crosshair-x {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 1px;
+    background: $color.primary | alpha(55%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(0, $cy, 0);
+    transition: opacity 160ms ease;
+    will-change: transform;
+  }
+
+  @slot crosshair-y {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: $color.primary | alpha(55%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d($cx, 0, 0);
+    transition: opacity 160ms ease;
+    will-change: transform;
+  }
+
+  @slot cad-readout {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.65rem;
+    padding: 0.2rem 0.45rem;
+    font-family: $font.mono;
+    font-size: 11px;
+    background: $color.bg | alpha(90%);
+    color: $color.muted;
+    border: 1px solid $color.border;
+    pointer-events: none;
+  }
+
+  &:hover [data-sf~="@crosshair-x"],
+  &:hover [data-sf~="@crosshair-y"] {
+    opacity: 1;
+  }
+
+  & svg * {
+    stroke-dasharray: 900;
+    animation: mn-draft-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+    @motion-reduce {
+      stroke-dasharray: none;
+      animation: none;
+    }
   }
 
   @variant show-grid {
@@ -142,6 +205,24 @@
   @variant show-section {
     @slot section-line {
       opacity: 1;
+    }
+  }
+
+  @variant cyanotype {
+    background: #0d2b63;
+    color: #eef6ff;
+    border-color: #60a5fa;
+
+    @slot grid-mesh {
+      background-image:
+        linear-gradient(to right, rgba(191, 219, 254, 0.2) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(191, 219, 254, 0.2) 1px, transparent 1px);
+    }
+
+    @slot cad-readout {
+      background: rgba(10, 32, 74, 0.92);
+      color: #bfdbfe;
+      border-color: rgba(147, 197, 253, 0.45);
     }
   }
 }
@@ -219,4 +300,13 @@
 html[data-xray="on"] [data-sf] {
   outline: 1px solid var(--sf-color-primary);
   outline-offset: -1px;
+}
+
+@keyframes mn-draft-in {
+  from {
+    stroke-dashoffset: 900;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }

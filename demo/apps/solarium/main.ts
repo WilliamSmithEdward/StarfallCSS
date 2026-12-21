@@ -1,3 +1,4 @@
+import { sf } from '../../../src/helper/sf.js';
 import { escapeHtml } from '../../app/highlight.js';
 import { mountSubAppChrome } from '../shared.js';
 import './solarium.sf.css';
@@ -96,7 +97,30 @@ const RITUALS: SpaRitual[] = [
   },
 ];
 
-function suiteArchSvg(sunColor: string): string {
+const SKY_MOODS = [
+  { id: 'morning', label: 'Morning', x: '22%', y: '24%' },
+  { id: 'noon', label: 'High Sun', x: '68%', y: '18%' },
+  { id: 'golden', label: 'Golden Hour', x: '78%', y: '62%' },
+  { id: 'dusk', label: 'Aegean Dusk', x: '86%', y: '80%' },
+] as const;
+
+function suiteArchSvg(id: string, sunColor: string): string {
+  if (id === 'olive-pavilion') {
+    return `<svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="138" cy="48" r="20" fill="${sunColor}" fill-opacity="0.88"/>
+      <path d="M22 64 H178 M36 64 V166 M164 64 V166 M68 64 V86 M100 64 V86 M132 64 V86" stroke="rgba(255,250,240,0.72)" stroke-width="2"/>
+      <path d="M62 164 C62 126 84 102 104 94 C98 128 84 150 62 164 Z" fill="rgba(255,250,240,0.34)" stroke="rgba(255,250,240,0.8)" stroke-width="1.5"/>
+      <path d="M18 156 Q60 146 100 156 T182 156" stroke="rgba(255,250,240,0.7)" stroke-width="1.6"/>
+    </svg>`;
+  }
+  if (id === 'terracotta-loft') {
+    return `<svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="100" cy="48" r="22" fill="${sunColor}" fill-opacity="0.86"/>
+      <path d="M24 166 V96 C24 68 46 50 70 50 C94 50 100 68 100 96 V166" stroke="rgba(255,250,240,0.78)" stroke-width="2"/>
+      <path d="M100 166 V96 C100 68 106 50 130 50 C154 50 176 68 176 96 V166" stroke="rgba(255,250,240,0.78)" stroke-width="2"/>
+      <path d="M18 144 Q60 134 100 144 T182 144" stroke="rgba(255,250,240,0.8)" stroke-width="1.6"/>
+    </svg>`;
+  }
   return `
     <svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <circle cx="132" cy="54" r="24" fill="${sunColor}" fill-opacity="0.86"/>
@@ -108,6 +132,8 @@ function suiteArchSvg(sunColor: string): string {
 }
 
 function bootstrapSolarium(): void {
+  const horizonEl = document.getElementById('sol-horizon')!;
+  const skyControlsEl = document.getElementById('sol-sky-controls')!;
   const nightsDecBtn = document.getElementById('sol-nights-dec') as HTMLButtonElement;
   const nightsIncBtn = document.getElementById('sol-nights-inc') as HTMLButtonElement;
   const guestsDecBtn = document.getElementById('sol-guests-dec') as HTMLButtonElement;
@@ -146,9 +172,40 @@ function bootstrapSolarium(): void {
 
   let nights = 3;
   let guests = 2;
+  let skyMood: (typeof SKY_MOODS)[number]['id'] = 'noon';
   let seasonId: (typeof SEASONS)[number]['id'] = 'autumn';
   let activeSuiteId = SUITES[0].id;
   const selectedRituals = new Set<string>(['hammam']);
+
+  const renderSkyMood = (): void => {
+    const active = SKY_MOODS.find((m) => m.id === skyMood) ?? SKY_MOODS[1];
+    sf.set(horizonEl, {
+      morning: skyMood === 'morning',
+      golden: skyMood === 'golden',
+      dusk: skyMood === 'dusk',
+      '$sun-x': active.x,
+      '$sun-y': active.y,
+    });
+    skyControlsEl.innerHTML = SKY_MOODS.map(
+      (m) => `
+        <button
+          type="button"
+          data-sky="${m.id}"
+          data-sf="horizon-pill ${m.id === skyMood ? 'lit' : ''}"
+          aria-pressed="${m.id === skyMood}"
+        >
+          ${escapeHtml(m.label)}
+        </button>
+      `
+    ).join('');
+  };
+
+  skyControlsEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sky]');
+    if (!btn?.dataset.sky) return;
+    skyMood = btn.dataset.sky as (typeof SKY_MOODS)[number]['id'];
+    renderSkyMood();
+  });
 
   const calcNightly = (base: number): number => {
     const mult = SEASONS.find((s) => s.id === seasonId)?.mult ?? 1;
@@ -179,7 +236,7 @@ function bootstrapSolarium(): void {
       return `
         <article data-suite-id="${suite.id}" data-sf="suite-spread" data-pressed="${selected}">
           <div data-sf="@vista" style="background:${suite.vistaBg}">
-            ${suiteArchSvg(suite.sunColor)}
+            ${suiteArchSvg(suite.id, suite.sunColor)}
           </div>
           <div data-sf="col between gap:4 p:6 @md:span:7">
             <div data-sf="col gap:2">
@@ -254,26 +311,31 @@ function bootstrapSolarium(): void {
 
   document.getElementById('sol-nights-dec')?.addEventListener('click', () => {
     nights = Math.max(1, nights - 1);
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
   document.getElementById('sol-nights-inc')?.addEventListener('click', () => {
     nights = Math.min(10, nights + 1);
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
   document.getElementById('sol-guests-dec')?.addEventListener('click', () => {
     guests = Math.max(1, guests - 1);
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
   document.getElementById('sol-guests-inc')?.addEventListener('click', () => {
     guests = Math.min(4, guests + 1);
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
 
   seasonGroupEl.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-season]');
     if (!btn?.dataset.season) return;
     seasonId = btn.dataset.season as (typeof SEASONS)[number]['id'];
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
 
   suitesListEl.addEventListener('click', (e) => {
@@ -283,7 +345,8 @@ function bootstrapSolarium(): void {
     const id = target?.dataset.selectSuite ?? target?.dataset.suiteId;
     if (!id) return;
     activeSuiteId = id;
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
 
   ritualsGridEl.addEventListener('click', (e) => {
@@ -291,7 +354,8 @@ function bootstrapSolarium(): void {
     if (!btn?.dataset.ritualId) return;
     if (selectedRituals.has(btn.dataset.ritualId)) selectedRituals.delete(btn.dataset.ritualId);
     else selectedRituals.add(btn.dataset.ritualId);
-    renderAll();
+    renderSkyMood();
+  renderAll();
   });
 
   const openConfirm = (): void => {
@@ -309,6 +373,7 @@ function bootstrapSolarium(): void {
     if (e.target === reserveDialog) reserveDialog.close();
   });
 
+  renderSkyMood();
   renderAll();
 }
 

@@ -18,7 +18,7 @@ export interface ShowcaseSlideItem {
   artworkSvg: string;
 }
 
-const SLIDE_DURATION_MS = 5600;
+const SLIDE_DURATION_MS = 7000;
 
 export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
   {

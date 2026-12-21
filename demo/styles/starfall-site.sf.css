@@ -315,6 +315,7 @@
 
   position: relative;
   overflow: hidden;
+  contain: layout style paint;
   border-radius: 1.5rem;
   height: 4.5rem;
   min-width: 0;
@@ -326,18 +327,18 @@
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     0 12px 30px -16px rgba(0, 0, 0, 0.55);
   transition:
-    height 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 320ms ease,
-    box-shadow 460ms ease;
+    height 960ms cubic-bezier(0.32, 0.08, 0.16, 1),
+    border-color 520ms ease,
+    box-shadow 720ms ease;
 
   @media (min-width: 900px) {
     height: auto;
     flex: 1 1 0%;
     min-width: 4.75rem;
     transition:
-      flex-grow 760ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 320ms ease,
-      box-shadow 460ms ease;
+      flex-grow 1250ms cubic-bezier(0.32, 0.08, 0.16, 1),
+      border-color 520ms ease,
+      box-shadow 720ms ease;
   }
 
   @motion-reduce {
@@ -357,10 +358,10 @@
     inset: 0;
     pointer-events: none;
     opacity: 0.55;
-    transform: scale(1.07);
+    transform: scale(1.06);
     transition:
-      opacity 640ms ease,
-      transform 860ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 980ms ease,
+      transform 1400ms cubic-bezier(0.25, 0.1, 0.2, 1);
     will-change: transform, opacity;
 
     @motion-reduce {
@@ -394,8 +395,8 @@
     opacity: 1;
     transform: translate3d(0, 0, 0);
     transition:
-      opacity 260ms ease 120ms,
-      transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+      opacity 480ms ease 420ms,
+      transform 620ms cubic-bezier(0.25, 0.1, 0.2, 1) 320ms;
 
     @media (min-width: 900px) {
       flex-direction: column;
@@ -428,10 +429,10 @@
     padding: 1.35rem 1.4rem 1.75rem;
     opacity: 0;
     pointer-events: none;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 12px, 0);
     transition:
-      opacity 180ms ease,
-      transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 280ms ease,
+      transform 460ms cubic-bezier(0.25, 0.1, 0.2, 1);
     will-change: transform, opacity;
 
     @media (min-width: 900px) {
@@ -511,7 +512,7 @@
       opacity: 0;
       transform: translate3d(0, -10px, 0);
       pointer-events: none;
-      transition: opacity 180ms ease, transform 240ms ease;
+      transition: opacity 320ms ease, transform 420ms ease;
     }
 
     @slot stage {
@@ -519,16 +520,16 @@
       pointer-events: auto;
       transform: translate3d(0, 0, 0);
       transition:
-        opacity 420ms ease 140ms,
-        transform 640ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+        opacity 680ms ease 260ms,
+        transform 1050ms cubic-bezier(0.25, 0.1, 0.2, 1) 180ms;
     }
 
     @slot preview-art {
       opacity: 0.94;
       transform: translate3d(0, 0, 0) scale(1);
       transition:
-        opacity 460ms ease 140ms,
-        transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 760ms ease 260ms,
+        transform 1200ms cubic-bezier(0.25, 0.1, 0.2, 1) 180ms;
     }
 
     @slot progress-track {

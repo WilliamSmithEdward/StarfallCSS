@@ -135,7 +135,7 @@
   }
 }
 
-// Center Radar Trajectory Display driven by reactive @vars { $pitch; $roll; }
+// Center Radar Trajectory Display driven by sf.spring() @vars { $pitch; $roll; } & 120fps phosphor sweep!
 @template radar-bay extends hud-module {
   @vars {
     $pitch: 0deg;
@@ -154,9 +154,36 @@
     border: 1px solid $color.border-strong;
   }
 
+  @slot radar-sweep {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 240px;
+    height: 240px;
+    margin-left: -120px;
+    margin-top: -120px;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 0deg,
+      color-mix(in oklab, var(--sf-color-primary) 26%, transparent) 0deg,
+      transparent 68deg,
+      transparent 360deg
+    );
+    animation: orb-radar-spin 4.6s linear infinite;
+    pointer-events: none;
+    will-change: transform;
+
+    @motion-reduce {
+      animation: none;
+      opacity: 0.35;
+    }
+  }
+
   @slot reticle {
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+    z-index: 2;
     transform: rotate($roll) skewY($pitch);
+    will-change: transform;
   }
 
   @variant burning {
@@ -165,6 +192,16 @@
     @slot scope {
       border-color: $color.warning;
       box-shadow: inset 0 0 36px ($color.warning | alpha(22%));
+    }
+
+    @slot radar-sweep {
+      background: conic-gradient(
+        from 0deg,
+        color-mix(in oklab, var(--sf-color-warning) 36%, transparent) 0deg,
+        transparent 74deg,
+        transparent 360deg
+      );
+      animation-duration: 1.6s;
     }
   }
 }
@@ -231,4 +268,13 @@ html[data-xray="on"] [data-sf] {
 
 html[data-xray="on"] [data-sf]:hover {
   outline: 2px solid var(--sf-color-warning);
+}
+
+@keyframes orb-radar-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
