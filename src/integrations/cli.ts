@@ -7,11 +7,13 @@ import { extractCheckableSpans } from '../core/extractor.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import {
   analyzeStarfallAttribute,
+  findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
   inspectStarfallSchema,
   inspectStarfallTemplate,
   validateStarfallAttribute,
+  type StarfallAttributeConflict,
 } from '../core/typegen.js';
 import {
   formatDiagnostic,
@@ -48,7 +50,7 @@ function printHelp(): void {
       '',
       'Commands:',
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
-      '  starfall build [--watch]             Compile .sf.css templates & markup tokens (zero-config ready)',
+      '  starfall build [--watch] [--json]    Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--json]      Validate (and optionally auto-fix) templates & data-sf typos',
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] Inspect project templates (or one template + CSS)',
@@ -62,7 +64,7 @@ function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
-      '      --json               Emit machine-readable JSON output (check / explain / schema / migrate)',
+      '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '      --css                Print compiled CSS output in `starfall explain`',
       '  -h, --help               Display this help message',
@@ -352,6 +354,7 @@ export function runCli(
     const typegen = generateStarfallTypes(templateSource, { attribute: flags.attribute });
 
     const collectedDiagnostics: StarfallDiagnostic[] = [];
+    const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
     const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
     let fixedCount = 0;
     let fixedFiles = 0;
@@ -375,11 +378,11 @@ export function runCli(
 
     for (const { filePath, content } of scannedMarkup) {
       const ext = path.extname(filePath).toLowerCase();
-      if (ext === '.ts' || ext === '.js') continue;
+      const isScriptOnly = ext === '.ts' || ext === '.js';
       const relFile = path.relative(rootDir, filePath);
       let activeContent = content;
 
-      if (flags.fix) {
+      if (flags.fix && !isScriptOnly) {
         let fileChanged = false;
         const updatedContent = activeContent.replace(
           staticAttrRe,
@@ -426,6 +429,11 @@ export function runCli(
             console.warn(`[${relFile}:${ln}] ${d.message}`);
           }
         }
+        if (span.isStaticAttribute) {
+          for (const conflict of findAttributeConflicts(span.attrValue)) {
+            collectedConflicts.push({ file: relFile, line: ln, ...conflict });
+          }
+        }
       }
     }
 
@@ -441,6 +449,7 @@ export function runCli(
             fixedCount,
             fixedFiles,
             replacements: appliedReplacements,
+            conflicts: collectedConflicts,
             diagnostics: collectedDiagnostics,
           },
           null,
@@ -475,13 +484,16 @@ export function runCli(
       content: scannedMarkup.map((m) => m.content),
     });
 
-    for (const diag of compiled.diagnostics) {
-      console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
+    if (!flags.json) {
+      for (const diag of compiled.diagnostics) {
+        console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
+      }
     }
 
     fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
     fs.writeFileSync(resolvedOut, compiled.css, 'utf8');
 
+    let typegenCount = 0;
     if (flags.types) {
       const typegen = writeStarfallTypesIfChanged(
         rootDir,
@@ -489,14 +501,40 @@ export function runCli(
         templateSource,
         flags.attribute
       );
-      if (!isRebuild && typegen) {
-        console.log(
-          `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${flags.types}`
-        );
+      if (typegen) {
+        typegenCount = typegen.schema.length;
+        if (!isRebuild && !flags.json) {
+          console.log(
+            `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${flags.types}`
+          );
+        }
       }
     }
 
     const ms = Math.round(performance.now() - t0);
+    if (flags.json && !isRebuild) {
+      console.log(
+        JSON.stringify(
+          {
+            ok: compiled.diagnostics.length === 0,
+            out: flags.out,
+            types: flags.types || undefined,
+            typegenTemplates: flags.types ? typegenCount : undefined,
+            emittedTemplates: compiled.emittedTemplates,
+            matchedUtilities: compiled.matchedUtilities,
+            durationMs: ms,
+            diagnostics: compiled.diagnostics.map((d) => ({
+              ...d,
+              file: normalizeDiagnosticFile(d.file, rootDir),
+            })),
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+
     if (isRebuild) {
       console.log(
         `[watch] Recompiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${flags.out} (${ms}ms)`

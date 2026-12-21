@@ -1510,6 +1510,48 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(explainAnalysisJson.conflicts[0].property).toBe('padding');
         expect(explainAnalysisJson.conflicts[0].winner).toBe('pad:8');
         expect(explainAnalysisJson.css).toContain('[data-sf~="billing-card"]');
+
+        // `starfall check --json` validates `.ts` `sf()` / `sf.create()` calls and reports static attribute `conflicts`
+        fs.writeFileSync(
+          path.join(tmpDir, 'recipes.ts'),
+          `import { sf } from 'starfallcss/helper';\nexport const badBtn = sf('billing-card | padd:4');\n`,
+          'utf8'
+        );
+        fs.writeFileSync(
+          path.join(tmpDir, 'conflict.html'),
+          '<div data-sf="billing-card | pad:4 pad:8">Hi</div>\n',
+          'utf8'
+        );
+        expect(runCli(['check', '--json'], tmpDir)).toBe(1);
+        const checkTsJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          conflicts: Array<{ file: string; line: number; property: string; winner: string }>;
+          diagnostics: Array<{ file?: string; line?: number; token?: string; suggestion?: string }>;
+        };
+        expect(checkTsJson.ok).toBe(false);
+        expect(
+          checkTsJson.diagnostics.some(
+            (d) => d.file === 'recipes.ts' && d.line === 2 && d.token === 'padd:4' && d.suggestion === 'pad:4'
+          )
+        ).toBe(true);
+        expect(
+          checkTsJson.conflicts.some(
+            (c) => c.file === 'conflict.html' && c.line === 1 && c.property === 'padding' && c.winner === 'pad:8'
+          )
+        ).toBe(true);
+
+        // `starfall build --json` returns machine-readable build metadata
+        expect(runCli(['build', '--out', 'out.css', '--json'], tmpDir)).toBe(0);
+        const buildJson = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          out: string;
+          emittedTemplates: string[];
+          matchedUtilities: string[];
+        };
+        expect(buildJson.ok).toBe(true);
+        expect(buildJson.out).toBe('out.css');
+        expect(buildJson.emittedTemplates).toContain('billing-card');
+        expect(buildJson.matchedUtilities).toContain('pad:8');
       } finally {
         logSpy.mockRestore();
       }

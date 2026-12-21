@@ -664,7 +664,42 @@ const SPACE_UTILITY_PROPS = new Map<string, { prop: string; allowAuto: boolean }
   ['mr', { prop: 'margin-right', allowAuto: true }],
   ['mb', { prop: 'margin-bottom', allowAuto: true }],
   ['ml', { prop: 'margin-left', allowAuto: true }],
+  ['inset', { prop: 'inset', allowAuto: true }],
+  ['top', { prop: 'top', allowAuto: true }],
+  ['right', { prop: 'right', allowAuto: true }],
+  ['bottom', { prop: 'bottom', allowAuto: true }],
+  ['left', { prop: 'left', allowAuto: true }],
 ]);
+
+const RADIUS_SIDE_PROPS = new Map<string, string[]>([
+  ['radius', ['border-radius']],
+  ['rounded', ['border-radius']],
+  ['round', ['border-radius']],
+  ['radius-t', ['border-top-left-radius', 'border-top-right-radius']],
+  ['radius-b', ['border-bottom-left-radius', 'border-bottom-right-radius']],
+  ['radius-l', ['border-top-left-radius', 'border-bottom-left-radius']],
+  ['radius-r', ['border-top-right-radius', 'border-bottom-right-radius']],
+]);
+
+function resolveBlurValue(val: string): string | null {
+  return BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+}
+
+function resolveTimeValue(val: string): string | null {
+  if (val.startsWith('$')) return tokenToCssVar(val);
+  if (!/^\d+(?:\.\d+)?(?:ms|s)?$/.test(val)) return null;
+  return /^\d+(?:\.\d+)?$/.test(val) ? `${val}ms` : val;
+}
+
+function parseWidthColorPair(val: string): { width: string; color: string } | null {
+  const compoundColon = val.indexOf(':');
+  if (compoundColon <= 0) return null;
+  const wRaw = val.slice(0, compoundColon);
+  const cRaw = val.slice(compoundColon + 1);
+  const width = /^\d+$/.test(wRaw) ? `${wRaw}px` : isRawCssUnit(wRaw) ? wRaw : null;
+  const color = resolveColorValue(cRaw);
+  return width && color ? { width, color } : null;
+}
 
 const SIZE_UTILITY_PROPS = new Map<string, { prop: string; axis: 'w' | 'h' | 'max-w' }>([
   ['w', { prop: 'width', axis: 'w' }],
@@ -1145,6 +1180,16 @@ export function resolveCoreUtility(
     const sz = tryResolveSizeValue(val, sizeSpec.axis);
     return sz ? { declarations: [[sizeSpec.prop, sz]] } : null;
   }
+  const borderProps = BORDER_SIDE_PROPS.get(key);
+  if (borderProps) {
+    const decls = resolveBorderDeclarations(borderProps, val);
+    return decls ? { declarations: decls } : null;
+  }
+  const radiusProps = RADIUS_SIDE_PROPS.get(key);
+  if (radiusProps) {
+    const r = resolveRadiusValue(val);
+    return r ? { declarations: radiusProps.map((prop): [string, string] => [prop, r]) } : null;
+  }
 
   switch (key) {
     // Grid & Flex
@@ -1328,59 +1373,9 @@ export function resolveCoreUtility(
       if (isRawCssUnit(val)) return { declarations: [['font-size', val]] };
       return null;
     }
-    case 'border': {
-      const decls = resolveBorderDeclarations(['border'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-t': {
-      const decls = resolveBorderDeclarations(['border-top'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-b': {
-      const decls = resolveBorderDeclarations(['border-bottom'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-l': {
-      const decls = resolveBorderDeclarations(['border-left'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-r': {
-      const decls = resolveBorderDeclarations(['border-right'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-x': {
-      const decls = resolveBorderDeclarations(['border-left', 'border-right'], val);
-      return decls ? { declarations: decls } : null;
-    }
-    case 'border-y': {
-      const decls = resolveBorderDeclarations(['border-top', 'border-bottom'], val);
-      return decls ? { declarations: decls } : null;
-    }
     case 'border-w': {
       const bw = tryResolveLengthOrNumberPx(val);
       return bw ? { declarations: [['border-width', bw]] } : null;
-    }
-    case 'radius':
-    case 'rounded':
-    case 'round': {
-      const r = resolveRadiusValue(val);
-      return r ? { declarations: [['border-radius', r]] } : null;
-    }
-    case 'radius-t': {
-      const r = resolveRadiusValue(val);
-      return r ? { declarations: [['border-top-left-radius', r], ['border-top-right-radius', r]] } : null;
-    }
-    case 'radius-b': {
-      const r = resolveRadiusValue(val);
-      return r ? { declarations: [['border-bottom-left-radius', r], ['border-bottom-right-radius', r]] } : null;
-    }
-    case 'radius-l': {
-      const r = resolveRadiusValue(val);
-      return r ? { declarations: [['border-top-left-radius', r], ['border-bottom-left-radius', r]] } : null;
-    }
-    case 'radius-r': {
-      const r = resolveRadiusValue(val);
-      return r ? { declarations: [['border-top-right-radius', r], ['border-bottom-right-radius', r]] } : null;
     }
     case 'shadow': {
       if (val === 'none') return { declarations: [['box-shadow', 'none']] };
@@ -1394,20 +1389,10 @@ export function resolveCoreUtility(
       if (val === '0' || val === 'none') {
         return { declarations: [['box-shadow', 'none']] };
       }
-      const compoundColon = val.indexOf(':');
-      if (compoundColon > 0) {
-        const wRaw = val.slice(0, compoundColon);
-        const cRaw = val.slice(compoundColon + 1);
-        const w = /^\d+$/.test(wRaw) ? `${wRaw}px` : isRawCssUnit(wRaw) ? wRaw : null;
-        const c = resolveColorValue(cRaw);
-        if (w && c) return { declarations: [['box-shadow', `0 0 0 ${w} ${c}`]] };
-      }
-      if (/^\d+$/.test(val)) {
-        return { declarations: [['box-shadow', `0 0 0 ${val}px var(--sf-color-primary)`]] };
-      }
-      if (isRawCssUnit(val)) {
-        return { declarations: [['box-shadow', `0 0 0 ${val} var(--sf-color-primary)`]] };
-      }
+      const pair = parseWidthColorPair(val);
+      if (pair) return { declarations: [['box-shadow', `0 0 0 ${pair.width} ${pair.color}`]] };
+      const w = tryResolveLengthOrNumberPx(val);
+      if (w) return { declarations: [['box-shadow', `0 0 0 ${w} var(--sf-color-primary)`]] };
       const c = resolveColorValue(val);
       return c ? { declarations: [['box-shadow', `0 0 0 2px ${c}`]] } : null;
     }
@@ -1471,12 +1456,12 @@ export function resolveCoreUtility(
       return { declarations: [['opacity', op]] };
     }
     case 'blur': {
-      const resolved = BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+      const resolved = resolveBlurValue(val);
       return resolved ? { declarations: [['filter', `blur(${resolved})`]] } : null;
     }
     case 'backdrop-blur':
     case 'backdrop': {
-      const resolved = BLUR_SIZES[val] ?? (val.startsWith('$') ? tokenToCssVar(val) : isRawCssUnit(val) ? val : null);
+      const resolved = resolveBlurValue(val);
       if (!resolved) return null;
       const b = `blur(${resolved})`;
       return {
@@ -1618,32 +1603,12 @@ export function resolveCoreUtility(
       return null;
     }
     case 'delay': {
-      if (val.startsWith('$')) {
-        const v = tokenToCssVar(val);
-        return { declarations: [['animation-delay', v], ['transition-delay', v]] };
-      }
-      if (!/^\d+(?:\.\d+)?(?:ms|s)?$/.test(val)) return null;
-      const ms = /^\d+(?:\.\d+)?$/.test(val) ? `${val}ms` : val;
-      return {
-        declarations: [
-          ['animation-delay', ms],
-          ['transition-delay', ms],
-        ],
-      };
+      const ms = resolveTimeValue(val);
+      return ms ? { declarations: [['animation-delay', ms], ['transition-delay', ms]] } : null;
     }
     case 'duration': {
-      if (val.startsWith('$')) {
-        const v = tokenToCssVar(val);
-        return { declarations: [['transition-duration', v], ['animation-duration', v]] };
-      }
-      if (!/^\d+(?:\.\d+)?(?:ms|s)?$/.test(val)) return null;
-      const ms = /^\d+(?:\.\d+)?$/.test(val) ? `${val}ms` : val;
-      return {
-        declarations: [
-          ['transition-duration', ms],
-          ['animation-duration', ms],
-        ],
-      };
+      const ms = resolveTimeValue(val);
+      return ms ? { declarations: [['transition-duration', ms], ['animation-duration', ms]] } : null;
     }
     case 'fluid-text': {
       const parts = val.split(':');
@@ -1697,14 +1662,8 @@ export function resolveCoreUtility(
       if (val === '0' || val === 'none') {
         return { declarations: [['outline', 'none']] };
       }
-      const compoundColon = val.indexOf(':');
-      if (compoundColon > 0) {
-        const wRaw = val.slice(0, compoundColon);
-        const cRaw = val.slice(compoundColon + 1);
-        const w = /^\d+$/.test(wRaw) ? `${wRaw}px` : isRawCssUnit(wRaw) ? wRaw : null;
-        const c = resolveColorValue(cRaw);
-        if (w && c) return { declarations: [['outline', `${w} solid ${c}`]] };
-      }
+      const pair = parseWidthColorPair(val);
+      if (pair) return { declarations: [['outline', `${pair.width} solid ${pair.color}`]] };
       if (/^\d+$/.test(val)) {
         return { declarations: [['outline', `${val}px solid var(--sf-color-primary)`]] };
       }
@@ -1758,17 +1717,6 @@ export function resolveCoreUtility(
     case 'overflow-x':
     case 'overflow-y':
       return ALLOWED_OVERFLOWS.has(val) ? { declarations: [[key, val]] } : null;
-    case 'inset': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [['inset', sp]] } : null;
-    }
-    case 'top':
-    case 'right':
-    case 'bottom':
-    case 'left': {
-      const sp = tryResolveSpaceValue(val, true);
-      return sp ? { declarations: [[key, sp]] } : null;
-    }
     case 'z':
       return /^(?:auto|-?\d+)$/.test(val) ? { declarations: [['z-index', val]] } : null;
     default:
