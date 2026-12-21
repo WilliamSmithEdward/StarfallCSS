@@ -580,4 +580,98 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(extracted.has('bottom')).toBe(true);
     expect(extracted.has('accent')).toBe(true);
   });
+
+  it('guards Object.prototype keys in sf.create() and sf.spring()', () => {
+    const recipe = sf.create('ui-btn', {
+      variants: {
+        tone: { primary: 'primary' },
+      },
+    });
+    const protoVariantRecipe = sf.create('ui-btn', {
+      variants: { toString: 'bold' } as Record<string, string>,
+    });
+
+    // Must not resolve Object.prototype.toString or throw mapped.trim is not a function
+    expect(protoVariantRecipe({})).toBe('ui-btn');
+    expect(recipe({ tone: 'toString' as never })).toBe('ui-btn');
+    expect(recipe({ tone: 'primary' })).toBe('ui-btn primary');
+
+    const store = new Map<string, string>([['data-sf', 'card']]);
+    const mockEl = {
+      getAttribute: (k: string) => store.get(k) ?? null,
+      setAttribute: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    } as unknown as Element;
+
+    const spring = sf.spring(mockEl, { $x: 0 }, { units: { $x: 'px' } });
+    spring.snap({ toString: 12 } as never);
+    expect(store.get('data-sf')).toContain('toString:12');
+    expect(store.get('data-sf')).not.toContain('native code');
+    expect(store.get('data-sf')).not.toContain('NaN');
+    spring.destroy();
+  });
+
+  it('compiles ensureTokens, deduplicates load() URLs, and honors destroy() in headless runtime fallback', async () => {
+    let fetches = 0;
+    const rt = initStarfallRuntime({
+      includeReset: false,
+      includeTheme: false,
+      fetcher: async () => {
+        fetches++;
+        return '@template fetched-pill { border-radius: 9999px; }';
+      },
+    });
+
+    rt.ensureTokens(['pad:6', 'hover:lift']);
+    expect(rt.getCss()).toContain('padding: var(--sf-space-6);');
+    expect(rt.getCss()).toContain('transform: translateY(-3px);');
+
+    await rt.load('/styles/pill.sf.css');
+    await rt.load('/styles/pill.sf.css');
+    expect(fetches).toBe(1);
+    expect(rt.getCss()).toContain('[data-sf~="fetched-pill"]');
+
+    rt.destroy();
+    rt.ensureTokens(['m:8']);
+    rt.addTemplates('@template after-destroy { display: none; }');
+    expect(rt.getCss()).not.toContain('margin: var(--sf-space-8);');
+    expect(rt.getCss()).not.toContain('after-destroy');
+
+    // Relative `../` import resolution, concurrent load() deduplication, and retry after transient error
+    let nestedFetches = 0;
+    let shouldFail = true;
+    const files: Record<string, string> = {
+      '/styles/components/btn.sf.css': '@import "../tokens.sf.css";\n@template sub-btn { padding: $space.4; }',
+      '/styles/tokens.sf.css': '@template base-tok { color: var(--sf-color-fg); }',
+    };
+    const rt2 = initStarfallRuntime({
+      includeReset: false,
+      includeTheme: false,
+      fetcher: async (url) => {
+        if (url === '/styles/flaky.sf.css') {
+          if (shouldFail) {
+            shouldFail = false;
+            throw new Error('transient network error');
+          }
+          return '@template recovered-box { display: block; }';
+        }
+        nestedFetches++;
+        return files[url] ?? '';
+      },
+    });
+
+    await Promise.all([
+      rt2.load('/styles/components/btn.sf.css'),
+      rt2.load('/styles/components/btn.sf.css'),
+    ]);
+    expect(nestedFetches).toBe(2);
+    expect(rt2.getCss()).toContain('[data-sf~="base-tok"]');
+    expect(rt2.getCss()).toContain('[data-sf~="sub-btn"]');
+
+    await expect(rt2.load('/styles/flaky.sf.css')).rejects.toThrow('transient network error');
+    await rt2.load('/styles/flaky.sf.css');
+    expect(rt2.getCss()).toContain('[data-sf~="recovered-box"]');
+    rt2.destroy();
+  });
 });

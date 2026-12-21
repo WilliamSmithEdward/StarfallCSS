@@ -1,31 +1,39 @@
 import {
-  compileStarfall,
+  compileStarfallAst,
   explainStarfall,
   fixStarfallAttribute,
-  generateStarfallTypes,
+  generateTypesFromAst,
+  parseStarfall,
   type CompiledLayers,
+  type CompileResult,
+  type StarfallAST,
 } from '../../src/index.js';
 import { escapeHtml, highlightStarfallCode } from './highlight.js';
 import { PLAYGROUND_PRESETS } from './presets.js';
 
 type LayerFilter = 'all' | keyof CompiledLayers;
 
+const MAX_PLAYGROUND_HASH_LENGTH = 65536;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
+const PLAYGROUND_ATTR_RE = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
 function encodePlaygroundHash(sf: string, html: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ sf, html }));
+  const bytes = UTF8_ENCODER.encode(JSON.stringify({ sf, html }));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function decodePlaygroundHash(hash: string): { sf: string; html: string } | null {
-  if (!hash.startsWith('#pg=')) return null;
+  if (!hash.startsWith('#pg=') || hash.length > MAX_PLAYGROUND_HASH_LENGTH) return null;
   try {
     const b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
     const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
     const bin = atob(padded);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { sf?: unknown; html?: unknown };
+    const parsed = JSON.parse(UTF8_DECODER.decode(bytes)) as { sf?: unknown; html?: unknown };
     if (typeof parsed.sf === 'string' && typeof parsed.html === 'string') {
       return { sf: parsed.sf, html: parsed.html };
     }
@@ -118,10 +126,10 @@ export function mountPlayground(
                 <span data-sf="text:xs font:semibold nowrap-text">Live Shadow-DOM Sandbox</span>
               </div>
               <div data-sf="row center gap:1.5 shrink:0">
-                <div data-sf="row center gap:0.5 p:0.5 radius:lg bg:surface-3/65 border">
-                  <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="true">Full</button>
-                  <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Tablet</button>
-                  <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-selected="false">Mobile</button>
+                <div data-sf="row center gap:0.5 p:0.5 radius:lg bg:surface-3/65 border" role="group" aria-label="Preview viewport width">
+                  <button type="button" data-width="100%" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="true">Full</button>
+                  <button type="button" data-width="460px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="false">Tablet</button>
+                  <button type="button" data-width="340px" class="pg-width-btn" data-sf="tab-pill | !px:2.5 !py:1 !radius:md" aria-pressed="false">Mobile</button>
                 </div>
                 <button id="pg-theme-btn" type="button" data-sf="btn xs ghost" title="Toggle sandbox light/dark">
                   Sandbox: Dark
@@ -154,13 +162,13 @@ export function mountPlayground(
               data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f min-w:0 max-w:full"
             >
               <span data-sf="text:xs mono text:subtle pr:1 nowrap-text">@layer:</span>
-              <button type="button" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
-              <button type="button" data-layer="templates" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">templates</button>
-              <button type="button" data-layer="slots" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">slots</button>
-              <button type="button" data-layer="variants" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">variants</button>
-              <button type="button" data-layer="utilities" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">utilities</button>
-              <button type="button" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
-              <button type="button" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
+              <button type="button" role="tab" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
+              <button type="button" role="tab" data-layer="templates" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">templates</button>
+              <button type="button" role="tab" data-layer="slots" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">slots</button>
+              <button type="button" role="tab" data-layer="variants" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">variants</button>
+              <button type="button" role="tab" data-layer="utilities" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">utilities</button>
+              <button type="button" role="tab" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
+              <button type="button" role="tab" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
             </div>
             <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px text:#cbd5e1"></pre>
           </div>
@@ -188,7 +196,8 @@ export function mountPlayground(
   const layerTabsEl = container.querySelector<HTMLElement>('#pg-layer-tabs')!;
 
   const shadow = previewHost.attachShadow({ mode: 'open' });
-  const utf8Encoder = new TextEncoder();
+  let latestAst: StarfallAST | null = null;
+  let latestResult: CompileResult | null = null;
   let latestCss = '';
   let latestDisplayedCss = '';
   let compileRafId = 0;
@@ -250,14 +259,32 @@ export function mountPlayground(
     return `${(bytes / 1024).toFixed(1)} KB`;
   };
 
+  const renderCssOutput = () => {
+    if (!latestResult) return;
+    const displayedCss =
+      activeLayer === 'all'
+        ? latestResult.css
+        : latestResult.layers[activeLayer]?.trim()
+          ? `@layer sf.${activeLayer} {\n${latestResult.layers[activeLayer]}\n}`
+          : `/* @layer sf.${activeLayer} is empty for this snippet */`;
+
+    latestDisplayedCss = displayedCss;
+    cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
+    byteSizeEl.textContent = formatBytes(UTF8_ENCODER.encode(displayedCss).length);
+  };
+
   const compileAndRender = () => {
     if (compileRafId && typeof window !== 'undefined') {
       window.cancelAnimationFrame(compileRafId);
       compileRafId = 0;
     }
-    const result = compileStarfall(sfEditor.value, {
+    // Parse once per keystroke and reuse the AST for both compilation and attribute validation
+    const ast = parseStarfall(sfEditor.value);
+    latestAst = ast;
+    const result = compileStarfallAst(ast, {
       content: [htmlEditor.value],
     });
+    latestResult = result;
     latestCss = result.css;
 
     // Update Shadow DOM Sandbox
@@ -288,24 +315,15 @@ export function mountPlayground(
     tplCountEl.textContent = `${activeTplCount} template${activeTplCount === 1 ? '' : 's'}`;
     utilCountEl.textContent = `${result.matchedUtilities.length} inline token${result.matchedUtilities.length === 1 ? '' : 's'}`;
 
-    const displayedCss =
-      activeLayer === 'all'
-        ? result.css
-        : result.layers[activeLayer]?.trim()
-          ? `@layer sf.${activeLayer} {\n${result.layers[activeLayer]}\n}`
-          : `/* @layer sf.${activeLayer} is empty for this snippet */`;
-
-    latestDisplayedCss = displayedCss;
-    cssOutputEl.innerHTML = highlightStarfallCode(displayedCss);
-    byteSizeEl.textContent = formatBytes(utf8Encoder.encode(displayedCss).length);
+    renderCssOutput();
 
     // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
-    const typegen = generateStarfallTypes(sfEditor.value);
+    const typegen = generateTypesFromAst(ast, { augmentJsx: false });
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
-    const attrRe = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    PLAYGROUND_ATTR_RE.lastIndex = 0;
     let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = attrRe.exec(htmlEditor.value)) !== null) {
+    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlEditor.value)) !== null) {
       const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
       for (const item of explainStarfall(rawVal, typegen)) {
         if (item.layer === 'unknown' && !seenBad.has(item.token)) {
@@ -319,12 +337,14 @@ export function mountPlayground(
       }
     }
 
-    // Extract optional autofix candidates from .sf.css template diagnostics too
+    // Use structured token + suggestion metadata directly from compiler diagnostics
     const sfIssues = result.diagnostics.map((d) => {
-      const fixMatch = d.message.match(/Unknown [^"]+"([^"]+)"[^?]*Did you mean "([^"]+)"\?/);
+      const canInlineFix = Boolean(
+        d.token && d.suggestion && d.code !== 'SF_NESTED_SLOT' && !d.suggestion.includes(' ')
+      );
       return {
-        bad: fixMatch?.[1],
-        fix: fixMatch?.[2],
+        bad: canInlineFix ? d.token : undefined,
+        fix: canInlineFix ? d.suggestion : undefined,
         message: d.message,
       };
     });
@@ -449,19 +469,24 @@ export function mountPlayground(
     onCopy(shareUrl, 'Shareable Playground URL');
   });
 
+  const applyPreviewTheme = () => {
+    themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
+    previewHost.setAttribute('data-theme', previewTheme);
+    shadow.querySelector('.sandbox-surface')?.setAttribute('data-theme', previewTheme);
+  };
+
   themeBtn.addEventListener('click', () => {
     previewTheme = previewTheme === 'dark' ? 'light' : 'dark';
-    themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
-    compileAndRender();
+    applyPreviewTheme();
   });
 
   container.querySelectorAll<HTMLButtonElement>('.pg-width-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       previewWidth = btn.dataset.width ?? '100%';
       container.querySelectorAll<HTMLButtonElement>('.pg-width-btn').forEach((b) => {
-        b.setAttribute('aria-selected', String(b === btn));
+        b.setAttribute('aria-pressed', String(b === btn));
       });
-      compileAndRender();
+      previewHost.style.maxWidth = previewWidth;
     });
   });
 
@@ -471,7 +496,7 @@ export function mountPlayground(
       layerTabsEl.querySelectorAll<HTMLButtonElement>('button[data-layer]').forEach((b) => {
         b.setAttribute('aria-selected', String(b === btn));
       });
-      compileAndRender();
+      renderCssOutput();
     });
   });
 
@@ -482,7 +507,8 @@ export function mountPlayground(
 
   copyHtmlBtn.addEventListener('click', () => {
     const bodyTag = '<body data-sf="min-h:screen bg:bg text:fg font:sans middle p:6">';
-    const standaloneCss = compileStarfall(sfEditor.value, {
+    const ast = latestAst ?? parseStarfall(sfEditor.value);
+    const standaloneCss = compileStarfallAst(ast, {
       content: [bodyTag, htmlEditor.value],
     }).css;
     const standalone = [
@@ -510,8 +536,7 @@ export function mountPlayground(
   return {
     syncTheme(mode) {
       previewTheme = mode;
-      themeBtn.textContent = `Sandbox: ${previewTheme === 'dark' ? 'Dark' : 'Light'}`;
-      compileAndRender();
+      applyPreviewTheme();
     },
     loadCustom(sfSource: string, htmlSource: string) {
       sfEditor.value = sfSource;

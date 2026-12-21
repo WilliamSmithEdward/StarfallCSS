@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { compileStarfall } from '../core/compiler.js';
+import { compileStarfallAst } from '../core/compiler.js';
+import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
 import {
   formatDiagnostic,
@@ -52,9 +53,10 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
   const loadedSfModules = new Set<string>();
 
   const compileAndEmit = (source: string): string => {
-    writeStarfallTypesIfChanged(projectRoot, options.dts, source, options.attribute);
+    const ast = parseStarfall(source, { imports: options.imports, file: options.file });
+    writeStarfallTypesIfChanged(projectRoot, options.dts, ast, options.attribute);
     const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-    const compiled = compileStarfall(source, { ...options, content });
+    const compiled = compileStarfallAst(ast, { ...options, content });
     if (!options.onDiagnostic) {
       for (const diag of compiled.diagnostics) {
         console.warn(`[starfall] ${formatDiagnostic(diag, projectRoot)}`);
@@ -95,6 +97,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       return null;
     },
     handleHotUpdate({ file, modules, server }) {
+      if (file.endsWith('.d.ts')) return;
       const ext = path.extname(file).toLowerCase();
       if (isStarfallTemplateFile(file) || MARKUP_EXTENSIONS.has(ext)) {
         const invalidated: unknown[] = [];

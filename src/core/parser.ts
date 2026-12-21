@@ -258,6 +258,60 @@ export function splitBlockItems(source: string, startLine: number = 1): SegmentI
   return items;
 }
 
+/**
+ * Extracts the trimmed argument after a Starfall `@directive` separated by any whitespace
+ * (space, tab, or newline). Returns `null` if `header` does not start with `directive`
+ * followed by whitespace.
+ */
+function extractDirectiveArg(header: string, directive: string): string | null {
+  if (!header.startsWith(directive)) return null;
+  const nextCh = header[directive.length];
+  if (!nextCh || !/\s/.test(nextCh)) return null;
+  return header.slice(directive.length + 1).trim();
+}
+
+/**
+ * Parses `@layer <tier>` and `@raw[(<tier>)]` top-level block headers into a normalized
+ * cascade-layer descriptor, returning `null` for unrelated CSS at-rules.
+ */
+function parseLayeredCssDirective(
+  header: string
+): { isRawDirective: boolean; rawTier: string; tier?: StarfallLayerTier } | null {
+  if (header === '@raw') {
+    return { isRawDirective: true, rawTier: 'utilities', tier: 'utilities' };
+  }
+  if (header.startsWith('@raw(')) {
+    if (header.endsWith(')')) {
+      const rawTier = header.slice('@raw('.length, -1).trim() || 'utilities';
+      return { isRawDirective: true, rawTier, tier: STARFALL_LAYER_MAP.get(rawTier) };
+    }
+    return { isRawDirective: true, rawTier: header.slice('@raw'.length).trim() };
+  }
+  const rawArg = extractDirectiveArg(header, '@raw');
+  if (rawArg !== null) {
+    return { isRawDirective: true, rawTier: rawArg, tier: STARFALL_LAYER_MAP.get(rawArg) };
+  }
+  const layerArg = extractDirectiveArg(header, '@layer');
+  if (layerArg !== null) {
+    return { isRawDirective: false, rawTier: layerArg, tier: STARFALL_LAYER_MAP.get(layerArg) };
+  }
+  return null;
+}
+
+const NAMED_ASSIGNMENT_PREFIX_RE = /^\$?([a-zA-Z_][a-zA-Z0-9_-]*)\s*[:=]/;
+
+/**
+ * Parses a named `key: value` or `key = value` parameter/argument entry in linear time
+ * (supporting optional leading `$` and multi-line values without regex backtracking).
+ */
+export function parseNamedAssignment(entry: string): { name: string; value: string } | null {
+  const match = NAMED_ASSIGNMENT_PREFIX_RE.exec(entry);
+  if (!match) return null;
+  const value = entry.slice(match[0].length).trim();
+  if (!value) return null;
+  return { name: match[1], value };
+}
+
 function parseParamList(rawParams: string | undefined): TemplateParam[] {
   if (!rawParams || !rawParams.trim()) return [];
   const entries = splitTopLevel(rawParams.trim(), ',');
@@ -265,19 +319,14 @@ function parseParamList(rawParams: string | undefined): TemplateParam[] {
 
   for (const entry of entries) {
     if (!entry) continue;
-    // Support both `pad: 6` and `pad = 6`
-    const sepMatch = entry.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*(?::|=)\s*(.+)$/);
-    if (sepMatch) {
-      params.push({
-        name: sepMatch[1].replace(/^\$/, '').trim(),
-        defaultValue: sepMatch[2].trim(),
-      });
-    } else {
-      params.push({
-        name: entry.replace(/^\$/, '').trim(),
-        defaultValue: '',
-      });
-    }
+    // Support both `pad: 6` and `pad = 6` (including multi-line default expressions)
+    const named = parseNamedAssignment(entry);
+    const name = (named ? named.name : entry.replace(/^\$/, '')).trim();
+    if (!name || isUnsafeKey(name)) continue;
+    params.push({
+      name,
+      defaultValue: named ? named.value : '',
+    });
   }
   return params;
 }
@@ -285,7 +334,7 @@ function parseParamList(rawParams: string | undefined): TemplateParam[] {
 function expandBlockNestedHeader(header: string): string {
   // Unified `@sm { ... }`, `@md { ... }`, `@lg { ... }`, and `@media md { ... }`
   const directBpMatch = header.match(/^@(?:media\s+)?([a-zA-Z0-9]+)$/);
-  if (directBpMatch && DEFAULT_BREAKPOINTS[directBpMatch[1]]) {
+  if (directBpMatch && Object.hasOwn(DEFAULT_BREAKPOINTS, directBpMatch[1])) {
     return `@media (min-width: ${DEFAULT_BREAKPOINTS[directBpMatch[1]]})`;
   }
   // Unified `@cq-md { ... }`, `@container md { ... }`, and `@container cq-md { ... }`
@@ -293,7 +342,7 @@ function expandBlockNestedHeader(header: string): string {
     header.match(/^@container\s+([a-zA-Z0-9_-]+)$/);
   if (cqMatch) {
     const key = cqMatch[1].startsWith('cq-') ? cqMatch[1] : `cq-${cqMatch[1]}`;
-    if (DEFAULT_CONTAINERS[key]) {
+    if (Object.hasOwn(DEFAULT_CONTAINERS, key)) {
       return `@container (min-width: ${DEFAULT_CONTAINERS[key]})`;
     }
   }
@@ -319,6 +368,88 @@ function expandBlockNestedHeader(header: string): string {
   return header;
 }
 
+function parseNestedBlockStatement(
+  item: SegmentItem,
+  diagnostics: StarfallDiagnostic[],
+  ctx: ParseSourceContext
+): RuleStatement {
+  return setAstLocation(
+    {
+      kind: 'nested',
+      selector: expandBlockNestedHeader(item.header),
+      statements: parseRuleStatements(
+        item.body ?? '',
+        diagnostics,
+        ctx,
+        item.bodyLine ?? item.line
+      ),
+    },
+    locFromCtx(ctx, item.line)
+  );
+}
+
+function parseRuleStatementItem(
+  item: SegmentItem,
+  diagnostics: StarfallDiagnostic[],
+  ctx: ParseSourceContext
+): RuleStatement | null {
+  if (item.type === 'block') {
+    return parseNestedBlockStatement(item, diagnostics, ctx);
+  }
+
+  const loc = locFromCtx(ctx, item.line);
+  const text = item.header;
+  if (text === '@parent') {
+    return setAstLocation<RuleStatement>({ kind: 'parent' }, loc);
+  }
+
+  const applyArg = extractDirectiveArg(text, '@apply');
+  if (applyArg !== null) {
+    const rawTokens = tokenizeAttributeValue(applyArg).flatMap(expandGroupedTokens);
+    return setAstLocation<RuleStatement>({ kind: 'apply', tokens: rawTokens }, loc);
+  }
+
+  const includeArg = extractDirectiveArg(text, '@include');
+  if (includeArg !== null) {
+    const rest = includeArg;
+    const parenIdx = rest.indexOf('(');
+    if (parenIdx === -1) {
+      return setAstLocation<RuleStatement>({ kind: 'include', name: rest, args: [] }, loc);
+    }
+    if (rest.endsWith(')')) {
+      const name = rest.slice(0, parenIdx).trim();
+      const argsStr = rest.slice(parenIdx + 1, -1).trim();
+      const args = argsStr ? splitTopLevel(argsStr, ',') : [];
+      return setAstLocation<RuleStatement>({ kind: 'include', name, args }, loc);
+    }
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_INVALID_INCLUDE',
+      token: text,
+      ...loc,
+      message: `Malformed @include directive: "${text}"`,
+    });
+    return null;
+  }
+
+  // Standard CSS declaration: `property: value`
+  const colonIdx = text.indexOf(':');
+  if (colonIdx > 0) {
+    const prop = text.slice(0, colonIdx).trim();
+    const val = text.slice(colonIdx + 1).trim();
+    return setAstLocation<RuleStatement>({ kind: 'declaration', property: prop, value: val }, loc);
+  }
+
+  diagnostics.push({
+    level: 'warning',
+    code: 'SF_UNRECOGNIZED_STATEMENT',
+    token: text,
+    ...loc,
+    message: `Unrecognized statement in style block: "${text}"`,
+  });
+  return null;
+}
+
 function parseSlotBody(
   target: string,
   body: string,
@@ -332,55 +463,46 @@ function parseSlotBody(
   const blocksMap = new Map<string, BlockNode>();
 
   for (const item of items) {
-    if (item.type === 'block' && (item.header === '@slot' || item.header.startsWith('@slot '))) {
-      const nestedTarget = item.header.slice('@slot'.length).trim() || 'child';
-      const loc = locFromCtx(ctx, item.line);
-      diagnostics.push({
-        level: 'error',
-        code: 'SF_NESTED_SLOT',
-        token: nestedTarget,
-        suggestion: `@slot ${nestedTarget}`,
-        ...loc,
-        message: `Nested "@slot ${nestedTarget}" inside "@slot ${target}" is not supported. Declare "@slot ${nestedTarget}" as a sibling inside the parent @template instead.`,
-      });
-      continue;
-    }
-    if (item.type === 'block' && item.header.startsWith('@block ')) {
-      const blockName = item.header.slice('@block '.length).trim();
-      if (isUnsafeKey(blockName)) {
+    if (item.type === 'block') {
+      const nestedSlotArg =
+        item.header === '@slot' ? '' : extractDirectiveArg(item.header, '@slot');
+      if (nestedSlotArg !== null) {
+        const nestedTarget = nestedSlotArg || 'child';
+        const loc = locFromCtx(ctx, item.line);
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_NESTED_SLOT',
+          token: nestedTarget,
+          suggestion: `@slot ${nestedTarget}`,
+          ...loc,
+          message: `Nested "@slot ${nestedTarget}" inside "@slot ${target}" is not supported. Declare "@slot ${nestedTarget}" as a sibling inside the parent @template instead.`,
+        });
         continue;
       }
-      if (!blocksMap.has(blockName)) {
-        blockOrder.push(blockName);
+      const blockName = extractDirectiveArg(item.header, '@block');
+      if (blockName !== null) {
+        if (isUnsafeKey(blockName)) {
+          continue;
+        }
+        if (!blocksMap.has(blockName)) {
+          blockOrder.push(blockName);
+        }
+        const blkNode: BlockNode = {
+          name: blockName,
+          statements: parseRuleStatements(
+            item.body ?? '',
+            diagnostics,
+            ctx,
+            item.bodyLine ?? item.line
+          ),
+        };
+        setAstLocation(blkNode, locFromCtx(ctx, item.line));
+        blocksMap.set(blockName, blkNode);
+        continue;
       }
-      const blkNode: BlockNode = {
-        name: blockName,
-        statements: parseRuleStatements(
-          item.body ?? '',
-          diagnostics,
-          ctx,
-          item.bodyLine ?? item.line
-        ),
-      };
-      setAstLocation(blkNode, locFromCtx(ctx, item.line));
-      blocksMap.set(blockName, blkNode);
-    } else if (item.type === 'statement') {
-      statements.push(...parseRuleStatements(`${item.header};`, diagnostics, ctx, item.line));
-    } else {
-      const nestedHeader = expandBlockNestedHeader(item.header);
-      const nestedStmt: RuleStatement = {
-        kind: 'nested',
-        selector: nestedHeader,
-        statements: parseRuleStatements(
-          item.body ?? '',
-          diagnostics,
-          ctx,
-          item.bodyLine ?? item.line
-        ),
-      };
-      setAstLocation(nestedStmt, locFromCtx(ctx, item.line));
-      statements.push(nestedStmt);
     }
+    const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
+    if (parsedStmt) statements.push(parsedStmt);
   }
 
   return setAstLocation(
@@ -405,27 +527,14 @@ function parseStatementsAndSlots(
   const slots: SlotNode[] = [];
 
   for (const item of items) {
-    if (item.type === 'block' && item.header.startsWith('@slot ')) {
-      const target = item.header.slice('@slot '.length).trim();
+    const slotTarget = item.type === 'block' ? extractDirectiveArg(item.header, '@slot') : null;
+    if (slotTarget !== null) {
       slots.push(
-        parseSlotBody(target, item.body ?? '', diagnostics, ctx, item.bodyLine ?? item.line)
+        parseSlotBody(slotTarget, item.body ?? '', diagnostics, ctx, item.bodyLine ?? item.line)
       );
-    } else if (item.type === 'statement') {
-      statements.push(...parseRuleStatements(`${item.header};`, diagnostics, ctx, item.line));
     } else {
-      const nestedHeader = expandBlockNestedHeader(item.header);
-      const nestedStmt: RuleStatement = {
-        kind: 'nested',
-        selector: nestedHeader,
-        statements: parseRuleStatements(
-          item.body ?? '',
-          diagnostics,
-          ctx,
-          item.bodyLine ?? item.line
-        ),
-      };
-      setAstLocation(nestedStmt, locFromCtx(ctx, item.line));
-      statements.push(nestedStmt);
+      const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
+      if (parsedStmt) statements.push(parsedStmt);
     }
   }
 
@@ -442,81 +551,8 @@ function parseRuleStatements(
   const statements: RuleStatement[] = [];
 
   for (const item of items) {
-    const loc = locFromCtx(ctx, item.line);
-    if (item.type === 'statement') {
-      const text = item.header;
-      if (text === '@parent') {
-        statements.push(setAstLocation({ kind: 'parent' }, loc));
-        continue;
-      }
-
-      if (text.startsWith('@apply ')) {
-        const rawTokens = tokenizeAttributeValue(text.slice('@apply '.length)).flatMap(
-          expandGroupedTokens
-        );
-        statements.push(setAstLocation({ kind: 'apply', tokens: rawTokens }, loc));
-        continue;
-      }
-
-      if (text.startsWith('@include ')) {
-        const rest = text.slice('@include '.length).trim();
-        const parenIdx = rest.indexOf('(');
-        if (parenIdx === -1) {
-          statements.push(setAstLocation({ kind: 'include', name: rest, args: [] }, loc));
-        } else if (rest.endsWith(')')) {
-          const name = rest.slice(0, parenIdx).trim();
-          const argsStr = rest.slice(parenIdx + 1, -1).trim();
-          const args = argsStr ? splitTopLevel(argsStr, ',') : [];
-          statements.push(setAstLocation({ kind: 'include', name, args }, loc));
-        } else {
-          diagnostics.push({
-            level: 'warning',
-            code: 'SF_INVALID_INCLUDE',
-            token: text,
-            ...loc,
-            message: `Malformed @include directive: "${text}"`,
-          });
-        }
-        continue;
-      }
-
-      // Standard CSS declaration: `property: value`
-      const colonIdx = text.indexOf(':');
-      if (colonIdx > 0) {
-        const prop = text.slice(0, colonIdx).trim();
-        const val = text.slice(colonIdx + 1).trim();
-        statements.push(
-          setAstLocation({ kind: 'declaration', property: prop, value: val }, loc)
-        );
-      } else {
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_UNRECOGNIZED_STATEMENT',
-          token: text,
-          ...loc,
-          message: `Unrecognized statement in style block: "${text}"`,
-        });
-      }
-      continue;
-    }
-
-    // Nested block item (e.g. `&:hover { ... }`, `@media md { ... }`, `@dark { ... }`)
-    const nestedHeader = expandBlockNestedHeader(item.header);
-    statements.push(
-      setAstLocation(
-        {
-          kind: 'nested',
-          selector: nestedHeader,
-          statements: parseRuleStatements(
-            item.body ?? '',
-            diagnostics,
-            ctx,
-            item.bodyLine ?? item.line
-          ),
-        },
-        loc
-      )
-    );
+    const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
+    if (parsedStmt) statements.push(parsedStmt);
   }
 
   return statements;
@@ -620,8 +656,8 @@ function parseTemplateHeader(
 
   let parentsRaw = '';
   if (parsed.remainder) {
-    const extMatch = parsed.remainder.match(/^extends\s+([a-zA-Z0-9_,\s-]+)$/);
-    if (!extMatch) {
+    const extArg = extractDirectiveArg(parsed.remainder, 'extends');
+    if (!extArg || !/^[a-zA-Z0-9_,\s-]+$/.test(extArg)) {
       diagnostics.push({
         level: 'error',
         code: 'SF_INVALID_TEMPLATE_HEADER',
@@ -631,7 +667,7 @@ function parseTemplateHeader(
       });
       return null;
     }
-    parentsRaw = extMatch[1];
+    parentsRaw = extArg;
   }
 
   const parents = parentsRaw
@@ -795,9 +831,9 @@ function parseTemplateNode(
     const itemLoc = locFromCtx(ctx, item.line);
     const innerStart = item.bodyLine ?? item.line;
     if (item.type === 'statement') {
-      if (item.header.startsWith('@use ')) {
-        const names = item.header
-          .slice('@use '.length)
+      const useArg = extractDirectiveArg(item.header, '@use');
+      if (useArg !== null) {
+        const names = useArg
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
@@ -805,9 +841,11 @@ function parseTemplateNode(
         continue;
       }
 
-      if (item.header.startsWith('@default ') || item.header.startsWith('@defaults ')) {
-        const rawDefs = item.header
-          .replace(/^@defaults?\s+/, '')
+      const defaultArg =
+        extractDirectiveArg(item.header, '@default') ??
+        extractDirectiveArg(item.header, '@defaults');
+      if (defaultArg !== null) {
+        const rawDefs = defaultArg
           .split(/[\s,]+/)
           .map((s) => s.trim())
           .filter(Boolean);
@@ -815,22 +853,21 @@ function parseTemplateNode(
         continue;
       }
 
-      node.baseStatements.push(
-        ...parseRuleStatements(`${item.header};`, diagnostics, ctx, item.line)
-      );
+      const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
+      if (parsedStmt) node.baseStatements.push(parsedStmt);
       continue;
     }
 
     const blkHeader = item.header;
     const blkBody = item.body ?? '';
 
-    if (blkHeader === '@vars' || blkHeader.startsWith('@vars ')) {
+    if (blkHeader === '@vars' || extractDirectiveArg(blkHeader, '@vars') !== null) {
       parseTemplateVarsBlock(blkBody, innerStart, varsMap);
       continue;
     }
 
-    if (blkHeader.startsWith('@block ')) {
-      const blockName = blkHeader.slice('@block '.length).trim();
+    const blockName = extractDirectiveArg(blkHeader, '@block');
+    if (blockName !== null) {
       if (isUnsafeKey(blockName)) {
         continue;
       }
@@ -850,17 +887,17 @@ function parseTemplateNode(
       continue;
     }
 
-    if (blkHeader.startsWith('@variant ')) {
-      const rawVar = blkHeader.slice('@variant '.length).trim();
+    const rawVar = extractDirectiveArg(blkHeader, '@variant');
+    if (rawVar !== null) {
       node.variants.push(
         ...parseTemplateVariantBlock(rawVar, blkBody, innerStart, itemLoc, diagnostics, ctx)
       );
       continue;
     }
 
-    if (blkHeader.startsWith('@state ')) {
-      const rawStates = blkHeader
-        .slice('@state '.length)
+    const rawStateArg = extractDirectiveArg(blkHeader, '@state');
+    if (rawStateArg !== null) {
+      const rawStates = rawStateArg
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
@@ -879,24 +916,14 @@ function parseTemplateNode(
       continue;
     }
 
-    if (blkHeader.startsWith('@slot ')) {
-      const target = blkHeader.slice('@slot '.length).trim();
-      node.slots.push(parseSlotBody(target, blkBody, diagnostics, ctx, innerStart));
+    const slotTarget = extractDirectiveArg(blkHeader, '@slot');
+    if (slotTarget !== null) {
+      node.slots.push(parseSlotBody(slotTarget, blkBody, diagnostics, ctx, innerStart));
       continue;
     }
 
     // Standard nested selector, @media, @container, or @dark/@light inside template root
-    const nestedSelector = expandBlockNestedHeader(blkHeader);
-    node.baseStatements.push(
-      setAstLocation(
-        {
-          kind: 'nested',
-          selector: nestedSelector,
-          statements: parseRuleStatements(blkBody, diagnostics, ctx, innerStart),
-        },
-        itemLoc
-      )
-    );
+    node.baseStatements.push(parseNestedBlockStatement(item, diagnostics, ctx));
   }
 
   node.vars = Object.fromEntries(varsMap);
@@ -913,7 +940,7 @@ function parseMacroNode(
   bodyLine: number = 1
 ): MacroNode | null {
   const loc = locFromCtx(ctx, headerLine);
-  const rest = header.slice('@macro '.length).trim();
+  const rest = extractDirectiveArg(header, '@macro') ?? '';
   const parsed = splitNameAndBalancedParams(rest);
   if (!parsed || parsed.remainder.length > 0) {
     diagnostics.push({
@@ -957,7 +984,7 @@ function lookupVirtualImport(
     `${target.replace(/^\.\//, '')}.sf`,
   ];
   for (const key of candidates) {
-    if (Object.prototype.hasOwnProperty.call(imports, key)) {
+    if (Object.hasOwn(imports, key)) {
       return imports[key];
     }
   }
@@ -1042,12 +1069,12 @@ export function parseStarfall(
         ctx.lineDelta = savedDelta - (item.line - stdlibStartLine);
         continue;
       }
-      if (item.header.startsWith('@starfall-source ')) {
-        const rest = item.header.slice('@starfall-source '.length).trim();
-        const lastSpace = rest.lastIndexOf(' ');
+      const sourceMarker = extractDirectiveArg(item.header, '@starfall-source');
+      if (sourceMarker !== null) {
+        const lastSpace = sourceMarker.lastIndexOf(' ');
         if (lastSpace > 1) {
-          const rawPath = rest.slice(0, lastSpace).trim();
-          const nextLine = Number(rest.slice(lastSpace + 1));
+          const rawPath = sourceMarker.slice(0, lastSpace).trim();
+          const nextLine = Number(sourceMarker.slice(lastSpace + 1));
           if (rawPath.startsWith('"') && rawPath.endsWith('"') && Number.isInteger(nextLine)) {
             try {
               ctx.file = JSON.parse(rawPath) as string;
@@ -1059,7 +1086,7 @@ export function parseStarfall(
         }
         continue;
       }
-      if (item.header.startsWith('@import ')) {
+      if (extractDirectiveArg(item.header, '@import') !== null) {
         ast.rawCss.push(`${item.header};`);
       }
       continue;
@@ -1068,12 +1095,12 @@ export function parseStarfall(
     const { header, body = '' } = item;
     const bodyStart = item.bodyLine ?? item.line;
 
-    if (header === '@theme' || header.startsWith('@theme ')) {
+    if (header === '@theme' || extractDirectiveArg(header, '@theme') !== null) {
       ast.themes.push(parseThemeBlock(header, body));
       continue;
     }
 
-    if (header.startsWith('@macro ')) {
+    if (extractDirectiveArg(header, '@macro') !== null) {
       const macro = parseMacroNode(header, body, diagnostics, ctx, item.line, bodyStart);
       if (macro && !isUnsafeKey(macro.name)) {
         macrosMap.set(macro.name, macro);
@@ -1081,7 +1108,10 @@ export function parseStarfall(
       continue;
     }
 
-    if (header.startsWith('@template ') || header.startsWith('@blueprint ')) {
+    if (
+      extractDirectiveArg(header, '@template') !== null ||
+      extractDirectiveArg(header, '@blueprint') !== null
+    ) {
       const tpl = parseTemplateNode(header, body, diagnostics, ctx, item.line, bodyStart);
       if (tpl && !isUnsafeKey(tpl.name)) {
         if (inStdlib) tpl.isStdlib = true;
@@ -1094,30 +1124,12 @@ export function parseStarfall(
     }
 
     // Layer-safe raw CSS blocks: `@layer sf.utilities { ... }`, `@layer reset { ... }`, or `@raw(utilities) { ... }`
-    if (
-      header.startsWith('@layer ') ||
-      header === '@raw' ||
-      header.startsWith('@raw(') ||
-      header.startsWith('@raw ')
-    ) {
-      let rawTier = '';
-      const isRawDirective =
-        header === '@raw' || header.startsWith('@raw(') || header.startsWith('@raw ');
-      if (header === '@raw') {
-        rawTier = 'utilities';
-      } else if (header.startsWith('@raw(') && header.endsWith(')')) {
-        rawTier = header.slice('@raw('.length, -1).trim() || 'utilities';
-      } else if (header.startsWith('@raw ')) {
-        rawTier = header.slice('@raw '.length).trim();
-      } else {
-        rawTier = header.slice('@layer '.length).trim();
-      }
-
-      const mappedTier = STARFALL_LAYER_MAP.get(rawTier);
-      if (mappedTier) {
+    const layeredDirective = parseLayeredCssDirective(header);
+    if (layeredDirective) {
+      if (layeredDirective.tier) {
         const layeredNode: LayeredCssBlock = setAstLocation(
           {
-            layer: mappedTier,
+            layer: layeredDirective.tier,
             statements: parseRuleStatements(body, diagnostics, ctx, bodyStart),
           },
           locFromCtx(ctx, item.line)
@@ -1126,16 +1138,18 @@ export function parseStarfall(
         continue;
       }
 
-      if (isRawDirective || rawTier.startsWith('sf.')) {
-        const normalizedTarget = rawTier.startsWith('sf.') ? rawTier : `sf.${rawTier}`;
+      if (layeredDirective.isRawDirective || layeredDirective.rawTier.startsWith('sf.')) {
+        const normalizedTarget = layeredDirective.rawTier.startsWith('sf.')
+          ? layeredDirective.rawTier
+          : `sf.${layeredDirective.rawTier}`;
         const hint = suggestClosest(normalizedTarget, CANONICAL_SF_LAYERS);
         diagnostics.push({
           level: 'error',
           code: 'SF_UNKNOWN_LAYER',
-          token: rawTier,
+          token: layeredDirective.rawTier,
           suggestion: hint ?? undefined,
           ...locFromCtx(ctx, item.line),
-          message: `Unknown Starfall cascade layer "${rawTier}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+          message: `Unknown Starfall cascade layer "${layeredDirective.rawTier}".${hint ? ` Did you mean "${hint}"?` : ''}`,
         });
         continue;
       }

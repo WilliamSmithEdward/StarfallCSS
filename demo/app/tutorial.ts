@@ -963,7 +963,8 @@ export function mountTutorial(
   return {
     syncTheme(nextMode) {
       mode = nextMode;
-      applyChapterContent();
+      previewHost.setAttribute('data-theme', nextMode);
+      shadow.querySelector('.tut-sandbox')?.setAttribute('data-theme', nextMode);
     },
   };
 }

@@ -152,11 +152,11 @@ export function mountThemeStudio(
 
           <div data-sf="row wrap between center gap:2 p:3 radius:xl bg:surface-2 border">
             <span data-sf="text:xs font:semibold">Corner Scale</span>
-            <div data-sf="row wrap gap:1" id="ts-radii">
-              <button type="button" data-r="sharp" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">Sharp</button>
-              <button type="button" data-r="balanced" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">Mid</button>
-              <button type="button" data-r="rounded" data-sf="tab-pill | !px:2 !py:1" aria-selected="true">Round</button>
-              <button type="button" data-r="pill" data-sf="tab-pill | !px:2 !py:1" aria-selected="false">Pill</button>
+            <div data-sf="row wrap gap:1" id="ts-radii" role="group" aria-label="Corner radius scale">
+              <button type="button" data-r="sharp" data-sf="tab-pill | !px:2 !py:1" aria-pressed="false">Sharp</button>
+              <button type="button" data-r="balanced" data-sf="tab-pill | !px:2 !py:1" aria-pressed="false">Mid</button>
+              <button type="button" data-r="rounded" data-sf="tab-pill | !px:2 !py:1" aria-pressed="true">Round</button>
+              <button type="button" data-r="pill" data-sf="tab-pill | !px:2 !py:1" aria-pressed="false">Pill</button>
             </div>
           </div>
         </div>
@@ -466,21 +466,29 @@ export function mountThemeStudio(
     btn.addEventListener('click', () => {
       radiusKey = btn.dataset.r ?? 'rounded';
       radiiEl.querySelectorAll<HTMLButtonElement>('button[data-r]').forEach((b) => {
-        b.setAttribute('aria-selected', String(b === btn));
+        b.setAttribute('aria-pressed', String(b === btn));
       });
       syncCustomVars();
     });
   });
 
+  let busyResetTimer = 0;
   busyBtn.addEventListener('click', () => {
     if (busyBtn.getAttribute('aria-busy') === 'true') return;
+    if (busyResetTimer) {
+      window.clearTimeout(busyResetTimer);
+      busyResetTimer = 0;
+    }
     busyBtn.setAttribute('aria-busy', 'true');
     busyBtn.textContent = 'Publishing...';
-    setTimeout(() => {
+    window.setTimeout(() => {
       busyBtn.setAttribute('aria-busy', 'false');
       busyBtn.textContent = 'Published!';
-      setTimeout(() => {
-        busyBtn.textContent = 'Publish Theme';
+      busyResetTimer = window.setTimeout(() => {
+        busyResetTimer = 0;
+        if (busyBtn.getAttribute('aria-busy') !== 'true') {
+          busyBtn.textContent = 'Publish Theme';
+        }
       }, 1100);
     }, 1000);
   });

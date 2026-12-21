@@ -320,6 +320,7 @@ StarfallCSS maps semantic state names automatically to native HTML5, ARIA, and H
 - **`disabled:` / `@state disabled`:** `:disabled`, `[aria-disabled="true"]`, `[data-disabled]`
 - **`open:` / `@state open`:** `[open]` (`<details>` / `<dialog>`), `:popover-open`, `[aria-expanded="true"]`, `[data-state="open"]`, `[data-open="true"]`
 - **`checked:` / `@state checked`:** `:checked`, `[aria-checked="true"]`, `[data-state="checked"]`
+- **`pressed:` / `@state pressed`:** `[aria-pressed="true"]`, `[data-pressed="true"]`
 - **`selected:` / `@state selected`:** `[aria-selected="true"]`, `[data-selected="true"]`, `[data-state="active"]`
 - **`invalid:` / `@state invalid`:** `:invalid`, `[aria-invalid="true"]`, `[data-invalid]`
 - **`not-*:` / `@state not-*`:** Negates any state above (`not-last:border-b`, `not-disabled:hover:lift`)
@@ -808,7 +809,7 @@ CSS Grid items default to `min-width: auto`, so a single long `<code>` snippet o
   <div data-sf="row nowrap between center gap:2 px:3 @md:px:6 py:3">
     <a href="#" data-sf="row center gap:2 bold no-underline text:fg shrink:0">
       <span>Starfall</span>
-      <span data-sf="ui-badge primary | hidden @sm:inline-row">v1.0</span>
+      <span data-sf="ui-badge primary | hidden @sm:inline-row">v1.1</span>
     </a>
     <button type="button" data-sf="ui-btn xs ghost">
       <span>Search</span>

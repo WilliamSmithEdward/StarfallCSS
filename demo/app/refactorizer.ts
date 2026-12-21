@@ -196,7 +196,7 @@ export function mountRefactorizer(
       tplOutEl.innerHTML = highlightStarfallCode(latestTplCode);
       usageTagEl.textContent = 'convertTailwindMarkup()';
 
-      const stageHtml = `<div data-theme="${mode}" data-sf="p:5 bg:bg radius:xl border">${migrated.code}</div>`;
+      const stageHtml = `<div class="rf-stage" data-theme="${mode}" data-sf="p:5 bg:bg radius:xl border">${migrated.code}</div>`;
       const compiled = compileStarfall('', { content: [stageHtml] });
       previewHost.setAttribute('data-theme', mode);
       shadow.innerHTML = `<style>${compiled.css}</style>${stageHtml}`;
@@ -228,7 +228,7 @@ export function mountRefactorizer(
     tplOutEl.innerHTML = highlightStarfallCode(latestTplCode);
     usageTagEl.textContent = `data-sf="${activeSample.templateName}"`;
 
-    const stageHtml = `<div data-theme="${mode}" data-sf="p:5 bg:bg radius:xl border">${previewMarkup}</div>`;
+    const stageHtml = `<div class="rf-stage" data-theme="${mode}" data-sf="p:5 bg:bg radius:xl border">${previewMarkup}</div>`;
     const compiled = compileStarfall(templateCss, { content: [stageHtml] });
     previewHost.setAttribute('data-theme', mode);
     shadow.innerHTML = `<style>${compiled.css}</style>${stageHtml}`;
@@ -261,7 +261,8 @@ export function mountRefactorizer(
   return {
     syncTheme(nextMode) {
       mode = nextMode;
-      convertAndRender();
+      previewHost.setAttribute('data-theme', nextMode);
+      shadow.querySelector('.rf-stage')?.setAttribute('data-theme', nextMode);
     },
   };
 }

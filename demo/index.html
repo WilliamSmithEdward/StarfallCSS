@@ -17,6 +17,13 @@
     />
   </head>
   <body class="sf-hero-backdrop" data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#main-content"
+      data-sf="btn primary sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to main content
+    </a>
+
     <!-- Ambient Celestial Starfall Sky Canvas -->
     <canvas id="sf-starfield" aria-hidden="true"></canvas>
 
@@ -67,6 +74,7 @@
             <button
               id="site-xray-toggle"
               type="button"
+              aria-pressed="false"
               data-sf="btn xs ghost"
               title="Outline every element on this page styled with data-sf"
             >
@@ -75,6 +83,7 @@
             <button
               id="site-theme-toggle"
               type="button"
+              aria-label="Switch to Light mode"
               data-sf="btn xs"
               title="Switch between Dark and Light mode"
             >
@@ -88,7 +97,7 @@
         </div>
       </header>
 
-      <main data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
+      <main id="main-content" data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
         <!-- Hero Section -->
         <section data-sf="col center text:center gap:6 pt:2 @md:pt:6">
           <div data-sf="row wrap middle gap:2 animate:rise">
@@ -262,19 +271,19 @@
           >
             <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
               <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums">0</strong>
-              <span data-sf="text:xs text:muted leading:tight">Runtime NPM<br />Dependencies</span>
+              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Runtime NPM Dependencies</span>
             </div>
             <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
               <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums">8</strong>
-              <span data-sf="text:xs text:muted leading:tight">Deterministic<br />@layer Tiers</span>
+              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Deterministic @layer Tiers</span>
             </div>
             <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
               <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums nowrap-text">120fps</strong>
-              <span data-sf="text:xs text:muted leading:tight">Built-In Spring<br />&amp; Proxy Helpers</span>
+              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Built-In Spring &amp; Proxy Helpers</span>
             </div>
             <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
               <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums nowrap-text">1-Line</strong>
-              <span data-sf="text:xs text:muted leading:tight">@import "starfall:ui"<br />Starter Kit</span>
+              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">@import "starfall:ui" Starter Kit</span>
             </div>
           </div>
         </section>

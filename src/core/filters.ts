@@ -86,6 +86,7 @@ export function splitTopLevel(input: string, delimiter: string): string[] {
 
 function normalizePercent(raw: string): string {
   const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
   if (trimmed.endsWith('%')) return trimmed;
   const num = Number(trimmed);
   if (!Number.isNaN(num)) {
@@ -145,10 +146,12 @@ function replaceOutsideStrings(
     }
 
     if (ch === '$') {
-      const m = pattern.exec(segment.slice(i));
+      pattern.lastIndex = i;
+      const m = pattern.exec(segment);
       if (m) {
+        const matchLen = m[0].length;
         result += replacer(m);
-        i += m[0].length;
+        i += matchLen;
         continue;
       }
     }
@@ -160,8 +163,8 @@ function replaceOutsideStrings(
   return result;
 }
 
-const DYNAMIC_LOOKUP_RE = /^\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/;
-const DOTTED_TOKEN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_.-]*)/;
+const DYNAMIC_LOOKUP_RE = /\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/y;
+const DOTTED_TOKEN_RE = /\$([a-zA-Z_][a-zA-Z0-9_.-]*)/y;
 
 /**
  * Decodes an inline arbitrary CSS value (from `[prop:val]` or `key:[val]`):
@@ -215,7 +218,7 @@ function resolveTokensInSegment(
       const group = m[1];
       const argName = m[2];
       const cleanArg = argName.replace(/^\$/, '');
-      const hasParam = Object.prototype.hasOwnProperty.call(params, cleanArg);
+      const hasParam = Object.hasOwn(params, cleanArg);
       const bound = hasParam ? params[cleanArg] : cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
       if (
@@ -262,7 +265,7 @@ function resolveTokensInSegment(
       const rawPath = m[1];
       // Clean trailing dot if any
       const path = rawPath.replace(/\.$/, '');
-      if (Object.prototype.hasOwnProperty.call(params, path)) {
+      if (Object.hasOwn(params, path)) {
         if (!activeParams.has(path)) {
           const paramVal = params[path];
           // Prevent direct and mutual parameter recursion
@@ -311,7 +314,9 @@ function parseLengthToRem(val: string): number | null {
     const rawKey = varMatch[1]
       .replace(/(\d)_(\d)/g, '$1.$2')
       .replace(/^(text|space|radius)-/, '$1.');
-    const mapped = DEFAULT_THEME_LIGHT[rawKey];
+    const mapped = Object.hasOwn(DEFAULT_THEME_LIGHT, rawKey)
+      ? DEFAULT_THEME_LIGHT[rawKey]
+      : undefined;
     if (mapped) return parseLengthToRem(mapped);
   }
 
@@ -440,7 +445,8 @@ function mixOklabPercent(
   percentOnFirst: boolean = false
 ): string {
   validatePercentFilterArg(filterName, rawPct, onDiagnostic);
-  const pct = normalizePercent(rawPct ?? defaultPct);
+  const pctSource = rawPct && rawPct.trim().length > 0 ? rawPct : defaultPct;
+  const pct = normalizePercent(pctSource);
   return percentOnFirst
     ? `color-mix(in oklab, ${firstColor} ${pct}, ${secondColor})`
     : `color-mix(in oklab, ${firstColor}, ${secondColor} ${pct})`;
@@ -616,36 +622,42 @@ function applyFilter(
       return buildFluidClamp(baseValue, maxVal, minVp, maxVp);
     }
     case 'glow': {
-      const spread = resolvedArgs[0] ?? '28px';
+      const spread = resolvedArgs[0]?.trim() || '28px';
       const mixed = mixOklabPercent('glow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
       return `0 0 ${spread} -4px ${mixed}`;
     }
     case 'drop-shadow': {
-      const spread = resolvedArgs[0] ?? '12px';
+      const spread = resolvedArgs[0]?.trim() || '12px';
       const mixed = mixOklabPercent('drop-shadow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
       return `drop-shadow(0 0 ${spread} ${mixed})`;
     }
     case 'elevation': {
       const level = (resolvedArgs[0] ?? 'md').trim();
-      validatePercentFilterArg('elevation', resolvedArgs[1], onDiagnostic);
-      const pct = normalizePercent(resolvedArgs[1] ?? '32%');
-      const presets: Record<string, string> = {
-        sm: `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`,
-        md: `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`,
-        lg: `0 18px 40px -10px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.42)), 0 4px 12px -4px rgb(0 0 0 / 0.24)`,
-        xl: `0 26px 56px -12px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.52)), 0 8px 20px -6px rgb(0 0 0 / 0.28)`,
-      };
-      const hasPreset = Object.hasOwn(presets, level);
-      if (resolvedArgs.length > 0 && !hasPreset && !level.startsWith('var(')) {
-        const hint = suggestClosest(level, ELEVATION_LEVELS);
-        emitValueDiag(onDiagnostic, {
-          code: 'SF_INVALID_PIPE_ARG',
-          token: level,
-          suggestion: hint ?? 'md',
-          message: `Invalid elevation() level "${level}". Expected "sm", "md", "lg", or "xl".${hint ? ` Did you mean "${hint}"?` : ''}`,
-        });
+      const rawPct = resolvedArgs[1];
+      validatePercentFilterArg('elevation', rawPct, onDiagnostic);
+      const pct = normalizePercent(rawPct && rawPct.trim().length > 0 ? rawPct : '32%');
+      switch (level) {
+        case 'sm':
+          return `0 4px 12px -2px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.22))`;
+        case 'md':
+          return `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`;
+        case 'lg':
+          return `0 18px 40px -10px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.42)), 0 4px 12px -4px rgb(0 0 0 / 0.24)`;
+        case 'xl':
+          return `0 26px 56px -12px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.52)), 0 8px 20px -6px rgb(0 0 0 / 0.28)`;
+        default: {
+          if (resolvedArgs.length > 0 && !level.startsWith('var(')) {
+            const hint = suggestClosest(level, ELEVATION_LEVELS);
+            emitValueDiag(onDiagnostic, {
+              code: 'SF_INVALID_PIPE_ARG',
+              token: level,
+              suggestion: hint ?? 'md',
+              message: `Invalid elevation() level "${level}". Expected "sm", "md", "lg", or "xl".${hint ? ` Did you mean "${hint}"?` : ''}`,
+            });
+          }
+          return `0 10px 24px -6px color-mix(in oklab, ${baseValue} ${pct}, rgb(0 0 0 / 0.32)), 0 2px 6px -2px rgb(0 0 0 / 0.18)`;
+        }
       }
-      return hasPreset ? presets[level] : presets.md;
     }
     case 'important': {
       return baseValue.endsWith('!important') ? baseValue : `${baseValue} !important`;
@@ -680,8 +692,15 @@ export function evaluateValueExpression(
   let expr = raw.trim();
   if (!expr) return expr;
 
+  // Fast path: plain CSS values without any `|` pipe skip recursive parenthesized-pipe scanning and top-level pipe splitting
+  if (!expr.includes('|')) {
+    return resolveTokensInSegment(expr, params, onDiagnostic, activeParams, knownTokens);
+  }
+
   // First evaluate parenthesized pipe expressions like `0 0 24px ($color.primary | alpha(35%))`
-  expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams, knownTokens);
+  if (expr.includes('(')) {
+    expr = evaluateParenthesizedPipes(expr, params, onDiagnostic, activeParams, knownTokens);
+  }
 
   // Split top-level pipe chain if present
   const pipeSegments = splitTopLevel(expr, '|');

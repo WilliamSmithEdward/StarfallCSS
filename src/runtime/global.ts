@@ -24,6 +24,10 @@ export interface GlobalScriptConfig {
   theme?: string;
 }
 
+/**
+ * Reads zero-build configuration attributes (`data-ui`, `data-primary`, `data-accent`,
+ * `data-theme`, `data-src`, `data-attr`) from a `<script>` element.
+ */
 export function readScriptConfig(scriptEl: Element | null): GlobalScriptConfig {
   const attribute = scriptEl?.getAttribute('data-attr')?.trim() || 'data-sf';
   const initialTemplates: string[] = [];
@@ -53,6 +57,10 @@ export function readScriptConfig(scriptEl: Element | null): GlobalScriptConfig {
   return { attribute, initialTemplates, urls, theme };
 }
 
+/**
+ * Mounts the zero-build global `window.Starfall` API and boots the browser runtime
+ * automatically once the DOM is ready.
+ */
 export function mountGlobalStarfall(
   explicitScript?: Element | null
 ): StarfallRuntimeController | undefined {
@@ -68,20 +76,23 @@ export function mountGlobalStarfall(
     document.documentElement.setAttribute('data-theme', cfg.theme);
   }
 
+  window.Starfall = {
+    compile: compileStarfall,
+    explain: explainStarfall,
+    fromTailwind,
+    sf,
+    init: initStarfallRuntime,
+  };
+
   const start = () => {
     const controller = initStarfallRuntime({
       attribute: cfg.attribute,
       templates: cfg.initialTemplates,
       urls: cfg.urls,
     });
-    window.Starfall = {
-      compile: compileStarfall,
-      explain: explainStarfall,
-      fromTailwind,
-      sf,
-      init: initStarfallRuntime,
-      instance: controller,
-    };
+    if (window.Starfall) {
+      window.Starfall.instance = controller;
+    }
     return controller;
   };
 

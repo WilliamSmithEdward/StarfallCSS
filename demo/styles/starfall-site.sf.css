@@ -215,7 +215,7 @@
     transform: translateY(-1px);
   }
 
-  @state selected {
+  @state checked {
     background: $color.primary | alpha(16%);
     color: $color.fg;
     border-color: $color.primary | alpha(58%);
@@ -236,6 +236,12 @@
   }
 
   @state selected {
+    background: $color.primary | alpha(15%);
+    color: $color.primary;
+    border-color: $color.primary | alpha(40%);
+  }
+
+  @state pressed {
     background: $color.primary | alpha(15%);
     color: $color.primary;
     border-color: $color.primary | alpha(40%);

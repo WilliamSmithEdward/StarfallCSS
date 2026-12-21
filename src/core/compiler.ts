@@ -9,7 +9,13 @@ import {
   type ParamScope,
   type ValueDiagnostic,
 } from './filters.js';
-import { getAstLocation, parseStarfall, splitBlockItems, type AstLocation } from './parser.js';
+import {
+  getAstLocation,
+  parseNamedAssignment,
+  parseStarfall,
+  splitBlockItems,
+  type AstLocation,
+} from './parser.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
@@ -261,24 +267,29 @@ function applyThemeTokensToPalette(
 
   const seed = incoming['color.primary'] ?? incoming['color.brand'];
   if (seed) {
+    const hasPrimary = Object.hasOwn(incoming, 'color.primary');
     const derived = deriveAccessibleBrandTokens(
       seed,
       palette['color.surface-2'] ?? palette['color.surface'],
       mode,
-      isUniversalBlock || !('color.primary' in incoming)
+      isUniversalBlock || !hasPrimary
     );
-    if (!('color.primary' in incoming) || isUniversalBlock) {
+    if (!hasPrimary || isUniversalBlock) {
       palette['color.primary'] = derived.primary;
     }
-    if (!('color.brand' in incoming)) {
+    if (!Object.hasOwn(incoming, 'color.brand')) {
       palette['color.brand'] = derived.brand;
     }
-    if (!('color.on-brand' in incoming)) {
+    if (!Object.hasOwn(incoming, 'color.on-brand')) {
       palette['color.on-brand'] = derived.onBrand;
     }
   }
 }
 
+/**
+ * Resolves the final Light and Dark `@theme` token maps from a parsed `StarfallAST`
+ * and optional runtime overrides, including WCAG AA brand-token derivation.
+ */
 export function resolveThemePalettes(
   ast: StarfallAST,
   options: Pick<CompileOptions, 'themeOverrides'> = {}
@@ -374,19 +385,7 @@ function cloneSlotBlocks(
   blockOrder?: string[];
   blocks?: Record<string, { name: string; statements: RuleStatement[] }>;
 } {
-  if (!order || order.length === 0 || !blocks) return {};
-  const nextOrder = [...order];
-  const nextBlocks: Record<string, { name: string; statements: RuleStatement[] }> = {};
-  for (const bName of nextOrder) {
-    const blk = blocks[bName];
-    if (blk) {
-      nextBlocks[bName] = {
-        name: blk.name,
-        statements: blk.statements.filter((s) => s.kind !== 'parent'),
-      };
-    }
-  }
-  return { blockOrder: nextOrder, blocks: nextBlocks };
+  return mergeSlotBlocks(order, blocks, undefined, undefined);
 }
 
 function mergeSlotBlocks(
@@ -398,30 +397,42 @@ function mergeSlotBlocks(
   blockOrder?: string[];
   blocks?: Record<string, { name: string; statements: RuleStatement[] }>;
 } {
-  const cloned = cloneSlotBlocks(prevOrder, prevBlocks);
-  const order = cloned.blockOrder ? [...cloned.blockOrder] : [];
-  const map = cloned.blocks ? { ...cloned.blocks } : {};
+  const order: string[] = [];
+  const map = new Map<string, { name: string; statements: RuleStatement[] }>();
+
+  if (prevOrder && prevBlocks) {
+    for (const bName of prevOrder) {
+      if (!Object.hasOwn(prevBlocks, bName)) continue;
+      const blk = prevBlocks[bName];
+      order.push(bName);
+      map.set(bName, {
+        name: blk.name,
+        statements: blk.statements.filter((s) => s.kind !== 'parent'),
+      });
+    }
+  }
 
   if (incOrder && incBlocks) {
     for (const bName of incOrder) {
+      if (!Object.hasOwn(incBlocks, bName)) continue;
       const incBlk = incBlocks[bName];
-      if (!incBlk) continue;
-      if (!map[bName]) {
+      const prevBlk = map.get(bName);
+      if (!prevBlk) {
         order.push(bName);
-        map[bName] = {
+        map.set(bName, {
           name: bName,
           statements: incBlk.statements.filter((s) => s.kind !== 'parent'),
-        };
+        });
       } else {
-        map[bName] = {
+        map.set(bName, {
           name: bName,
-          statements: spliceParentStatements(incBlk.statements, map[bName].statements),
-        };
+          statements: spliceParentStatements(incBlk.statements, prevBlk.statements),
+        });
       }
     }
   }
 
-  return order.length > 0 ? { blockOrder: order, blocks: map } : {};
+  return order.length > 0 ? { blockOrder: order, blocks: Object.fromEntries(map) } : {};
 }
 
 function flattenSlotStatements(slot: SlotNode): RuleStatement[] {
@@ -430,8 +441,9 @@ function flattenSlotStatements(slot: SlotNode): RuleStatement[] {
   }
   const out: RuleStatement[] = [...slot.statements];
   for (const bName of slot.blockOrder) {
-    const blk = slot.blocks[bName];
-    if (blk) out.push(...blk.statements);
+    if (Object.hasOwn(slot.blocks, bName)) {
+      out.push(...slot.blocks[bName].statements);
+    }
   }
   return out;
 }
@@ -483,56 +495,95 @@ function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] = []): S
 
 function validateLeafOverrides(
   node: TemplateNode,
-  resolvedBlocks: Record<string, RuleStatement[]>,
+  resolvedBlocks: ReadonlyMap<string, RuleStatement[]>,
   slots: SlotNode[],
   variants: VariantNode[],
   states: StateNode[],
   diagnostics: StarfallDiagnostic[]
 ): void {
-  const orphanBaseParent = node.baseStatements.find((s) => s.kind === 'parent');
-  if (orphanBaseParent) {
+  const pushOrphanParent = (
+    token: string,
+    locNode: object,
+    fallbackNode: object,
+    candidates: string[],
+    buildMessage: (hint: string | null) => string
+  ) => {
+    const hint = candidates.length > 0 ? suggestClosest(token, candidates) : null;
     diagnostics.push({
       level: 'warning',
       code: 'SF_ORPHAN_PARENT',
-      token: '@parent',
-      ...(getAstLocation(orphanBaseParent) ?? getAstLocation(node) ?? {}),
-      message: `"@parent;" at the root of "@template ${node.name}" has no enclosing @block, @slot, @variant, or @state.`,
+      token,
+      suggestion: hint ?? undefined,
+      ...(getAstLocation(locNode) ?? getAstLocation(fallbackNode) ?? {}),
+      message: buildMessage(hint),
     });
+  };
+
+  const checkNearMiss = (
+    name: string,
+    pool: string[],
+    maxDist: number,
+    code: 'SF_SUSPICIOUS_BLOCK' | 'SF_SUSPICIOUS_SLOT',
+    locNode: object,
+    fallbackNode: object,
+    buildMessage: (hint: string) => string
+  ) => {
+    if (pool.length === 0 || name.length < 4) return;
+    const hint = suggestClosest(
+      name,
+      pool.filter((c) => c.length >= 4),
+      maxDist
+    );
+    if (hint) {
+      diagnostics.push({
+        level: 'warning',
+        code,
+        token: name,
+        suggestion: hint,
+        ...(getAstLocation(locNode) ?? getAstLocation(fallbackNode) ?? {}),
+        message: buildMessage(hint),
+      });
+    }
+  };
+
+  const orphanBaseParent = node.baseStatements.find((s) => s.kind === 'parent');
+  if (orphanBaseParent) {
+    pushOrphanParent(
+      '@parent',
+      orphanBaseParent,
+      node,
+      [],
+      () =>
+        `"@parent;" at the root of "@template ${node.name}" has no enclosing @block, @slot, @variant, or @state.`
+    );
   }
 
   if (!node.extends) return;
 
-  const ancestorBlockNames = Object.keys(resolvedBlocks);
+  const ancestorBlockNames = [...resolvedBlocks.keys()];
   for (const bName of node.blockOrder) {
-    const blk = node.blocks[bName];
-    if (!blk || resolvedBlocks[bName]) continue;
-    const hasParent = blk.statements.some((s) => s.kind === 'parent');
-    if (hasParent) {
-      const hint = suggestClosest(bName, ancestorBlockNames);
-      diagnostics.push({
-        level: 'warning',
-        code: 'SF_ORPHAN_PARENT',
-        token: bName,
-        suggestion: hint ?? undefined,
-        ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
-        message: `"@parent;" in "@block ${bName}" of template "${node.name}" has no matching parent @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
-      });
-    } else if (ancestorBlockNames.length > 0 && bName.length >= 4) {
-      const hint = suggestClosest(
+    const blk = Object.hasOwn(node.blocks, bName) ? node.blocks[bName] : undefined;
+    if (!blk || resolvedBlocks.has(bName)) continue;
+    if (blk.statements.some((s) => s.kind === 'parent')) {
+      pushOrphanParent(
         bName,
-        ancestorBlockNames.filter((c) => c.length >= 4),
-        2
+        blk,
+        node,
+        ancestorBlockNames,
+        (hint) =>
+          `"@parent;" in "@block ${bName}" of template "${node.name}" has no matching parent @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`
       );
-      if (hint) {
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_SUSPICIOUS_BLOCK',
-          token: bName,
-          suggestion: hint,
-          ...(getAstLocation(blk) ?? getAstLocation(node) ?? {}),
-          message: `Template "${node.name}" defines new "@block ${bName}", which does not match any block on "${node.extends}". Did you mean "@block ${hint}"?`,
-        });
-      }
+    } else {
+      checkNearMiss(
+        bName,
+        ancestorBlockNames,
+        2,
+        'SF_SUSPICIOUS_BLOCK',
+        blk,
+        node,
+        (hint) =>
+          `Template "${node.name}" defines new "@block ${bName}", which does not match any block on "${node.extends}". Did you mean "@block ${hint}"?`
+      );
     }
   }
 
@@ -541,69 +592,53 @@ function validateLeafOverrides(
     const prevSlot = slots.find((s) => s.target === sl.target);
     if (!prevSlot) {
       if (sl.statements.some((s) => s.kind === 'parent')) {
-        const hint = suggestClosest(sl.target, ancestorSlotTargets);
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_ORPHAN_PARENT',
-          token: sl.target,
-          suggestion: hint ?? undefined,
-          ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
-          message: `"@parent;" in "@slot ${sl.target}" of template "${node.name}" has no matching parent @slot.${hint ? ` Did you mean "@slot ${hint}"?` : ''}`,
-        });
-      } else if (
-        ancestorSlotTargets.length > 0 &&
-        sl.target.length >= 4 &&
-        !STANDARD_HTML_TAGS.has(sl.target)
-      ) {
-        const hint = suggestClosest(
+        pushOrphanParent(
           sl.target,
-          ancestorSlotTargets.filter((c) => c.length >= 4),
-          1
+          sl,
+          node,
+          ancestorSlotTargets,
+          (hint) =>
+            `"@parent;" in "@slot ${sl.target}" of template "${node.name}" has no matching parent @slot.${hint ? ` Did you mean "@slot ${hint}"?` : ''}`
         );
-        if (hint) {
-          diagnostics.push({
-            level: 'warning',
-            code: 'SF_SUSPICIOUS_SLOT',
-            token: sl.target,
-            suggestion: hint,
-            ...(getAstLocation(sl) ?? getAstLocation(node) ?? {}),
-            message: `Template "${node.name}" defines new "@slot ${sl.target}", which is 1 edit away from inherited "@slot ${hint}". Did you mean "@slot ${hint}"?`,
-          });
-        }
+      } else if (!STANDARD_HTML_TAGS.has(sl.target)) {
+        checkNearMiss(
+          sl.target,
+          ancestorSlotTargets,
+          1,
+          'SF_SUSPICIOUS_SLOT',
+          sl,
+          node,
+          (hint) =>
+            `Template "${node.name}" defines new "@slot ${sl.target}", which is 1 edit away from inherited "@slot ${hint}". Did you mean "@slot ${hint}"?`
+        );
       }
       continue;
     }
 
     const prevSlotBlocks = prevSlot.blockOrder ?? [];
     for (const sbName of sl.blockOrder ?? []) {
-      const sb = sl.blocks?.[sbName];
+      const sb = sl.blocks && Object.hasOwn(sl.blocks, sbName) ? sl.blocks[sbName] : undefined;
       if (!sb || prevSlotBlocks.includes(sbName)) continue;
       if (sb.statements.some((s) => s.kind === 'parent')) {
-        const hint = suggestClosest(sbName, prevSlotBlocks);
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_ORPHAN_PARENT',
-          token: sbName,
-          suggestion: hint ?? undefined,
-          ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
-          message: `"@parent;" in "@slot ${sl.target} -> @block ${sbName}" of template "${node.name}" has no matching parent slot @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`,
-        });
-      } else if (prevSlotBlocks.length > 0 && sbName.length >= 4) {
-        const hint = suggestClosest(
+        pushOrphanParent(
           sbName,
-          prevSlotBlocks.filter((c) => c.length >= 4),
-          2
+          sb,
+          sl,
+          prevSlotBlocks,
+          (hint) =>
+            `"@parent;" in "@slot ${sl.target} -> @block ${sbName}" of template "${node.name}" has no matching parent slot @block.${hint ? ` Did you mean "@block ${hint}"?` : ''}`
         );
-        if (hint) {
-          diagnostics.push({
-            level: 'warning',
-            code: 'SF_SUSPICIOUS_BLOCK',
-            token: sbName,
-            suggestion: hint,
-            ...(getAstLocation(sb) ?? getAstLocation(sl) ?? {}),
-            message: `"@slot ${sl.target}" in template "${node.name}" defines new "@block ${sbName}" instead of overriding inherited "@block ${hint}". Did you mean "@block ${hint}"?`,
-          });
-        }
+      } else {
+        checkNearMiss(
+          sbName,
+          prevSlotBlocks,
+          2,
+          'SF_SUSPICIOUS_BLOCK',
+          sb,
+          sl,
+          (hint) =>
+            `"@slot ${sl.target}" in template "${node.name}" defines new "@block ${sbName}" instead of overriding inherited "@block ${hint}". Did you mean "@block ${hint}"?`
+        );
       }
     }
   }
@@ -616,15 +651,14 @@ function validateLeafOverrides(
       const varPool = variants.flatMap((ev) =>
         ev.group ? [ev.name, `${ev.group}:${ev.name}`] : [ev.name]
       );
-      const hint = suggestClosest(vLabel, varPool);
-      diagnostics.push({
-        level: 'warning',
-        code: 'SF_ORPHAN_PARENT',
-        token: vLabel,
-        suggestion: hint ?? undefined,
-        ...(getAstLocation(v) ?? getAstLocation(node) ?? {}),
-        message: `"@parent;" in "@variant ${vLabel}" of template "${node.name}" has no matching parent @variant.${hint ? ` Did you mean "${hint}"?` : ''}`,
-      });
+      pushOrphanParent(
+        vLabel,
+        v,
+        node,
+        varPool,
+        (hint) =>
+          `"@parent;" in "@variant ${vLabel}" of template "${node.name}" has no matching parent @variant.${hint ? ` Did you mean "${hint}"?` : ''}`
+      );
     }
   }
 
@@ -632,20 +666,134 @@ function validateLeafOverrides(
     if (!st.statements.some((s) => s.kind === 'parent')) continue;
     const exists = states.some((es) => es.name === st.name);
     if (!exists) {
-      const hint = suggestClosest(
+      pushOrphanParent(
         st.name,
-        states.map((es) => es.name)
+        st,
+        node,
+        states.map((es) => es.name),
+        (hint) =>
+          `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`
       );
-      diagnostics.push({
-        level: 'warning',
-        code: 'SF_ORPHAN_PARENT',
-        token: st.name,
-        suggestion: hint ?? undefined,
-        ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
-        message: `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`,
-      });
     }
   }
+}
+
+function findMatchingVariant(token: string, list: VariantNode[]): VariantNode | undefined {
+  const colonIdx = token.indexOf(':');
+  if (colonIdx > 0) {
+    const g = token.slice(0, colonIdx).trim();
+    const n = token.slice(colonIdx + 1).trim();
+    return list.find((v) => v.group === g && v.name === n);
+  }
+  return list.find((v) => v.name === token);
+}
+
+function mergeTemplateDefaults(
+  existing: string[],
+  incomingDefs: string[] | undefined,
+  variants: VariantNode[]
+): string[] {
+  if (!incomingDefs || incomingDefs.length === 0) return existing;
+  const incomingGrouped = new Map<string, string>();
+  const incomingUngrouped: string[] = [];
+
+  for (const d of incomingDefs) {
+    const matched = findMatchingVariant(d, variants);
+    if (matched?.group) {
+      incomingGrouped.set(matched.group, `${matched.group}:${matched.name}`);
+    } else {
+      incomingUngrouped.push(d);
+    }
+  }
+
+  const keptFromPrev = existing.filter((prevDef) => {
+    const prevMatched = findMatchingVariant(prevDef, variants);
+    if (prevMatched?.group) {
+      return !incomingGrouped.has(prevMatched.group);
+    }
+    return incomingUngrouped.length === 0;
+  });
+
+  return [...keptFromPrev, ...incomingGrouped.values(), ...incomingUngrouped];
+}
+
+function mergeVariantLists(target: VariantNode[], incomingVariants: VariantNode[]): void {
+  for (const v of incomingVariants) {
+    const existingIdx = target.findIndex((ev) => ev.name === v.name && ev.group === v.group);
+    if (existingIdx >= 0) {
+      const mergedSlots = mergeSlotLists(target[existingIdx].slots, v.slots);
+      target[existingIdx] = {
+        group: v.group,
+        name: v.name,
+        statements: spliceParentStatements(v.statements, target[existingIdx].statements),
+        slots: mergedSlots.length > 0 ? mergedSlots : undefined,
+      };
+    } else {
+      target.push(v);
+    }
+  }
+}
+
+function mergeStateLists(target: StateNode[], incomingStates: StateNode[]): void {
+  for (const st of incomingStates) {
+    const existingStateIdx = target.findIndex((es) => es.name === st.name);
+    if (existingStateIdx >= 0) {
+      const mergedSlots = mergeSlotLists(target[existingStateIdx].slots, st.slots);
+      target[existingStateIdx] = {
+        name: st.name,
+        statements: spliceParentStatements(st.statements, target[existingStateIdx].statements),
+        slots: mergedSlots.length > 0 ? mergedSlots : undefined,
+      };
+    } else {
+      target.push(st);
+    }
+  }
+}
+
+function collectTemplateChain(
+  node: TemplateNode,
+  ast: StarfallAST,
+  diagnostics: StarfallDiagnostic[]
+): TemplateNode[] {
+  const chain: TemplateNode[] = [];
+  let current: TemplateNode | undefined = node;
+  const chainSeen = new Set<string>();
+
+  while (current) {
+    chain.unshift(current);
+    chainSeen.add(current.name);
+    if (current.extends) {
+      if (chainSeen.has(current.extends)) {
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_CIRCULAR_INHERITANCE',
+          token: current.extends,
+          ...(getAstLocation(current) ?? {}),
+          message: `Circular extends chain on "${current.name}" -> "${current.extends}".`,
+        });
+        break;
+      }
+      const parentNode: TemplateNode | undefined = Object.hasOwn(ast.templates, current.extends)
+        ? ast.templates[current.extends]
+        : undefined;
+      if (!parentNode) {
+        const hint = suggestClosest(current.extends, ast.templateOrder);
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_UNKNOWN_TEMPLATE',
+          token: current.extends,
+          suggestion: hint ?? undefined,
+          ...(getAstLocation(current) ?? {}),
+          message: `Template "${current.name}" extends unknown template "${current.extends}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        });
+        break;
+      }
+      current = parentNode;
+    } else {
+      current = undefined;
+    }
+  }
+  return chain;
 }
 
 function resolveTemplateGraph(
@@ -659,7 +807,7 @@ function resolveTemplateGraph(
     return cache.get(name)!;
   }
 
-  const node = ast.templates[name];
+  const node = Object.hasOwn(ast.templates, name) ? ast.templates[name] : undefined;
   if (!node) {
     const hint = suggestClosest(name, ast.templateOrder);
     diagnostics.push({
@@ -690,153 +838,13 @@ function resolveTemplateGraph(
   const vars: Record<string, string> = {};
   const baseStatements: RuleStatement[] = [];
   const blockOrder: string[] = [];
-  const resolvedBlocks: Record<string, RuleStatement[]> = {};
+  const resolvedBlocks = new Map<string, RuleStatement[]>();
   const variants: VariantNode[] = [];
   let defaults: string[] = [];
   const states: StateNode[] = [];
-  const slots: SlotNode[] = [];
+  let slots: SlotNode[] = [];
 
-  const findMatchingVariant = (token: string, list: VariantNode[]): VariantNode | undefined => {
-    const colonIdx = token.indexOf(':');
-    if (colonIdx > 0) {
-      const g = token.slice(0, colonIdx).trim();
-      const n = token.slice(colonIdx + 1).trim();
-      return list.find((v) => v.group === g && v.name === n);
-    }
-    return list.find((v) => v.name === token);
-  };
-
-  const mergeDefaults = (incomingDefs: string[] | undefined) => {
-    if (!incomingDefs || incomingDefs.length === 0) return;
-    const incomingGrouped = new Map<string, string>();
-    const incomingUngrouped: string[] = [];
-
-    for (const d of incomingDefs) {
-      const matched = findMatchingVariant(d, variants);
-      if (matched?.group) {
-        incomingGrouped.set(matched.group, `${matched.group}:${matched.name}`);
-      } else {
-        incomingUngrouped.push(d);
-      }
-    }
-
-    const keptFromPrev = defaults.filter((prevDef) => {
-      const prevMatched = findMatchingVariant(prevDef, variants);
-      if (prevMatched?.group) {
-        return !incomingGrouped.has(prevMatched.group);
-      }
-      return incomingUngrouped.length === 0;
-    });
-
-    defaults = [...keptFromPrev, ...incomingGrouped.values(), ...incomingUngrouped];
-  };
-
-  const mergeVariantList = (incomingVariants: VariantNode[]) => {
-    for (const v of incomingVariants) {
-      const existingIdx = variants.findIndex(
-        (ev) => ev.name === v.name && ev.group === v.group
-      );
-      if (existingIdx >= 0) {
-        const mergedSlots = mergeSlotLists(variants[existingIdx].slots, v.slots);
-        variants[existingIdx] = {
-          group: v.group,
-          name: v.name,
-          statements: spliceParentStatements(v.statements, variants[existingIdx].statements),
-          slots: mergedSlots.length > 0 ? mergedSlots : undefined,
-        };
-      } else {
-        variants.push(v);
-      }
-    }
-  };
-
-  const mergeStateList = (incomingStates: StateNode[]) => {
-    for (const st of incomingStates) {
-      const existingStateIdx = states.findIndex((es) => es.name === st.name);
-      if (existingStateIdx >= 0) {
-        const mergedSlots = mergeSlotLists(states[existingStateIdx].slots, st.slots);
-        states[existingStateIdx] = {
-          name: st.name,
-          statements: spliceParentStatements(st.statements, states[existingStateIdx].statements),
-          slots: mergedSlots.length > 0 ? mergedSlots : undefined,
-        };
-      } else {
-        states.push(st);
-      }
-    }
-  };
-
-  const mergeFromNode = (sourceNode: TemplateNode) => {
-    for (const p of sourceNode.params) {
-      if (!paramOrder.includes(p.name)) paramOrder.push(p.name);
-      if (p.defaultValue !== '') {
-        params[p.name] = p.defaultValue;
-      } else if (!(p.name in params)) {
-        params[p.name] = '';
-      }
-    }
-
-    Object.assign(vars, sourceNode.vars);
-
-    baseStatements.push(...sourceNode.baseStatements);
-
-    for (const bName of sourceNode.blockOrder) {
-      const blk = sourceNode.blocks[bName];
-      if (!blk) continue;
-      if (!resolvedBlocks[bName]) {
-        blockOrder.push(bName);
-        resolvedBlocks[bName] = blk.statements.filter((s) => s.kind !== 'parent');
-      } else {
-        resolvedBlocks[bName] = spliceParentStatements(blk.statements, resolvedBlocks[bName]);
-      }
-    }
-
-    mergeVariantList(sourceNode.variants);
-    mergeStateList(sourceNode.states);
-
-    const nextSlots = mergeSlotLists(slots, sourceNode.slots);
-    slots.length = 0;
-    slots.push(...nextSlots);
-    mergeDefaults(sourceNode.defaults);
-  };
-
-  // Collect ancestor chain first (root -> ... -> parent)
-  const chain: TemplateNode[] = [];
-  let current: TemplateNode | undefined = node;
-  const chainSeen = new Set<string>();
-
-  while (current) {
-    chain.unshift(current);
-    chainSeen.add(current.name);
-    if (current.extends) {
-      if (chainSeen.has(current.extends)) {
-        diagnostics.push({
-          level: 'error',
-          code: 'SF_CIRCULAR_INHERITANCE',
-          token: current.extends,
-          ...(getAstLocation(current) ?? {}),
-          message: `Circular extends chain on "${current.name}" -> "${current.extends}".`,
-        });
-        break;
-      }
-      const parentNode: TemplateNode | undefined = ast.templates[current.extends];
-      if (!parentNode) {
-        const hint = suggestClosest(current.extends, ast.templateOrder);
-        diagnostics.push({
-          level: 'error',
-          code: 'SF_UNKNOWN_TEMPLATE',
-          token: current.extends,
-          suggestion: hint ?? undefined,
-          ...(getAstLocation(current) ?? {}),
-          message: `Template "${current.name}" extends unknown template "${current.extends}".${hint ? ` Did you mean "${hint}"?` : ''}`,
-        });
-        break;
-      }
-      current = parentNode;
-    } else {
-      current = undefined;
-    }
-  }
+  const chain = collectTemplateChain(node, ast, diagnostics);
 
   for (const chainNode of chain) {
     // Merge horizontal @use traits before the node's own blocks so the node can override them
@@ -855,12 +863,10 @@ function resolveTemplateGraph(
         Object.assign(params, traitResolved.params);
         Object.assign(vars, traitResolved.vars);
         baseStatements.push(...traitResolved.statements);
-        mergeVariantList(traitResolved.variants);
-        mergeStateList(traitResolved.states);
-        const traitSlots = mergeSlotLists(slots, traitResolved.slots);
-        slots.length = 0;
-        slots.push(...traitSlots);
-        mergeDefaults(traitResolved.defaults);
+        mergeVariantLists(variants, traitResolved.variants);
+        mergeStateLists(states, traitResolved.states);
+        slots = mergeSlotLists(slots, traitResolved.slots);
+        defaults = mergeTemplateDefaults(defaults, traitResolved.defaults, variants);
       }
     }
 
@@ -869,7 +875,38 @@ function resolveTemplateGraph(
       validateLeafOverrides(node, resolvedBlocks, slots, variants, states, diagnostics);
     }
 
-    mergeFromNode(chainNode);
+    for (const p of chainNode.params) {
+      if (isUnsafeKey(p.name)) continue;
+      if (!paramOrder.includes(p.name)) paramOrder.push(p.name);
+      if (p.defaultValue !== '') {
+        params[p.name] = p.defaultValue;
+      } else if (!Object.hasOwn(params, p.name)) {
+        params[p.name] = '';
+      }
+    }
+
+    Object.assign(vars, chainNode.vars);
+    baseStatements.push(...chainNode.baseStatements);
+
+    for (const bName of chainNode.blockOrder) {
+      if (!Object.hasOwn(chainNode.blocks, bName)) continue;
+      const blk = chainNode.blocks[bName];
+      const existingBlock = resolvedBlocks.get(bName);
+      if (!existingBlock) {
+        blockOrder.push(bName);
+        resolvedBlocks.set(
+          bName,
+          blk.statements.filter((s) => s.kind !== 'parent')
+        );
+      } else {
+        resolvedBlocks.set(bName, spliceParentStatements(blk.statements, existingBlock));
+      }
+    }
+
+    mergeVariantLists(variants, chainNode.variants);
+    mergeStateLists(states, chainNode.states);
+    slots = mergeSlotLists(slots, chainNode.slots);
+    defaults = mergeTemplateDefaults(defaults, chainNode.defaults, variants);
   }
 
   if (!node.isStdlib) {
@@ -907,7 +944,7 @@ function resolveTemplateGraph(
 
   const orderedBlockStatements: RuleStatement[] = [];
   for (const bName of blockOrder) {
-    orderedBlockStatements.push(...(resolvedBlocks[bName] ?? []));
+    orderedBlockStatements.push(...(resolvedBlocks.get(bName) ?? []));
   }
 
   const resolved: ResolvedTemplate = {
@@ -946,19 +983,13 @@ function bindMacroParams(
   }
 
   rawArgs.forEach((rawArg, idx) => {
-    const namedMatch = rawArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_-]*)\s*(?::|=)\s*(.+)$/);
-    if (namedMatch) {
-      const key = namedMatch[1].replace(/^\$/, '').trim();
-      if (isUnsafeKey(key)) return;
+    const trimmedArg = rawArg.trim();
+    const named = parseNamedAssignment(trimmedArg);
+    if (named) {
+      if (isUnsafeKey(named.name)) return;
       boundMap.set(
-        key,
-        evaluateValueExpression(
-          namedMatch[2].trim(),
-          callerScope,
-          onDiag,
-          new Set(),
-          knownTokens
-        )
+        named.name,
+        evaluateValueExpression(named.value, callerScope, onDiag, new Set(), knownTokens)
       );
     } else if (macro.params[idx]) {
       const paramName = macro.params[idx].name;
@@ -967,7 +998,7 @@ function bindMacroParams(
       }
       boundMap.set(
         paramName,
-        evaluateValueExpression(rawArg.trim(), callerScope, onDiag, new Set(), knownTokens)
+        evaluateValueExpression(trimmedArg, callerScope, onDiag, new Set(), knownTokens)
       );
     }
   });
@@ -1074,7 +1105,7 @@ function emitStatementsForSelector(
     }
 
     if (stmt.kind === 'include') {
-      const macro = ast.macros[stmt.name];
+      const macro = Object.hasOwn(ast.macros, stmt.name) ? ast.macros[stmt.name] : undefined;
       if (!macro) {
         const hint = suggestClosest(stmt.name, Object.keys(ast.macros));
         diagnostics.push({
@@ -1180,6 +1211,54 @@ function emitStatementsForSelector(
   return output;
 }
 
+const SEMANTIC_SLOT_ATTR_TAGS = new Set([
+  'header',
+  'footer',
+  'nav',
+  'main',
+  'aside',
+  'figure',
+  'caption',
+]);
+
+const PARAM_TEMPLATE_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
+
+function parseTemplateCallOverrides(
+  rawArgsStr: string,
+  baseTpl: ResolvedTemplate
+): { paramOverrides: Record<string, string>; varOverrides: Record<string, string> } {
+  const rawArgs = splitTopLevel(rawArgsStr, ',').filter(Boolean);
+  const paramMap = new Map<string, string>();
+  const varMap = new Map<string, string>();
+
+  rawArgs.forEach((arg, idx) => {
+    const trimmedArg = arg.trim();
+    const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
+    if (kv) {
+      const key = kv[1].replace(/^\$/, '').trim();
+      if (isUnsafeKey(key)) return;
+      const val = kv[2].trim();
+      const hasVar = Object.hasOwn(baseTpl.vars, key);
+      if (hasVar && !Object.hasOwn(baseTpl.params, key)) {
+        varMap.set(key, val);
+      } else {
+        paramMap.set(key, val);
+        if (hasVar) varMap.set(key, val);
+      }
+    } else if (baseTpl.paramOrder[idx]) {
+      const paramKey = baseTpl.paramOrder[idx];
+      if (!isUnsafeKey(paramKey)) {
+        paramMap.set(paramKey, trimmedArg);
+      }
+    }
+  });
+
+  return {
+    paramOverrides: Object.fromEntries(paramMap),
+    varOverrides: Object.fromEntries(varMap),
+  };
+}
+
 function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): string {
   const parts = rawTarget
     .split(',')
@@ -1207,7 +1286,7 @@ function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): s
     if (STANDARD_HTML_TAGS.has(rawName)) {
       expanded.push(`${rawName}${suffix}`);
       expanded.push(`${attrTokenSelector(attribute, `@${rawName}`)}${suffix}`);
-      if (['header', 'footer', 'nav', 'main', 'aside', 'figure', 'caption'].includes(rawName)) {
+      if (SEMANTIC_SLOT_ATTR_TAGS.has(rawName)) {
         expanded.push(`[data-sf-slot="${rawName}"]${suffix}`);
       }
     } else {
@@ -1264,13 +1343,11 @@ function formatSingleResolvedUtility(
     fullSel = prefixSelectorBranches(fullSel, `:where([${attribute}~="peer"]${util.peerState}) ~ `);
   }
 
-  const wrapperQuery = util.containerQuery
-    ? `@container ${util.containerQuery}`
-    : util.mediaQuery
-      ? `@media ${util.mediaQuery}`
-      : null;
+  const wrappers: string[] = [];
+  if (util.mediaQuery) wrappers.push(`@media ${util.mediaQuery}`);
+  if (util.containerQuery) wrappers.push(`@container ${util.containerQuery}`);
 
-  const indent = wrapperQuery ? `${outerIndent}  ` : outerIndent;
+  const indent = `${outerIndent}${'  '.repeat(wrappers.length)}`;
   const blocks: string[] = [];
 
   if (
@@ -1299,8 +1376,12 @@ function formatSingleResolvedUtility(
 
   blocks.push(...formatExtraUtilityRules(fullSel, util, indent));
 
-  const combined = blocks.join('\n');
-  return wrapperQuery ? `${outerIndent}${wrapperQuery} {\n${combined}\n${outerIndent}}` : combined;
+  let combined = blocks.join('\n');
+  for (let i = wrappers.length - 1; i >= 0; i--) {
+    const wrapIndent = `${outerIndent}${'  '.repeat(i)}`;
+    combined = `${wrapIndent}${wrappers[i]} {\n${combined}\n${wrapIndent}}`;
+  }
+  return combined;
 }
 
 type EmittedUtilityRule = {
@@ -1502,7 +1583,9 @@ function emitTemplateRules(
     ? { ...resolved.vars, ...varOverrides }
     : resolved.vars;
 
-  const tplNode = ast.templates[resolved.name];
+  const tplNode = Object.hasOwn(ast.templates, resolved.name)
+    ? ast.templates[resolved.name]
+    : undefined;
   const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
   const templateKnownTokens = new Set<string>([
     ...baseKnownTokens,
@@ -1525,15 +1608,7 @@ function emitTemplateRules(
 
   // Splice zero-JS `@default` variant rules into sf.templates / sf.slots so explicit `@variant` tokens in sf.variants override them cleanly
   const defaultVariantNodes = resolved.defaults
-    .map((defTok) => {
-      const colonIdx = defTok.indexOf(':');
-      if (colonIdx > 0) {
-        const g = defTok.slice(0, colonIdx).trim();
-        const n = defTok.slice(colonIdx + 1).trim();
-        return resolved.variants.find((v) => v.group === g && v.name === n);
-      }
-      return resolved.variants.find((v) => v.name === defTok);
-    })
+    .map((defTok) => findMatchingVariant(defTok, resolved.variants))
     .filter((v): v is VariantNode => Boolean(v));
 
   const effectiveStatements =
@@ -1662,18 +1737,16 @@ function emitTemplateRules(
 }
 
 /**
- * Compiles Starfall `.sf` / `.sf.css` source code and optional markup content/tokens
- * into standard, `@layer`-structured CSS.
+ * Compiles a pre-parsed Starfall AST and optional markup content/tokens into `@layer`-structured CSS.
  */
-export function compileStarfall(
-  starfallSource: string | string[] = '',
+export function compileStarfallAst(
+  ast: StarfallAST,
   options: CompileOptions = {}
 ): CompileResult {
   const attribute = options.attribute ?? 'data-sf';
   const includeReset = options.includeReset ?? true;
   const includeTheme = options.includeTheme ?? true;
 
-  const ast = parseStarfall(starfallSource, { imports: options.imports, file: options.file });
   const diagnostics: StarfallDiagnostic[] = [...ast.diagnostics];
 
   // Gather candidate markup tokens
@@ -1720,7 +1793,7 @@ export function compileStarfall(
     if (onlyTemplateSet && !onlyTemplateSet.has(tplName)) {
       continue;
     }
-    const tplNode = ast.templates[tplName];
+    const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
     if (!onlyTemplateSet && hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
       continue;
     }
@@ -1746,8 +1819,11 @@ export function compileStarfall(
 
   for (const tok of candidateTokens) {
     // Check for inline parameterized template call: `card(8)` or `card(pad: 8, radius: 2xl)`
-    const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/);
-    if (callMatch && ast.templates[callMatch[1]]) {
+    const callMatch = PARAM_TEMPLATE_CALL_RE.exec(tok);
+    if (callMatch && Object.hasOwn(ast.templates, callMatch[1])) {
+      if (onlyTemplateSet && !onlyTemplateSet.has(callMatch[1])) {
+        continue;
+      }
       const baseTpl = resolveTemplateGraph(
         callMatch[1],
         ast,
@@ -1756,37 +1832,13 @@ export function compileStarfall(
         diagnostics
       );
       if (!baseTpl) continue;
-      const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
-      const paramMap = new Map<string, string>();
-      const varMap = new Map<string, string>();
-
-      rawArgs.forEach((arg, idx) => {
-        const trimmedArg = arg.trim();
-        const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
-        if (kv) {
-          const key = kv[1].replace(/^\$/, '').trim();
-          if (isUnsafeKey(key)) return;
-          const val = kv[2].trim();
-          if (key in baseTpl.vars && !(key in baseTpl.params)) {
-            varMap.set(key, val);
-          } else {
-            paramMap.set(key, val);
-            if (key in baseTpl.vars) varMap.set(key, val);
-          }
-        } else if (baseTpl.paramOrder[idx]) {
-          const paramKey = baseTpl.paramOrder[idx];
-          if (!isUnsafeKey(paramKey)) {
-            paramMap.set(paramKey, trimmedArg);
-          }
-        }
-      });
-
+      const { paramOverrides, varOverrides } = parseTemplateCallOverrides(callMatch[2], baseTpl);
       emitTemplateRules(
         emissionCtx,
         baseTpl,
         attrTokenSelector(attribute, tok),
-        Object.fromEntries(paramMap),
-        Object.fromEntries(varMap)
+        paramOverrides,
+        varOverrides
       );
       continue;
     }
@@ -1836,7 +1888,7 @@ export function compileStarfall(
 
   const keyframeChunks: string[] = [];
   for (const kf of usedKeyframes) {
-    if (KEYFRAME_DEFINITIONS[kf]) {
+    if (Object.hasOwn(KEYFRAME_DEFINITIONS, kf)) {
       keyframeChunks.push(KEYFRAME_DEFINITIONS[kf]);
     }
   }
@@ -1900,6 +1952,18 @@ export function compileStarfall(
     matchedUtilities,
     diagnostics,
   };
+}
+
+/**
+ * Compiles Starfall `.sf` / `.sf.css` source code and optional markup content/tokens
+ * into standard, `@layer`-structured CSS.
+ */
+export function compileStarfall(
+  starfallSource: string | string[] = '',
+  options: CompileOptions = {}
+): CompileResult {
+  const ast = parseStarfall(starfallSource, { imports: options.imports, file: options.file });
+  return compileStarfallAst(ast, options);
 }
 
 export { emitUtilityRule };

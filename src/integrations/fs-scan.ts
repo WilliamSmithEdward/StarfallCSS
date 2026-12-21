@@ -1,8 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stripComments } from '../core/parser.js';
-import type { StarfallDiagnostic } from '../core/types.js';
-import { generateStarfallTypes, type StarfallTypegenResult } from '../core/typegen.js';
+import type { StarfallAST, StarfallDiagnostic } from '../core/types.js';
+import {
+  generateStarfallTypes,
+  generateTypesFromAst,
+  type StarfallTypegenResult,
+} from '../core/typegen.js';
 
 export const MARKUP_EXTENSIONS = new Set([
   '.html',
@@ -21,11 +25,13 @@ export const MARKUP_EXTENSIONS = new Set([
 
 export const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
 
+/** Returns true when `filePath` uses a Starfall template extension (`.sf.css` or `.sf`). */
 export function isStarfallTemplateFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
   return lower.endsWith('.sf.css') || lower.endsWith('.sf');
 }
 
+/** Recursively walks file and directory targets, skipping hidden/build directories, and collects paths matching `predicate`. */
 export function collectProjectFiles(
   targets: string[],
   predicate: (filePath: string) => boolean
@@ -153,6 +159,7 @@ export function loadStarfallTemplates(
   return { files: visited.size > 0 ? [...visited] : files, source };
 }
 
+/** Reads all scannable markup/source files under `scanDirs` (or `rootDir`), excluding `.d.ts` declarations. */
 export function loadScannedMarkup(
   rootDir: string,
   scanDirs?: string[]
@@ -170,16 +177,23 @@ export function loadScannedMarkup(
   }));
 }
 
+/**
+ * Generates TypeScript `.d.ts` declarations from template source or a pre-parsed `StarfallAST`
+ * and writes to disk only when the contents change (prevents HMR/watch rebuild loops).
+ */
 export function writeStarfallTypesIfChanged(
   rootDir: string,
   dtsOption: string | boolean | undefined,
-  templateSource: string,
+  sourceOrAst: string | StarfallAST,
   attribute?: string
 ): StarfallTypegenResult | null {
   if (!dtsOption) return null;
   const relPath = typeof dtsOption === 'string' ? dtsOption : 'starfall-env.d.ts';
   const outPath = path.resolve(rootDir, relPath);
-  const typegen = generateStarfallTypes(templateSource, { attribute });
+  const typegen =
+    typeof sourceOrAst === 'string'
+      ? generateStarfallTypes(sourceOrAst, { attribute })
+      : generateTypesFromAst(sourceOrAst, { attribute });
   try {
     if (fs.readFileSync(outPath, 'utf8') === typegen.dts) {
       return typegen;

@@ -19,6 +19,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   let query = '';
   let activeIndex = 0;
   let filtered: PaletteCommand[] = [...commands];
+  let previousFocus: HTMLElement | null = null;
 
   const backdrop = document.createElement('div');
   backdrop.id = 'sf-cmd-backdrop';
@@ -28,15 +29,17 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   );
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-hidden', 'true');
   backdrop.setAttribute('aria-label', 'StarfallCSS Command Palette');
 
   backdrop.innerHTML = `
     <div id="sf-cmd-modal" data-sf="panel | !p:0 !bg:surface shadow:xl w:full max-w:xl overflow:hidden animate:pop">
       <div data-sf="row center gap:3 px:4 py:3.5 border-b bg:surface-2">
-        <span data-sf="mono text:xs bold text:accent">&gt;_</span>
+        <span data-sf="mono text:xs bold text:accent" aria-hidden="true">&gt;_</span>
         <input
           id="sf-cmd-input"
           type="text"
+          aria-label="Search commands and syntax"
           placeholder="Jump to lab, switch mood, or search syntax (@slot, fluid, dts, spring)..."
           data-sf="w:full bg:transparent border:0 outline:none text:sm text:fg"
           autocomplete="off"
@@ -48,7 +51,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
 
       <div data-sf="row between center px:4 py:2.5 border-t bg:surface-2 text:xs text:muted">
         <span>Arrow keys to navigate, Enter to run</span>
-        <span data-sf="mono">Starfall Studio v1.0</span>
+        <span data-sf="mono">Starfall Studio v1.1</span>
       </div>
     </div>
   `;
@@ -140,16 +143,18 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     if (!btn) return;
     const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
     if (targetCmd) {
-      close();
+      close(false);
       targetCmd.run();
     }
   });
 
   const open = () => {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     isOpen = true;
     query = '';
     activeIndex = 0;
     inputEl.value = '';
+    backdrop.setAttribute('aria-hidden', 'false');
     backdrop.setAttribute(
       'data-sf',
       'fixed inset:0 z:50 middle p:4 bg:black/60 backdrop:md'
@@ -158,13 +163,18 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     window.setTimeout(() => inputEl.focus(), 15);
   };
 
-  const close = () => {
+  const close = (restoreFocus: boolean = true) => {
     if (!isOpen) return;
     isOpen = false;
+    backdrop.setAttribute('aria-hidden', 'true');
     backdrop.setAttribute(
       'data-sf',
       'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md'
     );
+    if (restoreFocus && previousFocus?.isConnected) {
+      previousFocus.focus();
+    }
+    previousFocus = null;
   };
 
   backdrop.addEventListener('click', (e) => {
@@ -208,7 +218,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
       e.preventDefault();
       const chosen = filtered[activeIndex];
       if (chosen) {
-        close();
+        close(false);
         chosen.run();
       }
     }

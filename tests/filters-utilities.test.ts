@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileStarfall } from '../src/core/compiler.js';
 import { fromTailwind } from '../src/core/converter.js';
+import { expandGroupedTokens, isGroupedModifierToken } from '../src/core/extractor.js';
 import { evaluateValueExpression } from '../src/core/filters.js';
 import { levenshtein, suggestClosest } from '../src/core/theme.js';
 import { resolveUtilityToken, suggestUtilityFix } from '../src/core/utilities.js';
@@ -622,5 +623,147 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('pad:4')?.declarations).toEqual([['padding', 'var(--sf-space-4)']]);
     expect(resolveUtilityToken('$mx:10px')?.declarations).toEqual([['--sf-mx', '10px']]);
     expect(resolveUtilityToken('$mx:20px')?.declarations).toEqual([['--sf-mx', '20px']]);
+  });
+
+  it('safely ignores Object.prototype keys across utilities, filters, and nested sticky token evaluation', () => {
+    const protoTokens = [
+      'text:toString',
+      'text:constructor',
+      'text:valueOf',
+      'font:toString',
+      'leading:constructor',
+      'tracking:valueOf',
+      'blur:toString',
+      'backdrop:toString',
+      'gradient:toString',
+      'gradient:valueOf',
+      'animate:toString',
+      'fluid-text:toString:lg',
+      'fluid-text:sm:constructor',
+      'max-w:toString',
+    ];
+    for (const tok of protoTokens) {
+      expect(resolveUtilityToken(tok)).toBeNull();
+    }
+
+    // parseLengthToRem must not crash on Object.prototype keys via var(--sf-toString)
+    expect(evaluateValueExpression('var(--sf-toString) | fluid(2rem)')).toBe(
+      'clamp(var(--sf-toString), 2.5vw, 2rem)'
+    );
+
+    // Sticky regex replacement handles recursive parameter expansion cleanly
+    expect(
+      evaluateValueExpression('$a $b $a', {
+        a: '$color.primary',
+        b: '$space(pad)',
+        pad: '4',
+      })
+    ).toBe('var(--sf-color-primary) var(--sf-space-4) var(--sf-color-primary)');
+
+    // Bracketed radius sides & compound borders preserve exact declarations after DRY refactor
+    expect(resolveUtilityToken('radius-t:[8px]')?.declarations).toEqual([
+      ['border-top-left-radius', '8px'],
+      ['border-top-right-radius', '8px'],
+    ]);
+    expect(resolveUtilityToken('border-l:3:accent')?.declarations).toEqual([
+      ['border-left', '3px solid var(--sf-color-accent)'],
+    ]);
+  });
+
+  it('preserves nested commas & balanced parens in grouped modifiers, resolves 3xl blur / dvh / var underscores, and keeps multi-atom Tailwind brackets', () => {
+    expect(expandGroupedTokens('hover:(bg:rgba(0,0,0,0.5) lift)')).toEqual([
+      'hover:bg:rgba(0,0,0,0.5)',
+      'hover:lift',
+    ]);
+    expect(expandGroupedTokens('@md:(w:[clamp(1rem,2vw,3rem)], pad:6)')).toEqual([
+      '@md:w:[clamp(1rem,2vw,3rem)]',
+      '@md:pad:6',
+    ]);
+    expect(isGroupedModifierToken('hover:(lift)focus:(ring)')).toBe(false);
+    expect(expandGroupedTokens('hover:(lift)focus:(ring)')).toEqual(['hover:(lift)focus:(ring)']);
+
+    expect(resolveUtilityToken('blur:3xl')?.declarations).toEqual([['filter', 'blur(64px)']]);
+    expect(resolveUtilityToken('backdrop:3xl')?.declarations).toEqual([
+      ['backdrop-filter', 'blur(64px)'],
+      ['-webkit-backdrop-filter', 'blur(64px)'],
+    ]);
+    expect(resolveUtilityToken('min-h:dvh')?.declarations).toEqual([['min-height', '100dvh']]);
+    expect(resolveUtilityToken('h:svh')?.declarations).toEqual([['height', '100svh']]);
+    expect(resolveUtilityToken('bg:var(--my_brand_color)')?.declarations).toEqual([
+      ['background', 'var(--my_brand_color)'],
+    ]);
+    expect(
+      resolveUtilityToken('bg:color-mix(in_oklab,$color.primary_40%,transparent)')?.declarations
+    ).toEqual([
+      ['background', 'color-mix(in oklab,var(--sf-color-primary) 40%,transparent)'],
+    ]);
+
+    const tw = fromTailwind('p-[12px_20px] rounded-[12px_4px] min-h-dvh backdrop-blur-3xl');
+    expect(tw.unmapped).toEqual([]);
+    expect(tw.attribute).toContain('pad:[12px_20px]');
+    expect(tw.attribute).toContain('radius:[12px_4px]');
+    expect(tw.attribute).toContain('min-h:dvh');
+    expect(tw.attribute).toContain('backdrop:3xl');
+    expect(resolveUtilityToken('pad:[12px_20px]')?.declarations).toEqual([
+      ['padding', '12px 20px'],
+    ]);
+    expect(resolveUtilityToken('radius:[12px_4px]')?.declarations).toEqual([
+      ['border-radius', '12px 4px'],
+    ]);
+
+    // Empty trailing percentage argument in mix() emits SF_INVALID_PIPE_ARG and falls back to 50% (never 0%)
+    const mixDiags: Array<{ code: string }> = [];
+    const mixedEmpty = evaluateValueExpression(
+      '$color.primary | mix($color.accent, )',
+      {},
+      (_msg, detail) => {
+        if (detail) mixDiags.push(detail);
+      }
+    );
+    expect(mixDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
+    expect(mixedEmpty).toBe('color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)');
+
+    // Pass 4: valid @media print ordering, WAI-ARIA pressed state, clip-path sr-only, strict ident/$token validation, and converter fixes
+    expect(resolveUtilityToken('@md:@print:hidden')?.mediaQuery).toBe('print and (min-width: 768px)');
+    expect(resolveUtilityToken('pressed:bg:primary')?.pseudoSuffix).toBe(
+      ':is([aria-pressed="true"], [data-pressed="true"])'
+    );
+    expect(resolveUtilityToken('not-pressed:opacity:70')?.pseudoSuffix).toBe(
+      ':not(:is([aria-pressed="true"], [data-pressed="true"]))'
+    );
+    expect(resolveUtilityToken('view-transition:hero-card')?.declarations).toEqual([
+      ['view-transition-name', 'hero-card'],
+    ]);
+    expect(resolveUtilityToken('view-transition:123')).toBeNull();
+    expect(resolveUtilityToken('view-transition:a:b')).toBeNull();
+    expect(resolveUtilityToken('opacity:$')).toBeNull();
+    expect(resolveUtilityToken('shadow:$')).toBeNull();
+    expect(resolveUtilityToken('scale:$')).toBeNull();
+    expect(resolveUtilityToken('sr-only')?.declarations).toContainEqual(['clip-path', 'inset(50%)']);
+    expect(resolveUtilityToken('not-sr-only')?.declarations).toContainEqual(['clip-path', 'none']);
+
+    const twBang = fromTailwind('!text-lg !text-white min-h-lvh w-dvw aria-pressed:bg-indigo-500');
+    expect(twBang.unmapped).toEqual([]);
+    expect(twBang.attribute).toContain('!text:lg');
+    expect(twBang.attribute).toContain('!text:on-brand');
+    expect(twBang.attribute).not.toContain('!text:(');
+    expect(twBang.attribute).toContain('min-h:lvh');
+    expect(twBang.attribute).toContain('w:dvw');
+    expect(twBang.attribute).toContain('pressed:bg:primary');
+
+    // Pass 5: empty trailing percent in elevation() and empty spread in glow() fall back safely
+    const elevDiags: Array<{ code: string }> = [];
+    const elevEmpty = evaluateValueExpression(
+      '$color.primary | elevation(lg, )',
+      {},
+      (_msg, detail) => {
+        if (detail) elevDiags.push(detail);
+      }
+    );
+    expect(elevDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
+    expect(elevEmpty).toContain('var(--sf-color-primary) 32%');
+    expect(evaluateValueExpression('$color.accent | glow(, 40%)')).toBe(
+      '0 0 28px -4px color-mix(in oklab, var(--sf-color-accent) 40%, transparent)'
+    );
   });
 });

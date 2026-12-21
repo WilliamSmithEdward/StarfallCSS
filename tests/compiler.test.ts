@@ -8,10 +8,17 @@ import {
   fromTailwind,
   tailwindToTemplate,
 } from '../src/core/converter.js';
-import { extractTokensFromContent } from '../src/core/extractor.js';
+import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
+import {
+  auditThemeContrastFromAst,
+  compileStarfallAst,
+  generateTypesFromAst,
+  parseStarfall,
+} from '../src/index.js';
 import {
   analyzeStarfallAttribute,
   auditThemeContrast,
+  evaluateContrastPair,
   explainStarfall,
   fixStarfallAttribute,
   generateStarfallTypes,
@@ -1694,5 +1701,285 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('handles Object.prototype keys safely across parser, compiler, typegen, and skips .d.ts HMR loops', () => {
+    const trickySource = `
+      @template orphan extends toString {
+        color: red;
+      }
+
+      @template card(toString: 8, __proto__: bad) {
+        @include valueOf;
+        @media toString {
+          color: red;
+        }
+        @container constructor {
+          color: blue;
+        }
+        @block toString {
+          @parent;
+          color: green;
+        }
+        @slot header {
+          @block toString {
+            @parent;
+            color: purple;
+          }
+        }
+      }
+    `;
+
+    const compiled = compileStarfall(trickySource, {
+      tokens: ['card', 'toString(8)', 'card(toString: 10)'],
+    });
+    expect(compiled.css).not.toContain('[native code]');
+    expect(compiled.css).toContain('color: green;');
+    expect(compiled.css).toContain('color: purple;');
+    expect(
+      compiled.diagnostics.some(
+        (d) => d.code === 'SF_UNKNOWN_TEMPLATE' && d.token === 'toString'
+      )
+    ).toBe(true);
+    expect(
+      compiled.diagnostics.some(
+        (d) => d.code === 'SF_UNKNOWN_MACRO' && d.token === 'valueOf'
+      )
+    ).toBe(true);
+
+    const typegen = generateStarfallTypes(trickySource);
+    expect(typegen.schema.some((t) => t.name === 'card')).toBe(true);
+
+    const inspected = inspectStarfallTemplate('card', trickySource);
+    expect(inspected.found).toBe(true);
+    expect(inspected.css).toContain('color: green;');
+
+    const analyzed = analyzeStarfallAttribute('card pad:4 pad:8', trickySource);
+    expect(analyzed.ok).toBe(true);
+    expect(analyzed.conflicts).toHaveLength(1);
+    expect(analyzed.css).toContain('color: green;');
+
+    // Vite HMR must ignore generated .d.ts files so typegen writes never trigger redundant rebuilds
+    const plugin = starfallVite();
+    const invalidated: unknown[] = [];
+    const hmrResult = plugin.handleHotUpdate?.({
+      file: '/project/src/starfall-env.d.ts',
+      modules: [],
+      server: {
+        moduleGraph: {
+          getModuleById: () => ({ id: 'virtual:starfall.css' }),
+          invalidateModule: (mod) => invalidated.push(mod),
+        },
+        ws: { send: () => {} },
+      },
+    });
+    expect(hmrResult).toBeUndefined();
+    expect(invalidated).toHaveLength(0);
+
+    // Stacked @media + @container queries must preserve BOTH wrappers instead of dropping @media
+    const stackedCq = compileStarfall('', {
+      includeReset: false,
+      includeTheme: false,
+      tokens: ['@md:@cq-sm:cols:2', '@print:@cq-md:hidden'],
+    });
+    expect(stackedCq.css).toContain('@media (min-width: 768px)');
+    expect(stackedCq.css).toContain('@container (min-width: 340px)');
+    expect(stackedCq.css).toContain('@media print');
+    expect(stackedCq.css).toContain('@container (min-width: 480px)');
+  });
+
+  it('fixes CLI flag ordering & negative tokens, parameter-key boundaries, grouped modifier prefix auto-fixes, and virtual-import dts', () => {
+    // 1. SF_UNKNOWN_PARAM suggestion replaces only actual parameter keys, never earlier values containing the typo substring
+    const paramSrc = `
+      @template panel(bg: surface, tone: primary) {
+        background: $color(bg);
+        color: $color(tone);
+      }
+    `;
+    const explainedParam = explainStarfall('panel(bg: tone, ton: accent)', paramSrc);
+    expect(explainedParam).toHaveLength(1);
+    expect(explainedParam[0].code).toBe('SF_UNKNOWN_PARAM');
+    expect(explainedParam[0].suggestion).toBe('panel(bg: tone, tone: accent)');
+
+    // 2. fixStarfallAttribute repairs typos in grouped modifier prefixes without leaking sibling tokens
+    const fixedGroup = fixStarfallAttribute('hver:(lift ring:accent) @md:(hver:(pad:4))');
+    expect(fixedGroup.fixed).toBe('hover:(lift ring:accent) @md:(hover:(pad:4))');
+    expect(fixedGroup.unresolved).toEqual([]);
+    expect(fixedGroup.replacements.length).toBeGreaterThanOrEqual(1);
+
+    // 3. onlyTemplates filters parameterized template calls as well as bare template rules
+    const filteredCompiled = compileStarfall(
+      '@template a(p: 4) { padding: $space(p); } @template b(p: 6) { padding: $space(p); }',
+      { onlyTemplates: ['a'], tokens: ['a(8)', 'b(10)'], includeReset: false, includeTheme: false }
+    );
+    expect(filteredCompiled.layers.templates).toContain('a(8)');
+    expect(filteredCompiled.layers.templates).not.toContain('b(10)');
+
+    // 4. CLI flags work before positional args, negative-prefix tokens are preserved, and Vite dts sees virtual imports
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-pass3-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, 'app.sf.css'),
+        `@import "./virt.sf.css";\n@template hero-card { @apply p:6 radius:xl; }\n`,
+        'utf8'
+      );
+
+      const logOutput: string[] = [];
+      const logSpy = vi.spyOn(console, 'log').mockImplementation((msg?: unknown) => {
+        logOutput.push(String(msg ?? ''));
+      });
+      try {
+        expect(runCli(['explain', '--json', 'hero-card | pad:4'], tmpDir)).toBe(0);
+        const explainBefore = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          tokens: Array<{ token: string }>;
+        };
+        expect(explainBefore.ok).toBe(true);
+        expect(explainBefore.tokens.map((t) => t.token)).toEqual(['hero-card', 'pad:4']);
+
+        expect(runCli(['explain', '-mt:2 pad:4', '--json'], tmpDir)).toBe(0);
+        const explainNeg = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          tokens: Array<{ token: string }>;
+        };
+        expect(explainNeg.ok).toBe(true);
+        expect(explainNeg.tokens.map((t) => t.token)).toEqual(['-mt:2', 'pad:4']);
+
+        expect(runCli(['schema', '--json', 'hero-card'], tmpDir)).toBe(0);
+        const schemaBefore = JSON.parse(logOutput.pop()!) as {
+          found: boolean;
+          template?: { name: string };
+        };
+        expect(schemaBefore.found).toBe(true);
+        expect(schemaBefore.template?.name).toBe('hero-card');
+
+        expect(
+          runCli(['migrate', '--template', 'offset-chip', '-mt-4 px-2', '--json'], tmpDir)
+        ).toBe(0);
+        const migrateNeg = JSON.parse(logOutput.pop()!) as { templateCss: string };
+        expect(migrateNeg.templateCss).toContain('-mt:4');
+        expect(migrateNeg.templateCss).toContain('px:2');
+      } finally {
+        logSpy.mockRestore();
+      }
+
+      const vitePlugin = starfallVite({
+        dts: 'starfall-virt.d.ts',
+        imports: {
+          './virt.sf.css': '@template virt-badge { padding: 4px; }',
+        },
+      });
+      vitePlugin.configResolved?.({ root: tmpDir });
+      const resolvedId = vitePlugin.resolveId?.('virtual:starfall.css');
+      const css = resolvedId ? vitePlugin.load?.(resolvedId) : '';
+      expect(css).toContain('[data-sf~="virt-badge"]');
+      const dtsText = fs.readFileSync(path.join(tmpDir, 'starfall-virt.d.ts'), 'utf8');
+      expect(dtsText).toContain("'virt-badge'");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 5. WCAG contrast suggestion uses exact WCAG pole luminance (never suggests AA-failing #ffffff on mid-gray #7c7c7c)
+    const midGrayCheck = evaluateContrastPair('#9ca3af', '#7c7c7c');
+    expect(midGrayCheck?.aaNormal).toBe(false);
+    expect(midGrayCheck?.suggestedFg).toBeTruthy();
+    const verifiedFix = evaluateContrastPair(midGrayCheck!.suggestedFg!, '#7c7c7c');
+    expect(verifiedFix?.aaNormal).toBe(true);
+
+    // 6. starfall:ui uses explicit transition properties (never transition: all) and focus-visible rings on interactive slots
+    const stdlibCheck = compileStarfall('@import "starfall:ui";', {
+      content: [
+        '<button data-sf="ui-btn">Go</button>',
+        '<details data-sf="ui-accordion"><summary>Q</summary></details>',
+        '<div data-sf="ui-tabs"><button data-sf="@tab">A</button></div>',
+      ],
+    });
+    expect(stdlibCheck.css).not.toContain('transition: all');
+    expect(stdlibCheck.layers.slots).toContain('summary:focus-visible');
+    expect(stdlibCheck.layers.slots).toContain('[data-sf~="@tab"]:focus-visible');
+  });
+
+  it('supports tab/newline whitespace after directives, skips member .sf/.sf.create calls, and exports single-parse AST helpers', () => {
+    // 1. Multi-line and tab-separated Starfall directives + multi-line parameter defaults
+    const whitespaceSource = [
+      '@theme\tdark {',
+      '  $color.brand-tab: #38bdf8;',
+      '}',
+      '@macro\tfocus-accent(ring: 2px solid',
+      '  $color.primary) {',
+      '  outline: $ring;',
+      '}',
+      '@template\ttab-card(bg: linear-gradient(',
+      '  180deg, #111827, #0f172a)) {',
+      '  @default\tprimary;',
+      '  @block\tsurface {',
+      '    @apply\n      col gap:4;',
+      '    background: $bg;',
+      '  }',
+      '  @variant\tprimary {',
+      '    @include\tfocus-accent;',
+      '  }',
+      '  @state\thover {',
+      '    opacity: 0.95;',
+      '  }',
+      '  @slot\theader {',
+      '    @block\tinner {',
+      '      @apply\trow between;',
+      '    }',
+      '  }',
+      '}',
+      '@layer\tsf.overrides {',
+      '  .tab-override { opacity: 1; }',
+      '}',
+      '@raw\tutilities {',
+      '  .tab-raw { display: block; }',
+      '}',
+    ].join('\n');
+
+    const ast = parseStarfall(whitespaceSource);
+    expect(ast.diagnostics).toHaveLength(0);
+    expect(ast.templates['tab-card']).toBeDefined();
+    expect(ast.templates['tab-card'].defaults).toEqual(['primary']);
+    expect(ast.templates['tab-card'].params[0].defaultValue).toContain('linear-gradient');
+
+    const compiled = compileStarfallAst(ast);
+    expect(compiled.diagnostics).toHaveLength(0);
+    expect(compiled.layers.templates).toContain('display: flex');
+    expect(compiled.layers.templates).toContain('linear-gradient');
+    expect(compiled.layers.templates).toContain(':hover');
+    expect(compiled.layers.variants).toMatch(/outline:\s*2px solid\s+var\(--sf-color-primary\)/);
+    expect(compiled.layers.slots).toContain('justify-content: space-between');
+    expect(compiled.layers.overrides).toContain('.tab-override');
+    expect(compiled.layers.utilities).toContain('.tab-raw');
+
+    const types = generateTypesFromAst(ast, { augmentJsx: false });
+    expect(types.schema.some((entry) => entry.name === 'tab-card')).toBe(true);
+
+    const contrast = auditThemeContrastFromAst(ast);
+    expect(contrast.checks.length).toBeGreaterThan(0);
+
+    // Malformed `@raw(utilities) extra` emits SF_UNKNOWN_LAYER cleanly without mis-slicing
+    const badRaw = parseStarfall('@raw(utilities) extra { .x { color: red; } }');
+    expect(badRaw.diagnostics).toHaveLength(1);
+    expect(badRaw.diagnostics[0].code).toBe('SF_UNKNOWN_LAYER');
+    expect(badRaw.diagnostics[0].token).toBe('(utilities) extra');
+
+    // 2. Member calls `other.sf(...)` and `other.sf.create(...)` are ignored, while standalone calls extract
+    const jsSample = `
+      other.sf('not-a-starfall-token');
+      other.sf.create('not-a-recipe', { variants: { bad: 'not-a-variant' } });
+      const real = sf('tab-card primary');
+      const btn = sf.create('tab-card', { variants: { primary: 'primary' } });
+    `;
+    const extractedTokens = extractTokensFromContent(jsSample);
+    expect(extractedTokens.has('not-a-starfall-token')).toBe(false);
+    expect(extractedTokens.has('not-a-recipe')).toBe(false);
+    expect(extractedTokens.has('tab-card')).toBe(true);
+    expect(extractedTokens.has('primary')).toBe(true);
+
+    const checkSpans = extractCheckableSpans(jsSample);
+    expect(checkSpans.every((s) => !s.attrValue.includes('not-a-starfall-token'))).toBe(true);
+    expect(checkSpans.every((s) => !s.attrValue.includes('not-a-recipe'))).toBe(true);
+    expect(checkSpans.some((s) => s.attrValue.includes('tab-card'))).toBe(true);
   });
 });

@@ -45,14 +45,58 @@ export function tokenizeAttributeValue(value: string): string[] {
   );
 }
 
-const GROUPED_MODIFIER_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(([\s\S]+)\)$/;
+const GROUPED_MODIFIER_PREFIX_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(/;
+
+function parseGroupedModifier(rawToken: string): { prefix: string; inner: string } | null {
+  const trimmed = rawToken.trim();
+  if (!trimmed.endsWith(')')) return null;
+  const prefixMatch = GROUPED_MODIFIER_PREFIX_RE.exec(trimmed);
+  if (!prefixMatch) return null;
+
+  const openIdx = prefixMatch[0].length - 1;
+  let depth = 1;
+  for (let i = openIdx + 1; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '(' || ch === '[') {
+      depth++;
+    } else if (ch === ')' || ch === ']') {
+      depth--;
+      if (depth === 0) {
+        if (i !== trimmed.length - 1 || ch !== ')') return null;
+        const inner = trimmed.slice(openIdx + 1, i);
+        return inner.length > 0 ? { prefix: prefixMatch[1], inner } : null;
+      }
+    }
+  }
+  return null;
+}
+
+function replaceTopLevelCommas(input: string): string {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === '(' || ch === '[') {
+      depth++;
+      out += ch;
+    } else if (ch === ')' || ch === ']') {
+      depth = Math.max(0, depth - 1);
+      out += ch;
+    } else if (ch === ',' && depth === 0) {
+      out += ' ';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
 
 /**
  * Returns true when `token` uses grouped modifier shorthand, such as
  * `hover:(lift border:primary/60)` or `@md:(row between pad:6)`.
  */
 export function isGroupedModifierToken(token: string): boolean {
-  return GROUPED_MODIFIER_RE.test(token.trim());
+  return parseGroupedModifier(token) !== null;
 }
 
 /**
@@ -61,19 +105,35 @@ export function isGroupedModifierToken(token: string): boolean {
  */
 export function expandGroupedTokens(rawToken: string): string[] {
   const trimmed = rawToken.trim();
-  const match = trimmed.match(GROUPED_MODIFIER_RE);
-  if (!match) return [trimmed];
+  const parsed = parseGroupedModifier(trimmed);
+  if (!parsed) return [trimmed];
 
-  const prefix = match[1];
-  const innerRaw = match[2].replace(/,/g, ' ');
-  const innerTokens = tokenizeAttributeValue(innerRaw);
+  const innerTokens = tokenizeAttributeValue(replaceTopLevelCommas(parsed.inner));
   const out: string[] = [];
   for (const sub of innerTokens) {
     for (const expandedSub of expandGroupedTokens(sub)) {
-      out.push(`${prefix}${expandedSub}`);
+      out.push(`${parsed.prefix}${expandedSub}`);
     }
   }
   return out;
+}
+
+/**
+ * If `source` starts a JS line comment or block comment at `index`,
+ * returns the index immediately after the comment; otherwise returns `-1`.
+ */
+function skipJsComment(source: string, index: number): number {
+  if (source[index] !== '/') return -1;
+  const next = source[index + 1];
+  if (next === '/') {
+    const nl = source.indexOf('\n', index + 2);
+    return nl === -1 ? source.length : nl + 1;
+  }
+  if (next === '*') {
+    const end = source.indexOf('*/', index + 2);
+    return end === -1 ? source.length : end + 2;
+  }
+  return -1;
 }
 
 /**
@@ -93,15 +153,9 @@ function readBalancedSlice(
   while (i < source.length && depth > 0) {
     const ch = source[i];
 
-    // Skip JS line comments `// ...` and block comments `/* ... */`
-    if (ch === '/' && source[i + 1] === '/') {
-      const nl = source.indexOf('\n', i + 2);
-      i = nl === -1 ? source.length : nl + 1;
-      continue;
-    }
-    if (ch === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
       continue;
     }
 
@@ -176,15 +230,9 @@ function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
   while (i < expr.length) {
     const ch = expr[i];
 
-    // Skip JS line comments `// ...` and block comments `/* ... */`
-    if (ch === '/' && expr[i + 1] === '/') {
-      const nl = expr.indexOf('\n', i + 2);
-      i = nl === -1 ? expr.length : nl + 1;
-      continue;
-    }
-    if (ch === '/' && expr[i + 1] === '*') {
-      const end = expr.indexOf('*/', i + 2);
-      i = end === -1 ? expr.length : end + 2;
+    const afterComment = skipJsComment(expr, i);
+    if (afterComment !== -1) {
+      i = afterComment;
       continue;
     }
 
@@ -293,31 +341,49 @@ function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
   }
 }
 
-function extractStrictSfDictionary(objBody: string, out: Set<string>): void {
-  for (const entry of splitTopLevel(objBody, ',')) {
-    const trimmed = entry.trim();
-    if (!trimmed || trimmed.startsWith('...')) continue;
-    const colonIdx = findTopLevelChar(trimmed, ':');
+interface ParsedObjectEntry {
+  raw: string;
+  key: string | null;
+  value: string;
+}
+
+function parseObjectEntries(objBody: string): ParsedObjectEntry[] {
+  const entries: ParsedObjectEntry[] = [];
+  for (const rawEntry of splitTopLevel(objBody, ',')) {
+    const raw = rawEntry.trim();
+    if (!raw) continue;
+    const colonIdx = findTopLevelChar(raw, ':');
     if (colonIdx === -1) {
-      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(trimmed)) {
-        out.add(trimmed);
+      entries.push({ raw, key: null, value: '' });
+      continue;
+    }
+    const rawKey = raw.slice(0, colonIdx).trim();
+    const value = raw.slice(colonIdx + 1).trim();
+    const key = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    entries.push({ raw, key, value });
+  }
+  return entries;
+}
+
+function extractStrictSfDictionary(objBody: string, out: Set<string>): void {
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) continue;
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
       }
       continue;
     }
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    if (!rawVal) continue;
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-    if (!cleanKey) continue;
+    if (!key || !value) continue;
 
-    if (cleanKey.includes(':') || /\s/.test(cleanKey) || cleanKey.startsWith('[')) {
-      if (rawVal !== 'false' && rawVal !== 'null' && rawVal !== 'undefined') {
-        for (const tok of tokenizeAttributeValue(cleanKey)) {
+    if (key.includes(':') || /\s/.test(key) || key.startsWith('[')) {
+      if (value !== 'false' && value !== 'null' && value !== 'undefined') {
+        for (const tok of tokenizeAttributeValue(key)) {
           out.add(tok);
         }
       }
-    } else if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.-]*$/.test(cleanKey)) {
-      extractKeyValueExpr(cleanKey, rawVal, out);
+    } else if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
     }
   }
 }
@@ -467,15 +533,9 @@ function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
   extractFromJsExpression(variantsBody, out);
 
   // Also extract boolean shorthand keys: `variants: { pill: true, glass: true }`
-  for (const entry of splitTopLevel(variantsBody, ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-    if (rawVal === 'true' && cleanKey) {
-      for (const tok of tokenizeAttributeValue(cleanKey)) {
+  for (const { key, value } of parseObjectEntries(variantsBody)) {
+    if (value === 'true' && key) {
+      for (const tok of tokenizeAttributeValue(key)) {
         out.add(tok);
       }
     }
@@ -483,53 +543,78 @@ function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
 }
 
 function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
-  const entries = splitTopLevel(objBody, ',');
-  for (const entry of entries) {
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('...')) {
-      extractFromJsExpression(trimmed.slice(3), out);
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) {
+      extractFromJsExpression(raw.slice(3), out);
       continue;
     }
 
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) {
-      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(trimmed)) {
-        out.add(trimmed);
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
       }
       continue;
     }
-
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    if (!rawVal) continue;
-
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    if (!value) continue;
 
     // `sf.create()` recipe configuration blocks:
-    if (cleanKey === 'variants' && rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      extractVariantMapTokens(rawVal.slice(1, -1), out);
+    if (key === 'variants' && value.startsWith('{') && value.endsWith('}')) {
+      extractVariantMapTokens(value.slice(1, -1), out);
       continue;
     }
     if (
-      (cleanKey === 'defaults' || cleanKey === 'when') &&
-      rawVal.startsWith('{') &&
-      rawVal.endsWith('}')
+      (key === 'defaults' || key === 'when') &&
+      value.startsWith('{') &&
+      value.endsWith('}')
     ) {
       continue;
     }
 
     // Extract quoted keys, standalone strings, and nested objects/arrays
-    extractFromJsExpression(trimmed, out);
+    extractFromJsExpression(raw, out);
 
-    if (rawVal.startsWith('{') || rawVal.startsWith('[{')) {
+    if (value.startsWith('{') || value.startsWith('[{')) {
       continue;
     }
 
-    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(cleanKey)) {
-      extractKeyValueExpr(cleanKey, rawVal, out);
+    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
     }
   }
+}
+
+interface AttrRegexBundle {
+  plainAttr: RegExp;
+  boundAttr: RegExp;
+  attrBracePrefix: RegExp;
+  setAttrPrefix: RegExp;
+}
+
+const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
+const MAX_ATTR_REGEX_CACHE = 32;
+const SF_CALL_PREFIX_RE =
+  /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
+const DIRECT_SF_RE = /\bsf\s*\(/g;
+const SF_CREATE_RE = /\bsf\.create\s*\(/g;
+
+function getAttrRegexBundle(attribute: string): AttrRegexBundle {
+  const cached = ATTR_REGEX_CACHE.get(attribute);
+  if (cached) return cached;
+  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bundle: AttrRegexBundle = {
+    plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
+    boundAttr: new RegExp(
+      `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
+      'g'
+    ),
+    attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
+    setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
+  };
+  if (ATTR_REGEX_CACHE.size >= MAX_ATTR_REGEX_CACHE) {
+    ATTR_REGEX_CACHE.clear();
+  }
+  ATTR_REGEX_CACHE.set(attribute, bundle);
+  return bundle;
 }
 
 /**
@@ -541,17 +626,14 @@ export function extractTokensFromContent(
   attribute: string = 'data-sf'
 ): Set<string> {
   const tokens = new Set<string>();
-  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix } = getAttrRegexBundle(attribute);
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
   //     Handles both static `data-sf="btn primary"` and interpolated
   //     HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
-  const plainAttrRegex = new RegExp(
-    `(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
+  plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = plainAttrRegex.exec(content)) !== null) {
+  while ((match = plainAttr.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw.includes('{') || raw.includes('<%')) {
       extractInterpolatedAttribute(raw, tokens, 'loose');
@@ -563,17 +645,14 @@ export function extractTokensFromContent(
   }
 
   // 1b. Vue / Angular bound JS expression attributes: :data-sf="sf('grid gap:4', { active })"
-  const boundAttrRegex = new RegExp(
-    `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
-  while ((match = boundAttrRegex.exec(content)) !== null) {
+  boundAttr.lastIndex = 0;
+  while ((match = boundAttr.exec(content)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     extractFromJsExpression(expr, tokens);
   }
 
   // 2. JSX / Svelte balanced curly attribute expressions: data-sf={ ... }
-  const attrBracePrefix = new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g');
+  attrBracePrefix.lastIndex = 0;
   while ((match = attrBracePrefix.exec(content)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
@@ -583,9 +662,9 @@ export function extractTokensFromContent(
   }
 
   // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
-  const sfCallPrefix =
-    /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
-  while ((match = sfCallPrefix.exec(content)) !== null) {
+  SF_CALL_PREFIX_RE.lastIndex = 0;
+  while ((match = SF_CALL_PREFIX_RE.exec(content)) !== null) {
+    if (match.index > 0 && content[match.index - 1] === '.') continue;
     const callHead = match[0];
     if (callHead.includes('.toast')) {
       tokens.add('ui-toast-stack');
@@ -607,10 +686,7 @@ export function extractTokensFromContent(
   }
 
   // 4. Vanilla DOM `.setAttribute('data-sf', ...)` calls
-  const setAttrPrefix = new RegExp(
-    `\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`,
-    'g'
-  );
+  setAttrPrefix.lastIndex = 0;
   while ((match = setAttrPrefix.exec(content)) !== null) {
     const openParenIdx = content.indexOf('(', match.index);
     if (openParenIdx >= 0) {
@@ -637,28 +713,20 @@ export interface ExtractedCheckSpan {
 }
 
 function extractStrictVariantMapTokens(variantsBody: string, out: Set<string>): void {
-  for (const entry of splitTopLevel(variantsBody, ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-
-    if (rawVal === 'true' && cleanKey) {
-      for (const tok of tokenizeAttributeValue(cleanKey)) {
+  for (const { key, value } of parseObjectEntries(variantsBody)) {
+    if (key === null) continue;
+    if (value === 'true' && key) {
+      for (const tok of tokenizeAttributeValue(key)) {
         out.add(tok);
       }
-    } else if (rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      for (const sub of splitTopLevel(rawVal.slice(1, -1), ',')) {
-        const subTrim = sub.trim();
-        const subColon = findTopLevelChar(subTrim, ':');
-        if (subColon > -1) {
-          scanJsTokens(subTrim.slice(subColon + 1), out, 'strings');
+    } else if (value.startsWith('{') && value.endsWith('}')) {
+      for (const sub of parseObjectEntries(value.slice(1, -1))) {
+        if (sub.key !== null) {
+          scanJsTokens(sub.value, out, 'strings');
         }
       }
     } else {
-      scanJsTokens(rawVal, out, 'strings');
+      scanJsTokens(value, out, 'strings');
     }
   }
 }
@@ -702,29 +770,16 @@ function extractSfCreateRecipeTokens(callBody: string, out: Set<string>): void {
   const cfgRaw = args[1]?.trim() ?? '';
   if (!cfgRaw.startsWith('{') || !cfgRaw.endsWith('}')) return;
 
-  for (const entry of splitTopLevel(cfgRaw.slice(1, -1), ',')) {
-    const trimmed = entry.trim();
-    const colonIdx = findTopLevelChar(trimmed, ':');
-    if (colonIdx === -1) continue;
-    const rawKey = trimmed.slice(0, colonIdx).trim();
-    const rawVal = trimmed.slice(colonIdx + 1).trim();
-    const cleanKey = (unquoteLiteral(rawKey) ?? rawKey).trim();
-
-    if (cleanKey === 'variants' && rawVal.startsWith('{') && rawVal.endsWith('}')) {
-      extractStrictVariantMapTokens(rawVal.slice(1, -1), out);
-    } else if (cleanKey === 'compound' && rawVal.startsWith('[') && rawVal.endsWith(']')) {
-      for (const ruleEntry of splitTopLevel(rawVal.slice(1, -1), ',')) {
+  for (const { key, value } of parseObjectEntries(cfgRaw.slice(1, -1))) {
+    if (key === 'variants' && value.startsWith('{') && value.endsWith('}')) {
+      extractStrictVariantMapTokens(value.slice(1, -1), out);
+    } else if (key === 'compound' && value.startsWith('[') && value.endsWith(']')) {
+      for (const ruleEntry of splitTopLevel(value.slice(1, -1), ',')) {
         const ruleTrimmed = ruleEntry.trim();
         if (!ruleTrimmed.startsWith('{') || !ruleTrimmed.endsWith('}')) continue;
-        for (const propEntry of splitTopLevel(ruleTrimmed.slice(1, -1), ',')) {
-          const pTrim = propEntry.trim();
-          const pColon = findTopLevelChar(pTrim, ':');
-          if (pColon === -1) continue;
-          const pKey = (
-            unquoteLiteral(pTrim.slice(0, pColon).trim()) ?? pTrim.slice(0, pColon)
-          ).trim();
-          if (pKey === 'apply') {
-            scanJsTokens(pTrim.slice(pColon + 1), out, 'strict-sf');
+        for (const prop of parseObjectEntries(ruleTrimmed.slice(1, -1))) {
+          if (prop.key === 'apply') {
+            scanJsTokens(prop.value, out, 'strict-sf');
           }
         }
       }
@@ -742,26 +797,27 @@ export function extractCheckableSpans(
   attribute: string = 'data-sf'
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
-  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
+
+  const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
+    if (subTokens.size > 0) {
+      spans.push({
+        attrValue: [...subTokens].join(' '),
+        offset,
+        isStaticAttribute: false,
+      });
+    }
+  };
 
   // 1. Plain & interpolated HTML / Twig / Svelte string attributes
-  const plainAttrRegex = new RegExp(
-    `(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
+  plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = plainAttrRegex.exec(content)) !== null) {
+  while ((match = plainAttr.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw.includes('{') || raw.includes('<%')) {
       const subTokens = new Set<string>();
       extractInterpolatedAttribute(raw, subTokens, 'strings');
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     } else {
       spans.push({
         attrValue: raw,
@@ -772,75 +828,49 @@ export function extractCheckableSpans(
   }
 
   // 2. Vue / Angular bound attributes `:data-sf="..."` (extract string literals / recipe override args; `sf(...)` calls are handled in step 4)
-  const boundAttrRegex = new RegExp(
-    `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
-  while ((match = boundAttrRegex.exec(content)) !== null) {
+  boundAttr.lastIndex = 0;
+  while ((match = boundAttr.exec(content)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     const subTokens = new Set<string>();
     extractBoundAttributeExprTokens(expr, subTokens);
-    if (subTokens.size > 0) {
-      spans.push({
-        attrValue: [...subTokens].join(' '),
-        offset: match.index,
-        isStaticAttribute: false,
-      });
-    }
+    pushDynamicSpan(subTokens, match.index);
   }
 
   // 3. JSX / Svelte curly expression attributes `data-sf={...}`
-  const attrBracePrefix = new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g');
+  attrBracePrefix.lastIndex = 0;
   while ((match = attrBracePrefix.exec(content)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
     if (slice) {
       const subTokens = new Set<string>();
       extractBoundAttributeExprTokens(slice.content, subTokens);
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 
   // 4. Direct `sf(...)` helper calls (excluding member calls like `obj.sf(...)` or `sf.toast(...)`)
-  const directSfRe = /\bsf\s*\(/g;
-  while ((match = directSfRe.exec(content)) !== null) {
+  DIRECT_SF_RE.lastIndex = 0;
+  while ((match = DIRECT_SF_RE.exec(content)) !== null) {
     if (match.index > 0 && content[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
     if (slice) {
       const subTokens = new Set<string>();
       scanJsTokens(slice.content, subTokens, 'strict-sf');
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 
-  // 5. Typed `sf.create('base', { variants, compound })` recipes
-  const sfCreateRe = /\bsf\.create\s*\(/g;
-  while ((match = sfCreateRe.exec(content)) !== null) {
+  // 5. Typed `sf.create('base', { variants, compound })` recipes (excluding member calls like `obj.sf.create(...)`)
+  SF_CREATE_RE.lastIndex = 0;
+  while ((match = SF_CREATE_RE.exec(content)) !== null) {
+    if (match.index > 0 && content[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
     const slice = readBalancedSlice(content, openParenIdx, '(', ')');
     if (slice) {
       const subTokens = new Set<string>();
       extractSfCreateRecipeTokens(slice.content, subTokens);
-      if (subTokens.size > 0) {
-        spans.push({
-          attrValue: [...subTokens].join(' '),
-          offset: match.index,
-          isStaticAttribute: false,
-        });
-      }
+      pushDynamicSpan(subTokens, match.index);
     }
   }
 
