@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NOCTURNE | 1928 Art Deco Grand Cinema Playbill — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: emerald velvet and gilt Art Deco grand theater playbill with interactive auditorium seat map and printable admission ticket stub."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#nocturne-main"
+      data-sf="deco-btn emerald sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to grand marquee
+    </a>
+
+    <header data-sf="sticky top:0 z:40 w:full bg:surface/95 border-b">
+      <div data-sf="row wrap between center gap:3 w:full max-w:78rem mx:auto px:4 @md:px:6 py:3">
+        <div data-sf="row center gap:3">
+          <a href="../../index.html#showcase" data-sf="deco-btn xs ghost | no-underline">
+            &larr; Gallery
+          </a>
+          <span data-sf="deco-title | text:xs text:primary hidden @sm:inline">
+            TH&Eacute;&Acirc;TRE NOCTURNE &middot; EST. 1928
+          </span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button id="noc-view-source" type="button" data-sf="deco-btn xs crimson">
+            nocturne.sf.css
+          </button>
+          <button id="noc-xray-btn" type="button" aria-pressed="false" data-sf="deco-btn xs ghost">
+            X-Ray
+          </button>
+          <button id="noc-theme-btn" type="button" data-sf="deco-btn xs">
+            Velvet Night
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="nocturne-main" data-sf="col gap:8 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8 @md:py:10">
+      <!-- Centered Art Deco Marquee Banner -->
+      <section data-sf="deco-frame | center text:center gap:3 py:8">
+        <span data-sf="text:xs mono uppercase tracking:widest text:primary">
+          SUB-APP 09 &middot; GRAND PALACE PLAYBILL &amp; BOX OFFICE
+        </span>
+        <h1 data-sf="deco-title | m:0 text:4xl @md:text:6xl font:bold leading:tight">
+          Nocturne Grand Cinema
+        </h1>
+        <p data-sf="m:0 text:sm text:muted max-w:xl leading:relaxed">
+          Emerald velvet &amp; double-bordered gilt Art Deco playbill — select a repertory feature,
+          pick orchestra seats, and issue a native <code>&lt;dialog&gt;</code> vintage ticket stub.
+        </p>
+        <div id="noc-films" data-sf="row wrap middle gap:2 pt:2" role="group" aria-label="Select evening feature"></div>
+      </section>
+
+      <!-- Auditorium Seat Selector + Live Gilt Ticket Stub -->
+      <section data-sf="grid cols:1 @lg:cols:12 gap:6 items:start">
+        <div data-sf="deco-frame | @lg:span:7">
+          <div data-sf="row wrap between center gap:2 pb:3 border-b">
+            <div data-sf="col gap:0.5">
+              <span data-sf="text:xs mono uppercase text:primary">ORCHESTRA PAVILION</span>
+              <h2 id="noc-film-title" data-sf="deco-title | m:0 text:2xl">Metropolis (1927 · Live Score)</h2>
+            </div>
+            <span id="noc-format-badge" data-sf="ui-badge primary | mono">35MM NITRATE</span>
+          </div>
+
+          <!-- Curved Art Deco Screen Arc -->
+          <div data-sf="col center gap:1.5 py:2">
+            <div
+              data-sf="w:full h:2"
+              style="background:linear-gradient(90deg, transparent, var(--sf-color-primary), transparent);border-radius:999px;"
+              aria-hidden="true"
+            ></div>
+            <span data-sf="text:xs mono uppercase tracking:widest text:subtle">SILVER SCREEN &middot; STAGE FRONT</span>
+          </div>
+
+          <div id="noc-seat-map" data-sf="grid cols:6 gap:2" role="group" aria-label="Select theater seats"></div>
+
+          <div data-sf="row wrap between center gap:3 pt:3 border-t text:xs mono text:muted">
+            <span>Click any available seat to reserve or release.</span>
+            <span>ROWS A–D &middot; ORCHESTRA $24 / LOGE $32</span>
+          </div>
+        </div>
+
+        <aside data-sf="deco-frame | @lg:span:5">
+          <div data-sf="col gap:1 pb:3 border-b">
+            <span data-sf="text:xs mono uppercase text:primary">BOX OFFICE STUB</span>
+            <h3 data-sf="deco-title | m:0 text:2xl">Admit Holder</h3>
+          </div>
+
+          <div data-sf="col gap:2 text:xs mono">
+            <div data-sf="row between py:1 border-b">
+              <span data-sf="text:muted">FEATURE</span>
+              <strong id="noc-stub-film" data-sf="text:fg">METROPOLIS</strong>
+            </div>
+            <div data-sf="row between py:1 border-b">
+              <span data-sf="text:muted">SHOWTIME</span>
+              <strong id="noc-stub-time" data-sf="text:primary">20:30 · HALL I</strong>
+            </div>
+            <div data-sf="row between py:1 border-b">
+              <span data-sf="text:muted">SELECTED SEATS</span>
+              <strong id="noc-stub-seats" data-sf="text:fg">B3, B4</strong>
+            </div>
+            <div data-sf="row between py:2">
+              <span data-sf="text:muted">TOTAL ADMISSION</span>
+              <strong id="noc-stub-total" data-sf="deco-title | text:2xl text:primary tabular-nums">$48</strong>
+            </div>
+          </div>
+
+          <div data-sf="col gap:2.5">
+            <button id="noc-issue-btn" type="button" data-sf="deco-btn sm emerald | w:full">
+              Issue Vintage Ticket Stub
+            </button>
+            <div data-sf="row wrap between gap:2">
+              <button id="noc-callout-source" type="button" data-sf="deco-btn xs crimson">Inspect nocturne.sf.css</button>
+              <a href="../../index.html#showcase" data-sf="deco-btn xs ghost | no-underline">Back to Gallery</a>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <dialog id="noc-ticket-dialog" data-sf="ui-dialog" aria-labelledby="noc-ticket-title">
+      <div data-sf="@header">
+        <h2 id="noc-ticket-title" data-sf="deco-title | m:0 text:xl">Admission Confirmed</h2>
+        <button id="noc-ticket-close" type="button" data-sf="deco-btn xs ghost" aria-label="Close ticket">Close</button>
+      </div>
+      <div data-sf="@body">
+        <p id="noc-ticket-body" data-sf="m:0 text:sm text:fg leading:relaxed"></p>
+      </div>
+      <div data-sf="@footer">
+        <button id="noc-ticket-ok" type="button" data-sf="deco-btn sm emerald">Enjoy the Feature</button>
+      </div>
+    </dialog>
+
+    <dialog id="noc-source-dialog" data-sf="ui-dialog xl" aria-labelledby="noc-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="noc-source-title" data-sf="deco-title | m:0 text:2xl">nocturne.sf.css — Art Deco Source</h2>
+          <span id="noc-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="noc-copy-source" type="button" data-sf="deco-btn xs emerald">Copy Source</button>
+          <button id="noc-close-source" type="button" data-sf="deco-btn xs ghost" aria-label="Close source dialog">Close</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="deco-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/nocturne/nocturne.sf.css</span>
+            <span>Emerald Velvet + Double-Inset Gilt Art Deco Frames</span>
+          </div>
+          <pre id="noc-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

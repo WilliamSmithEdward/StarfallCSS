@@ -163,6 +163,138 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
       </svg>
     `,
   },
+  {
+    id: 'chrono',
+    indexLabel: '06',
+    name: 'CHRONO',
+    category: 'Geneva Haute Horlogerie',
+    headline: 'Obsidian velvet & champagne tourbillon',
+    description:
+      'A Geneva watchmaker vitrine with live sweeping mechanical hands driven by @vars, oscillating balance wheel, and switchable 18K gold / platinum alloys.',
+    href: './apps/chrono/index.html',
+    ctaLabel: 'Launch CHRONO',
+    accent: '#e2be74',
+    glow: '#7db4ff',
+    bg: '#0c0b09',
+    backdropGradient:
+      'radial-gradient(ellipse 72% 72% at 80% 35%, rgba(226, 190, 116, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(125, 180, 255, 0.18), transparent 64%), linear-gradient(135deg, #1b1712 0%, #0a0908 58%, #15120e 100%)',
+    highlights: ['Live @vars clockwork', 'Obsidian & 18K gilt', '4 Geneva calibers'],
+    artworkSvg: `
+      <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+        <circle cx="120" cy="120" r="88" stroke="#e2be74" stroke-width="2" stroke-opacity="0.72"/>
+        <circle cx="120" cy="120" r="74" stroke="rgba(226,190,116,0.28)" stroke-width="1" stroke-dasharray="2 8"/>
+        <line x1="120" y1="120" x2="120" y2="56" stroke="#f8e6ba" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="120" y1="120" x2="164" y2="104" stroke="#e2be74" stroke-width="2.6" stroke-linecap="round"/>
+        <line x1="120" y1="120" x2="152" y2="162" stroke="#7db4ff" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="120" cy="158" r="20" stroke="#e2be74" stroke-width="1.2" stroke-dasharray="3 4"/>
+        <circle cx="120" cy="120" r="5" fill="#f8e6ba"/>
+      </svg>
+    `,
+  },
+  {
+    id: 'synth',
+    indexLabel: '07',
+    name: 'SYNTH',
+    category: '1984 Braun Modular Rack',
+    headline: 'Chalk aluminum & 16-step hardware synth',
+    description:
+      'Industrial Dieter Rams faceplate with tactile push-keys, glowing LED step pads, real Web Audio synthesizer voices, and live harmonic oscilloscope.',
+    href: './apps/synth/index.html',
+    ctaLabel: 'Launch SYNTH',
+    accent: '#ff7e42',
+    glow: '#5cd3e8',
+    bg: '#141619',
+    backdropGradient:
+      'radial-gradient(ellipse 72% 72% at 82% 36%, rgba(255, 126, 66, 0.3), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(92, 211, 232, 0.2), transparent 64%), linear-gradient(135deg, #212429 0%, #111214 58%, #1a1c20 100%)',
+    highlights: ['Web Audio synth', '16-step LED pads', 'Chalk aluminum UI'],
+    artworkSvg: `
+      <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+        <rect x="24" y="34" width="192" height="172" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
+        <path d="M40 96 Q64 56 88 96 T136 96 T184 96 T200 96" stroke="#ff7e42" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="40" y="138" width="28" height="44" rx="5" fill="rgba(255,126,66,0.34)" stroke="#ff7e42" stroke-width="1.4"/>
+        <rect x="78" y="138" width="28" height="44" rx="5" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+        <rect x="116" y="138" width="28" height="44" rx="5" fill="rgba(92,211,232,0.26)" stroke="#5cd3e8" stroke-width="1.4"/>
+        <rect x="154" y="138" width="28" height="44" rx="5" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+      </svg>
+    `,
+  },
+  {
+    id: 'press',
+    indexLabel: '08',
+    name: 'PRESS',
+    category: 'Broadsheet Literary Gazette',
+    headline: 'Double-rule newsprint & drop-cap press',
+    description:
+      'An authentic warm newsprint newspaper front page featuring double-rule mastheads, classical drop-cap prose, section desks, and live $reader-size scaling.',
+    href: './apps/press/index.html',
+    ctaLabel: 'Launch PRESS',
+    accent: '#f87171',
+    glow: '#e2d4be',
+    bg: '#161412',
+    backdropGradient:
+      'radial-gradient(ellipse 70% 72% at 80% 34%, rgba(248, 113, 113, 0.24), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(226, 212, 190, 0.16), transparent 64%), linear-gradient(135deg, #211e1a 0%, #121110 58%, #1a1714 100%)',
+    highlights: ['Drop-cap editorial', 'Reactive $reader-size', 'Newsprint / Microfilm'],
+    artworkSvg: `
+      <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+        <rect x="30" y="28" width="180" height="184" stroke="rgba(240,235,225,0.34)" stroke-width="1.5"/>
+        <line x1="46" y1="54" x2="194" y2="54" stroke="#f87171" stroke-width="2.5"/>
+        <line x1="46" y1="60" x2="194" y2="60" stroke="rgba(240,235,225,0.45)" stroke-width="1"/>
+        <rect x="46" y="76" width="38" height="44" fill="rgba(248,113,113,0.28)" stroke="#f87171" stroke-width="1.2"/>
+        <path d="M96 84 H192 M96 98 H192 M96 112 H178 M46 138 H192 M46 154 H192 M46 170 H164" stroke="rgba(240,235,225,0.48)" stroke-width="1.6"/>
+      </svg>
+    `,
+  },
+  {
+    id: 'nocturne',
+    indexLabel: '09',
+    name: 'NOCTURNE',
+    category: '1928 Art Deco Grand Cinema',
+    headline: 'Emerald velvet & gilt auditorium box office',
+    description:
+      'Gatsby-era cinema marquee with double-bordered gilt Art Deco frames, interactive orchestra seat map, and printable native <dialog> admission ticket stubs.',
+    href: './apps/nocturne/index.html',
+    ctaLabel: 'Launch NOCTURNE',
+    accent: '#e8c36b',
+    glow: '#5ee2c0',
+    bg: '#081512',
+    backdropGradient:
+      'radial-gradient(ellipse 72% 72% at 80% 34%, rgba(232, 195, 107, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(94, 226, 192, 0.18), transparent 64%), linear-gradient(135deg, #102823 0%, #071311 58%, #0d201c 100%)',
+    highlights: ['Art Deco gilt frames', 'Live theater seat map', 'Native ticket dialog'],
+    artworkSvg: `
+      <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+        <rect x="28" y="28" width="184" height="184" stroke="#e8c36b" stroke-width="1.8"/>
+        <rect x="38" y="38" width="164" height="164" stroke="rgba(232,195,107,0.45)" stroke-width="1"/>
+        <path d="M56 176 L120 56 L184 176" stroke="#e8c36b" stroke-width="1.6"/>
+        <path d="M78 176 L120 96 L162 176" stroke="#5ee2c0" stroke-width="1.3"/>
+        <circle cx="120" cy="146" r="14" fill="rgba(232,195,107,0.28)" stroke="#e8c36b" stroke-width="1.4"/>
+      </svg>
+    `,
+  },
+  {
+    id: 'glacier',
+    indexLabel: '10',
+    name: 'GLACIER',
+    category: 'Nordic Alpine Cartography',
+    headline: 'Arctic ice contours & expedition telemetry',
+    description:
+      'Crisp Scandinavian field-atlas aesthetics with fjord-cobalt elevation profiles, live ridge wind-chill math, and zero-JS @state has-checked mountaineering gear.',
+    href: './apps/glacier/index.html',
+    ctaLabel: 'Launch GLACIER',
+    accent: '#67c3ff',
+    glow: '#ff8566',
+    bg: '#08131d',
+    backdropGradient:
+      'radial-gradient(ellipse 72% 72% at 80% 34%, rgba(103, 195, 255, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(255, 133, 102, 0.22), transparent 64%), linear-gradient(135deg, #102538 0%, #07111a 58%, #0d1f2e 100%)',
+    highlights: ['Nordic ice light default', 'Elevation profile SVG', 'Zero-JS gear checklist'],
+    artworkSvg: `
+      <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+        <path d="M24 182 L76 112 L114 134 L154 62 L216 182 Z" fill="rgba(103,195,255,0.16)" stroke="#67c3ff" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M132 104 L154 62 L176 104 L162 96 L154 106 L144 96 Z" fill="rgba(255,255,255,0.3)"/>
+        <circle cx="154" cy="62" r="6" fill="#ff8566"/>
+        <circle cx="154" cy="62" r="13" stroke="rgba(255,133,102,0.5)" stroke-width="1.4"/>
+      </svg>
+    `,
+  },
 ];
 
 export interface ShowcaseGalleryController {
@@ -184,8 +316,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       <div data-sf="row wrap between items:end gap:3">
         <div data-sf="col gap:1">
           <div data-sf="row wrap center gap:2">
-            <span data-sf="badge primary | mono">5 LIVE SUB-APP THEMES</span>
-            <span data-sf="text:xs text:muted">Five radically different design systems built cleanly with StarfallCSS</span>
+            <span data-sf="badge primary | mono">10 LIVE SUB-APP THEMES</span>
+            <span data-sf="text:xs text:muted">Ten radically different design systems built cleanly with StarfallCSS</span>
           </div>
           <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
             One attribute. Infinite design systems.
@@ -193,7 +325,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
         </div>
 
         <div data-sf="row center gap:2">
-          <span id="sc-counter" data-sf="px:2.5 py:1 radius:lg bg:surface/85 border text:xs mono text:muted tabular-nums">01 / 05</span>
+          <span id="sc-counter" data-sf="px:2.5 py:1 radius:lg bg:surface/85 border text:xs mono text:muted tabular-nums">01 / 10</span>
           <button
             id="sc-prev"
             type="button"

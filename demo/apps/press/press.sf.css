@@ -1,0 +1,236 @@
+// PRESS — The Meridian Gazette (Broadsheet Investigative Newspaper & Literary Journal)
+// Architecture: Classic Double-Rule Broadsheet Masthead, 3-Column Editorial Fold, Drop-Cap Lead, Live Reader Type Scale.
+@import "starfall:ui";
+
+@theme {
+  $font.editorial: "Playfair Display", Georgia, serif;
+  $font.body-serif: "Source Serif 4", Georgia, serif;
+  $color.primary: #911a1a;
+  $color.brand: #911a1a;
+  $color.on-brand: #fdfaf5;
+  $color.accent: #1c4d59;
+  $color.secondary: #5c4c38;
+  $color.success: #1f5c3a;
+  $color.warning: #8a4b08;
+  $color.danger: #911a1a;
+  $color.bg: #f6f1e7;
+  $color.surface: #fcf9f2;
+  $color.surface-2: #ebe4d5;
+  $color.surface-3: #ded5c3;
+  $color.fg: #141311;
+  $color.muted: #4b4741;
+  $color.subtle: #5c5750;
+  $color.border: #cfc6b5;
+  $color.border-strong: #141311;
+}
+
+@theme dark {
+  $font.editorial: "Playfair Display", Georgia, serif;
+  $font.body-serif: "Source Serif 4", Georgia, serif;
+  $color.primary: #f87171;
+  $color.brand: #911a1a;
+  $color.on-brand: #fdfaf5;
+  $color.accent: #67c4d6;
+  $color.secondary: #d4b996;
+  $color.success: #6ee7b7;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #121110;
+  $color.surface: #1a1816;
+  $color.surface-2: #24211e;
+  $color.surface-3: #302c28;
+  $color.fg: #f0ebe1;
+  $color.muted: #b5aea2;
+  $color.subtle: #979084;
+  $color.border: #38332d;
+  $color.border-strong: #d8cfc0;
+}
+
+@template pr-headline {
+  font-family: $font.editorial;
+}
+
+@template pr-prose {
+  @vars {
+    $reader-size: 1rem;
+  }
+  font-family: $font.body-serif;
+  font-size: $reader-size;
+  line-height: 1.72;
+}
+
+// Broadsheet double-rule masthead
+@template gazette-masthead {
+  @apply col center text:center gap:2 py:6;
+  border-top: 4px double $color.border-strong;
+  border-bottom: 4px double $color.border-strong;
+}
+
+// Editorial drop-cap lead paragraph
+@template dropcap-lead {
+  &::first-letter {
+    float: left;
+    font-family: $font.editorial;
+    font-size: 3.4rem;
+    line-height: 0.86;
+    font-weight: 700;
+    padding-right: 0.55rem;
+    padding-top: 0.2rem;
+    color: $color.primary;
+  }
+}
+
+// Ink-ruled broadsheet button
+@template pr-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 0;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.72rem;
+  }
+
+  @block surface {
+    background-color: transparent;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 0;
+  }
+
+  @state hover {
+    background-color: $color.surface-2;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 0;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 0;
+  }
+
+  @variant lg {
+    @parent;
+    border-radius: 0;
+  }
+
+  @variant crimson {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.brand;
+
+    &:hover {
+      background-color: $color.brand | lighten(6%);
+      color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.fg;
+      color: $color.bg;
+      border-color: $color.fg;
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background-color: $color.surface-2;
+      color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.fg;
+      color: $color.bg;
+      border-color: $color.fg;
+    }
+  }
+
+  @state pressed {
+    background-color: $color.fg;
+    color: $color.bg;
+    border-color: $color.fg;
+  }
+}
+
+@template dispatch-item extends ui-focus {
+  @apply col gap:1.5 py:4 px:3 pointer transition;
+  background-color: transparent;
+  color: $color.fg;
+  border: none;
+  border-bottom: 1px solid $color.border;
+  text-align: left;
+
+  @state hover {
+    background-color: $color.surface-2;
+  }
+
+  @state pressed {
+    background-color: $color.primary | alpha(10%);
+    border-bottom-color: $color.primary;
+  }
+}
+
+@template pr-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden;
+  background: #121110;
+  color: #f0ebe1;
+  border: 1px solid #3c3630;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #1b1917;
+    color: #b5aea2;
+    border-bottom: 1px solid #3c3630;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  .hl-comment {
+    color: #8f887d;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #f87171;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #67c4d6;
+  }
+  .hl-pipe {
+    color: #fbbf24;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #6ee7b7;
+  }
+  .hl-sf {
+    color: #f0ebe1;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed var(--sf-color-primary);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}

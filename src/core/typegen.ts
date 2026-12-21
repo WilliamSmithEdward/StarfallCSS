@@ -1,4 +1,4 @@
-import { compileStarfallAst, resolveThemePalettes } from './compiler.js';
+import { compileStarfallAst, evaluateTokenColorExpr, resolveThemePalettes } from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
@@ -528,6 +528,84 @@ export function auditThemeContrast(
   return auditThemeContrastFromAst(ast);
 }
 
+/**
+ * Audits inline `bg:<token> text:<token>` utility pairs within a single static `data-sf`
+ * attribute against resolved Light & Dark `@theme` palettes (WCAG 2.1 AA `>= 4.5:1`).
+ */
+export function auditInlineAttributeContrast(
+  attrValue: string,
+  palettes: { light: Record<string, string>; dark: Record<string, string> },
+  location?: { file?: string; line?: number }
+): StarfallDiagnostic[] {
+  const expanded = tokenizeAttributeValue(attrValue).flatMap((t) => expandGroupedTokens(t));
+  let bgRaw: string | undefined;
+  let fgRaw: string | undefined;
+
+  for (const tok of expanded) {
+    if (tok.startsWith('hover:') || tok.startsWith('focus:') || tok.startsWith('active:') || tok.startsWith('dark:') || tok.startsWith('light:') || tok.startsWith('@')) {
+      continue;
+    }
+    const clean = tok.startsWith('!') ? tok.slice(1) : tok;
+    if (clean.startsWith('bg:')) {
+      bgRaw = clean.slice(3);
+    } else if (clean.startsWith('text:')) {
+      fgRaw = clean.slice(5);
+    }
+  }
+
+  if (!bgRaw || !fgRaw) return [];
+
+  const parseUtilColor = (
+    raw: string,
+    pal: Record<string, string>
+  ): { rgb: [number, number, number]; alpha: number } | null => {
+    if (raw === 'transparent' || raw === 'current' || raw === 'inherit') return null;
+    const slashIdx = raw.indexOf('/');
+    const base = slashIdx > 0 ? raw.slice(0, slashIdx) : raw;
+    const alphaStr = slashIdx > 0 ? raw.slice(slashIdx + 1) : undefined;
+    const expr = base.startsWith('#') || base.startsWith('rgb')
+      ? base
+      : base === 'white' || base === 'black'
+        ? base
+        : `$color.${base}`;
+    const fullExpr = alphaStr ? `${expr} | alpha(${alphaStr}%)` : expr;
+    return evaluateTokenColorExpr(fullExpr, pal);
+  };
+
+  const diags: StarfallDiagnostic[] = [];
+  for (const mode of ['light', 'dark'] as const) {
+    const pal = palettes[mode];
+    const fg = parseUtilColor(fgRaw, pal);
+    const bg = parseUtilColor(bgRaw, pal);
+    if (!fg || !bg || fg.alpha < 0.85 || bg.alpha <= 0) continue;
+
+    let effBg = bg.rgb;
+    if (bg.alpha < 0.99) {
+      const surfaceRgb =
+        parseHexRgb(pal['color.surface'] ?? '') ?? (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
+      effBg = [
+        Math.round(bg.rgb[0] * bg.alpha + surfaceRgb[0] * (1 - bg.alpha)),
+        Math.round(bg.rgb[1] * bg.alpha + surfaceRgb[1] * (1 - bg.alpha)),
+        Math.round(bg.rgb[2] * bg.alpha + surfaceRgb[2] * (1 - bg.alpha)),
+      ];
+    }
+
+    const ratio = Math.round(wcagContrastRatio(fg.rgb, effBg) * 100) / 100;
+    if (ratio < 4.5) {
+      diags.push({
+        level: 'warning',
+        code: 'SF_CONTRAST_FAILURE',
+        token: `bg:${bgRaw} text:${fgRaw}`,
+        ...(location?.file ? { file: location.file } : {}),
+        ...(location?.line !== undefined ? { line: location.line } : {}),
+        message: `Inline contrast failure in @theme ${mode} for "bg:${bgRaw} text:${fgRaw}" (${ratio}:1 < 4.5:1 WCAG AA). Use "bg:brand text:on-brand" for solid brand fills or pair with a contrasting text token.`,
+      });
+      break;
+    }
+  }
+  return diags;
+}
+
 export interface StarfallExplainedToken {
   token: string;
   layer:
@@ -909,7 +987,10 @@ export interface StarfallAttributeAnalysis {
 }
 
 function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeConflict[] {
-  const propOwners = new Map<string, { property: string; scope: string; tokens: string[] }>();
+  const propOwners = new Map<
+    string,
+    { property: string; scope: string; entries: Array<{ token: string; secondary: boolean }> }
+  >();
 
   for (const tok of expanded) {
     if (!tok || tok === '|') continue;
@@ -927,27 +1008,43 @@ function findConflictsInExpandedTokens(expanded: string[]): StarfallAttributeCon
     ].filter(Boolean);
     const scope = scopeParts.join(' | ');
 
-    for (const [prop] of util.declarations) {
+    for (let declIdx = 0; declIdx < util.declarations.length; declIdx++) {
+      const [prop] = util.declarations[declIdx];
+      // Secondary declarations on multi-property shorthands (e.g. default `line-height` from `text:sm`)
+      // may be cleanly refined by a single explicit override (`leading:relaxed`) because sf.utilities
+      // deterministically emits multi-declaration shorthands before single-property refinements.
+      const secondary = util.declarations.length > 1 && declIdx > 0;
       const mapKey = `${scope}::${prop}`;
       const existing = propOwners.get(mapKey);
       if (existing) {
-        if (!existing.tokens.includes(tok)) {
-          existing.tokens.push(tok);
+        if (!existing.entries.some((e) => e.token === tok)) {
+          existing.entries.push({ token: tok, secondary });
         }
       } else {
-        propOwners.set(mapKey, { property: prop, scope, tokens: [tok] });
+        propOwners.set(mapKey, {
+          property: prop,
+          scope,
+          entries: [{ token: tok, secondary }],
+        });
       }
     }
   }
 
   const conflicts: StarfallAttributeConflict[] = [];
   for (const entry of propOwners.values()) {
-    if (entry.tokens.length > 1) {
+    if (entry.entries.length > 1) {
+      const primaryCount = entry.entries.filter((e) => !e.secondary).length;
+      const secondaryCount = entry.entries.length - primaryCount;
+      // Intentional single shorthand + single explicit refinement (e.g. `text:sm leading:relaxed`)
+      if (primaryCount === 1 && secondaryCount === 1) {
+        continue;
+      }
+      const tokens = entry.entries.map((e) => e.token);
       conflicts.push({
         property: entry.property,
         scope: entry.scope,
-        tokens: entry.tokens,
-        winner: entry.tokens[entry.tokens.length - 1],
+        tokens,
+        winner: tokens[tokens.length - 1],
       });
     }
   }

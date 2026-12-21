@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-xray="off">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SYNTH | 1984 Industrial Modular Synthesizer — StarfallCSS Showcase</title>
+    <meta
+      name="description"
+      content="Standalone StarfallCSS showcase app: Braun-inspired chalk aluminum modular synthesizer rack with live 16-step sequencer, Web Audio synth voice, and oscilloscope."
+    />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-sf="min-h:screen bg:bg text:fg font:sans">
+    <a
+      href="#synth-main"
+      data-sf="syn-btn signal sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+    >
+      Skip to modular rack
+    </a>
+
+    <header data-sf="sticky top:0 z:40 w:full bg:surface border-b">
+      <div data-sf="row wrap between center gap:3 w:full max-w:78rem mx:auto px:4 @md:px:6 py:2.5">
+        <div data-sf="row center gap:3">
+          <a href="../../index.html#showcase" data-sf="syn-btn xs ghost | no-underline">
+            &larr; Gallery
+          </a>
+          <span data-sf="syn-head | text:sm font:bold uppercase">
+            SYNTH-84 <span data-sf="text:primary">// MODULAR RACK</span>
+          </span>
+        </div>
+
+        <div data-sf="row center gap:2">
+          <button id="syn-view-source" type="button" data-sf="syn-btn xs teal">
+            synth.sf.css
+          </button>
+          <button id="syn-xray-btn" type="button" aria-pressed="false" data-sf="syn-btn xs ghost">
+            X-Ray
+          </button>
+          <button id="syn-theme-btn" type="button" data-sf="syn-btn xs">
+            Chalk Alu
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="synth-main" data-sf="col gap:6 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8">
+      <!-- Industrial Hardware Banner -->
+      <section data-sf="row wrap between items:end gap:4 pb:4 border-b">
+        <div data-sf="col gap:1.5 max-w:2xl">
+          <span data-sf="text:xs mono uppercase tracking:wider text:primary">
+            SUB-APP 07 &middot; DIETER RAMS INDUSTRIAL HARDWARE
+          </span>
+          <h1 data-sf="syn-head | m:0 text:4xl @md:text:5xl font:bold leading:tight">
+            SYNTH-84 Analog Step Rack
+          </h1>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Chalk aluminum modules, tactile push-keys, live Web Audio synthesizer engine, and a
+            16-step sequencer powered cleanly by one <code>synth.sf.css</code> file.
+          </p>
+        </div>
+
+        <div data-sf="row wrap center gap:2">
+          <button id="syn-play-btn" type="button" data-sf="syn-btn sm signal" aria-pressed="false">
+            Start Sequencer
+          </button>
+          <button id="syn-rand-btn" type="button" data-sf="syn-btn sm">
+            Randomize Pattern
+          </button>
+        </div>
+      </section>
+
+      <!-- Top 3 Eurorack Modules -->
+      <section data-sf="grid cols:1 @md:cols:3 gap:5 | [grid-auto-rows:1fr]">
+        <!-- Module 01: VCO Oscillator -->
+        <div data-sf="rack-module | h:full">
+          <div data-sf="@screw-bar">
+            <span>MOD 01 // VCO WAVEFORM</span>
+            <span id="syn-wave-readout" data-sf="text:primary font:bold">SAW</span>
+          </div>
+          <div id="syn-wave-group" data-sf="grid cols:2 gap:2" role="group" aria-label="Select oscillator waveform"></div>
+          <label data-sf="col gap:1.5 text:xs mono text:muted pt:1">
+            <span data-sf="row between">
+              <span>TEMPO CLOCK</span>
+              <strong id="syn-bpm-val" data-sf="text:fg tabular-nums">118 BPM</strong>
+            </span>
+            <input id="syn-bpm-slider" type="range" min="72" max="168" value="118" aria-label="Sequencer tempo BPM" />
+          </label>
+        </div>
+
+        <!-- Module 02: VCF Filter & Resonance -->
+        <div data-sf="rack-module | h:full">
+          <div data-sf="@screw-bar">
+            <span>MOD 02 // VCF LOWPASS</span>
+            <span id="syn-filter-readout" data-sf="text:accent font:bold tabular-nums">1420 HZ</span>
+          </div>
+          <label data-sf="col gap:1.5 text:xs mono text:muted">
+            <span data-sf="row between">
+              <span>CUTOFF FREQ</span>
+              <strong id="syn-cut-val" data-sf="text:fg tabular-nums">1420 HZ</strong>
+            </span>
+            <input id="syn-cut-slider" type="range" min="220" max="4200" value="1420" aria-label="Filter cutoff frequency" />
+          </label>
+          <label data-sf="col gap:1.5 text:xs mono text:muted">
+            <span data-sf="row between">
+              <span>RESONANCE (Q)</span>
+              <strong id="syn-res-val" data-sf="text:primary tabular-nums">4.5 Q</strong>
+            </span>
+            <input id="syn-res-slider" type="range" min="1" max="18" value="5" aria-label="Filter resonance" />
+          </label>
+        </div>
+
+        <!-- Module 03: Live Oscilloscope -->
+        <div data-sf="rack-module | h:full">
+          <div data-sf="@screw-bar">
+            <span>MOD 03 // SIGNAL SCOPE</span>
+            <span id="syn-step-readout" data-sf="text:primary font:bold tabular-nums">STEP 01</span>
+          </div>
+          <canvas
+            id="syn-scope"
+            width="320"
+            height="112"
+            aria-hidden="true"
+            data-sf="w:full radius:md border"
+            style="height:112px;display:block;background:#121417;"
+          ></canvas>
+          <span data-sf="text:xs mono text:muted">Real-time harmonic envelope &amp; waveform monitor</span>
+        </div>
+      </section>
+
+      <!-- Module 04: 16-Step Hardware Sequencer -->
+      <section data-sf="rack-module">
+        <div data-sf="@screw-bar">
+          <span>MOD 04 // 16-STEP PENTATONIC SEQUENCER</span>
+          <span data-sf="text:primary">CLICK PADS TO TOGGLE GATE</span>
+        </div>
+        <div id="syn-seq-grid" data-sf="grid cols:4 @sm:cols:8 gap:2.5"></div>
+        <div data-sf="row wrap between center gap:3 pt:2 border-t text:xs mono text:muted">
+          <span>Web Audio API voice engages automatically when you press Start Sequencer.</span>
+          <div data-sf="row wrap gap:2">
+            <button id="syn-callout-source" type="button" data-sf="syn-btn xs teal">Inspect synth.sf.css</button>
+            <a href="../../index.html#showcase" data-sf="syn-btn xs ghost | no-underline">Back to Gallery</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="syn-source-dialog" data-sf="ui-dialog xl" aria-labelledby="syn-source-title">
+      <div data-sf="@header">
+        <div data-sf="col gap:0.5">
+          <h2 id="syn-source-title" data-sf="syn-head | m:0 text:2xl">synth.sf.css — Modular Rack Source</h2>
+          <span id="syn-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
+        </div>
+        <div data-sf="row center gap:2">
+          <button id="syn-copy-source" type="button" data-sf="syn-btn xs signal">Copy Source</button>
+          <button id="syn-close-source" type="button" data-sf="syn-btn xs ghost" aria-label="Close source dialog">Close</button>
+        </div>
+      </div>
+      <div data-sf="@body">
+        <div data-sf="syn-code-window">
+          <div data-sf="@toolbar">
+            <span>demo/apps/synth/synth.sf.css</span>
+            <span>Braun Aluminum Faceplate + Recessed @slot led Pads</span>
+          </div>
+          <pre id="syn-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,239 @@
+// GLACIER — Nordic Arctic Cartography & Alpine Expedition Field Atlas
+// Architecture: Ice-White Topographic Field Instrument, Fjord Cobalt & Safety Coral Rescue Beacons, Live Elevation Telemetry.
+@import "starfall:ui";
+
+@theme {
+  $font.nordic: "Plus Jakarta Sans", "Inter", sans-serif;
+  $color.primary: #0b4f85;
+  $color.brand: #0b4f85;
+  $color.on-brand: #f7fbff;
+  $color.accent: #b32d12;
+  $color.secondary: #1b635a;
+  $color.success: #166549;
+  $color.warning: #8a4b08;
+  $color.danger: #b32d12;
+  $color.bg: #eef4f8;
+  $color.surface: #f9fcfe;
+  $color.surface-2: #dfe9f1;
+  $color.surface-3: #cedde9;
+  $color.fg: #0c1f30;
+  $color.muted: #3b5369;
+  $color.subtle: #4a637a;
+  $color.border: #c5d6e4;
+  $color.border-strong: #9ab5ca;
+}
+
+@theme dark {
+  $font.nordic: "Plus Jakarta Sans", "Inter", sans-serif;
+  $color.primary: #67c3ff;
+  $color.brand: #0b4f85;
+  $color.on-brand: #f7fbff;
+  $color.accent: #ff8566;
+  $color.secondary: #5ee2c0;
+  $color.success: #5ee2a8;
+  $color.warning: #fbbf24;
+  $color.danger: #ff8566;
+  $color.bg: #07111a;
+  $color.surface: #0d1c29;
+  $color.surface-2: #14283a;
+  $color.surface-3: #1d364d;
+  $color.fg: #e8f3fa;
+  $color.muted: #9eb9cf;
+  $color.subtle: #83a2bc;
+  $color.border: #1e374d;
+  $color.border-strong: #325573;
+}
+
+@template gl-head {
+  font-family: $font.nordic;
+  letter-spacing: -0.025em;
+}
+
+// Crisp Nordic expedition button
+@template gl-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 8px;
+  }
+
+  @block surface {
+    background-color: $color.surface;
+    background-clip: padding-box;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 8px;
+  }
+
+  @state hover {
+    background-color: $color.surface-2;
+    border-color: $color.primary;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 8px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 8px;
+  }
+
+  @variant lg {
+    @parent;
+    border-radius: 8px;
+  }
+
+  @variant fjord {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.brand;
+
+    &:hover {
+      background-color: $color.brand | lighten(7%);
+      color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand | darken(10%);
+      color: $color.on-brand;
+    }
+  }
+
+  @variant beacon {
+    background-color: $color.accent | alpha(13%);
+    color: $color.accent | darken(16%);
+    border-color: $color.accent | alpha(52%);
+
+    @dark {
+      color: $color.accent | lighten(12%);
+    }
+
+    &:hover {
+      background-color: $color.accent | alpha(21%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.accent | alpha(24%);
+      border-color: $color.accent;
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background-color: $color.primary | alpha(9%);
+      color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.brand;
+    }
+  }
+
+  @state pressed {
+    background-color: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+  }
+}
+
+// Topographic Contour Field Map Canvas
+@template topo-map {
+  @apply relative overflow:hidden p:5 @md:p:7 radius:xl;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  border: 1px solid $color.border-strong;
+  background-image:
+    radial-gradient(ellipse 65% 55% at 74% 34%, ($color.primary | alpha(10%)), transparent 70%),
+    linear-gradient(to right, ($color.border | alpha(45%)) 1px, transparent 1px),
+    linear-gradient(to bottom, ($color.border | alpha(45%)) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+// Zero-JS :has(:checked) Expedition Gear Loadout Item
+@template gear-check extends ui-focus {
+  @apply row between center gap:3 px:3.5 py:2.5 radius:lg pointer transition;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  border: 1px solid $color.border;
+
+  @state hover {
+    border-color: $color.primary | alpha(55%);
+  }
+
+  @state has-checked {
+    background-color: $color.primary | alpha(10%);
+    border-color: $color.primary | alpha(50%);
+  }
+}
+
+@template gl-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden radius:xl;
+  background: #07111a;
+  color: #e8f3fa;
+  border: 1px solid #244059;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #0d1c29;
+    color: #9eb9cf;
+    border-bottom: 1px solid #244059;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  input[type="range"] {
+    accent-color: var(--sf-color-primary);
+    cursor: pointer;
+  }
+
+  .hl-comment {
+    color: #7996b0;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #67c3ff;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #ff8566;
+  }
+  .hl-pipe {
+    color: #5ee2c0;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #fde68a;
+  }
+  .hl-sf {
+    color: #e8f3fa;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed var(--sf-color-primary);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}

@@ -101,6 +101,11 @@
     border-radius: 9999px;
   }
 
+  @variant lg {
+    @parent;
+    border-radius: 9999px;
+  }
+
   @variant primary {
     background-color: $color.brand;
     background-image: none;
@@ -121,7 +126,7 @@
 
   @variant clay {
     background-color: $color.accent | alpha(14%);
-    color: $color.accent | darken(8%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(45%);
 
     &:hover {

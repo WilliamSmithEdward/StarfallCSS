@@ -1,0 +1,341 @@
+// CHRONO — Geneva Haute Horlogerie & Mechanical Watch Atelier
+// Architecture: Obsidian Velvet & Champagne Gold Vitrine with Live Mechanical Tourbillon & Complication Ledger.
+@import "starfall:ui";
+
+@theme {
+  $font.horology: "Cormorant Garamond", Georgia, serif;
+  $color.primary: #734f11;
+  $color.brand: #734f11;
+  $color.on-brand: #fdfbf6;
+  $color.accent: #1d4d8f;
+  $color.secondary: #6b4b3e;
+  $color.success: #1b6344;
+  $color.warning: #8a4b08;
+  $color.danger: #a82424;
+  $color.bg: #f4f0e6;
+  $color.surface: #fbf9f3;
+  $color.surface-2: #eae4d6;
+  $color.surface-3: #ded5c3;
+  $color.fg: #171411;
+  $color.muted: #52493f;
+  $color.subtle: #61574c;
+  $color.border: #d8cfbc;
+  $color.border-strong: #bfb299;
+}
+
+@theme dark {
+  $font.horology: "Cormorant Garamond", Georgia, serif;
+  $color.primary: #e2be74;
+  $color.brand: #734f11;
+  $color.on-brand: #fdfbf6;
+  $color.accent: #7db4ff;
+  $color.secondary: #d4a373;
+  $color.success: #5ee2a8;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #0a0908;
+  $color.surface: #141210;
+  $color.surface-2: #1d1a16;
+  $color.surface-3: #28241e;
+  $color.fg: #f3ede0;
+  $color.muted: #b8ad9b;
+  $color.subtle: #998e7c;
+  $color.border: #2c261f;
+  $color.border-strong: #463c2f;
+}
+
+@template chr-serif {
+  font-family: $font.horology;
+}
+
+// Fine-engraved chamfered horology button
+@template chr-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 2px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 0.72rem;
+  }
+
+  @block surface {
+    background-color: $color.surface-2;
+    background-clip: padding-box;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 2px;
+  }
+
+  @state hover {
+    background-color: $color.surface-3;
+    border-color: $color.primary;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant lg {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant gilt {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.primary;
+
+    &:hover {
+      background-color: $color.brand | lighten(6%);
+      color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand | darken(10%);
+      color: $color.on-brand;
+      border-color: $color.primary;
+    }
+  }
+
+  @variant blued {
+    background-color: $color.accent | alpha(13%);
+    color: $color.accent | darken(8%);
+    border-color: $color.accent | alpha(50%);
+
+    @dark {
+      color: $color.accent;
+    }
+
+    &:hover {
+      background-color: $color.accent | alpha(20%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.accent | alpha(22%);
+      border-color: $color.accent;
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background-color: $color.fg | alpha(7%);
+      color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.primary | alpha(16%);
+      color: $color.primary;
+      border-color: $color.primary | alpha(55%);
+    }
+  }
+
+  @state pressed {
+    background-color: $color.primary | alpha(16%);
+    color: $color.primary;
+    border-color: $color.primary;
+  }
+}
+
+// Horology Vitrine Showcase Stage driven by reactive $case-ring, $dial-bg & @variant running
+@template horology-vitrine {
+  @vars {
+    $case-ring: #d8b36a;
+    $sec-deg: 0deg;
+    $min-deg: 62deg;
+    $hr-deg: 304deg;
+  }
+
+  @apply relative middle overflow:hidden p:6 @md:p:10;
+  background:
+    radial-gradient(380px circle at 50% 45%, ($color.primary | alpha(14%)), transparent 70%),
+    $color.surface;
+  background-clip: padding-box;
+  border: 1px solid $color.border-strong;
+  border-radius: 4px;
+
+  @slot bezel {
+    @apply relative circle middle;
+    width: clamp(230px, 56vw, 310px);
+    height: clamp(230px, 56vw, 310px);
+    padding: 12px;
+    background: conic-gradient(from 30deg, $case-ring, #fff4d6 18%, $case-ring 38%, #5e4722 65%, $case-ring 100%);
+    box-shadow:
+      0 26px 56px -18px rgba(0, 0, 0, 0.72),
+      inset 0 1px 2px rgba(255, 255, 255, 0.45);
+  }
+
+  @slot dial {
+    @apply relative circle middle w:full h:full overflow:hidden;
+    background:
+      repeating-radial-gradient(
+        circle at center,
+        rgba(226, 190, 116, 0.045) 0px,
+        rgba(226, 190, 116, 0.045) 1px,
+        transparent 1px,
+        transparent 6px
+      ),
+      radial-gradient(circle at 38% 30%, #23201b, #0e0d0b 72%);
+    border: 2px solid rgba(226, 190, 116, 0.32);
+    box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8);
+  }
+
+  @slot balance-wheel {
+    position: absolute;
+    bottom: 24px;
+    width: 66px;
+    height: 66px;
+    border-radius: 9999px;
+    border: 1.5px dashed rgba(226, 190, 116, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: chr-oscillate 0.42s ease-in-out infinite alternate;
+    animation-play-state: running;
+    will-change: transform;
+
+    @motion-reduce {
+      animation: none;
+    }
+  }
+
+  @slot sec-hand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1.5px;
+    height: 41%;
+    background: #6ea8fe;
+    transform-origin: bottom center;
+    transform: translate(-50%, -100%) rotate($sec-deg);
+    will-change: transform;
+  }
+
+  @slot min-hand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3px;
+    height: 36%;
+    border-radius: 2px;
+    background: linear-gradient(to top, #b89146, #f8e6ba);
+    transform-origin: bottom center;
+    transform: translate(-50%, -100%) rotate($min-deg);
+  }
+
+  @slot hr-hand {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 25%;
+    border-radius: 2px;
+    background: linear-gradient(to top, #b89146, #f8e6ba);
+    transform-origin: bottom center;
+    transform: translate(-50%, -100%) rotate($hr-deg);
+  }
+
+  @variant paused {
+    @slot balance-wheel {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@template caliber-card extends ui-focus {
+  @apply col gap:2 p:4 h:full pointer transition;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  color: $color.fg;
+  border: 1px solid $color.border;
+  border-radius: 3px;
+  text-align: left;
+
+  @state hover {
+    border-color: $color.primary | alpha(65%);
+  }
+
+  @state pressed {
+    background-color: $color.primary | alpha(11%);
+    border-color: $color.primary;
+  }
+}
+
+@template chr-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden;
+  border-radius: 4px;
+  background: #0d0c0a;
+  color: #f3ede0;
+  border: 1px solid #3c3328;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #171411;
+    color: #b8ad9b;
+    border-bottom: 1px solid #3c3328;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  .hl-comment {
+    color: #8c816f;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #e2be74;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #7db4ff;
+  }
+  .hl-pipe {
+    color: #d4a373;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #86efac;
+  }
+  .hl-sf {
+    color: #f8e6ba;
+    font-weight: 700;
+  }
+}
+
+@keyframes chr-oscillate {
+  from {
+    transform: rotate(-38deg);
+  }
+  to {
+    transform: rotate(38deg);
+  }
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed color-mix(in oklab, var(--sf-color-primary) 72%, transparent);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}

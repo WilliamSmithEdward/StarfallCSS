@@ -1385,11 +1385,41 @@ function formatSingleResolvedUtility(
   return combined;
 }
 
+const UTILITY_SHORTHAND_PROPS = new Set([
+  'border',
+  'border-top',
+  'border-right',
+  'border-bottom',
+  'border-left',
+  'padding',
+  'margin',
+  'inset',
+  'overflow',
+  'gap',
+  'background',
+  'outline',
+]);
+
 type EmittedUtilityRule = {
   layer: 'utilities' | 'states' | 'overrides';
   css: string;
+  cascadeOrder: number;
   keyframeNames?: string[];
 };
+
+function computeUtilityCascadeOrder(
+  util: NonNullable<ReturnType<typeof resolveUtilityToken>>
+): number {
+  const scopedOffset = util.mediaQuery || util.containerQuery || util.themeScope ? 3 : 0;
+  if (util.declarations.length > 1) return scopedOffset;
+  if (
+    util.declarations.length === 1 &&
+    UTILITY_SHORTHAND_PROPS.has(util.declarations[0][0])
+  ) {
+    return scopedOffset + 1;
+  }
+  return scopedOffset + 2;
+}
 
 const UTILITY_RULE_CACHE = new Map<string, EmittedUtilityRule | null>();
 const MAX_UTILITY_CACHE_SIZE = 2048;
@@ -1406,6 +1436,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
     const cssChunks: string[] = [];
     const keyframes: string[] = [];
     let layerRank = 0; // 0 = utilities, 1 = states, 2 = overrides
+    let cascadeOrder = 2;
 
     for (const subTok of subTokens) {
       const subUtil = resolveUtilityToken(subTok);
@@ -1416,6 +1447,8 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
       }
       if (subUtil.layer === 'overrides') layerRank = 2;
       else if (subUtil.layer === 'states' && layerRank < 1) layerRank = 1;
+      const subOrder = computeUtilityCascadeOrder(subUtil);
+      if (subOrder > cascadeOrder) cascadeOrder = subOrder;
     }
 
     if (cssChunks.length === 0) return null;
@@ -1423,6 +1456,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
     return {
       layer,
       css: cssChunks.join('\n'),
+      cascadeOrder,
       keyframeNames: keyframes.length > 0 ? keyframes : undefined,
     };
   }
@@ -1436,6 +1470,7 @@ function emitUtilityRuleUncached(attribute: string, rawToken: string): EmittedUt
   return {
     layer: util.layer,
     css,
+    cascadeOrder: computeUtilityCascadeOrder(util),
     keyframeNames: util.keyframeName ? [util.keyframeName] : undefined,
   };
 }
@@ -1552,6 +1587,7 @@ interface TemplateEmissionContext {
   ast: StarfallAST;
   attribute: string;
   baseKnownTokens: ReadonlySet<string>;
+  palettes: { light: Record<string, string>; dark: Record<string, string> };
   diagnostics: StarfallDiagnostic[];
   usedKeyframes: Set<string>;
   templateChunks: string[];
@@ -1951,48 +1987,381 @@ function evaluateLiteralBlockContrast(
   }
 }
 
+function mixRgbChannels(a: SfRgbTuple, b: SfRgbTuple, weightB: number): SfRgbTuple {
+  const w = Math.max(0, Math.min(1, weightB));
+  return [
+    Math.round(a[0] * (1 - w) + b[0] * w),
+    Math.round(a[1] * (1 - w) + b[1] * w),
+    Math.round(a[2] * (1 - w) + b[2] * w),
+  ];
+}
+
+function parsePercentFraction(raw: string): number | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.endsWith('%')) {
+    const n = Number(s.slice(0, -1));
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : null;
+  }
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n <= 1 ? n : n <= 100 ? n / 100 : null;
+}
+
+function stripOuterParens(raw: string): string {
+  let s = raw.trim();
+  while (s.startsWith('(') && s.endsWith(')')) {
+    let depth = 0;
+    let balanced = true;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') {
+        depth--;
+        if (depth === 0 && i < s.length - 1) {
+          balanced = false;
+          break;
+        }
+      }
+    }
+    if (!balanced) break;
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+/**
+ * Resolves a Starfall color expression (literal hex/rgb/rgba OR `$color.*` token with
+ * `alpha()`, `lighten()`, `darken()`, `mix()` pipe filters) against a resolved `@theme` palette.
+ */
+export function evaluateTokenColorExpr(
+  raw: string,
+  palette: Record<string, string>
+): ParsedRgbaColor | null {
+  const cleaned = stripOuterParens(raw);
+  if (!cleaned) return null;
+
+  const direct = parseCssColorRgba(cleaned);
+  if (direct) return direct;
+
+  const lower = cleaned.toLowerCase();
+  if (lower === 'white') return { rgb: [255, 255, 255], alpha: 1 };
+  if (lower === 'black') return { rgb: [0, 0, 0], alpha: 1 };
+  if (lower === 'transparent') return { rgb: [0, 0, 0], alpha: 0 };
+
+  const stages = splitTopLevel(cleaned, '|');
+  if (stages.length === 0) return null;
+
+  const resolveAtom = (expr: string): ParsedRgbaColor | null => {
+    const t = stripOuterParens(expr);
+    if (!t) return null;
+    const lit = parseCssColorRgba(t);
+    if (lit) return lit;
+    const tl = t.toLowerCase();
+    if (tl === 'white') return { rgb: [255, 255, 255], alpha: 1 };
+    if (tl === 'black') return { rgb: [0, 0, 0], alpha: 1 };
+    if (t.startsWith('$')) {
+      const key = t.slice(1).trim();
+      const val = Object.hasOwn(palette, key) ? palette[key] : undefined;
+      return val ? parseCssColorRgba(val) : null;
+    }
+    return null;
+  };
+
+  let current = resolveAtom(stages[0]);
+  if (!current) return null;
+
+  for (let i = 1; i < stages.length; i++) {
+    const stage = stages[i].trim();
+    const openIdx = stage.indexOf('(');
+    if (openIdx === -1 || !stage.endsWith(')')) return null;
+    const fn = stage.slice(0, openIdx).trim().toLowerCase();
+    const args = splitTopLevel(stage.slice(openIdx + 1, -1), ',');
+
+    if (fn === 'alpha' && args.length === 1) {
+      const frac = parsePercentFraction(args[0]);
+      if (frac === null) return null;
+      current = { rgb: current.rgb, alpha: frac };
+    } else if (fn === 'lighten' && args.length === 1) {
+      const frac = parsePercentFraction(args[0]);
+      if (frac === null) return null;
+      current = { rgb: mixRgbChannels(current.rgb, [255, 255, 255], frac), alpha: current.alpha };
+    } else if (fn === 'darken' && args.length === 1) {
+      const frac = parsePercentFraction(args[0]);
+      if (frac === null) return null;
+      current = { rgb: mixRgbChannels(current.rgb, [0, 0, 0], frac), alpha: current.alpha };
+    } else if (fn === 'mix' && (args.length === 1 || args.length === 2)) {
+      const other = resolveAtom(args[0]);
+      const frac = args.length === 2 ? parsePercentFraction(args[1]) : 0.5;
+      if (!other || frac === null) return null;
+      current = { rgb: mixRgbChannels(current.rgb, other.rgb, frac), alpha: current.alpha };
+    } else {
+      return null;
+    }
+  }
+
+  return current;
+}
+
+function evaluateTokenizedBlockContrast(
+  fgRaw: string | undefined,
+  bgRaw: string | undefined,
+  palettes: { light: Record<string, string>; dark: Record<string, string> },
+  modes: ReadonlyArray<'light' | 'dark'>,
+  ownerLabel: string,
+  token: string,
+  loc: AstLocation | undefined,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (!fgRaw || !bgRaw) return;
+  if (!fgRaw.includes('$') && !bgRaw.includes('$')) return;
+
+  const layers = splitTopLevel(bgRaw, ',');
+  const baseLayer = layers[layers.length - 1]?.trim() ?? '';
+  if (!baseLayer || baseLayer.toLowerCase().includes('gradient(')) return;
+
+  for (const mode of modes) {
+    const pal = palettes[mode];
+    const fg = evaluateTokenColorExpr(fgRaw, pal);
+    const bg = evaluateTokenColorExpr(baseLayer, pal);
+    if (!fg || !bg || fg.alpha < 0.85 || bg.alpha <= 0) continue;
+
+    let ratio: number;
+    if (bg.alpha >= 0.99) {
+      ratio = Math.round(wcagContrastRatio(fg.rgb, bg.rgb) * 100) / 100;
+    } else {
+      const surfaceRgb = parseHexRgb(pal['color.surface'] ?? '') ?? (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
+      const bgRgb = parseHexRgb(pal['color.bg'] ?? '') ?? surfaceRgb;
+      const onSurface = compositeRgbOver(bg.rgb, bg.alpha, surfaceRgb);
+      const onBg = compositeRgbOver(bg.rgb, bg.alpha, bgRgb);
+      ratio =
+        Math.round(
+          Math.min(wcagContrastRatio(fg.rgb, onSurface), wcagContrastRatio(fg.rgb, onBg)) * 100
+        ) / 100;
+    }
+
+    if (ratio < 4.5) {
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_TEMPLATE_CONTRAST',
+        token,
+        ...(loc ?? {}),
+        message: `${ownerLabel} fails WCAG AA contrast in @theme ${mode} ("${fgRaw}" on "${baseLayer}": ${ratio}:1 < 4.5:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or increase fill opacity.`,
+      });
+      return;
+    }
+  }
+}
+
+function statementSetsBorderRadius(stmt: RuleStatement): boolean {
+  if (stmt.kind === 'declaration') {
+    const p = stmt.property.toLowerCase();
+    return p === 'border-radius' || p.startsWith('border-') && p.endsWith('-radius');
+  }
+  if (stmt.kind === 'apply') {
+    for (const tok of stmt.tokens) {
+      const util = resolveUtilityToken(tok);
+      if (!util) continue;
+      if (util.declarations.some(([p]) => p === 'border-radius')) return true;
+    }
+  }
+  return false;
+}
+
+function detectInheritedVariantClobber(
+  tpl: TemplateNode,
+  resolved: ResolvedTemplate,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib || !tpl.extends) return;
+
+  const ownBlocksSetRadius =
+    tpl.baseStatements.some(statementSetsBorderRadius) ||
+    tpl.blockOrder.some((b) => tpl.blocks[b]?.statements.some(statementSetsBorderRadius));
+  if (!ownBlocksSetRadius) return;
+
+  const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
+  const clobbering: string[] = [];
+  for (const variant of resolved.variants) {
+    if (ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
+    if (variant.name === 'icon') continue;
+    if (variant.statements.some(statementSetsBorderRadius)) {
+      clobbering.push(variant.name);
+    }
+  }
+
+  if (clobbering.length > 0) {
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_INHERITED_VARIANT_CLOBBER',
+      token: tpl.name,
+      ...(getAstLocation(tpl) ?? {}),
+      message: `Template "${tpl.name}" customizes "border-radius" in @layer sf.templates, but inherited parent variant(s) (${clobbering.join(', ')}) from "${tpl.extends}" override "border-radius" in higher-priority @layer sf.variants. Override those variants with "@parent; border-radius: ...;" to preserve your radius.`,
+    });
+  }
+}
+
+const FORM_COLLISION_SLOT_TAGS = new Set([
+  'label',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'form',
+]);
+
+const BOX_SLOT_PROPS = new Set([
+  'background',
+  'background-color',
+  'background-image',
+  'border',
+  'border-radius',
+  'width',
+  'height',
+  'position',
+  'padding',
+  'box-shadow',
+]);
+
+function slotHasBoxOrSurfaceStyling(slot: SlotNode): boolean {
+  for (const stmt of flattenSlotStatements(slot)) {
+    if (stmt.kind === 'declaration' && BOX_SLOT_PROPS.has(stmt.property.toLowerCase())) {
+      return true;
+    }
+    if (stmt.kind === 'apply') {
+      for (const tok of stmt.tokens) {
+        const util = resolveUtilityToken(tok);
+        if (!util) continue;
+        if (util.declarations.some(([p]) => BOX_SLOT_PROPS.has(p))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function detectSlotHtmlTagCollision(
+  tpl: TemplateNode,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib || tpl.slots.length === 0) return;
+  const tplLoc = getAstLocation(tpl);
+  for (const slot of tpl.slots) {
+    for (const part of slot.target.split(',')) {
+      const trimmed = part.trim();
+      const lead = /^(@?[a-zA-Z][a-zA-Z0-9_-]*)/.exec(trimmed);
+      if (!lead) continue;
+      const rawName = lead[1];
+      if (rawName.startsWith('@')) continue;
+      if (FORM_COLLISION_SLOT_TAGS.has(rawName) && slotHasBoxOrSurfaceStyling(slot)) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_SLOT_HTML_TAG_COLLISION',
+          token: rawName,
+          suggestion: `@${rawName}`,
+          ...(getAstLocation(slot) ?? tplLoc ?? {}),
+          message: `Slot "@slot ${rawName}" on "${tpl.name}" matches bare HTML <${rawName}> elements as well as data-sf="@${rawName}", risking unintended styling on native <${rawName}> controls. Prefix with "@" ("@slot @${rawName}") or use a specific slot name.`,
+        });
+      }
+    }
+  }
+}
+
 function detectTemplateContrastIssues(
   tpl: TemplateNode,
   resolved: ResolvedTemplate,
+  palettes: { light: Record<string, string>; dark: Record<string, string> },
   diagnostics: StarfallDiagnostic[]
 ): void {
   if (tpl.isStdlib) return;
   const tplLoc = getAstLocation(tpl);
   const baseColors = extractTopLevelColorAndBg(resolved.statements);
 
-  evaluateLiteralBlockContrast(
-    baseColors.fg,
-    baseColors.bg,
-    `Template "${tpl.name}"`,
-    tpl.name,
-    tplLoc,
-    diagnostics
-  );
+  const findScopedOverrides = (
+    stmts: RuleStatement[]
+  ): { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } => {
+    const out: { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } = {};
+    for (const s of stmts) {
+      if (s.kind !== 'nested') continue;
+      if (s.selector.includes('[data-theme="dark"]')) {
+        out.dark = extractTopLevelColorAndBg(s.statements);
+      } else if (s.selector.includes('[data-theme="light"]')) {
+        out.light = extractTopLevelColorAndBg(s.statements);
+      }
+    }
+    return out;
+  };
+
+  const checkBlockPair = (
+    fgRaw: string | undefined,
+    bgRaw: string | undefined,
+    scoped: { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } },
+    ownerLabel: string,
+    token: string,
+    loc: AstLocation | undefined
+  ): void => {
+    evaluateLiteralBlockContrast(fgRaw, bgRaw, ownerLabel, token, loc, diagnostics);
+    const lightFg = scoped.light?.fg ?? fgRaw;
+    const lightBg = scoped.light?.bg ?? bgRaw;
+    const darkFg = scoped.dark?.fg ?? fgRaw;
+    const darkBg = scoped.dark?.bg ?? bgRaw;
+    evaluateTokenizedBlockContrast(lightFg, lightBg, palettes, ['light'], ownerLabel, token, loc, diagnostics);
+    evaluateTokenizedBlockContrast(darkFg, darkBg, palettes, ['dark'], ownerLabel, token, loc, diagnostics);
+  };
+
+  const baseScoped = findScopedOverrides(resolved.statements);
+  checkBlockPair(baseColors.fg, baseColors.bg, baseScoped, `Template "${tpl.name}"`, tpl.name, tplLoc);
 
   for (const stmt of resolved.statements) {
     if (stmt.kind !== 'nested') continue;
+    if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
+      const mode: 'dark' | 'light' = stmt.selector.includes('[data-theme="dark"]') ? 'dark' : 'light';
+      const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+      if (!nestedColors.fg && !nestedColors.bg) continue;
+      evaluateLiteralBlockContrast(
+        nestedColors.fg ?? baseColors.fg,
+        nestedColors.bg ?? baseColors.bg,
+        `Nested rule "${stmt.selector}" on "${tpl.name}"`,
+        tpl.name,
+        tplLoc,
+        diagnostics
+      );
+      evaluateTokenizedBlockContrast(
+        nestedColors.fg ?? baseColors.fg,
+        nestedColors.bg ?? baseColors.bg,
+        palettes,
+        [mode],
+        `Nested rule "${stmt.selector}" on "${tpl.name}"`,
+        tpl.name,
+        tplLoc,
+        diagnostics
+      );
+      continue;
+    }
     const nestedColors = extractTopLevelColorAndBg(stmt.statements);
     if (!nestedColors.fg && !nestedColors.bg) continue;
-    evaluateLiteralBlockContrast(
+    checkBlockPair(
       nestedColors.fg ?? baseColors.fg,
       nestedColors.bg ?? baseColors.bg,
+      baseScoped,
       `Nested rule "${stmt.selector}" on "${tpl.name}"`,
       tpl.name,
-      tplLoc,
-      diagnostics
+      tplLoc
     );
   }
 
   for (const st of resolved.states) {
     const stColors = extractTopLevelColorAndBg(st.statements);
     if (!stColors.fg && !stColors.bg) continue;
-    evaluateLiteralBlockContrast(
+    const stScoped = findScopedOverrides(st.statements);
+    checkBlockPair(
       stColors.fg ?? baseColors.fg,
       stColors.bg ?? baseColors.bg,
+      {
+        light: { fg: stScoped.light?.fg ?? baseScoped.light?.fg, bg: stScoped.light?.bg ?? baseScoped.light?.bg },
+        dark: { fg: stScoped.dark?.fg ?? baseScoped.dark?.fg, bg: stScoped.dark?.bg ?? baseScoped.dark?.bg },
+      },
       `State "@state ${st.name}" on "${tpl.name}"`,
       st.name,
-      getAstLocation(st) ?? tplLoc,
-      diagnostics
+      getAstLocation(st) ?? tplLoc
     );
   }
 
@@ -2001,55 +2370,71 @@ function detectTemplateContrastIssues(
     if (!ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
     const varLoc = getAstLocation(variant) ?? tplLoc;
     const varColors = extractTopLevelColorAndBg(variant.statements);
+    const varScoped = findScopedOverrides(variant.statements);
     if (varColors.fg || varColors.bg) {
-      evaluateLiteralBlockContrast(
+      checkBlockPair(
         varColors.fg ?? baseColors.fg,
         varColors.bg ?? baseColors.bg,
+        varScoped,
         `Variant "@variant ${variant.name}" on "${tpl.name}"`,
         variant.name,
-        varLoc,
-        diagnostics
+        varLoc
       );
     }
     const effectiveVarFg = varColors.fg ?? baseColors.fg;
     const effectiveVarBg = varColors.bg ?? baseColors.bg;
     for (const stmt of variant.statements) {
       if (stmt.kind !== 'nested') continue;
+      if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
+        continue;
+      }
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
       if (!nestedColors.fg && !nestedColors.bg) continue;
-      evaluateLiteralBlockContrast(
+      const nestedScoped = findScopedOverrides(stmt.statements);
+      checkBlockPair(
         nestedColors.fg ?? effectiveVarFg,
         nestedColors.bg ?? effectiveVarBg,
+        {
+          light: {
+            fg: nestedScoped.light?.fg ?? (nestedColors.fg ? undefined : varScoped.light?.fg),
+            bg: nestedScoped.light?.bg ?? (nestedColors.bg ? undefined : varScoped.light?.bg),
+          },
+          dark: {
+            fg: nestedScoped.dark?.fg ?? (nestedColors.fg ? undefined : varScoped.dark?.fg),
+            bg: nestedScoped.dark?.bg ?? (nestedColors.bg ? undefined : varScoped.dark?.bg),
+          },
+        },
         `Nested rule "${stmt.selector}" in "@variant ${variant.name}" on "${tpl.name}"`,
         variant.name,
-        varLoc,
-        diagnostics
+        varLoc
       );
     }
     for (const slot of variant.slots ?? []) {
-      const slotColors = extractTopLevelColorAndBg(flattenSlotStatements(slot));
+      const slotStmts = flattenSlotStatements(slot);
+      const slotColors = extractTopLevelColorAndBg(slotStmts);
       if (!slotColors.fg && !slotColors.bg) continue;
-      evaluateLiteralBlockContrast(
+      checkBlockPair(
         slotColors.fg,
         slotColors.bg,
+        findScopedOverrides(slotStmts),
         `Slot "@slot ${slot.target}" in "@variant ${variant.name}" on "${tpl.name}"`,
         slot.target,
-        varLoc,
-        diagnostics
+        varLoc
       );
     }
   }
 
   for (const slot of tpl.slots) {
-    const slotColors = extractTopLevelColorAndBg(flattenSlotStatements(slot));
+    const slotStmts = flattenSlotStatements(slot);
+    const slotColors = extractTopLevelColorAndBg(slotStmts);
     if (!slotColors.fg && !slotColors.bg) continue;
-    evaluateLiteralBlockContrast(
+    checkBlockPair(
       slotColors.fg,
       slotColors.bg,
+      findScopedOverrides(slotStmts),
       `Slot "@slot ${slot.target}" on "${tpl.name}"`,
       slot.target,
-      getAstLocation(slot) ?? tplLoc,
-      diagnostics
+      getAstLocation(slot) ?? tplLoc
     );
   }
 }
@@ -2085,7 +2470,9 @@ function emitTemplateRules(
   if (tplNode && !paramOverrides && !varOverrides) {
     detectVariantStateMasking(tplNode, resolved, diagnostics);
     detectGradientBackgroundTransition(tplNode, resolved, diagnostics);
-    detectTemplateContrastIssues(tplNode, resolved, diagnostics);
+    detectInheritedVariantClobber(tplNode, resolved, diagnostics);
+    detectSlotHtmlTagCollision(tplNode, diagnostics);
+    detectTemplateContrastIssues(tplNode, resolved, ctx.palettes, diagnostics);
   }
   const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
   const templateKnownTokens = new Set<string>([
@@ -2278,6 +2665,7 @@ export function compileStarfallAst(
     ast,
     attribute,
     baseKnownTokens,
+    palettes: resolveThemePalettes(ast),
     diagnostics,
     usedKeyframes,
     templateChunks,
@@ -2313,7 +2701,7 @@ export function compileStarfallAst(
   }
 
   // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
-  const utilityChunks: string[] = [];
+  const utilityEntries: Array<{ css: string; cascadeOrder: number }> = [];
   const stateChunks: string[] = [];
   const overrideChunks: string[] = [];
   const matchedUtilities: string[] = [];
@@ -2351,13 +2739,18 @@ export function compileStarfallAst(
       usedKeyframes.add(kf);
     }
     if (emitted.layer === 'utilities') {
-      utilityChunks.push(emitted.css);
+      utilityEntries.push({ css: emitted.css, cascadeOrder: emitted.cascadeOrder });
     } else if (emitted.layer === 'states') {
       stateChunks.push(emitted.css);
     } else {
       overrideChunks.push(emitted.css);
     }
   }
+
+  // Emit multi-declaration & shorthand utilities before specific refinements (and base rules before responsive/themed)
+  // so `text:sm leading:relaxed` and `border border:primary` are 100% deterministic regardless of HTML scan order.
+  utilityEntries.sort((a, b) => a.cascadeOrder - b.cascadeOrder);
+  const utilityChunks = utilityEntries.map((entry) => entry.css);
 
   // Emit explicit layer-safe raw CSS blocks (`@layer sf.<tier> { ... }` / `@raw(<tier>) { ... }`)
   const extraLayerChunks: Record<StarfallLayerTier, string[]> = {

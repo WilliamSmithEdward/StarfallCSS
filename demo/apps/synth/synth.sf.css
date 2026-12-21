@@ -1,0 +1,271 @@
+// SYNTH — 1984 Industrial Braun / Dieter Rams Modular Synthesizer Faceplate
+// Architecture: Machined Chalk Aluminum Faceplate, Recessed Step-Sequencer Pads, Signal Orange Controls.
+@import "starfall:ui";
+
+@theme {
+  $font.rack: "Space Grotesk", "Inter", sans-serif;
+  $color.primary: #9e3004;
+  $color.brand: #9e3004;
+  $color.on-brand: #fff9f5;
+  $color.accent: #1a5b6e;
+  $color.secondary: #2e6b3e;
+  $color.success: #1f6b3d;
+  $color.warning: #8f4c08;
+  $color.danger: #a82424;
+  $color.bg: #e7e5df;
+  $color.surface: #f4f2ed;
+  $color.surface-2: #dcdad2;
+  $color.surface-3: #cecbc2;
+  $color.fg: #141517;
+  $color.muted: #4a4d52;
+  $color.subtle: #585c62;
+  $color.border: #c8c5bc;
+  $color.border-strong: #9f9c92;
+}
+
+@theme dark {
+  $font.rack: "Space Grotesk", "Inter", sans-serif;
+  $color.primary: #ff7e42;
+  $color.brand: #9e3004;
+  $color.on-brand: #fff9f5;
+  $color.accent: #5cd3e8;
+  $color.secondary: #6ee7a8;
+  $color.success: #4ade80;
+  $color.warning: #fbbf24;
+  $color.danger: #f87171;
+  $color.bg: #111214;
+  $color.surface: #191b1f;
+  $color.surface-2: #22252b;
+  $color.surface-3: #2c3038;
+  $color.fg: #eceae4;
+  $color.muted: #a6aab2;
+  $color.subtle: #8b909a;
+  $color.border: #2d3139;
+  $color.border-strong: #464c58;
+}
+
+@template syn-head {
+  font-family: $font.rack;
+  letter-spacing: -0.02em;
+}
+
+// Recessed Eurorack Aluminum Faceplate Module
+@template rack-module {
+  @apply col gap:4 p:5 radius:lg;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  border: 1px solid $color.border-strong;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 16px -10px rgba(0, 0, 0, 0.25);
+
+  @slot screw-bar {
+    @apply row between center pb:2.5 text:xs mono uppercase tracking:wider;
+    border-bottom: 1px solid $color.border;
+    color: $color.muted;
+  }
+}
+
+// Tactile Hardware Push-Key (Braun Braun-inspired bevelled keys!)
+@template syn-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 6px;
+    font-family: $font.mono;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  @block surface {
+    background-color: $color.surface-2;
+    background-clip: padding-box;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 6px;
+    box-shadow: 0 2px 0 $color.border-strong;
+  }
+
+  @state hover {
+    background-color: $color.surface-3;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 6px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 6px;
+  }
+
+  @variant lg {
+    @parent;
+    border-radius: 6px;
+  }
+
+  @variant signal {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.brand;
+    box-shadow: 0 2px 0 ($color.brand | darken(28%));
+
+    &:hover {
+      background-color: $color.brand | lighten(5%);
+      color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand | darken(10%);
+      color: $color.on-brand;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  @variant teal {
+    background-color: $color.accent | alpha(14%);
+    color: $color.accent | darken(14%);
+    border-color: $color.accent | alpha(55%);
+
+    @dark {
+      color: $color.accent;
+    }
+
+    &:hover {
+      background-color: $color.accent | alpha(22%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.accent | alpha(24%);
+      border-color: $color.accent;
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+    box-shadow: none;
+
+    &:hover {
+      background-color: $color.fg | alpha(8%);
+      color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.fg;
+      color: $color.bg;
+      border-color: $color.fg;
+    }
+  }
+
+  @state pressed {
+    background-color: $color.fg;
+    color: $color.bg;
+    border-color: $color.fg;
+    box-shadow: none;
+  }
+}
+
+// Physical 16-step Sequencer Pad with LED indicator
+@template seq-pad extends ui-focus {
+  @apply col middle gap:1.5 py:3 px:2 radius:md pointer transition;
+  background-color: $color.surface-2;
+  background-clip: padding-box;
+  color: $color.muted;
+  border: 1px solid $color.border-strong;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+  @slot led {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background-color: $color.border-strong;
+    transition: background-color 90ms ease, box-shadow 90ms ease;
+  }
+
+  @state hover {
+    border-color: $color.primary;
+    color: $color.fg;
+  }
+
+  @state pressed {
+    background-color: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.brand;
+
+    @slot led {
+      background-color: #fff3c4;
+      box-shadow: 0 0 8px #fde68a;
+    }
+  }
+
+  @variant playhead {
+    box-shadow: 0 0 0 2px $color.accent;
+  }
+}
+
+@template syn-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden radius:lg;
+  background: #121316;
+  color: #eceae4;
+  border: 1px solid #353a44;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #1b1e24;
+    color: #a6aab2;
+    border-bottom: 1px solid #353a44;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  input[type="range"] {
+    accent-color: var(--sf-color-primary);
+    cursor: pointer;
+  }
+
+  .hl-comment {
+    color: #828894;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #ff7e42;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #5cd3e8;
+  }
+  .hl-pipe {
+    color: #fbbf24;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #6ee7a8;
+  }
+  .hl-sf {
+    color: #fff3c4;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed var(--sf-color-primary);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}

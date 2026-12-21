@@ -1,0 +1,245 @@
+// NOCTURNE — 1928 Art Deco Grand Cinema & Jazz Theater Playbill
+// Architecture: Emerald Velvet & Gilt Stepped-Deco Marquee + Interactive Auditorium Seat Map + Ticket Stub Dialog.
+@import "starfall:ui";
+
+@theme {
+  $font.deco: "Cinzel", Georgia, serif;
+  $color.primary: #145c4b;
+  $color.brand: #145c4b;
+  $color.on-brand: #fdfaf2;
+  $color.accent: #942336;
+  $color.secondary: #7a5812;
+  $color.success: #145c4b;
+  $color.warning: #8a4b08;
+  $color.danger: #942336;
+  $color.bg: #f7f1e3;
+  $color.surface: #fdfaf2;
+  $color.surface-2: #ece3cf;
+  $color.surface-3: #dfd3b9;
+  $color.fg: #11241f;
+  $color.muted: #3d524c;
+  $color.subtle: #4c635c;
+  $color.border: #d5c7a7;
+  $color.border-strong: #9e844a;
+}
+
+@theme dark {
+  $font.deco: "Cinzel", Georgia, serif;
+  $color.primary: #e8c36b;
+  $color.brand: #145c4b;
+  $color.on-brand: #fdfaf2;
+  $color.accent: #fb7185;
+  $color.secondary: #5ee2c0;
+  $color.success: #5ee2c0;
+  $color.warning: #fbbf24;
+  $color.danger: #fb7185;
+  $color.bg: #071311;
+  $color.surface: #0d1f1c;
+  $color.surface-2: #142b27;
+  $color.surface-3: #1c3a35;
+  $color.fg: #f5edd9;
+  $color.muted: #b7c9c2;
+  $color.subtle: #92ada4;
+  $color.border: #25453d;
+  $color.border-strong: #a3853f;
+}
+
+@template deco-title {
+  font-family: $font.deco;
+  letter-spacing: 0.08em;
+}
+
+// Stepped Art Deco Geometric Frame (octagonal stepped gilt border!)
+@template deco-frame {
+  @apply relative col gap:5 p:6;
+  background-color: $color.surface;
+  background-clip: padding-box;
+  border: 2px solid $color.border-strong;
+  box-shadow:
+    inset 0 0 0 4px $color.surface,
+    inset 0 0 0 5px ($color.border-strong | alpha(55%));
+}
+
+// Art Deco Gilt Button
+@template deco-btn extends ui-btn {
+  @block layout {
+    @parent;
+    border-radius: 2px;
+    font-family: $font.deco;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 0.72rem;
+  }
+
+  @block surface {
+    background-color: $color.surface-2;
+    background-clip: padding-box;
+    color: $color.fg;
+    border: 1px solid $color.border-strong;
+    border-radius: 2px;
+  }
+
+  @state hover {
+    background-color: $color.surface-3;
+    border-color: $color.primary;
+  }
+
+  @variant xs {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant sm {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant lg {
+    @parent;
+    border-radius: 2px;
+  }
+
+  @variant emerald {
+    background-color: $color.brand;
+    background-image: none;
+    color: $color.on-brand;
+    border-color: $color.border-strong;
+
+    &:hover {
+      background-color: $color.brand | lighten(7%);
+      color: $color.on-brand;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand | darken(10%);
+      color: $color.on-brand;
+    }
+  }
+
+  @variant crimson {
+    background-color: $color.accent | alpha(14%);
+    color: $color.accent | darken(10%);
+    border-color: $color.accent | alpha(55%);
+
+    @dark {
+      color: $color.accent | lighten(16%);
+    }
+
+    &:hover {
+      background-color: $color.accent | alpha(22%);
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.accent | alpha(24%);
+      border-color: $color.accent;
+    }
+  }
+
+  @variant ghost {
+    @parent;
+    border-color: transparent;
+
+    &:hover {
+      background-color: $color.fg | alpha(8%);
+      color: $color.fg;
+    }
+
+    &[aria-pressed="true"] {
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.border-strong;
+    }
+  }
+
+  @state pressed {
+    background-color: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.border-strong;
+  }
+}
+
+// Interactive Velvet Theater Seat
+@template velvet-seat extends ui-focus {
+  @apply middle py:2 px:1.5 text:xs mono font:bold pointer transition;
+  background-color: $color.surface-2;
+  color: $color.fg;
+  border: 1px solid $color.border-strong;
+  border-radius: 6px 6px 2px 2px;
+
+  @state hover {
+    border-color: $color.primary;
+    background-color: $color.primary | alpha(16%);
+  }
+
+  @state pressed {
+    background-color: $color.brand;
+    color: $color.on-brand;
+    border-color: $color.primary;
+  }
+
+  @state disabled {
+    opacity: 0.32;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+@template deco-code-window {
+  color-scheme: dark;
+  @apply col overflow:hidden;
+  background: #071311;
+  color: #f5edd9;
+  border: 1px solid #a3853f;
+
+  @slot toolbar {
+    @apply row wrap between center gap:2 px:4 py:3 text:xs mono;
+    background: #0d1f1c;
+    color: #b7c9c2;
+    border-bottom: 1px solid #25453d;
+  }
+}
+
+@layer sf.reset {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  .hl-comment {
+    color: #7c9b92;
+    font-style: italic;
+  }
+  .hl-at {
+    color: #e8c36b;
+    font-weight: 600;
+  }
+  .hl-var {
+    color: #5ee2c0;
+  }
+  .hl-pipe {
+    color: #fb7185;
+    font-weight: 600;
+  }
+  .hl-str {
+    color: #fde68a;
+  }
+  .hl-sf {
+    color: #f5edd9;
+    font-weight: 700;
+  }
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+  outline: 1px dashed var(--sf-color-primary);
+  outline-offset: 2px;
+}
+
+html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}

@@ -174,6 +174,11 @@
     border-radius: 9999px;
   }
 
+  @variant lg {
+    @parent;
+    border-radius: 9999px;
+  }
+
   @variant azure {
     background-color: $color.brand;
     color: $color.on-brand;
@@ -192,7 +197,7 @@
 
   @variant terracotta {
     background-color: $color.accent | alpha(13%);
-    color: $color.accent | darken(8%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(45%);
 
     &:hover {
@@ -204,8 +209,8 @@
     }
 
     &[aria-pressed="true"] {
-      background-color: $color.accent;
-      color: $color.on-brand;
+      background-color: #a84722;
+      color: #fffaf2;
       border-color: $color.accent;
     }
   }
@@ -282,6 +287,7 @@
   @apply col gap:2.5 p:5 radius:2xl h:full pointer transition;
   background-color: $color.surface;
   background-clip: padding-box;
+  color: $color.fg;
   border: none;
   box-shadow:
     inset 0 0 0 1px $color.border,

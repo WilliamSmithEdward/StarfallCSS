@@ -95,6 +95,11 @@
     border-radius: 2px;
   }
 
+  @variant lg {
+    @parent;
+    border-radius: 2px;
+  }
+
   @variant nominal {
     background: $color.brand;
     color: $color.on-brand;
@@ -114,20 +119,28 @@
 
     &[aria-busy="true"] {
       cursor: progress;
-      background: $color.warning | alpha(24%);
-      color: $color.warning;
+      background: $color.warning | alpha(22%);
+      color: $color.warning | darken(14%);
       border-color: $color.warning;
       box-shadow: 0 0 18px ($color.warning | alpha(35%));
+
+      @dark {
+        color: $color.warning;
+      }
     }
   }
 
   @variant caution {
     background: $color.warning | alpha(15%);
-    color: $color.warning;
+    color: $color.warning | darken(14%);
     border-color: $color.warning | alpha(60%);
 
+    @dark {
+      color: $color.warning;
+    }
+
     &[aria-pressed="true"] {
-      background: $color.warning | alpha(28%);
+      background: $color.warning | alpha(24%);
       border-color: $color.warning;
       box-shadow: 0 0 14px ($color.warning | alpha(35%));
     }
@@ -140,11 +153,15 @@
 
   @variant abort {
     background: $color.danger | alpha(15%);
-    color: $color.danger;
+    color: $color.danger | darken(14%);
     border-color: $color.danger | alpha(60%);
 
+    @dark {
+      color: $color.danger;
+    }
+
     &[aria-pressed="true"] {
-      background: $color.danger | alpha(28%);
+      background: $color.danger | alpha(24%);
       border-color: $color.danger;
       box-shadow: 0 0 14px ($color.danger | alpha(35%));
     }
@@ -164,9 +181,13 @@
   @state busy {
     cursor: progress;
     background: $color.warning | alpha(22%);
-    color: $color.warning;
+    color: $color.warning | darken(14%);
     border-color: $color.warning;
     box-shadow: 0 0 18px ($color.warning | alpha(35%));
+
+    @dark {
+      color: $color.warning;
+    }
   }
 }
 
