@@ -103,7 +103,7 @@
 
   @variant beacon {
     background-color: $color.accent | alpha(13%);
-    color: $color.accent | darken(10%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(52%);
 
     @dark {

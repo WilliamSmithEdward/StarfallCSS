@@ -125,7 +125,7 @@
 
   @variant teal {
     background-color: $color.accent | alpha(14%);
-    color: $color.accent | darken(8%);
+    color: $color.accent | darken(14%);
     border-color: $color.accent | alpha(55%);
 
     @dark {

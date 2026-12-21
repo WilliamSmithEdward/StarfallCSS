@@ -197,7 +197,7 @@
 
   @variant terracotta {
     background-color: $color.accent | alpha(13%);
-    color: $color.accent | darken(8%);
+    color: $color.accent | darken(16%);
     border-color: $color.accent | alpha(45%);
 
     &:hover {
