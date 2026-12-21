@@ -83,8 +83,8 @@ export function expandGroupedTokens(rawToken: string): string[] {
 function readBalancedSlice(
   source: string,
   openIndex: number,
-  openChar: '{' | '(',
-  closeChar: '}' | ')'
+  openChar: '{' | '(' | '[',
+  closeChar: '}' | ')' | ']'
 ): { content: string; endIndex: number } | null {
   if (source[openIndex] !== openChar) return null;
   let depth = 1;
@@ -163,28 +163,6 @@ function readBalancedSlice(
 }
 
 type JsScanMode = 'loose' | 'strings' | 'strict-sf';
-
-function findMatchingBracket(source: string, openIdx: number): number {
-  let depth = 1;
-  let quote: string | null = null;
-  for (let i = openIdx + 1; i < source.length; i++) {
-    const ch = source[i];
-    if (quote) {
-      if (ch === quote && !isEscapedAt(source, i)) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '[') depth++;
-    else if (ch === ']') {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
 
 /**
  * Unified linear-time JS/TS expression token scanner supporting:
@@ -289,10 +267,10 @@ function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
 
     // Array of SfInput in strict-sf mode: `['lg', active && 'hover:lift']`
     if (mode === 'strict-sf' && ch === '[') {
-      const closeBracket = findMatchingBracket(expr, i);
-      if (closeBracket > i) {
-        scanJsTokens(expr.slice(i + 1, closeBracket), out, 'strict-sf');
-        i = closeBracket + 1;
+      const slice = readBalancedSlice(expr, i, '[', ']');
+      if (slice) {
+        scanJsTokens(slice.content, out, 'strict-sf');
+        i = slice.endIndex;
         continue;
       }
     }

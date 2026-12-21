@@ -753,6 +753,10 @@ npx starfall explain "ui-btn outline | px:8 hover:(lift ring:accent)" --json
 npx starfall migrate src --json   # machine-readable dry run preview (includes unmapped classes)
 npx starfall migrate src --write  # rewrite files in place (preserves custom class hooks!)
 npx starfall migrate --template promo-card "flex flex-col gap-4 p-6 rounded-2xl" --json
+
+# 7. Verify WCAG 2.1 AA color contrast or preview 1-line brand seed derivation
+npx starfall contrast "#6366f1" "#0d1426" --json
+npx starfall contrast --brand "#10b981" --json
 ```
 
 You can also run migrations, inspections, or typo repairs programmatically from `starfallcss`:

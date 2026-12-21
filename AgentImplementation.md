@@ -770,6 +770,8 @@ npx starfall check --json            # structured JSON diagnostics (file, line, 
 npx starfall check --strict --json   # also fail on same-scope CSS property conflicts (e.g. pad:4 pad:8)
 npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
+npx starfall contrast "#6366f1" "#0d1426" --json # verify WCAG 2.1 AA contrast & get an accessible fg suggestion
+npx starfall contrast --brand "#10b981" --json   # preview derived Light/Dark primary, brand & on-brand tokens
 npx starfall migrate src --json      # machine-readable Tailwind migration dry-run with unmapped classes
 npx tsc --noEmit
 ```
