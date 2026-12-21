@@ -109,7 +109,14 @@
 
           <div data-sf="@plinth">
             <div data-sf="@tube-glow" aria-hidden="true"></div>
-            <div data-sf="@platter" aria-label="Spinning vinyl record platter">
+            <div
+              id="kissa-platter"
+              data-sf="@platter"
+              role="button"
+              tabindex="0"
+              aria-label="Toggle vinyl platter playback"
+              title="Click platter to play or pause"
+            >
               <div data-sf="@vinyl">
                 <div data-sf="@disc-label">
                   <span id="deck-cat-no" data-sf="text:xs mono tracking:wider">KS-014</span>

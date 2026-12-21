@@ -95,7 +95,13 @@
         <div data-sf="col gap:4 p:5 @md:p:8 @lg:span:7 border-b @lg:border-b:0 @lg:border-r bg:bg">
           <div data-sf="row wrap between center gap:2">
             <span id="mn-plate-id" data-sf="text:xs mono font:bold uppercase tracking:wider">PLATE 01 // TRELLICK TOWER</span>
-            <div data-sf="row wrap gap:1.5" role="group" aria-label="Blueprint overlay toggles">
+            <div data-sf="row wrap gap:1.5" role="group" aria-label="Blueprint controls">
+              <button id="mn-prev-plate" type="button" data-sf="mono-btn xs flat" aria-label="Previous architectural plate">
+                &larr; PREV
+              </button>
+              <button id="mn-next-plate" type="button" data-sf="mono-btn xs flat" aria-label="Next architectural plate">
+                NEXT &rarr;
+              </button>
               <button id="mn-toggle-grid" type="button" data-sf="mono-btn xs flat" aria-pressed="true">
                 GRID: ON
               </button>

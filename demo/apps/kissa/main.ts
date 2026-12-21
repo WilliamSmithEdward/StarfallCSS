@@ -433,6 +433,7 @@ function bootstrapKissa(): void {
 
   const renderQueue = (): void => {
     queueCountEl.textContent = `${queueIds.length} queued`;
+    nowQueueBtn.textContent = `+ Add to Queue (${queueIds.length})`;
     if (queueIds.length === 0) {
       queueListEl.innerHTML = `
         <p data-sf="m:0 text:xs text:subtle italic">
@@ -474,12 +475,23 @@ function bootstrapKissa(): void {
     renderCrate();
   };
 
-  playBtn.addEventListener('click', () => {
+  const togglePlayback = (): void => {
     isPlaying = !isPlaying;
     if (!isPlaying) {
       vuSpring.to({ '$vu-l': -36, '$vu-r': -36 });
     }
     syncDeckState();
+  };
+
+  playBtn.addEventListener('click', togglePlayback);
+
+  const platterEl = document.getElementById('kissa-platter');
+  platterEl?.addEventListener('click', togglePlayback);
+  platterEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      togglePlayback();
+    }
   });
 
   prevBtn.addEventListener('click', () => selectRecordByIndex(activeIndex - 1));
@@ -539,6 +551,10 @@ function bootstrapKissa(): void {
     if (enqueueBtn?.dataset.enqueueId) {
       queueIds.push(enqueueBtn.dataset.enqueueId);
       renderQueue();
+      enqueueBtn.textContent = 'Queued!';
+      window.setTimeout(() => {
+        if (enqueueBtn.isConnected) enqueueBtn.textContent = '+ Queue';
+      }, 1100);
       return;
     }
     const spinTarget =

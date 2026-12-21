@@ -184,7 +184,7 @@
   }
 
   @slot platter {
-    @apply relative circle middle shrink:0;
+    @apply relative circle middle shrink:0 pointer;
     width: clamp(200px, 48vw, 268px);
     height: clamp(200px, 48vw, 268px);
     background:
@@ -264,10 +264,14 @@
     top: 22px;
     left: 19px;
     width: 5px;
-    height: 126px;
+    height: 108px;
     border-radius: 9999px;
     background: linear-gradient(90deg, #9a7439, #eed39b 50%, #7d5b28);
     box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.42);
+
+    @md {
+      height: 126px;
+    }
   }
 
   @slot headshell {
@@ -372,9 +376,9 @@
 }
 
 // Archival Obi-strip Vinyl Sleeve Card (square print proportions + gliding LP disc on hover!)
-@template vinyl-card extends kissa-folio {
+@template vinyl-card extends kissa-folio, ui-focus {
   @block layout {
-    @apply relative col gap:3.5 p:4;
+    @apply relative col gap:3.5 p:4 pointer;
     border-radius: 3px;
   }
 
@@ -470,7 +474,7 @@
   }
 }
 
-@template pairing-card extends kissa-folio {
+@template pairing-card extends kissa-folio, ui-focus {
   @block layout {
     @apply col gap:2 p:4 pointer;
     border-radius: 3px;

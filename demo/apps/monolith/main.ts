@@ -280,6 +280,17 @@ function bootstrapMonolith(): void {
       .join('');
   };
 
+  const stepPlate = (delta: number): void => {
+    const idx = LANDMARKS.findIndex((l) => l.code === activeCode);
+    const nextIdx = ((idx + delta) % LANDMARKS.length + LANDMARKS.length) % LANDMARKS.length;
+    activeCode = LANDMARKS[nextIdx].code;
+    renderPlate();
+    renderTable();
+  };
+
+  document.getElementById('mn-prev-plate')?.addEventListener('click', () => stepPlate(-1));
+  document.getElementById('mn-next-plate')?.addEventListener('click', () => stepPlate(1));
+
   gridBtn.addEventListener('click', () => {
     showGrid = !showGrid;
     gridBtn.setAttribute('aria-pressed', String(showGrid));

@@ -100,12 +100,24 @@
     background: $color.warning | alpha(15%);
     color: $color.warning;
     border-color: $color.warning | alpha(60%);
+
+    &[aria-pressed="true"] {
+      background: $color.warning | alpha(28%);
+      border-color: $color.warning;
+      box-shadow: 0 0 14px ($color.warning | alpha(35%));
+    }
   }
 
   @variant abort {
     background: $color.danger | alpha(15%);
     color: $color.danger;
     border-color: $color.danger | alpha(60%);
+
+    &[aria-pressed="true"] {
+      background: $color.danger | alpha(28%);
+      border-color: $color.danger;
+      box-shadow: 0 0 14px ($color.danger | alpha(35%));
+    }
   }
 
   @state pressed {

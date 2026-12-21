@@ -195,18 +195,18 @@
   }
 }
 
-// Roman-Arch Botanical Specimen Card (signature organic silhouette!)
-@template specimen-arch {
-  @apply relative col between gap:4 p:5 transition;
+// Roman-Arch Botanical Specimen Card (signature organic silhouette, click anywhere to hydrate!)
+@template specimen-arch extends ui-focus {
+  @apply relative col between gap:4 p:5 pointer transition;
   background: $color.surface;
   border: 1px solid $color.border;
-  border-radius: 999px 999px 1.5rem 1.5rem;
+  border-radius: 10rem 10rem 1.5rem 1.5rem;
   box-shadow: 0 10px 26px -18px ($color.fg | alpha(22%));
 
   @slot dome-art {
     @apply middle w:full overflow:hidden;
     aspect-ratio: 1 / 0.88;
-    border-radius: 999px 999px 1rem 1rem;
+    border-radius: 8.5rem 8.5rem 1rem 1rem;
     background: $color.surface-2;
     border: 1px solid $color.border;
   }
@@ -216,18 +216,28 @@
     border-color: $color.primary | alpha(55%);
     box-shadow: 0 20px 36px -20px ($color.primary | alpha(28%));
   }
+
+  @variant active-wing {
+    border-color: $color.primary | alpha(52%);
+    box-shadow: 0 14px 30px -18px ($color.primary | alpha(30%));
+  }
 }
 
 // Zero-JS :has(:checked) Botanical Care Checklist item!
-@template care-task {
+@template care-task extends ui-focus {
   @apply row between center gap:3 px:4 py:3 radius:2xl pointer transition;
   background: $color.surface;
   border: 1px solid $color.border;
+
+  @state hover {
+    border-color: $color.border-strong;
+  }
 
   @state has-checked {
     background: $color.primary | alpha(10%);
     border-color: $color.primary | alpha(45%);
     opacity: 0.78;
+    text-decoration: line-through;
   }
 }
 
