@@ -924,7 +924,7 @@ function lookupVirtualImport(
     `${target.replace(/^\.\//, '')}.sf`,
   ];
   for (const key of candidates) {
-    if (Object.prototype.hasOwnProperty.call(imports, key)) {
+    if (Object.hasOwn(imports, key)) {
       return imports[key];
     }
   }

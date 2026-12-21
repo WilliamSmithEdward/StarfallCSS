@@ -86,6 +86,7 @@ export function splitTopLevel(input: string, delimiter: string): string[] {
 
 function normalizePercent(raw: string): string {
   const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
   if (trimmed.endsWith('%')) return trimmed;
   const num = Number(trimmed);
   if (!Number.isNaN(num)) {
@@ -217,7 +218,7 @@ function resolveTokensInSegment(
       const group = m[1];
       const argName = m[2];
       const cleanArg = argName.replace(/^\$/, '');
-      const hasParam = Object.prototype.hasOwnProperty.call(params, cleanArg);
+      const hasParam = Object.hasOwn(params, cleanArg);
       const bound = hasParam ? params[cleanArg] : cleanArg;
       // If bound value is already a CSS length, hex color, or var(), use it directly
       if (
@@ -264,7 +265,7 @@ function resolveTokensInSegment(
       const rawPath = m[1];
       // Clean trailing dot if any
       const path = rawPath.replace(/\.$/, '');
-      if (Object.prototype.hasOwnProperty.call(params, path)) {
+      if (Object.hasOwn(params, path)) {
         if (!activeParams.has(path)) {
           const paramVal = params[path];
           // Prevent direct and mutual parameter recursion
@@ -444,7 +445,8 @@ function mixOklabPercent(
   percentOnFirst: boolean = false
 ): string {
   validatePercentFilterArg(filterName, rawPct, onDiagnostic);
-  const pct = normalizePercent(rawPct ?? defaultPct);
+  const pctSource = rawPct && rawPct.trim().length > 0 ? rawPct : defaultPct;
+  const pct = normalizePercent(pctSource);
   return percentOnFirst
     ? `color-mix(in oklab, ${firstColor} ${pct}, ${secondColor})`
     : `color-mix(in oklab, ${firstColor}, ${secondColor} ${pct})`;

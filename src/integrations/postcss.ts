@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { compileStarfall } from '../core/compiler.js';
+import { compileStarfallAst } from '../core/compiler.js';
+import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
 import {
   formatDiagnostic,
@@ -64,11 +65,12 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
 
       const rootDir = options.rootDir ?? process.cwd();
       const { files: templateFiles, source } = loadStarfallTemplates(rootDir, options.templates);
-      writeStarfallTypesIfChanged(rootDir, options.dts, source, options.attribute);
+      const ast = parseStarfall(source, { imports: options.imports, file: options.file });
+      writeStarfallTypesIfChanged(rootDir, options.dts, ast, options.attribute);
 
       const scanned = options.content ? [] : loadScannedMarkup(rootDir, options.scanDirs);
       const content = options.content ?? scanned.map((m) => m.content);
-      const compiled = compileStarfall(source, { ...options, content });
+      const compiled = compileStarfallAst(ast, { ...options, content });
 
       const messages = helpers?.result?.messages;
       if (!options.onDiagnostic) {

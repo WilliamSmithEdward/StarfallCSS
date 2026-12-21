@@ -587,6 +587,102 @@ function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
 
 const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
 
+function replaceTemplateParamKey(
+  tok: string,
+  fromKey: string,
+  toKey: string
+): string | undefined {
+  const openParen = tok.indexOf('(');
+  const closeParen = tok.lastIndexOf(')');
+  if (openParen === -1 || closeParen <= openParen) return undefined;
+
+  let depth = 0;
+  let quote: string | null = null;
+  let expectingKey = true;
+
+  for (let i = openParen + 1; i < closeParen; i++) {
+    const ch = tok[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < closeParen) {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      expectingKey = false;
+      continue;
+    }
+    if (ch === '(') {
+      depth++;
+      expectingKey = false;
+      continue;
+    }
+    if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) continue;
+
+    if (ch === ',') {
+      expectingKey = true;
+      continue;
+    }
+    if (!expectingKey) continue;
+    if (/\s/.test(ch) || ch === '$') continue;
+
+    if (tok.startsWith(fromKey, i)) {
+      const after = tok.slice(i + fromKey.length, closeParen);
+      if (/^[ \t]*(?::|=)/.test(after)) {
+        return `${tok.slice(0, i)}${toKey}${tok.slice(i + fromKey.length)}`;
+      }
+    }
+    expectingKey = false;
+  }
+
+  return undefined;
+}
+
+function validateTemplateCallToken(
+  tok: string,
+  base: TemplateSchemaEntry,
+  rawArgsStr: string
+): StarfallExplainedToken {
+  const validParamKeys = [...base.params, ...base.vars.map((v) => v.replace(/^\$/, ''))];
+  const rawArgs = splitTopLevel(rawArgsStr, ',').filter(Boolean);
+
+  if (validParamKeys.length > 0) {
+    for (const rawArg of rawArgs) {
+      const kv = rawArg
+        .trim()
+        .match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
+      if (!kv) continue;
+      const argKey = kv[1].replace(/^\$/, '').trim();
+      if (!validParamKeys.includes(argKey)) {
+        const hint = suggestClosest(argKey, validParamKeys) ?? undefined;
+        const suggestedCall = hint ? replaceTemplateParamKey(tok, argKey, hint) : undefined;
+        return {
+          token: tok,
+          layer: 'unknown',
+          code: 'SF_UNKNOWN_PARAM',
+          suggestion: suggestedCall,
+          detail: `Unknown parameter "${argKey}" in "${tok}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+        };
+      }
+    }
+  }
+
+  return {
+    token: tok,
+    layer: 'sf.templates',
+    detail: base.extends
+      ? `Parameterized @template (extends ${base.extends})`
+      : 'Parameterized @template',
+  };
+}
+
 function formatUtilityDetail(declarations: Array<[string, string]>): string {
   return declarations.length > 0
     ? declarations.map(([p, v]) => `${p}: ${v}`).join('; ')
@@ -647,51 +743,7 @@ function explainExpandedTokens(
 
     const callMatch = PARAM_CALL_RE.exec(tok);
     if (callMatch && templateMap.has(callMatch[1])) {
-      const base = templateMap.get(callMatch[1])!;
-      const validParamKeys = [
-        ...base.params,
-        ...base.vars.map((v) => v.replace(/^\$/, '')),
-      ];
-      const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
-      let unknownParam: { key: string; hint?: string } | null = null;
-      if (validParamKeys.length > 0) {
-        for (const rawArg of rawArgs) {
-          const kv = rawArg.trim().match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
-          if (kv) {
-            const argKey = kv[1].replace(/^\$/, '').trim();
-            if (!validParamKeys.includes(argKey)) {
-              const hint = suggestClosest(argKey, validParamKeys) ?? undefined;
-              unknownParam = { key: argKey, hint };
-              break;
-            }
-          }
-        }
-      }
-      if (unknownParam) {
-        let suggestedCall: string | undefined;
-        if (unknownParam.hint) {
-          const openParen = tok.indexOf('(');
-          const keyIdx = tok.indexOf(unknownParam.key, openParen + 1);
-          if (keyIdx > openParen) {
-            suggestedCall = `${tok.slice(0, keyIdx)}${unknownParam.hint}${tok.slice(keyIdx + unknownParam.key.length)}`;
-          }
-        }
-        results.push({
-          token: tok,
-          layer: 'unknown',
-          code: 'SF_UNKNOWN_PARAM',
-          suggestion: suggestedCall,
-          detail: `Unknown parameter "${unknownParam.key}" in "${tok}".${unknownParam.hint ? ` Did you mean "${unknownParam.hint}"?` : ''}`,
-        });
-        continue;
-      }
-      results.push({
-        token: tok,
-        layer: 'sf.templates',
-        detail: base.extends
-          ? `Parameterized @template (extends ${base.extends})`
-          : 'Parameterized @template',
-      });
+      results.push(validateTemplateCallToken(tok, templateMap.get(callMatch[1])!, callMatch[2]));
       continue;
     }
 
@@ -1005,6 +1057,56 @@ function candidateGroupedPrefixes(a: string, b: string): string[] {
   return prefixes;
 }
 
+function candidateDifferingGroupPrefixes(
+  fromToken: string,
+  toToken: string
+): Array<{ fromPrefix: string; toPrefix: string }> {
+  const pairs: Array<{ fromPrefix: string; toPrefix: string }> = [];
+  let fromRest = fromToken;
+  let toRest = toToken;
+
+  while (true) {
+    let colonFrom = fromRest.indexOf(':');
+    while (colonFrom > 0) {
+      const suffix = fromRest.slice(colonFrom + 1);
+      if (suffix.length > 0 && toRest.endsWith(`:${suffix}`)) {
+        const fromPrefix = fromRest.slice(0, colonFrom + 1);
+        const toPrefix = toRest.slice(0, toRest.length - suffix.length);
+        if (fromPrefix !== toPrefix) {
+          pairs.push({ fromPrefix, toPrefix });
+        }
+      }
+      colonFrom = fromRest.indexOf(':', colonFrom + 1);
+    }
+
+    const headA = fromRest.indexOf(':');
+    const headB = toRest.indexOf(':');
+    if (headA <= 0 || headA !== headB) break;
+    if (fromRest.slice(0, headA + 1) !== toRest.slice(0, headB + 1)) break;
+    fromRest = fromRest.slice(headA + 1);
+    toRest = toRest.slice(headB + 1);
+  }
+
+  return pairs;
+}
+
+function replaceGroupPrefix(
+  input: string,
+  fromPrefix: string,
+  toPrefix: string
+): string | null {
+  const needle = `${fromPrefix}(`;
+  let idx = input.indexOf(needle);
+  while (idx !== -1) {
+    const prev = idx > 0 ? input[idx - 1] : undefined;
+    if (isTokenLeftBoundary(prev) || prev === ':') {
+      return `${input.slice(0, idx)}${toPrefix}(${input.slice(idx + needle.length)}`;
+    }
+    idx = input.indexOf(needle, idx + 1);
+  }
+  return null;
+}
+
 function fixStarfallAttributeFromExplained(
   attrValue: string,
   explained: StarfallExplainedToken[]
@@ -1012,6 +1114,7 @@ function fixStarfallAttributeFromExplained(
   let fixed = attrValue;
   const replacements: Array<{ from: string; to: string }> = [];
   const unresolved: string[] = [];
+  const coveredGroupPrefixes = new Set<string>();
 
   for (const item of explained) {
     if (item.layer !== 'unknown') continue;
@@ -1041,6 +1144,28 @@ function fixStarfallAttributeFromExplained(
       }
     }
     if (matchedGrouped) continue;
+
+    // Handle typos in the grouped modifier prefix itself e.g. `hver:(lift ring:accent)` or `@md:(hver:(lift))`
+    const differingPrefixes = candidateDifferingGroupPrefixes(item.token, item.suggestion);
+    for (const { fromPrefix, toPrefix } of differingPrefixes) {
+      const prefixReplaced = replaceGroupPrefix(fixed, fromPrefix, toPrefix);
+      if (prefixReplaced !== null) {
+        fixed = prefixReplaced;
+        replacements.push({ from: fromPrefix, to: toPrefix });
+        coveredGroupPrefixes.add(`${fromPrefix}\0${toPrefix}`);
+        matchedGrouped = true;
+        break;
+      }
+    }
+    if (matchedGrouped) continue;
+
+    if (
+      differingPrefixes.some(({ fromPrefix, toPrefix }) =>
+        coveredGroupPrefixes.has(`${fromPrefix}\0${toPrefix}`)
+      )
+    ) {
+      continue;
+    }
 
     unresolved.push(item.token);
   }

@@ -710,5 +710,15 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('radius:[12px_4px]')?.declarations).toEqual([
       ['border-radius', '12px 4px'],
     ]);
+
+    // Empty trailing percentage argument in mix() emits SF_INVALID_PIPE_ARG and falls back to 50% (never 0%)
+    const mixDiags: Array<{ code: string }> = [];
+    const mixedEmpty = evaluateValueExpression(
+      '$color.primary | mix($color.accent, )',
+      {},
+      (d) => mixDiags.push(d)
+    );
+    expect(mixDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
+    expect(mixedEmpty).toBe('color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)');
   });
 });

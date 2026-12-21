@@ -210,7 +210,7 @@ function syncInlineCustomProperty(el: Element, key: string, value: string | null
   if (value === null) {
     el.style.removeProperty(cssVar);
   } else {
-    const cleanVal = value.replace(/_/g, ' ');
+    const cleanVal = value.replace(/url\([^)]*\)|var\([^)]*\)|_/g, (m) => (m === '_' ? ' ' : m));
     if (el.style.getPropertyValue(cssVar) !== cleanVal) {
       el.style.setProperty(cssVar, cleanVal);
     }

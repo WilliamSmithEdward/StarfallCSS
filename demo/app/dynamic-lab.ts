@@ -773,6 +773,7 @@ cta({ tone: '${rTone}', size: '${rSize}', pill: ${rPill} }${over})
   modalXBtn.addEventListener('click', () => dialogCtrl.close('cancel'));
   modalCancelBtn.addEventListener('click', () => dialogCtrl.close('cancel'));
   modalConfirmBtn.addEventListener('click', () => {
+    if (modalConfirmBtn.getAttribute('aria-busy') === 'true') return;
     dialogCtrl.setBusy(true);
     modalConfirmBtn.setAttribute('aria-busy', 'true');
     modalConfirmBtn.textContent = 'Running...';

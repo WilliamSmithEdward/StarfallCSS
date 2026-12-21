@@ -1218,6 +1218,54 @@ function emitStatementsForSelector(
   return output;
 }
 
+const SEMANTIC_SLOT_ATTR_TAGS = new Set([
+  'header',
+  'footer',
+  'nav',
+  'main',
+  'aside',
+  'figure',
+  'caption',
+]);
+
+const PARAM_TEMPLATE_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
+
+function parseTemplateCallOverrides(
+  rawArgsStr: string,
+  baseTpl: ResolvedTemplate
+): { paramOverrides: Record<string, string>; varOverrides: Record<string, string> } {
+  const rawArgs = splitTopLevel(rawArgsStr, ',').filter(Boolean);
+  const paramMap = new Map<string, string>();
+  const varMap = new Map<string, string>();
+
+  rawArgs.forEach((arg, idx) => {
+    const trimmedArg = arg.trim();
+    const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
+    if (kv) {
+      const key = kv[1].replace(/^\$/, '').trim();
+      if (isUnsafeKey(key)) return;
+      const val = kv[2].trim();
+      const hasVar = Object.hasOwn(baseTpl.vars, key);
+      if (hasVar && !Object.hasOwn(baseTpl.params, key)) {
+        varMap.set(key, val);
+      } else {
+        paramMap.set(key, val);
+        if (hasVar) varMap.set(key, val);
+      }
+    } else if (baseTpl.paramOrder[idx]) {
+      const paramKey = baseTpl.paramOrder[idx];
+      if (!isUnsafeKey(paramKey)) {
+        paramMap.set(paramKey, trimmedArg);
+      }
+    }
+  });
+
+  return {
+    paramOverrides: Object.fromEntries(paramMap),
+    varOverrides: Object.fromEntries(varMap),
+  };
+}
+
 function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): string {
   const parts = rawTarget
     .split(',')
@@ -1245,7 +1293,7 @@ function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): s
     if (STANDARD_HTML_TAGS.has(rawName)) {
       expanded.push(`${rawName}${suffix}`);
       expanded.push(`${attrTokenSelector(attribute, `@${rawName}`)}${suffix}`);
-      if (['header', 'footer', 'nav', 'main', 'aside', 'figure', 'caption'].includes(rawName)) {
+      if (SEMANTIC_SLOT_ATTR_TAGS.has(rawName)) {
         expanded.push(`[data-sf-slot="${rawName}"]${suffix}`);
       }
     } else {
@@ -1778,8 +1826,11 @@ export function compileStarfallAst(
 
   for (const tok of candidateTokens) {
     // Check for inline parameterized template call: `card(8)` or `card(pad: 8, radius: 2xl)`
-    const callMatch = tok.match(/^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/);
+    const callMatch = PARAM_TEMPLATE_CALL_RE.exec(tok);
     if (callMatch && Object.hasOwn(ast.templates, callMatch[1])) {
+      if (onlyTemplateSet && !onlyTemplateSet.has(callMatch[1])) {
+        continue;
+      }
       const baseTpl = resolveTemplateGraph(
         callMatch[1],
         ast,
@@ -1788,38 +1839,13 @@ export function compileStarfallAst(
         diagnostics
       );
       if (!baseTpl) continue;
-      const rawArgs = splitTopLevel(callMatch[2], ',').filter(Boolean);
-      const paramMap = new Map<string, string>();
-      const varMap = new Map<string, string>();
-
-      rawArgs.forEach((arg, idx) => {
-        const trimmedArg = arg.trim();
-        const kv = trimmedArg.match(/^(\$?[a-zA-Z_][a-zA-Z0-9_.-]*)[ \t]*(?::|=)[ \t]*(\S[\s\S]*)$/);
-        if (kv) {
-          const key = kv[1].replace(/^\$/, '').trim();
-          if (isUnsafeKey(key)) return;
-          const val = kv[2].trim();
-          const hasVar = Object.hasOwn(baseTpl.vars, key);
-          if (hasVar && !Object.hasOwn(baseTpl.params, key)) {
-            varMap.set(key, val);
-          } else {
-            paramMap.set(key, val);
-            if (hasVar) varMap.set(key, val);
-          }
-        } else if (baseTpl.paramOrder[idx]) {
-          const paramKey = baseTpl.paramOrder[idx];
-          if (!isUnsafeKey(paramKey)) {
-            paramMap.set(paramKey, trimmedArg);
-          }
-        }
-      });
-
+      const { paramOverrides, varOverrides } = parseTemplateCallOverrides(callMatch[2], baseTpl);
       emitTemplateRules(
         emissionCtx,
         baseTpl,
         attrTokenSelector(attribute, tok),
-        Object.fromEntries(paramMap),
-        Object.fromEntries(varMap)
+        paramOverrides,
+        varOverrides
       );
       continue;
     }

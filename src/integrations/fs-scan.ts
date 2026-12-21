@@ -1,8 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stripComments } from '../core/parser.js';
-import type { StarfallDiagnostic } from '../core/types.js';
-import { generateStarfallTypes, type StarfallTypegenResult } from '../core/typegen.js';
+import type { StarfallAST, StarfallDiagnostic } from '../core/types.js';
+import {
+  generateStarfallTypes,
+  generateTypesFromAst,
+  type StarfallTypegenResult,
+} from '../core/typegen.js';
 
 export const MARKUP_EXTENSIONS = new Set([
   '.html',
@@ -173,13 +177,16 @@ export function loadScannedMarkup(
 export function writeStarfallTypesIfChanged(
   rootDir: string,
   dtsOption: string | boolean | undefined,
-  templateSource: string,
+  sourceOrAst: string | StarfallAST,
   attribute?: string
 ): StarfallTypegenResult | null {
   if (!dtsOption) return null;
   const relPath = typeof dtsOption === 'string' ? dtsOption : 'starfall-env.d.ts';
   const outPath = path.resolve(rootDir, relPath);
-  const typegen = generateStarfallTypes(templateSource, { attribute });
+  const typegen =
+    typeof sourceOrAst === 'string'
+      ? generateStarfallTypes(sourceOrAst, { attribute })
+      : generateTypesFromAst(sourceOrAst, { attribute });
   try {
     if (fs.readFileSync(outPath, 'utf8') === typegen.dts) {
       return typegen;

@@ -1780,4 +1780,96 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(stackedCq.css).toContain('@media print');
     expect(stackedCq.css).toContain('@container (min-width: 480px)');
   });
+
+  it('fixes CLI flag ordering & negative tokens, parameter-key boundaries, grouped modifier prefix auto-fixes, and virtual-import dts', () => {
+    // 1. SF_UNKNOWN_PARAM suggestion replaces only actual parameter keys, never earlier values like `radial`
+    const paramSrc = `
+      @template panel(bg: surface, radius: xl) {
+        background: $color(bg);
+        border-radius: $radius(radius);
+      }
+    `;
+    const explainedParam = explainStarfall('panel(bg: radial, rad: 2xl)', paramSrc);
+    expect(explainedParam).toHaveLength(1);
+    expect(explainedParam[0].code).toBe('SF_UNKNOWN_PARAM');
+    expect(explainedParam[0].suggestion).toBe('panel(bg: radial, radius: 2xl)');
+
+    // 2. fixStarfallAttribute repairs typos in grouped modifier prefixes without leaking sibling tokens
+    const fixedGroup = fixStarfallAttribute('hver:(lift ring:accent) @md:(hver:(pad:4))');
+    expect(fixedGroup.fixed).toBe('hover:(lift ring:accent) @md:(hover:(pad:4))');
+    expect(fixedGroup.unresolved).toEqual([]);
+    expect(fixedGroup.replacements.length).toBeGreaterThanOrEqual(1);
+
+    // 3. onlyTemplates filters parameterized template calls as well as bare template rules
+    const filteredCompiled = compileStarfall(
+      '@template a(p: 4) { padding: $space(p); } @template b(p: 6) { padding: $space(p); }',
+      { onlyTemplates: ['a'], tokens: ['a(8)', 'b(10)'], includeReset: false, includeTheme: false }
+    );
+    expect(filteredCompiled.layers.templates).toContain('a(8)');
+    expect(filteredCompiled.layers.templates).not.toContain('b(10)');
+
+    // 4. CLI flags work before positional args, negative-prefix tokens are preserved, and Vite dts sees virtual imports
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-pass3-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, 'app.sf.css'),
+        `@import "./virt.sf.css";\n@template hero-card { @apply p:6 radius:xl; }\n`,
+        'utf8'
+      );
+
+      const logOutput: string[] = [];
+      const logSpy = vi.spyOn(console, 'log').mockImplementation((msg?: unknown) => {
+        logOutput.push(String(msg ?? ''));
+      });
+      try {
+        expect(runCli(['explain', '--json', 'hero-card | pad:4'], tmpDir)).toBe(0);
+        const explainBefore = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          tokens: Array<{ token: string }>;
+        };
+        expect(explainBefore.ok).toBe(true);
+        expect(explainBefore.tokens.map((t) => t.token)).toEqual(['hero-card', 'pad:4']);
+
+        expect(runCli(['explain', '-mt:2 pad:4', '--json'], tmpDir)).toBe(0);
+        const explainNeg = JSON.parse(logOutput.pop()!) as {
+          ok: boolean;
+          tokens: Array<{ token: string }>;
+        };
+        expect(explainNeg.ok).toBe(true);
+        expect(explainNeg.tokens.map((t) => t.token)).toEqual(['-mt:2', 'pad:4']);
+
+        expect(runCli(['schema', '--json', 'hero-card'], tmpDir)).toBe(0);
+        const schemaBefore = JSON.parse(logOutput.pop()!) as {
+          found: boolean;
+          template?: { name: string };
+        };
+        expect(schemaBefore.found).toBe(true);
+        expect(schemaBefore.template?.name).toBe('hero-card');
+
+        expect(
+          runCli(['migrate', '--template', 'offset-chip', '-mt-4 px-2', '--json'], tmpDir)
+        ).toBe(0);
+        const migrateNeg = JSON.parse(logOutput.pop()!) as { templateCss: string };
+        expect(migrateNeg.templateCss).toContain('-mt:4');
+        expect(migrateNeg.templateCss).toContain('px:2');
+      } finally {
+        logSpy.mockRestore();
+      }
+
+      const vitePlugin = starfallVite({
+        dts: 'starfall-virt.d.ts',
+        imports: {
+          './virt.sf.css': '@template virt-badge { padding: 4px; }',
+        },
+      });
+      vitePlugin.configResolved?.({ root: tmpDir });
+      const resolvedId = vitePlugin.resolveId?.('virtual:starfall.css');
+      const css = resolvedId ? vitePlugin.load?.(resolvedId) : '';
+      expect(css).toContain('[data-sf~="virt-badge"]');
+      const dtsText = fs.readFileSync(path.join(tmpDir, 'starfall-virt.d.ts'), 'utf8');
+      expect(dtsText).toContain("'virt-badge'");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

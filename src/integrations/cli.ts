@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { compileStarfall, compileStarfallAst } from '../core/compiler.js';
+import { compileStarfallAst } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import { extractCheckableSpans } from '../core/extractor.js';
 import { parseStarfall } from '../core/parser.js';
@@ -95,12 +95,15 @@ interface ParsedCliFlags {
   json: boolean;
   stdlib: boolean;
   css: boolean;
+  capabilities: boolean;
+  positionals: string[];
   rootDir: string;
 }
 
 function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   const templates: string[] = [];
   const content: string[] = [];
+  const positionals: string[] = [];
   let out = 'starfall.css';
   let types = '';
   let attribute = 'data-sf';
@@ -110,25 +113,36 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let json = false;
   let stdlib = false;
   let css = false;
+  let capabilities = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     const next = args[i + 1];
-    if ((arg === '-t' || arg === '--templates') && next) {
-      templates.push(next);
-      i++;
-    } else if ((arg === '-c' || arg === '--content') && next) {
-      content.push(next);
-      i++;
-    } else if ((arg === '-o' || arg === '--out') && next) {
-      out = next;
-      i++;
-    } else if ((arg === '-d' || arg === '--types') && next) {
-      types = next;
-      i++;
-    } else if ((arg === '-a' || arg === '--attr') && next) {
-      attribute = next;
-      i++;
+    if (arg === '-t' || arg === '--templates') {
+      if (next !== undefined) {
+        templates.push(next);
+        i++;
+      }
+    } else if (arg === '-c' || arg === '--content') {
+      if (next !== undefined) {
+        content.push(next);
+        i++;
+      }
+    } else if (arg === '-o' || arg === '--out') {
+      if (next !== undefined) {
+        out = next;
+        i++;
+      }
+    } else if (arg === '-d' || arg === '--types') {
+      if (next !== undefined) {
+        types = next;
+        i++;
+      }
+    } else if (arg === '-a' || arg === '--attr') {
+      if (next !== undefined) {
+        attribute = next;
+        i++;
+      }
     } else if (arg === '-w' || arg === '--watch') {
       watch = true;
     } else if (arg === '--fix') {
@@ -141,10 +155,29 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       stdlib = true;
     } else if (arg === '--css') {
       css = true;
+    } else if (arg === '--capabilities') {
+      capabilities = true;
+    } else {
+      positionals.push(arg);
     }
   }
 
-  return { templates, content, out, types, attribute, watch, fix, strict, json, stdlib, css, rootDir };
+  return {
+    templates,
+    content,
+    out,
+    types,
+    attribute,
+    watch,
+    fix,
+    strict,
+    json,
+    stdlib,
+    css,
+    capabilities,
+    positionals,
+    rootDir,
+  };
 }
 
 function createLineCounter(source: string): (index: number) => number {
@@ -168,7 +201,8 @@ function createLineCounter(source: string): (index: number) => number {
 }
 
 function runInitCommand(flagArgs: string[], rootDir: string): number {
-  const relTarget = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : 'starfall.sf.css';
+  const flags = parseFlags(flagArgs, rootDir);
+  const relTarget = flags.positionals[0] || 'starfall.sf.css';
   const absTarget = path.resolve(rootDir, relTarget);
   fs.mkdirSync(path.dirname(absTarget), { recursive: true });
   try {
@@ -185,8 +219,8 @@ function runInitCommand(flagArgs: string[], rootDir: string): number {
 }
 
 function runExplainCommand(flagArgs: string[], rootDir: string): number {
-  const attrString = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
-  const restFlags = parseFlags(flagArgs.slice(attrString ? 1 : 0), rootDir);
+  const restFlags = parseFlags(flagArgs, rootDir);
+  const attrString = restFlags.positionals.join(' ');
   const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
   const analysis = analyzeStarfallAttribute(attrString, source, {
     attribute: restFlags.attribute,
@@ -213,11 +247,10 @@ function runExplainCommand(flagArgs: string[], rootDir: string): number {
 }
 
 function runSchemaCommand(flagArgs: string[], rootDir: string): number {
-  const wantsCapabilities = flagArgs.includes('--capabilities');
-  const targetName = flagArgs[0] && !flagArgs[0].startsWith('-') ? flagArgs[0] : '';
-  const schemaFlags = parseFlags(flagArgs.slice(targetName ? 1 : 0), rootDir);
+  const schemaFlags = parseFlags(flagArgs, rootDir);
+  const targetName = schemaFlags.positionals[0] ?? '';
 
-  if (wantsCapabilities && !targetName) {
+  if (schemaFlags.capabilities && !targetName) {
     const caps = inspectStarfallCapabilities();
     if (schemaFlags.json) {
       console.log(JSON.stringify(caps, null, 2));
@@ -299,8 +332,7 @@ function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   if (tplFlagIdx !== -1) {
     const tplName = flagArgs[tplFlagIdx + 1] ?? '';
     const rawClasses = flagArgs
-      .filter((_, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1)
-      .filter((a) => !a.startsWith('-'))
+      .filter((a, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1 && a !== '--write' && a !== '-w' && a !== '--json')
       .join(' ')
       .trim();
     if (!tplName || !rawClasses) {
@@ -571,7 +603,8 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     const t0 = performance.now();
     const { source: templateSource } = loadStarfallTemplates(rootDir, flags.templates);
     const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
-    const compiled = compileStarfall(templateSource, {
+    const templateAst = parseStarfall(templateSource);
+    const compiled = compileStarfallAst(templateAst, {
       attribute: flags.attribute,
       content: scannedMarkup.map((m) => m.content),
     });
@@ -590,7 +623,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       const typegen = writeStarfallTypesIfChanged(
         rootDir,
         flags.types,
-        templateSource,
+        templateAst,
         flags.attribute
       );
       if (typegen) {

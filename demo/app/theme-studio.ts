@@ -472,15 +472,23 @@ export function mountThemeStudio(
     });
   });
 
+  let busyResetTimer = 0;
   busyBtn.addEventListener('click', () => {
     if (busyBtn.getAttribute('aria-busy') === 'true') return;
+    if (busyResetTimer) {
+      window.clearTimeout(busyResetTimer);
+      busyResetTimer = 0;
+    }
     busyBtn.setAttribute('aria-busy', 'true');
     busyBtn.textContent = 'Publishing...';
-    setTimeout(() => {
+    window.setTimeout(() => {
       busyBtn.setAttribute('aria-busy', 'false');
       busyBtn.textContent = 'Published!';
-      setTimeout(() => {
-        busyBtn.textContent = 'Publish Theme';
+      busyResetTimer = window.setTimeout(() => {
+        busyResetTimer = 0;
+        if (busyBtn.getAttribute('aria-busy') !== 'true') {
+          busyBtn.textContent = 'Publish Theme';
+        }
       }, 1100);
     }, 1000);
   });
