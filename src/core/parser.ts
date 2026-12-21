@@ -346,27 +346,27 @@ function parseRuleStatementItem(
   const loc = locFromCtx(ctx, item.line);
   const text = item.header;
   if (text === '@parent') {
-    return setAstLocation({ kind: 'parent' }, loc);
+    return setAstLocation<RuleStatement>({ kind: 'parent' }, loc);
   }
 
   if (text.startsWith('@apply ')) {
     const rawTokens = tokenizeAttributeValue(text.slice('@apply '.length)).flatMap(
       expandGroupedTokens
     );
-    return setAstLocation({ kind: 'apply', tokens: rawTokens }, loc);
+    return setAstLocation<RuleStatement>({ kind: 'apply', tokens: rawTokens }, loc);
   }
 
   if (text.startsWith('@include ')) {
     const rest = text.slice('@include '.length).trim();
     const parenIdx = rest.indexOf('(');
     if (parenIdx === -1) {
-      return setAstLocation({ kind: 'include', name: rest, args: [] }, loc);
+      return setAstLocation<RuleStatement>({ kind: 'include', name: rest, args: [] }, loc);
     }
     if (rest.endsWith(')')) {
       const name = rest.slice(0, parenIdx).trim();
       const argsStr = rest.slice(parenIdx + 1, -1).trim();
       const args = argsStr ? splitTopLevel(argsStr, ',') : [];
-      return setAstLocation({ kind: 'include', name, args }, loc);
+      return setAstLocation<RuleStatement>({ kind: 'include', name, args }, loc);
     }
     diagnostics.push({
       level: 'warning',
@@ -383,7 +383,7 @@ function parseRuleStatementItem(
   if (colonIdx > 0) {
     const prop = text.slice(0, colonIdx).trim();
     const val = text.slice(colonIdx + 1).trim();
-    return setAstLocation({ kind: 'declaration', property: prop, value: val }, loc);
+    return setAstLocation<RuleStatement>({ kind: 'declaration', property: prop, value: val }, loc);
   }
 
   diagnostics.push({

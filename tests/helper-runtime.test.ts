@@ -585,12 +585,14 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     const recipe = sf.create('ui-btn', {
       variants: {
         tone: { primary: 'primary' },
-        toString: 'bold',
       },
+    });
+    const protoVariantRecipe = sf.create('ui-btn', {
+      variants: { toString: 'bold' } as Record<string, string>,
     });
 
     // Must not resolve Object.prototype.toString or throw mapped.trim is not a function
-    expect(recipe({})).toBe('ui-btn');
+    expect(protoVariantRecipe({})).toBe('ui-btn');
     expect(recipe({ tone: 'toString' as never })).toBe('ui-btn');
     expect(recipe({ tone: 'primary' })).toBe('ui-btn primary');
 
