@@ -809,7 +809,7 @@ CSS Grid items default to `min-width: auto`, so a single long `<code>` snippet o
   <div data-sf="row nowrap between center gap:2 px:3 @md:px:6 py:3">
     <a href="#" data-sf="row center gap:2 bold no-underline text:fg shrink:0">
       <span>Starfall</span>
-      <span data-sf="ui-badge primary | hidden @sm:inline-row">v1.1</span>
+      <span data-sf="ui-badge primary | hidden @sm:inline-row">v1.2</span>
     </a>
     <button type="button" data-sf="ui-btn xs ghost">
       <span>Search</span>
