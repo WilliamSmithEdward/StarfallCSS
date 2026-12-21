@@ -49,15 +49,52 @@
   letter-spacing: 0.08em;
 }
 
-// Stepped Art Deco Geometric Frame (octagonal stepped gilt border!)
+// Stepped Art Deco Geometric Frame (octagonal stepped gilt border + subtle corner rays!)
 @template deco-frame {
   @apply relative col gap:5 p:6;
-  background-color: $color.surface;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, ($color.primary | alpha(9%)), transparent 62%),
+    $color.surface;
   background-clip: padding-box;
   border: 2px solid $color.border-strong;
   box-shadow:
     inset 0 0 0 4px $color.surface,
     inset 0 0 0 5px ($color.border-strong | alpha(55%));
+}
+
+// Illuminated 1928 Theater Marquee Bulb Strip
+@template marquee-bulbs {
+  @apply row between center w:full px:2 py:1;
+
+  @slot bulb {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #fde68a;
+    box-shadow: 0 0 10px rgba(232, 195, 107, 0.85);
+    animation: noc-bulb-pulse 2.2s ease-in-out infinite alternate;
+
+    @motion-reduce {
+      animation: none;
+    }
+  }
+}
+
+// Perforated Vintage Admit-One Ticket Stub (used live & inside native <dialog>)
+@template ticket-stub {
+  @apply relative col gap:3 p:5;
+  background:
+    linear-gradient(135deg, ($color.primary | alpha(13%)), transparent 58%),
+    $color.surface-2;
+  border: 1.5px solid $color.border-strong;
+  box-shadow:
+    inset 0 0 0 3px $color.surface-2,
+    inset 0 0 0 4px ($color.border-strong | alpha(55%));
+
+  @slot tear-line {
+    @apply row between center gap:2 pt:3 mt:1 text:xs mono;
+    border-top: 1.5px dashed $color.border-strong;
+  }
 }
 
 // Art Deco Gilt Button
@@ -158,27 +195,43 @@
   }
 }
 
-// Interactive Velvet Theater Seat
+// Interactive Velvet Theater Seat (supports Gold Loge VIP variant)
 @template velvet-seat extends ui-focus {
   @apply middle py:2 px:1.5 text:xs mono font:bold pointer transition;
   background-color: $color.surface-2;
   color: $color.fg;
   border: 1px solid $color.border-strong;
-  border-radius: 6px 6px 2px 2px;
+  border-radius: 8px 8px 2px 2px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28);
 
   @state hover {
     border-color: $color.primary;
     background-color: $color.primary | alpha(16%);
+    transform: translateY(-1px);
+  }
+
+  @variant loge {
+    border-color: $color.primary;
+    background-color: $color.primary | alpha(11%);
+    box-shadow: inset 0 -3px 0 ($color.primary | alpha(32%));
+
+    &:is([aria-pressed="true"], [data-pressed="true"]) {
+      background-color: $color.brand;
+      color: $color.on-brand;
+      border-color: $color.primary;
+      box-shadow: 0 0 12px ($color.primary | alpha(34%));
+    }
   }
 
   @state pressed {
     background-color: $color.brand;
     color: $color.on-brand;
     border-color: $color.primary;
+    box-shadow: 0 0 12px ($color.primary | alpha(34%));
   }
 
   @state disabled {
-    opacity: 0.32;
+    opacity: 0.3;
     cursor: not-allowed;
     pointer-events: none;
   }
@@ -242,4 +295,15 @@ html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
 html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   outline: 2px solid var(--sf-color-accent);
   outline-offset: 2px;
+}
+
+@keyframes noc-bulb-pulse {
+  from {
+    opacity: 0.48;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08);
+  }
 }

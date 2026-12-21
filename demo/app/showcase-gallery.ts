@@ -144,7 +144,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: 'Deep-Space Mission Control HUD',
     headline: 'Chamfered cockpit console & RCS telemetry',
     description:
-      'A dense 3-column aerospace instrument deck featuring chamfered HUD brackets, live orbital transfer radar, reactive pitch/roll vectors, and @state busy thruster lockouts.',
+      'A dense 3-column aerospace command deck featuring chamfered HUD brackets, a live sf.spring() artificial-horizon navball, AP/PE orbital radar with Time Warp, and armed @state busy thruster lockouts.',
     href: './apps/orbital/index.html',
     ctaLabel: 'Launch ORBITAL',
     accent: '#22d3ee',
@@ -152,7 +152,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#070f1a',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 82% 40%, rgba(34, 211, 238, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 20% 82%, rgba(52, 211, 153, 0.2), transparent 64%), linear-gradient(135deg, #0d1a2e 0%, #060b14 58%, #0a1426 100%)',
-    highlights: ['Chamfered HUD bays', '@state busy burn', 'Live orbital radar'],
+    highlights: ['Spring navball HUD', 'Time Warp & AP/PE radar', '@state busy ignition'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <circle cx="120" cy="120" r="84" stroke="rgba(34,211,238,0.26)" stroke-width="1.2" stroke-dasharray="4 6"/>
@@ -170,7 +170,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: 'Geneva Haute Horlogerie',
     headline: 'Obsidian velvet & champagne tourbillon',
     description:
-      'A Geneva watchmaker vitrine with live sweeping mechanical hands driven by @vars, oscillating balance wheel, and switchable 18K gold / platinum alloys.',
+      'A Geneva watchmaker vitrine with faceted Dauphine hands, clickable fluted winding crown, 4 live mechanical dial complications (tourbillon, moonphase, split-seconds, worldtimer), and a 3D sapphire caseback flip.',
     href: './apps/chrono/index.html',
     ctaLabel: 'Launch CHRONO',
     accent: '#e2be74',
@@ -178,7 +178,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#0c0b09',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 80% 35%, rgba(226, 190, 116, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(125, 180, 255, 0.18), transparent 64%), linear-gradient(135deg, #1b1712 0%, #0a0908 58%, #15120e 100%)',
-    highlights: ['Live @vars clockwork', 'Obsidian & 18K gilt', '4 Geneva calibers'],
+    highlights: ['4 live dial complications', '3D sapphire caseback', 'Clickable fluted crown'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <circle cx="120" cy="120" r="88" stroke="#e2be74" stroke-width="2" stroke-opacity="0.72"/>
@@ -198,7 +198,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: '1984 Braun Modular Rack',
     headline: 'Chalk aluminum & 16-step hardware synth',
     description:
-      'Industrial Dieter Rams faceplate with tactile push-keys, glowing LED step pads, real Web Audio synthesizer voices, and live harmonic oscilloscope.',
+      'Dieter Rams chalk-aluminum rack with machined rotary knobs, Braun speaker grille, Web Audio VCO/VCF + tape echo, 4 factory patches, 16-step LED sequencer, and a playable 1-octave keybed.',
     href: './apps/synth/index.html',
     ctaLabel: 'Launch SYNTH',
     accent: '#ff7e42',
@@ -206,7 +206,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#141619',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 82% 36%, rgba(255, 126, 66, 0.3), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(92, 211, 232, 0.2), transparent 64%), linear-gradient(135deg, #212429 0%, #111214 58%, #1a1c20 100%)',
-    highlights: ['Web Audio synth', '16-step LED pads', 'Chalk aluminum UI'],
+    highlights: ['Playable keybed + echo', 'Rotary @vars knobs', '16-step LED sequencer'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="24" y="34" width="192" height="172" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
@@ -225,7 +225,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: 'Broadsheet Literary Gazette',
     headline: 'Double-rule newsprint & drop-cap press',
     description:
-      'An authentic warm newsprint newspaper front page featuring double-rule mastheads, classical drop-cap prose, section desks, and live $reader-size scaling.',
+      'An authentic warm newsprint front page with flanking weather ear boxes, bespoke woodcut illustration plates, 2-column broadsheet typesetting, drop-caps, and archival ink-stamped folio clippings.',
     href: './apps/press/index.html',
     ctaLabel: 'Launch PRESS',
     accent: '#f87171',
@@ -233,7 +233,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#161412',
     backdropGradient:
       'radial-gradient(ellipse 70% 72% at 80% 34%, rgba(248, 113, 113, 0.24), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(226, 212, 190, 0.16), transparent 64%), linear-gradient(135deg, #211e1a 0%, #121110 58%, #1a1714 100%)',
-    highlights: ['Drop-cap editorial', 'Reactive $reader-size', 'Newsprint / Microfilm'],
+    highlights: ['2-col broadsheet print', 'Woodcut engraving plates', 'Ink-stamped clippings'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="30" y="28" width="180" height="184" stroke="rgba(240,235,225,0.34)" stroke-width="1.5"/>
@@ -251,7 +251,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: '1928 Art Deco Grand Cinema',
     headline: 'Emerald velvet & gilt auditorium box office',
     description:
-      'Gatsby-era cinema marquee with double-bordered gilt Art Deco frames, interactive orchestra seat map, and printable native <dialog> admission ticket stubs.',
+      'Gatsby-era cinema marquee with illuminated chasing bulbs, Art Deco feature posters, center-aisle Orchestra & Gold Loge seating, champagne pairing, and embossed Admit-One ticket stubs.',
     href: './apps/nocturne/index.html',
     ctaLabel: 'Launch NOCTURNE',
     accent: '#e8c36b',
@@ -259,7 +259,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#081512',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 80% 34%, rgba(232, 195, 107, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(94, 226, 192, 0.18), transparent 64%), linear-gradient(135deg, #102823 0%, #071311 58%, #0d201c 100%)',
-    highlights: ['Art Deco gilt frames', 'Live theater seat map', 'Native ticket dialog'],
+    highlights: ['Illuminated Deco marquee', 'Gold Loge & center aisle', 'Embossed ticket stub'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="28" y="28" width="184" height="184" stroke="#e8c36b" stroke-width="1.8"/>
@@ -277,7 +277,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: 'Nordic Alpine Cartography',
     headline: 'Arctic ice contours & expedition telemetry',
     description:
-      'Crisp Scandinavian field-atlas aesthetics with fjord-cobalt elevation profiles, live ridge wind-chill math, and zero-JS @state has-checked mountaineering gear.',
+      'Scandinavian field-atlas instrument featuring interactive route checkpoints along contour elevation profiles, a spring-physics wind-vector compass rose, polar weather windows, and beacon safety guards.',
     href: './apps/glacier/index.html',
     ctaLabel: 'Launch GLACIER',
     accent: '#67c3ff',
@@ -285,7 +285,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#08131d',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 80% 34%, rgba(103, 195, 255, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(255, 133, 102, 0.22), transparent 64%), linear-gradient(135deg, #102538 0%, #07111a 58%, #0d1f2e 100%)',
-    highlights: ['Nordic ice light default', 'Elevation profile SVG', 'Zero-JS gear checklist'],
+    highlights: ['Interactive waypoints', 'Spring wind compass', 'Polar daylight window'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <path d="M24 182 L76 112 L114 134 L154 62 L216 182 Z" fill="rgba(103,195,255,0.16)" stroke="#67c3ff" stroke-width="1.8" stroke-linejoin="round"/>

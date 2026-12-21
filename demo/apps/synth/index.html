@@ -65,57 +65,82 @@
           </p>
         </div>
 
-        <div data-sf="row wrap center gap:2">
-          <button id="syn-play-btn" type="button" data-sf="syn-btn sm signal" aria-pressed="false">
-            Start Sequencer
-          </button>
-          <button id="syn-rand-btn" type="button" data-sf="syn-btn sm">
-            Randomize Pattern
-          </button>
+        <div data-sf="col gap:2.5 items:end">
+          <div data-sf="row wrap center gap:2">
+            <button id="syn-play-btn" type="button" data-sf="syn-btn sm signal" aria-pressed="false">
+              Start Sequencer
+            </button>
+            <button id="syn-rand-btn" type="button" data-sf="syn-btn sm">
+              Randomize
+            </button>
+          </div>
+          <div id="syn-presets" data-sf="row wrap center gap:1.5" role="group" aria-label="Factory synthesizer patches"></div>
         </div>
       </section>
 
       <!-- Top 3 Eurorack Modules -->
-      <section data-sf="grid cols:1 @md:cols:3 gap:5 | [grid-auto-rows:1fr]">
-        <!-- Module 01: VCO Oscillator -->
+      <section data-sf="grid cols:1 @lg:cols:3 gap:5 | [grid-auto-rows:1fr]">
+        <!-- Module 01: VCO Oscillator & Braun Grille -->
         <div data-sf="rack-module | h:full">
           <div data-sf="@screw-bar">
-            <span>MOD 01 // VCO WAVEFORM</span>
+            <span>MOD 01 // VCO &amp; CLOCK</span>
             <span id="syn-wave-readout" data-sf="text:primary font:bold">SAW</span>
           </div>
-          <div id="syn-wave-group" data-sf="grid cols:2 gap:2" role="group" aria-label="Select oscillator waveform"></div>
-          <label data-sf="col gap:1.5 text:xs mono text:muted pt:1">
-            <span data-sf="row between">
-              <span>TEMPO CLOCK</span>
-              <strong id="syn-bpm-val" data-sf="text:fg tabular-nums">118 BPM</strong>
-            </span>
-            <input id="syn-bpm-slider" type="range" min="72" max="168" value="118" aria-label="Sequencer tempo BPM" />
-          </label>
+          <div data-sf="row between center gap:3">
+            <div id="syn-wave-group" data-sf="grid cols:2 gap:2 grow" role="group" aria-label="Select oscillator waveform"></div>
+            <div data-sf="speaker-grille" title="Braun T3 Perforated Monitor Grille" aria-hidden="true"></div>
+          </div>
+          <div data-sf="row center gap:3 pt:1">
+            <div id="syn-bpm-knob" data-sf="rotary-dial" aria-hidden="true">
+              <div data-sf="@cap"><span data-sf="@notch"></span></div>
+            </div>
+            <label data-sf="col gap:1 text:xs mono text:muted grow">
+              <span data-sf="row between">
+                <span>TEMPO CLOCK</span>
+                <strong id="syn-bpm-val" data-sf="text:fg tabular-nums">118 BPM</strong>
+              </span>
+              <input id="syn-bpm-slider" type="range" min="72" max="168" value="118" aria-label="Sequencer tempo BPM" />
+            </label>
+          </div>
         </div>
 
-        <!-- Module 02: VCF Filter & Resonance -->
+        <!-- Module 02: VCF Filter, Resonance & Tape Delay -->
         <div data-sf="rack-module | h:full">
           <div data-sf="@screw-bar">
-            <span>MOD 02 // VCF LOWPASS</span>
+            <span>MOD 02 // VCF &amp; TAPE ECHO</span>
             <span id="syn-filter-readout" data-sf="text:accent font:bold tabular-nums">1420 HZ</span>
           </div>
-          <label data-sf="col gap:1.5 text:xs mono text:muted">
-            <span data-sf="row between">
-              <span>CUTOFF FREQ</span>
-              <strong id="syn-cut-val" data-sf="text:fg tabular-nums">1420 HZ</strong>
-            </span>
-            <input id="syn-cut-slider" type="range" min="220" max="4200" value="1420" aria-label="Filter cutoff frequency" />
-          </label>
-          <label data-sf="col gap:1.5 text:xs mono text:muted">
-            <span data-sf="row between">
-              <span>RESONANCE (Q)</span>
-              <strong id="syn-res-val" data-sf="text:primary tabular-nums">4.5 Q</strong>
-            </span>
-            <input id="syn-res-slider" type="range" min="1" max="18" value="5" aria-label="Filter resonance" />
-          </label>
+          <div data-sf="row center gap:3">
+            <div id="syn-cut-knob" data-sf="rotary-dial" aria-hidden="true">
+              <div data-sf="@cap"><span data-sf="@notch"></span></div>
+            </div>
+            <label data-sf="col gap:1 text:xs mono text:muted grow">
+              <span data-sf="row between">
+                <span>CUTOFF FREQ</span>
+                <strong id="syn-cut-val" data-sf="text:fg tabular-nums">1420 HZ</strong>
+              </span>
+              <input id="syn-cut-slider" type="range" min="220" max="4200" value="1420" aria-label="Filter cutoff frequency" />
+            </label>
+          </div>
+          <div data-sf="grid cols:2 gap:3">
+            <label data-sf="col gap:1 text:xs mono text:muted">
+              <span data-sf="row between">
+                <span>RES (Q)</span>
+                <strong id="syn-res-val" data-sf="text:primary tabular-nums">5.0 Q</strong>
+              </span>
+              <input id="syn-res-slider" type="range" min="1" max="18" value="5" aria-label="Filter resonance" />
+            </label>
+            <label data-sf="col gap:1 text:xs mono text:muted">
+              <span data-sf="row between">
+                <span>TAPE ECHO</span>
+                <strong id="syn-delay-val" data-sf="text:accent tabular-nums">35%</strong>
+              </span>
+              <input id="syn-delay-slider" type="range" min="0" max="75" value="35" aria-label="Analog tape delay feedback" />
+            </label>
+          </div>
         </div>
 
-        <!-- Module 03: Live Oscilloscope -->
+        <!-- Module 03: Live Phosphor Oscilloscope & LED VU Meter -->
         <div data-sf="rack-module | h:full">
           <div data-sf="@screw-bar">
             <span>MOD 03 // SIGNAL SCOPE</span>
@@ -129,7 +154,13 @@
             data-sf="w:full radius:md border"
             style="height:112px;display:block;background:#121417;"
           ></canvas>
-          <span data-sf="text:xs mono text:muted">Real-time harmonic envelope &amp; waveform monitor</span>
+          <div data-sf="col gap:1.5">
+            <div data-sf="row between text:xs mono text:muted">
+              <span>OUTPUT LEVEL</span>
+              <span id="syn-patch-readout" data-sf="text:accent font:bold">BERLIN ARP</span>
+            </div>
+            <div id="syn-vu-leds" data-sf="grid cols:10 gap:1 h:2" aria-hidden="true"></div>
+          </div>
         </div>
       </section>
 
@@ -140,8 +171,17 @@
           <span data-sf="text:primary">CLICK PADS TO TOGGLE GATE</span>
         </div>
         <div id="syn-seq-grid" data-sf="grid cols:4 @sm:cols:8 gap:2.5"></div>
+      </section>
+
+      <!-- Module 05: Tactile 1-Octave Mini Keyboard -->
+      <section data-sf="rack-module">
+        <div data-sf="@screw-bar">
+          <span>MOD 05 // TACTILE KEYBED (CLICK OR KEYS A–K)</span>
+          <span id="syn-note-readout" data-sf="text:accent font:bold">READY</span>
+        </div>
+        <div id="syn-keybed" data-sf="grid cols:7 @sm:cols:13 gap:1.5"></div>
         <div data-sf="row wrap between center gap:3 pt:2 border-t text:xs mono text:muted">
-          <span>Web Audio API voice engages automatically when you press Start Sequencer.</span>
+          <span>Real Web Audio VCO + Lowpass VCF + Tape Delay Feedback Engine.</span>
           <div data-sf="row wrap gap:2">
             <button id="syn-callout-source" type="button" data-sf="syn-btn xs teal">Inspect synth.sf.css</button>
             <a href="../../index.html#showcase" data-sf="syn-btn xs ghost | no-underline">Back to Gallery</a>

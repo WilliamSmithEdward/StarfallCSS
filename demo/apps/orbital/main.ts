@@ -67,18 +67,58 @@ const SUBSYSTEMS = [
   { id: 'aux-apu', label: 'AUX APU STANDBY', online: false },
 ];
 
+const MISSION_STAGES = [
+  { code: 'STG-01', label: 'BOOSTER SEP' },
+  { code: 'STG-02', label: 'FAIRING JETTISON' },
+  { code: 'STG-03', label: 'TRANSFER BURN' },
+  { code: 'STG-04', label: 'ORBIT CAPTURE' },
+];
+
 function radarSvg(p: MissionProfile): string {
+  const ticks: string[] = [];
+  for (let deg = 0; deg < 360; deg += 15) {
+    const rad = (deg * Math.PI) / 180;
+    const major = deg % 45 === 0;
+    const r1 = major ? 96 : 100;
+    const r2 = 106;
+    const x1 = (160 + Math.cos(rad) * r1).toFixed(1);
+    const y1 = (120 + Math.sin(rad) * r1).toFixed(1);
+    const x2 = (160 + Math.cos(rad) * r2).toFixed(1);
+    const y2 = (120 + Math.sin(rad) * r2).toFixed(1);
+    ticks.push(
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--sf-color-border-strong)" stroke-width="${major ? '1.3' : '0.8'}" />`
+    );
+  }
+  const rad = (p.angle * Math.PI) / 180;
+  const apX = (160 + Math.cos(rad) * p.rx).toFixed(1);
+  const apY = (120 + Math.sin(rad) * p.rx).toFixed(1);
+  const peX = (160 - Math.cos(rad) * p.rx).toFixed(1);
+  const peY = (120 - Math.sin(rad) * p.rx).toFixed(1);
+
   return `
-    <svg viewBox="0 0 320 240" width="320" height="240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <svg viewBox="0 0 320 240" style="width:100%;max-width:320px;height:auto;display:block;" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="160" cy="120" r="106" stroke="var(--sf-color-border)" stroke-width="0.9" stroke-dasharray="2 5"/>
+      ${ticks.join('')}
       <circle cx="160" cy="120" r="96" stroke="var(--sf-color-border-strong)" stroke-width="1" stroke-dasharray="4 5"/>
       <circle cx="160" cy="120" r="56" stroke="var(--sf-color-border)" stroke-width="1"/>
-      <line x1="40" y1="120" x2="280" y2="120" stroke="var(--sf-color-border)" stroke-width="1"/>
-      <line x1="160" y1="16" x2="160" y2="224" stroke="var(--sf-color-border)" stroke-width="1"/>
+      <line x1="36" y1="120" x2="284" y2="120" stroke="var(--sf-color-border)" stroke-width="0.9"/>
+      <line x1="160" y1="10" x2="160" y2="230" stroke="var(--sf-color-border)" stroke-width="0.9"/>
+      <text x="160" y="9" text-anchor="middle" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">000</text>
+      <text x="292" y="123" text-anchor="start" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">090</text>
+      <text x="160" y="238" text-anchor="middle" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">180</text>
+      <text x="28" y="123" text-anchor="end" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">270</text>
+      <ellipse cx="160" cy="120" rx="${Math.round(p.rx * 0.84)}" ry="${Math.round(p.ry * 0.84)}" transform="rotate(${p.angle} 160 120)" stroke="var(--sf-color-accent)" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="3 4"/>
       <ellipse cx="160" cy="120" rx="${p.rx}" ry="${p.ry}" transform="rotate(${p.angle} 160 120)" stroke="var(--sf-color-primary)" stroke-width="2"/>
-      <circle cx="160" cy="120" r="18" fill="color-mix(in oklab, var(--sf-color-accent) 26%, transparent)" stroke="var(--sf-color-accent)" stroke-width="1.5"/>
+      <circle cx="${apX}" cy="${apY}" r="3" fill="var(--sf-color-primary)"/>
+      <text x="${apX}" y="${Number(apY) - 7}" text-anchor="middle" fill="var(--sf-color-primary)" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700">AP</text>
+      <circle cx="${peX}" cy="${peY}" r="3" fill="var(--sf-color-accent)"/>
+      <text x="${peX}" y="${Number(peY) + 12}" text-anchor="middle" fill="var(--sf-color-accent)" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700">PE</text>
+      <circle cx="160" cy="120" r="19" fill="color-mix(in oklab, var(--sf-color-accent) 26%, transparent)" stroke="var(--sf-color-accent)" stroke-width="1.5"/>
+      <circle cx="160" cy="120" r="6" fill="var(--sf-color-accent)" fill-opacity="0.45"/>
       <g id="orb-craft-blip" transform="translate(${p.nodeX} ${p.nodeY})">
-        <circle cx="0" cy="0" r="5.5" fill="var(--sf-color-secondary)"/>
-        <circle cx="0" cy="0" r="12" stroke="var(--sf-color-secondary)" stroke-width="1" stroke-opacity="0.55"/>
+        <line id="orb-prograde" x1="0" y1="0" x2="18" y2="0" stroke="var(--sf-color-primary)" stroke-width="1.5"/>
+        <circle cx="0" cy="0" r="5" fill="var(--sf-color-secondary)"/>
+        <circle cx="0" cy="0" r="11" stroke="var(--sf-color-secondary)" stroke-width="1" stroke-opacity="0.55"/>
       </g>
     </svg>
   `;
@@ -113,6 +153,13 @@ function bootstrapOrbital(): void {
   const subsystemsEl = document.getElementById('orb-subsystems')!;
   const logEl = document.getElementById('orb-log')!;
   const velLiveEl = document.getElementById('orb-vel-live')!;
+  const navballEl = document.getElementById('orb-navball')!;
+  const armSwitch = document.getElementById('orb-arm-switch') as HTMLInputElement;
+  const armLabelEl = document.getElementById('orb-arm-label')!;
+  const warpGroupEl = document.getElementById('orb-warp-group')!;
+  const warpReadoutEl = document.getElementById('orb-warp-readout')!;
+  const phaseReadoutEl = document.getElementById('orb-phase-readout')!;
+  const stagesEl = document.getElementById('orb-stages')!;
   const oscCanvas = document.getElementById('orb-oscilloscope') as HTMLCanvasElement | null;
   const oscCtx = oscCanvas?.getContext('2d') ?? null;
 
@@ -121,6 +168,11 @@ function bootstrapOrbital(): void {
     radarEl,
     { $pitch: 0, $roll: 0 },
     { stiffness: 130, damping: 16, units: { $pitch: 'deg', $roll: 'deg' } }
+  );
+  const navballSpring = sf.spring(
+    navballEl,
+    { '$pitch-px': 0, $roll: 0 },
+    { stiffness: 145, damping: 17, units: { '$pitch-px': 'px', $roll: 'deg' } }
   );
 
   mountSubAppChrome({
@@ -145,6 +197,9 @@ function bootstrapOrbital(): void {
   let activeProfileId = PROFILES[0].id;
   let alertMode: 'nominal' | 'caution' | 'abort' = 'nominal';
   let isBurning = false;
+  let isArmed = true;
+  let timeWarp = 1;
+  let completedStages = 2;
   let orbitPhase = 0.6;
   let fuel = 84;
   let rcs = 92;
@@ -216,12 +271,32 @@ function bootstrapOrbital(): void {
     sf.set(thermalBarEl, { $value: `${thermalPct}%` });
   };
 
+  const renderStages = (): void => {
+    stagesEl.innerHTML = MISSION_STAGES.map((stg, idx) => {
+      const done = idx < completedStages;
+      const active = idx === completedStages;
+      const variant = done ? 'stage-pill done' : active ? 'stage-pill active' : 'stage-pill';
+      const status = done ? 'DONE' : active ? 'NEXT' : 'HOLD';
+      const statusTone = done ? 'text:primary' : active ? 'text:warning' : 'text:subtle';
+      return `
+        <div data-sf="${variant}">
+          <div data-sf="row between center">
+            <span data-sf="text:subtle">${stg.code}</span>
+            <span data-sf="${statusTone} font:bold">${status}</span>
+          </div>
+          <strong data-sf="text:fg">${stg.label}</strong>
+        </div>
+      `;
+    }).join('');
+  };
+
   const syncAttitude = (): void => {
     const pitch = Number(pitchInput.value);
     const roll = Number(rollInput.value);
     pitchValEl.textContent = `${pitch.toFixed(1)}°`;
     rollValEl.textContent = `${roll.toFixed(1)}°`;
     gyroSpring.to({ $pitch: pitch, $roll: roll });
+    navballSpring.to({ '$pitch-px': pitch * 2.1, $roll: roll });
   };
 
   const setAlertMode = (mode: 'nominal' | 'caution' | 'abort'): void => {
@@ -260,8 +335,28 @@ function bootstrapOrbital(): void {
     pushLog(`${item.label} -> ${item.online ? 'ONLINE' : 'STANDBY'}`);
   });
 
+  armSwitch.addEventListener('change', () => {
+    isArmed = armSwitch.checked;
+    armLabelEl.textContent = isArmed ? 'ARMED' : 'SAFE';
+    armLabelEl.setAttribute('data-sf', isArmed ? 'text:primary font:bold' : 'text:warning font:bold');
+    fireBtn.disabled = !isArmed;
+    fireBtn.textContent = isArmed ? 'EXECUTE 2S BURN' : 'IGNITION SAFE';
+    pushLog(isArmed ? 'RCS IGNITION CIRCUIT ARMED' : 'RCS IGNITION LOCKED SAFE');
+  });
+
+  warpGroupEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-warp]');
+    if (!btn?.dataset.warp) return;
+    timeWarp = Number(btn.dataset.warp) || 1;
+    warpGroupEl.querySelectorAll<HTMLButtonElement>('button[data-warp]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.warp) === timeWarp));
+    });
+    warpReadoutEl.textContent = timeWarp === 1 ? 'SIM 1X REALTIME' : `SIM ${timeWarp}X TIME WARP`;
+    pushLog(`SIMULATION CLOCK -> ${timeWarp}X`);
+  });
+
   fireBtn.addEventListener('click', () => {
-    if (fireBtn.getAttribute('aria-busy') === 'true') return;
+    if (!isArmed || fireBtn.getAttribute('aria-busy') === 'true') return;
     isBurning = true;
     fireBtn.setAttribute('aria-busy', 'true');
     fireBtn.textContent = 'FIRING RCS THRUSTERS...';
@@ -275,9 +370,13 @@ function bootstrapOrbital(): void {
       fuel = Math.max(12, fuel - 4);
       rcs = Math.max(18, rcs - 6);
       thermalK = Math.min(410, thermalK + 18);
+      if (completedStages < MISSION_STAGES.length) {
+        completedStages++;
+        renderStages();
+      }
       syncTelemetry();
       fireBtn.setAttribute('aria-busy', 'false');
-      fireBtn.textContent = 'EXECUTE 2S BURN';
+      fireBtn.textContent = isArmed ? 'EXECUTE 2S BURN' : 'IGNITION SAFE';
       burnStatusEl.textContent = 'TRACKING';
       sf.set(radarEl, { burning: false });
       pushLog('BURN CUTOFF CONFIRMED · ATTITUDE STABLE');
@@ -288,8 +387,10 @@ function bootstrapOrbital(): void {
     fuel = 100;
     rcs = 100;
     thermalK = 294;
+    completedStages = 2;
+    renderStages();
     syncTelemetry();
-    pushLog('TANKS REFILLED · THERMAL SHIELD COOLED');
+    pushLog('TANKS REFILLED · STAGE SEQUENCE RESET');
   });
 
   document.getElementById('orb-zero-trim')?.addEventListener('click', () => {
@@ -307,7 +408,7 @@ function bootstrapOrbital(): void {
 
   const metTimer = window.setInterval(() => {
     if (document.hidden) return;
-    metSeconds++;
+    metSeconds += timeWarp;
     const h = String(Math.floor(metSeconds / 3600)).padStart(2, '0');
     const m = String(Math.floor((metSeconds % 3600) / 60)).padStart(2, '0');
     const s = String(metSeconds % 60).padStart(2, '0');
@@ -350,20 +451,31 @@ function bootstrapOrbital(): void {
     lastFrameAt = now;
 
     const p = PROFILES.find((item) => item.id === activeProfileId) ?? PROFILES[0];
-    orbitPhase += dt * (isBurning ? 1.55 : 0.48);
+    const warpSpeed = timeWarp === 50 ? 4.2 : timeWarp === 10 ? 2.1 : 1;
+    orbitPhase += dt * (isBurning ? 1.55 : 0.48) * warpSpeed;
     const rad = (p.angle * Math.PI) / 180;
     const lx = Math.cos(orbitPhase) * p.rx;
     const ly = Math.sin(orbitPhase) * p.ry;
+    const tx = -Math.sin(orbitPhase) * p.rx;
+    const ty = Math.cos(orbitPhase) * p.ry;
+    const vx = tx * Math.cos(rad) - ty * Math.sin(rad);
+    const vy = tx * Math.sin(rad) + ty * Math.cos(rad);
+    const vLen = Math.hypot(vx, vy) || 1;
     const bx = 160 + lx * Math.cos(rad) - ly * Math.sin(rad);
     const by = 120 + lx * Math.sin(rad) + ly * Math.cos(rad);
     const blip = reticleEl.querySelector('#orb-craft-blip');
     blip?.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)})`);
+    const prograde = reticleEl.querySelector('#orb-prograde');
+    prograde?.setAttribute('x2', ((vx / vLen) * 18).toFixed(1));
+    prograde?.setAttribute('y2', ((vy / vLen) * 18).toFixed(1));
 
     if (now - lastVelUpdate >= 180) {
       lastVelUpdate = now;
       const baseVel = p.id === 'tli' ? 10.82 : p.id === 'l2' ? 1.48 : 7.66;
       const jitter = (isBurning ? 0.14 : 0.015) * Math.sin(now * 0.006);
       velLiveEl.textContent = `${(baseVel + jitter).toFixed(2)} KM/S`;
+      const phaseDeg = (((orbitPhase * 180) / Math.PI) % 360 + 360) % 360;
+      phaseReadoutEl.textContent = `PHASE ${phaseDeg.toFixed(1).padStart(5, '0')}°`;
     }
 
     drawOscilloscope(now);
@@ -395,9 +507,11 @@ function bootstrapOrbital(): void {
     if (telemetryRafId) window.cancelAnimationFrame(telemetryRafId);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     gyroSpring.destroy();
+    navballSpring.destroy();
   });
 
   renderProfiles();
+  renderStages();
   renderSubsystems();
   syncTelemetry();
   syncAttitude();

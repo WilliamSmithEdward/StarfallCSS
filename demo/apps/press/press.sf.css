@@ -52,18 +52,65 @@
 
 @template pr-prose {
   @vars {
-    $reader-size: 1rem;
+    $reader-size: 1.04rem;
   }
   font-family: $font.body-serif;
   font-size: $reader-size;
   line-height: 1.72;
+
+  @variant columns {
+    @md {
+      display: block;
+      column-count: 2;
+      column-gap: 2rem;
+      column-rule: 1px solid $color.border;
+    }
+
+    p {
+      margin-bottom: 1rem;
+    }
+  }
 }
 
-// Broadsheet double-rule masthead
+// Broadsheet double-rule masthead with vintage weather & edition ear boxes
 @template gazette-masthead {
-  @apply col center text:center gap:2 py:6;
+  @apply relative col center text:center gap:2 py:5;
   border-top: 4px double $color.border-strong;
   border-bottom: 4px double $color.border-strong;
+
+  @slot mast-grid {
+    @apply grid cols:1 @md:cols:12 center gap:4 w:full;
+  }
+
+  @slot ear {
+    @apply hidden @md:col gap:1 p:2.5 text:xs mono align:left;
+    border: 1px solid $color.border-strong;
+    background: $color.surface-2 | alpha(55%);
+    color: $color.muted;
+  }
+}
+
+// Archival woodcut illustration plate with double hairline mat
+@template engraving-plate {
+  @apply col gap:2 p:3;
+  background: $color.surface-2 | alpha(52%);
+  border: 1px solid $color.border-strong;
+  box-shadow: inset 0 0 0 3px $color.surface, inset 0 0 0 4px $color.border;
+
+  @slot caption {
+    @apply row wrap between center gap:2 pt:2 text:xs italic;
+    font-family: $font.body-serif;
+    border-top: 1px solid $color.border;
+    color: $color.muted;
+  }
+}
+
+// Red ink editorial stamp when an article is clipped to the folio
+@template ink-stamp {
+  @apply inline-row center px:2.5 py:0.5 text:xs mono font:bold uppercase tracking:widest;
+  color: $color.primary;
+  border: 1.5px dashed $color.primary;
+  transform: rotate(-3deg);
 }
 
 // Editorial drop-cap lead paragraph

@@ -94,6 +94,14 @@
             </div>
           </div>
 
+          <div data-sf="row between center gap:2 py:1.5 px:2.5 bg:surface-2 border text:xs">
+            <span data-sf="text:muted">IGNITION GUARD</span>
+            <label data-sf="row center gap:2 pointer">
+              <span id="orb-arm-label" data-sf="text:primary font:bold">ARMED</span>
+              <input id="orb-arm-switch" type="checkbox" role="switch" data-sf="ui-switch" checked aria-label="Arm RCS propulsion ignition" />
+            </label>
+          </div>
+
           <div data-sf="row gap:2">
             <button id="orb-fire-btn" type="button" data-sf="hud-btn nominal sm | flex:1" aria-busy="false">
               EXECUTE 2S BURN
@@ -121,8 +129,16 @@
 
         <div data-sf="hud-module">
           <div data-sf="@cap">
-            <span>ATTITUDE TRIM (@VARS)</span>
+            <span>ATTITUDE NAVBALL (@VARS)</span>
             <button id="orb-zero-trim" type="button" data-sf="hud-btn xs">ZERO</button>
+          </div>
+
+          <div id="orb-navball" data-sf="navball" aria-hidden="true">
+            <div data-sf="@horizon"></div>
+            <svg data-sf="@wings" viewBox="0 0 68 14" fill="none">
+              <path d="M2 7 H24 L29 12 M66 7 H44 L39 12" stroke="var(--sf-color-warning)" stroke-width="2" stroke-linecap="square" />
+              <circle cx="34" cy="7" r="2.2" fill="var(--sf-color-warning)" />
+            </svg>
           </div>
 
           <label data-sf="col gap:1 text:xs text:muted">
@@ -157,12 +173,32 @@
             <span id="orb-burn-status" data-sf="text:primary">TRACKING</span>
           </div>
 
-          <div id="orb-profiles" data-sf="row wrap gap:2" role="group" aria-label="Select orbital transfer profile"></div>
+          <div data-sf="row wrap between center gap:2">
+            <div id="orb-profiles" data-sf="row wrap gap:2" role="group" aria-label="Select orbital transfer profile"></div>
+            <div id="orb-warp-group" data-sf="row center gap:1" role="group" aria-label="Time warp speed">
+              <span data-sf="text:xs text:subtle pr:1">WARP</span>
+              <button type="button" data-warp="1" data-sf="hud-btn xs" aria-pressed="true">1X</button>
+              <button type="button" data-warp="10" data-sf="hud-btn xs" aria-pressed="false">10X</button>
+              <button type="button" data-warp="50" data-sf="hud-btn xs" aria-pressed="false">50X</button>
+            </div>
+          </div>
 
           <div data-sf="@scope">
+            <div data-sf="@scope-hud" aria-hidden="true">
+              <div data-sf="row between center">
+                <span>FRAME: ECI J2000</span>
+                <span id="orb-phase-readout" data-sf="text:primary tabular-nums">PHASE 034.4&deg;</span>
+              </div>
+              <div data-sf="row between center">
+                <span>PROGRADE VECTOR LOCKED</span>
+                <span id="orb-warp-readout" data-sf="text:accent">SIM 1X REALTIME</span>
+              </div>
+            </div>
             <div data-sf="@radar-sweep" aria-hidden="true"></div>
             <div id="orb-reticle" data-sf="@reticle"></div>
           </div>
+
+          <div id="orb-stages" data-sf="grid cols:2 @sm:cols:4 gap:2"></div>
 
           <div data-sf="grid cols:2 @sm:cols:4 gap:2.5">
             <div data-sf="col gap:0.5 p:2.5 bg:surface-2 border">
