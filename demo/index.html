@@ -30,13 +30,13 @@
     <div class="sf-site-shell">
       <!-- Sticky Top Navigation (100% styled via Starfall data-sf!) -->
       <header data-sf="site-header">
-        <div data-sf="row nowrap between center gap:2 w:full max-w:92rem mx:auto px:3 @md:px:6 py:3">
+        <div data-sf="row nowrap between center gap:2 w:full max-w:92rem mx:auto px:3 @md:px:6 py:3 | @lg:grid @lg:[grid-template-columns:1fr_auto_1fr]">
           <a
             id="site-logo-trigger"
             href="https://github.com/WilliamSmithEdward/StarfallCSS"
             target="_blank"
             rel="noopener noreferrer"
-            data-sf="row center gap:2 no-underline text:fg shrink:0 group"
+            data-sf="row center gap:2 no-underline text:fg shrink:0 group @lg:[justify-self:start]"
             title="View StarfallCSS on GitHub"
           >
             <img
@@ -49,14 +49,14 @@
             <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
           </a>
 
-          <nav data-sf="hidden @lg:row center gap:1.5" aria-label="Primary sections">
+          <nav data-sf="hidden @lg:row center gap:1.5 @lg:[justify-self:center]" aria-label="Primary sections">
             <a href="#showcase" data-sf="nav-link">Showcase</a>
             <a href="#tutorial" data-sf="nav-link">Tutorial</a>
             <a href="#playground" data-sf="nav-link">Playground</a>
             <a href="#frameworks" data-sf="nav-link">Frameworks</a>
           </nav>
 
-          <div data-sf="row center gap:1.5 shrink:0">
+          <div data-sf="row center gap:1.5 shrink:0 @lg:[justify-self:end]">
             <button
               id="site-cmd-btn"
               type="button"
