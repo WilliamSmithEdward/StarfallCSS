@@ -49,12 +49,11 @@
             <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
           </a>
 
-          <nav data-sf="hidden @lg:row center gap:1" aria-label="Primary sections">
+          <nav data-sf="hidden @lg:row center gap:1.5" aria-label="Primary sections">
             <a href="#showcase" data-sf="nav-link">Showcase</a>
             <a href="#tutorial" data-sf="nav-link">Tutorial</a>
             <a href="#playground" data-sf="nav-link">Playground</a>
-            <a href="#theme-studio" data-sf="nav-link">Themes</a>
-            <a href="#refactor" data-sf="nav-link">Converter</a>
+            <a href="#frameworks" data-sf="nav-link">Frameworks</a>
           </nav>
 
           <div data-sf="row center gap:1.5 shrink:0">
@@ -102,6 +101,12 @@
             element across React, Vue, Svelte, Astro, Twig, or plain HTML in one declarative
             attribute that always overrides cleanly.
           </p>
+
+          <!-- Instant Whole-Site Theme Selector -->
+          <div data-sf="col @sm:row middle gap:2 pt:1 animate:rise delay:200">
+            <span data-sf="text:xs font:semibold text:subtle @sm:pr:1">Theme:</span>
+            <div id="hero-mood-strip" data-sf="row wrap middle gap:2" role="radiogroup" aria-label="Live site color theme"></div>
+          </div>
         </section>
 
         <!-- Looping Accordion Sub-App Showcase Gallery -->
@@ -149,21 +154,6 @@
           <div id="playground-root"></div>
         </section>
 
-        <!-- Live Theme & Non-Color Pipe-Filter Studio -->
-        <section id="theme-studio" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:1.5 max-w:2xl">
-            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Live Theme &amp; Pipe-Filter Studio
-            </h2>
-            <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Explore live <code>oklab</code> color pipes alongside spring transitions, intrinsic
-              <code>autofit</code> grids, and fluid <code>clamp()</code> geometry.
-            </p>
-          </div>
-
-          <div id="theme-studio-root"></div>
-        </section>
-
         <!-- Framework Integration Hub -->
         <section id="frameworks" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="col gap:1.5 max-w:2xl">
@@ -177,21 +167,6 @@
           </div>
 
           <div id="frameworks-root"></div>
-        </section>
-
-        <!-- Interactive Tailwind-to-Starfall Refactorizer -->
-        <section id="refactor" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:1.5 max-w:2xl">
-            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Tailwind Soup &rarr; Starfall Refactorizer
-            </h2>
-            <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Paste any Tailwind class string or JSX snippet to collapse utility noise into a
-              piped <code>data-sf</code> attribute and extendable <code>@template</code>.
-            </p>
-          </div>
-
-          <div id="refactor-root"></div>
         </section>
       </main>
 
@@ -214,9 +189,15 @@
             >
               Zero-to-Master Tutorial.md
             </a>
-            <span>
-              Press <strong>Ctrl K</strong> for Search &amp; X-Ray inspector
-            </span>
+            <button
+              id="site-xray-toggle"
+              type="button"
+              aria-pressed="false"
+              data-sf="btn xs ghost"
+              title="Outline every element on this page styled with data-sf"
+            >
+              X-Ray Inspector
+            </button>
           </div>
         </div>
       </footer>

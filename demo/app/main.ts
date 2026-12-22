@@ -6,10 +6,8 @@ import { mountCommandPalette, type PaletteCommand } from './command-palette.js';
 import { mountFrameworkHub } from './frameworks.js';
 import { escapeHtml } from './highlight.js';
 import { mountPlayground } from './playground.js';
-import { mountRefactorizer } from './refactorizer.js';
 import { mountShowcaseGallery } from './showcase-gallery.js';
 import { mountStarfield, type StarfieldController } from './starfield.js';
-import { mountThemeStudio } from './theme-studio.js';
 import { mountTutorial } from './tutorial.js';
 
 export interface SiteMood {
@@ -65,6 +63,7 @@ function mountSiteMood(starfield: StarfieldController | null): {
 } {
   const htmlEl = document.documentElement;
   let activeMood = SITE_MOODS[0];
+  const moodStrip = document.getElementById('hero-mood-strip');
 
   const applyMoodTokens = () => {
     const mode = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -74,14 +73,44 @@ function mountSiteMood(starfield: StarfieldController | null): {
     });
   };
 
+  const renderMoodButtons = () => {
+    if (!moodStrip) return;
+    moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
+    });
+  };
+
   const setMoodById = (id: string) => {
     const found = SITE_MOODS.find((m) => m.id === id);
     if (found) {
       activeMood = found;
       applyMoodTokens();
+      renderMoodButtons();
       starfield?.triggerShower(5);
     }
   };
+
+  if (moodStrip) {
+    moodStrip.innerHTML = SITE_MOODS.map(
+      (m) => `
+        <button
+          type="button"
+          role="radio"
+          data-mood="${m.id}"
+          data-sf="mood-pill"
+          aria-checked="${m.id === activeMood.id}"
+        >
+          <span style="width:8px;height:8px;border-radius:99px;background:${m.swatch};display:inline-block;"></span>
+          ${m.label}
+        </button>
+      `
+    ).join('');
+
+    moodStrip.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-mood]');
+      if (btn?.dataset.mood) setMoodById(btn.dataset.mood);
+    });
+  }
 
   return { applyMoodForTheme: applyMoodTokens, setMoodById };
 }
@@ -136,15 +165,6 @@ function bootstrap(): void {
     ? mountPlayground(playgroundRoot, (t, l) => void copyToClipboard(t, l))
     : null;
 
-  const refactorRoot = document.getElementById('refactor-root');
-  const refactorCtrl = refactorRoot
-    ? mountRefactorizer(
-        refactorRoot,
-        (t, l) => void copyToClipboard(t, l),
-        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
-      )
-    : null;
-
   const tutorialRoot = document.getElementById('tutorial-root');
   const tutorialCtrl = tutorialRoot
     ? mountTutorial(
@@ -152,11 +172,6 @@ function bootstrap(): void {
         (t, l) => void copyToClipboard(t, l),
         (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
       )
-    : null;
-
-  const studioRoot = document.getElementById('theme-studio-root');
-  const studioCtrl = studioRoot
-    ? mountThemeStudio(studioRoot, (t, l) => void copyToClipboard(t, l))
     : null;
 
   const fwRoot = document.getElementById('frameworks-root');
@@ -180,10 +195,8 @@ function bootstrap(): void {
       nextTheme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'
     );
     moodCtrl.applyMoodForTheme();
-    refactorCtrl?.syncTheme(nextTheme);
     tutorialCtrl?.syncTheme(nextTheme);
     pgCtrl?.syncTheme(nextTheme);
-    studioCtrl?.syncTheme(nextTheme);
   };
 
   const flipTheme = () => {
@@ -192,7 +205,8 @@ function bootstrap(): void {
   };
   themeToggleBtn?.addEventListener('click', flipTheme);
 
-  // X-Ray data-sf Inspector Toggle (via Ctrl+K palette) + Live Unclipped @layer Breakdown HUD
+  // X-Ray data-sf Inspector Toggle (footer button + Ctrl+K palette) + Live Unclipped @layer Breakdown HUD
+  const xrayBtn = document.getElementById('site-xray-toggle');
   let siteSchema: ReturnType<typeof generateStarfallTypes> | null = null;
   const getSiteSchema = () => {
     if (!siteSchema) {
@@ -211,11 +225,11 @@ function bootstrap(): void {
   );
   xrayHud.innerHTML = `
     <header>
-      <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:#38d9f0">X-Ray @layer Inspector</span>
-      <button id="sf-xray-close" type="button" data-sf="btn xs ghost | !px:2 !py:0.5 mono text:#cbd5e1">ESC &times;</button>
+      <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:accent">X-Ray @layer Inspector</span>
+      <button id="sf-xray-close" type="button" data-sf="btn xs ghost | !px:2 !py:0.5 mono text:muted">ESC &times;</button>
     </header>
     <div id="sf-xray-body" data-sf="col gap:2 p:3.5 text:xs">
-      <span data-sf="text:#93a5c2">Hover or focus any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
+      <span data-sf="text:muted">Hover or focus any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
     </div>
   `;
   document.body.appendChild(xrayHud);
@@ -234,7 +248,13 @@ function bootstrap(): void {
     lastXrayTarget = null;
     lastXrayAttr = '';
     sf.set(xrayHud, { hidden: next === 'off' });
+    if (xrayBtn) {
+      xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
+      xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
+      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray Inspector';
+    }
   };
+  xrayBtn?.addEventListener('click', flipXray);
   xrayCloseBtn.addEventListener('click', () => {
     if (htmlEl.getAttribute('data-xray') === 'on') flipXray();
   });
@@ -263,16 +283,16 @@ function bootstrap(): void {
         ([layer, toks]) => `
           <div data-sf="hstack between gap:2 py:0.5">
             <span data-sf="badge primary | mono !px:2 !py:0.5">${escapeHtml(layer)}</span>
-            <code data-sf="mono text:xs text:#d5dfef truncate">${escapeHtml(toks.join(' '))}</code>
+            <code data-sf="mono text:xs text:fg truncate">${escapeHtml(toks.join(' '))}</code>
           </div>
         `
       )
       .join('');
 
     xrayBodyEl.innerHTML = `
-      <code data-sf="p:2 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#38d9f0 truncate">data-sf="${escapeHtml(rawAttr)}"</code>
+      <code data-sf="p:2 radius:lg bg:surface-2 border mono text:xs text:accent truncate">data-sf="${escapeHtml(rawAttr)}"</code>
       <div data-sf="col gap:1">${layerRows}</div>
-      <span data-sf="text:xs text:#93a5c2">Click element to copy recipe</span>
+      <span data-sf="text:xs text:muted">Click element to copy recipe</span>
     `;
   };
 
@@ -284,7 +304,7 @@ function bootstrap(): void {
     (e) => {
       if (htmlEl.getAttribute('data-xray') !== 'on') return;
       const el = e.target as Element | null;
-      if (!el || el.closest('#sf-xray-hud')) return;
+      if (!el || el.closest('#site-xray-toggle') || el.closest('#sf-xray-hud')) return;
       const sfTarget = el.closest('[data-sf]');
       if (sfTarget && sfTarget !== document.body) {
         const attrVal = sfTarget.getAttribute('data-sf') ?? '';
@@ -423,28 +443,12 @@ function bootstrap(): void {
       run: () => jumpTo('#tutorial'),
     },
     {
-      id: 'nav-rf',
-      group: 'Navigate',
-      title: 'Jump to Tailwind-to-Starfall Refactorizer',
-      subtitle: '#refactor (convert class="..." to piped data-sf & @template)',
-      badge: 'Jump',
-      run: () => jumpTo('#refactor'),
-    },
-    {
       id: 'nav-pg',
       group: 'Navigate',
       title: 'Jump to Live Starfall Studio Playground',
       subtitle: '#playground (11 presets + Share Link + Shadow-DOM compiler)',
       badge: 'Jump',
       run: () => jumpTo('#playground'),
-    },
-    {
-      id: 'nav-ts',
-      group: 'Navigate',
-      title: 'Jump to Theme & Pipe-Filter Studio',
-      subtitle: '#theme-studio (live oklab color-mix swatches)',
-      badge: 'Jump',
-      run: () => jumpTo('#theme-studio'),
     },
     {
       id: 'nav-fw',

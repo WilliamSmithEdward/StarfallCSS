@@ -376,7 +376,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
 
               <!-- Collapsed Vertical Spine (Desktop) / Horizontal Ribbon (Mobile) -->
               <div data-sf="@spine" aria-hidden="true">
-                <span data-sf="text:xs mono font:bold text:#cbd5e1">${slide.indexLabel}</span>
+                <span data-sf="text:xs mono font:bold" style="color:var(--sc-muted);">${slide.indexLabel}</span>
                 <span data-sf="@spine-title">${escapeHtml(slide.name)}</span>
                 <span
                   data-sf="circle shrink:0"
@@ -388,33 +388,33 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
               <div data-sf="@stage">
                 <div data-sf="row wrap between center gap:2">
                   <div data-sf="row center gap:2">
-                    <span data-sf="text:xs mono font:bold text:#e2e8f0">${slide.indexLabel}</span>
+                    <span data-sf="text:xs mono font:bold" style="color:var(--sc-fg);">${slide.indexLabel}</span>
                     <span
                       data-sf="px:2.5 py:0.5 pill text:xs mono font:semibold"
-                      style="background:${slide.accent}2e;color:${slide.accent};border:1px solid ${slide.accent}7a;"
+                      style="background:var(--sc-badge-bg);color:var(--sc-accent-ink);border:1px solid var(--sc-badge-border);"
                     >
                       LIVE SUB-APP
                     </span>
                   </div>
-                  <span data-sf="text:xs mono text:#cbd5e1 hidden @sm:inline">${escapeHtml(slide.category)}</span>
+                  <span data-sf="text:xs mono hidden @sm:inline" style="color:var(--sc-muted);">${escapeHtml(slide.category)}</span>
                 </div>
 
                 <div data-sf="row between center gap:6 flex:1 min-w:0">
                   <div data-sf="col gap:2.5 flex:1 min-w:0">
                     <div data-sf="col gap:1">
-                      <span data-sf="text:xs mono uppercase tracking:wider" style="color:${slide.accent}">${escapeHtml(slide.name)}</span>
-                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight text:#f8fafc balance">
+                      <span data-sf="text:xs mono uppercase tracking:wider font:semibold" style="color:var(--sc-accent-ink);">${escapeHtml(slide.name)}</span>
+                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight balance" style="color:var(--sc-fg);">
                         ${escapeHtml(slide.headline)}
                       </h3>
                     </div>
-                    <p data-sf="m:0 text:xs @md:text:sm text:#cbd5e1 leading:relaxed">
+                    <p data-sf="m:0 text:xs @md:text:sm leading:relaxed" style="color:var(--sc-muted);">
                       ${escapeHtml(slide.description)}
                     </p>
                     <div data-sf="row wrap gap:1.5 pt:1">
                       ${slide.highlights
                         .map(
                           (tag) =>
-                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono text:#e2e8f0" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);">${escapeHtml(tag)}</span>`
+                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono" style="color:var(--sc-fg);background:var(--sc-chip-bg);border:1px solid var(--sc-chip-border);">${escapeHtml(tag)}</span>`
                         )
                         .join('')}
                     </div>
@@ -430,7 +430,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                     data-sf="btn sm | font:bold no-underline hover:lift"
                     style="background:${slide.accent};color:#0a0c12;border-color:${slide.accent};box-shadow:0 10px 26px -8px ${slide.accent}88;"
                   >${escapeHtml(slide.ctaLabel)} &rarr;</a>
-                  <span data-sf="text:xs mono text:#cbd5e1">Standalone route &middot; 1 .sf.css file</span>
+                  <span data-sf="text:xs mono" style="color:var(--sc-muted);">Standalone route &middot; 1 .sf.css file</span>
                 </div>
               </div>
 

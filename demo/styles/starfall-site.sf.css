@@ -56,7 +56,7 @@
 }
 
 @template nav-link extends ui-focus {
-  @apply inline-row center px:2.5 py:1.5 radius:lg text:xs font:semibold no-underline nowrap-text transition;
+  @apply inline-row center px:3 py:1.5 radius:lg text:sm font:semibold no-underline nowrap-text transition;
   color: $color.muted;
 
   @state hover {
@@ -126,6 +126,28 @@
   }
 }
 
+@template mood-pill extends ui-focus {
+  @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none nowrap-text shrink:0 transition;
+  cursor: pointer;
+  background: $color.surface | alpha(78%);
+  color: $color.muted;
+  border: 1px solid $color.border;
+  backdrop-filter: blur(10px);
+
+  @state hover {
+    color: $color.fg;
+    border-color: $color.primary | alpha(48%);
+    transform: translateY(-1px);
+  }
+
+  @state checked {
+    background: $color.primary | alpha(11%);
+    color: $color.fg;
+    border-color: $color.primary | alpha(42%);
+    box-shadow: inset 0 1px 0 0 ($color.fg | alpha(6%));
+  }
+}
+
 @template tab-pill extends ui-focus {
   @apply inline-row center gap:2 px:3 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text shrink:0 transition;
   cursor: pointer;
@@ -152,46 +174,47 @@
 }
 
 @template code-window {
-  // Always dark IDE chrome, so pin dark-theme background/foreground/control tokens even when page is in Light Mode
-  color-scheme: dark;
-  --sf-color-bg: #050812;
-  --sf-color-fg: #d5dfef;
-  --sf-color-muted: #93a5c2;
-  --sf-color-subtle: #8497b8;
-  --sf-color-primary: #939dfa;
-  --sf-color-accent: #38d9f0;
-  --sf-color-success: #4ade80;
-  --sf-color-warning: #fbbf24;
-  --sf-color-surface: #0c1326;
-  --sf-color-surface-2: #131d36;
-  --sf-color-surface-3: #1b2848;
-  --sf-color-border: #1c2844;
-  --sf-color-border-strong: #2b3c63;
-
   @apply col overflow:hidden radius:xl;
   min-width: 0;
   max-width: 100%;
-  background: #070b17;
-  color: #c7d3e6;
-  border: 1px solid #1b2742;
+  background: #f8fafc;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
   box-shadow: $shadow.md;
+
+  @dark {
+    background: #070b17;
+    color: #c7d3e6;
+    border-color: #1b2742;
+  }
 
   @slot header {
     @apply row wrap between center gap:2 px:4 py:2.5 text:xs font:mono;
-    background: #0c1326;
-    color: #93a5c2;
-    border-bottom: 1px solid #1b2742;
+    background: #f1f5f9;
+    color: #475569;
+    border-bottom: 1px solid #cbd5e1;
+
+    @dark {
+      background: #0c1326;
+      color: #93a5c2;
+      border-bottom-color: #1b2742;
+    }
   }
 }
 
 @template code-editor extends ui-focus {
   @apply w:full p:4 font:mono text:xs leading:relaxed;
-  background: #070b17;
-  color: #c7d3e6;
+  background: #f8fafc;
+  color: #0f172a;
   border: none;
   resize: vertical;
   min-height: 250px;
   tab-size: 2;
+
+  @dark {
+    background: #070b17;
+    color: #c7d3e6;
+  }
 }
 
 // Looping Accordion Sub-App Showcase Hero Gallery (120fps GPU shutter & progress bar!)
@@ -224,9 +247,18 @@
   height: 3.25rem;
   min-width: 0;
   cursor: pointer;
+  --sc-fg: #f8fafc;
+  --sc-muted: #cbd5e1;
+  --sc-accent-ink: $slide-accent;
+  --sc-chip-bg: rgba(255, 255, 255, 0.08);
+  --sc-chip-border: rgba(255, 255, 255, 0.14);
+  --sc-badge-bg: color-mix(in oklab, $slide-accent 20%, transparent);
+  --sc-badge-border: color-mix(in oklab, $slide-accent 52%, transparent);
+  --sc-scrim: linear-gradient(110deg, rgba(7, 9, 16, 0.88) 0%, rgba(7, 9, 16, 0.66) 54%, rgba(7, 9, 16, 0.28) 100%);
+  --sc-track-bg: rgba(255, 255, 255, 0.14);
   background: $slide-bg;
   background-clip: padding-box;
-  color: #f4eee6;
+  color: var(--sc-fg);
   border: 1px solid color-mix(in oklab, $slide-accent 26%, rgba(255, 255, 255, 0.12));
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
@@ -234,6 +266,23 @@
   transition:
     border-color 360ms ease,
     box-shadow 480ms ease;
+
+  @light {
+    --sc-fg: #0f172a;
+    --sc-muted: #475569;
+    --sc-accent-ink: color-mix(in oklab, $slide-accent 58%, #0f172a);
+    --sc-chip-bg: color-mix(in oklab, $slide-accent 10%, #ffffff);
+    --sc-chip-border: color-mix(in oklab, $slide-accent 28%, #cbd5e1);
+    --sc-badge-bg: color-mix(in oklab, $slide-accent 14%, #ffffff);
+    --sc-badge-border: color-mix(in oklab, $slide-accent 40%, #cbd5e1);
+    --sc-scrim: linear-gradient(110deg, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.88) 58%, rgba(248, 250, 252, 0.62) 100%);
+    --sc-track-bg: rgba(15, 23, 42, 0.1);
+    background: color-mix(in oklab, $slide-accent 10%, #ffffff);
+    border-color: color-mix(in oklab, $slide-accent 32%, #cbd5e1);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+      0 12px 28px -18px rgba(15, 23, 42, 0.16);
+  }
 
   @media (min-width: 1120px) {
     border-radius: 1.5rem;
@@ -279,12 +328,7 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(
-      110deg,
-      rgba(7, 9, 16, 0.88) 0%,
-      rgba(7, 9, 16, 0.66) 54%,
-      rgba(7, 9, 16, 0.28) 100%
-    );
+    background: var(--sc-scrim);
   }
 
   @slot spine {
@@ -319,7 +363,7 @@
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: #f4eee6;
+    color: var(--sc-fg);
     white-space: nowrap;
 
     @media (min-width: 1120px) {
@@ -396,7 +440,7 @@
     bottom: 0;
     z-index: 4;
     height: 3px;
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--sc-track-bg);
     opacity: 0;
     transition: opacity 260ms ease;
     pointer-events: none;
@@ -510,22 +554,22 @@
     color: color-mix(in oklab, var(--sf-color-fg) 92%, var(--sf-color-primary) 8%);
   }
 
-  // Dark code-window scrollbar track overrides (global floating pill scrollbars come automatically from sf.reset!)
+  // Theme-aware code-window scrollbar tracks
   [data-sf~="code-window"] ::-webkit-scrollbar-track,
   [data-sf~="code-editor"]::-webkit-scrollbar-track {
-    background: #070b17;
+    background: var(--sf-color-surface);
   }
 
   [data-sf~="code-window"] ::-webkit-scrollbar-thumb,
   [data-sf~="code-editor"]::-webkit-scrollbar-thumb {
-    background: #233252;
-    border: 2px solid #070b17;
+    background: var(--sf-color-border-strong);
+    border: 2px solid var(--sf-color-surface);
     background-clip: padding-box;
   }
 
   [data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
   [data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklab, var(--sf-color-primary) 58%, #233252);
+    background: color-mix(in oklab, var(--sf-color-primary) 58%, var(--sf-color-border-strong));
   }
 
   // Clean custom color swatch input (removes bright white Windows bevel border)
@@ -594,7 +638,7 @@
   transition: background-color 260ms ease;
 }
 
-// IDE Syntax Highlighting Palette (>= 5.3:1 WCAG AA contrast on #070b17)
+// IDE Syntax Highlighting Palette (WCAG AA contrast in both Dark and Light modes)
 .hl-comment {
   color: #7b8fad;
   font-style: italic;
@@ -616,6 +660,25 @@
 .hl-sf {
   color: #8c97fa;
   font-weight: 700;
+}
+
+[data-theme="light"] .hl-comment {
+  color: #475569;
+}
+[data-theme="light"] .hl-at {
+  color: #6d28d9;
+}
+[data-theme="light"] .hl-var {
+  color: #0e7490;
+}
+[data-theme="light"] .hl-pipe {
+  color: #b45309;
+}
+[data-theme="light"] .hl-str {
+  color: #047857;
+}
+[data-theme="light"] .hl-sf {
+  color: #4338ca;
 }
 
 // Scroll-reveal section choreography (progressive & prefers-reduced-motion safe)
