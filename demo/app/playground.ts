@@ -1,6 +1,7 @@
 import {
   compileStarfallAst,
   explainStarfall,
+  extractCheckableSpans,
   fixStarfallAttribute,
   generateTypesFromAst,
   parseStarfall,
@@ -16,7 +17,6 @@ type LayerFilter = 'all' | keyof CompiledLayers;
 const MAX_PLAYGROUND_HASH_LENGTH = 65536;
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
-const PLAYGROUND_ATTR_RE = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 function encodePlaygroundHash(sf: string, html: string): string {
   const bytes = UTF8_ENCODER.encode(JSON.stringify({ sf, html }));
@@ -59,8 +59,8 @@ export function mountPlayground(
   container.innerHTML = `
     <div data-sf="col gap:5">
       <!-- Preset Selector Strip -->
-      <div data-sf="row wrap between center gap:3">
-        <div id="pg-presets" data-sf="row wrap gap:2" role="tablist" aria-label="Playground starter presets"></div>
+      <div data-sf="row wrap between center gap:3 min-w:0">
+        <div id="pg-presets" data-sf="row nowrap @sm:wrap gap:2 overflow-x:auto max-w:full w:full @lg:w:auto scrollbar:none py:0.5 min-w:0" role="tablist" aria-label="Playground starter presets"></div>
         <div data-sf="row wrap center gap:2">
           <button id="pg-share-url" type="button" data-sf="btn sm primary" title="Encode current .sf.css + HTML into a zero-backend shareable URL">
             Share Link
@@ -250,6 +250,7 @@ export function mountPlayground(
       sfEditor.value = found.sfSource;
       htmlEditor.value = found.htmlSource;
       renderPresetButtons();
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       compileAndRender();
     }
   });
@@ -317,15 +318,12 @@ export function mountPlayground(
 
     renderCssOutput();
 
-    // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
+    // Validate HTML data-sf attributes (skipping comments via shared linear extractor) for typo autofixes
     const typegen = generateTypesFromAst(ast, { augmentJsx: false });
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
-    PLAYGROUND_ATTR_RE.lastIndex = 0;
-    let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlEditor.value)) !== null) {
-      const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
-      for (const item of explainStarfall(rawVal, typegen)) {
+    for (const span of extractCheckableSpans(htmlEditor.value, 'data-sf')) {
+      for (const item of explainStarfall(span.attrValue, typegen)) {
         if (item.layer === 'unknown' && !seenBad.has(item.token)) {
           seenBad.add(item.token);
           htmlIssues.push({

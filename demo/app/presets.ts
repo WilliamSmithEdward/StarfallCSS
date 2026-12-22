@@ -174,7 +174,7 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
   border: 1px solid $color.primary | alpha(55%);
 
   @state hover {
-    background: $color.brand | lighten(8%);
+    background: $color.brand | darken(10%);
     transform: translateY(-2px);
   }
 }`,

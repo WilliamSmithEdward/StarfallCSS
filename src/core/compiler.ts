@@ -2268,6 +2268,8 @@ function detectSlotHtmlTagCollision(
   }
 }
 
+const NON_TEXT_PSEUDO_ELEMENT_RE = /::(?:backdrop|-webkit-scrollbar|scrollbar|marker)\b/i;
+
 function detectTemplateContrastIssues(
   tpl: TemplateNode,
   resolved: ResolvedTemplate,
@@ -2283,7 +2285,7 @@ function detectTemplateContrastIssues(
   ): { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } => {
     const out: { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } = {};
     for (const s of stmts) {
-      if (s.kind !== 'nested') continue;
+      if (s.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(s.selector)) continue;
       if (s.selector.includes('[data-theme="dark"]')) {
         out.dark = extractTopLevelColorAndBg(s.statements);
       } else if (s.selector.includes('[data-theme="light"]')) {
@@ -2314,7 +2316,7 @@ function detectTemplateContrastIssues(
   checkBlockPair(baseColors.fg, baseColors.bg, baseScoped, `Template "${tpl.name}"`, tpl.name, tplLoc);
 
   for (const stmt of resolved.statements) {
-    if (stmt.kind !== 'nested') continue;
+    if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
     if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
       const mode: 'dark' | 'light' = stmt.selector.includes('[data-theme="dark"]') ? 'dark' : 'light';
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
@@ -2387,7 +2389,7 @@ function detectTemplateContrastIssues(
     const effectiveVarFg = varColors.fg ?? baseColors.fg;
     const effectiveVarBg = varColors.bg ?? baseColors.bg;
     for (const stmt of variant.statements) {
-      if (stmt.kind !== 'nested') continue;
+      if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
       if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
         continue;
       }
