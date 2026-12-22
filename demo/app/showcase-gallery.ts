@@ -314,14 +314,13 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     <div data-sf="col gap:4 w:full">
       <!-- Showcase Header & Transport Bar -->
       <div data-sf="row wrap between items:end gap:3">
-        <div data-sf="col gap:1">
-          <div data-sf="row wrap center gap:2">
-            <span data-sf="badge primary | mono">10 LIVE SUB-APP THEMES</span>
-            <span data-sf="text:xs text:muted">Ten radically different design systems built cleanly with StarfallCSS</span>
-          </div>
+        <div data-sf="col gap:1.5 max-w:2xl">
           <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
             One attribute. Infinite design systems.
           </h2>
+          <p data-sf="m:0 text:sm text:muted leading:relaxed">
+            Ten radically different live sub-apps built cleanly with StarfallCSS.
+          </p>
         </div>
 
         <div data-sf="row center gap:2">

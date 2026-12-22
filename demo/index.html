@@ -47,19 +47,14 @@
               data-sf="transition group-hover:rotate:12"
             />
             <span data-sf="text:base font:extrabold tracking:tight">StarfallCSS</span>
-            <span data-sf="badge primary | !px:2 !py:0.5 hidden @sm:inline-row">v1.2</span>
           </a>
 
-          <nav data-sf="hidden @lg:row center gap:0.5" aria-label="Primary sections">
-            <a href="#showcase" data-sf="nav-link | text:accent font:bold">Showcase</a>
-            <a href="#showdown" data-sf="nav-link">Compare</a>
-            <a href="#tutorial" data-sf="nav-link | text:primary font:bold">Tutorial</a>
-            <a href="#refactor" data-sf="nav-link">Converter</a>
+          <nav data-sf="hidden @lg:row center gap:1" aria-label="Primary sections">
+            <a href="#showcase" data-sf="nav-link">Showcase</a>
+            <a href="#tutorial" data-sf="nav-link">Tutorial</a>
             <a href="#playground" data-sf="nav-link">Playground</a>
-            <a href="#compound-lab" data-sf="nav-link">Compound &amp; Types</a>
-            <a href="#dynamic-lab" data-sf="nav-link">Dynamic Lab</a>
             <a href="#theme-studio" data-sf="nav-link">Themes</a>
-            <a href="#cheatsheet" data-sf="nav-link">Docs</a>
+            <a href="#refactor" data-sf="nav-link">Converter</a>
           </nav>
 
           <div data-sf="row center gap:1.5 shrink:0">
@@ -71,15 +66,6 @@
             >
               <span>Search</span>
               <kbd data-sf="hidden @sm:inline-block px:1.5 py:0.5 radius:xs bg:surface-3 mono text:xs text:muted">Ctrl K</kbd>
-            </button>
-            <button
-              id="site-xray-toggle"
-              type="button"
-              aria-pressed="false"
-              data-sf="btn xs ghost"
-              title="Outline every element on this page styled with data-sf"
-            >
-              X-Ray
             </button>
             <button
               id="site-theme-toggle"
@@ -98,14 +84,14 @@
         </div>
       </header>
 
-      <main id="main-content" data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
+      <main id="main-content" data-sf="col gap:20 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
         <!-- Hero Section -->
-        <section data-sf="col center text:center gap:6 pt:2 @md:pt:6">
+        <section data-sf="col center text:center gap:5 pt:2 @md:pt:6">
           <h1
-            data-sf="m:0 max-w:4xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight balance animate:rise"
+            data-sf="m:0 max-w:6xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight animate:rise"
           >
             Extendable CSS templates.
-            <span data-sf="block gradient-text:brand">One super charged HTML attribute.</span>
+            <span data-sf="block gradient-text:brand @lg:nowrap-text">One super charged HTML attribute.</span>
           </h1>
 
           <p
@@ -116,48 +102,6 @@
             element across React, Vue, Svelte, Astro, Twig, or plain HTML in one declarative
             attribute that always overrides cleanly.
           </p>
-
-          <!-- Primary Hero CTAs -->
-          <div data-sf="row wrap middle gap:3 pt:1 animate:rise delay:200">
-            <a href="#tutorial" data-sf="btn primary lg | hover:lift">
-              Start 10-Min Tutorial
-            </a>
-            <a href="#playground" data-sf="btn accent lg | hover:lift">
-              Open Live Studio
-            </a>
-            <button
-              id="hero-copy-install"
-              type="button"
-              data-sf="btn lg | font:mono !text:sm hover:border:primary/50"
-              title="Click to copy install command"
-            >
-              <span data-sf="text:accent">$</span> npm install starfallcss
-            </button>
-          </div>
-
-          <div data-sf="row wrap middle gap:3 text:xs animate:rise delay:200">
-            <a
-              href="https://github.com/WilliamSmithEdward/StarfallCSS/blob/main/Tutorial.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-sf="text:primary font:semibold no-underline hover:underline"
-            >
-              Read Full Tutorial.md on GitHub &rarr;
-            </a>
-            <span data-sf="hidden @sm:inline text:subtle">|</span>
-            <a
-              href="#refactor"
-              data-sf="text:muted font:semibold no-underline hover:text:fg"
-            >
-              Convert Tailwind Soup &rarr;
-            </a>
-          </div>
-
-          <!-- Instant Whole-Site Mood Switcher -->
-          <div data-sf="col @sm:row middle gap:2 pt:2 animate:rise delay:300">
-            <span data-sf="text:xs font:semibold text:subtle @sm:pr:1">Live Site Mood:</span>
-            <div id="hero-mood-strip" data-sf="row wrap middle gap:2" role="radiogroup" aria-label="Live site color mood"></div>
-          </div>
         </section>
 
         <!-- Looping Accordion Sub-App Showcase Gallery -->
@@ -165,38 +109,16 @@
           <div id="showcase-gallery-root"></div>
         </section>
 
-        <!-- Section 1: 4-Way Architecture Showdown -->
-        <section id="showdown" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-              Side-by-Side Architecture Showdown
-            </span>
-            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Less cognitive noise. Zero runtime class-mergers.
-            </h2>
-            <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Compare how the exact same customizable, state-aware action button looks across
-              today's CSS approaches.
-            </p>
-          </div>
-
-          <div id="showdown-root"></div>
-        </section>
-
         <!-- Guided 10-Chapter Zero-to-Master Walkthrough Tutorial -->
         <section id="tutorial" data-reveal="pending" data-sf="col gap:5">
           <div data-sf="row wrap between end gap:4">
-            <div data-sf="col gap:2 max-w:2xl">
-              <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-                Guided Zero-to-Master Walkthrough
-              </span>
+            <div data-sf="col gap:1.5 max-w:2xl">
               <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
                 Learn StarfallCSS in 10 Bite-Sized Chapters
               </h2>
               <p data-sf="m:0 text:sm text:muted leading:relaxed">
-                Step from your very first <code>data-sf</code> attribute to Twig inheritance,
-                compound <code>@slot</code>s, oklab pipe filters, and production TypeScript
-                tooling. Load any chapter straight into the Playground below.
+                Go from your first <code>data-sf</code> attribute to Twig inheritance, compound
+                <code>@slot</code>s, and pipe filters, or load any chapter into the Playground.
               </p>
             </div>
             <a
@@ -212,284 +134,64 @@
           <div id="tutorial-root"></div>
         </section>
 
-        <!-- Section 2: Interactive Tailwind-to-Starfall Refactorizer -->
-        <section id="refactor" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="row wrap between end gap:4">
-            <div data-sf="col gap:2 max-w:2xl">
-              <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
-                Instant Migration &amp; Cleanup
-              </span>
-              <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-                Tailwind Soup &rarr; Starfall Refactorizer
-              </h2>
-              <p data-sf="m:0 text:sm text:muted leading:relaxed">
-                Paste any Tailwind <code>class="..."</code> string to collapse flat utility noise
-                into a readable piped <code>data-sf</code> attribute and an extendable Twig-style
-                <code>@template</code> with semantic <code>@block</code>s.
-              </p>
-            </div>
-            <span data-sf="badge accent">Built-In fromTailwind() API</span>
-          </div>
-
-          <div id="refactor-root"></div>
-        </section>
-
-        <!-- Section 2: Full Live Compiler Playground -->
+        <!-- Full Live Compiler Playground -->
         <section id="playground" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="row wrap between end gap:4">
-            <div data-sf="col gap:2 max-w:2xl">
-              <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
-                Interactive Browser Compiler
-              </span>
-              <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-                Live Starfall Studio Playground
-              </h2>
-              <p data-sf="m:0 text:sm text:muted leading:relaxed">
-                Edit <code>.sf.css</code> templates and <code>data-sf</code> HTML side by side.
-                Includes typo hints ("Did you mean?") and an isolated Shadow-DOM preview.
-              </p>
-            </div>
-            <span data-sf="badge primary">11 Curated Recipes + Shareable URLs</span>
+          <div data-sf="col gap:1.5 max-w:2xl">
+            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+              Live Starfall Studio Playground
+            </h2>
+            <p data-sf="m:0 text:sm text:muted leading:relaxed">
+              Edit <code>.sf.css</code> templates and <code>data-sf</code> HTML side by side with
+              live typo hints, contrast checks, and an isolated Shadow-DOM preview.
+            </p>
           </div>
 
           <div id="playground-root"></div>
         </section>
 
-        <!-- Section 3b: Production 3-Tier @slot Architecture & TypeScript .d.ts Typegen Lab -->
-        <section id="compound-lab" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="row wrap between end gap:4">
-            <div data-sf="col gap:2 max-w:2xl">
-              <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-                Production Component Evolution &amp; IDE Tooling
-              </span>
-              <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-                3-Tier @slot Inheritance &amp; Live TypeScript Typegen
-              </h2>
-              <p data-sf="m:0 text:sm text:muted leading:relaxed">
-                See how a real 8-slot <code>data-grid</code> grows across three generations
-                (<code>data-grid</code> -&gt; <code>telemetry-ledger</code> -&gt;
-                <code>incident-triage-grid</code>) via surgical slot-level <code>@block</code>
-                overrides, donut <code>@scope</code> isolation, and auto-generated
-                <code>starfall-env.d.ts</code> types.
-              </p>
-            </div>
-            <span data-sf="badge primary">Slot-Level @blocks + starfallVite({ dts })</span>
-          </div>
-
-          <div id="compound-lab-root"></div>
-        </section>
-
-        <!-- Section 3: Interactive Dynamic Lab -->
-        <section id="dynamic-lab" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="row wrap between end gap:4">
-            <div data-sf="col gap:2 max-w:2xl">
-              <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-                Dynamic UI &amp; Spring Physics
-              </span>
-              <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-                Interactive Dynamic Lab
-              </h2>
-              <p data-sf="m:0 text:sm text:muted leading:relaxed">
-                Reactive <code>@vars</code>, 120fps <code>sf.set()</code> DOM updates, zero-ternary
-                <code>sf()</code> expressions, and component-level <code>@cq-md:</code> container
-                queries.
-              </p>
-            </div>
-            <span data-sf="badge accent">120fps Zero-Leak Engine</span>
-          </div>
-
-          <div id="dynamic-lab-root"></div>
-        </section>
-
-        <!-- Section 4: Interactive Twig Inheritance & @layer Lab -->
-        <section id="inheritance-lab" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
-              Visualizing Twig Blocks &amp; Cascade Layers
-            </span>
-            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Interactive Inheritance &amp; @layer Lab
-            </h2>
-            <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Flip switches to see how <code>@parent;</code>, scoped variants, inline utilities,
-              and <code>!</code> top-layer overrides interact in real time.
-            </p>
-          </div>
-
-          <div id="visualizer-root"></div>
-        </section>
-
-        <!-- Section 5: Live Theme & Non-Color Pipe-Filter Studio -->
+        <!-- Live Theme & Non-Color Pipe-Filter Studio -->
         <section id="theme-studio" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-              Design Tokens, Non-Color Pipe Chains &amp; Micro-Runtime
-            </span>
+          <div data-sf="col gap:1.5 max-w:2xl">
             <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
               Live Theme &amp; Pipe-Filter Studio
             </h2>
             <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Explore live <code>oklab</code> color pipes alongside non-color pipelines for spring
-              <code>transition</code> choreography, intrinsic <code>autofit</code> grids, bounded
-              <code>clamp()</code> geometry, optical <code>blur | saturate</code> surfaces, and the
-              3-Pipe <code>@vars</code> decomposition rule.
+              Explore live <code>oklab</code> color pipes alongside spring transitions, intrinsic
+              <code>autofit</code> grids, and fluid <code>clamp()</code> geometry.
             </p>
           </div>
 
           <div id="theme-studio-root"></div>
         </section>
 
-        <!-- Section 5b: Progressive Adoption Ladder & 0 KB vs. 2 KB Runtime Boundary -->
-        <section id="architecture" data-reveal="pending" data-sf="col gap:6">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
-              Progressive Learning Ladder &amp; Zero-Runtime Boundary
-            </span>
-            <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Start in 60 seconds. Scale to typed design systems at 0.0 KB JS.
-            </h2>
-            <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Adopt only the layer you need today, with a crisp boundary between build-time static
-              CSS and the optional micro-runtime.
-            </p>
-          </div>
-
-          <!-- 3-Step Progressive Adoption Ladder -->
-          <div data-sf="grid cols:1 @md:cols:3 gap:4 | [grid-auto-rows:1fr]">
-            <div data-sf="glass-panel | h:full">
-              <div data-sf="row wrap between center gap:2">
-                <span data-sf="badge accent">Step 1: Minute 1</span>
-                <code data-sf="mono text:xs text:muted">Zero .sf.css needed</code>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">Inline shorthands or starfall:ui</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Drop <code>@import "starfall:ui";</code> (including zero-JS
-                <code>ui-accordion</code> &amp; <code>ui-alert</code>), write grouped shorthands
-                like <code>hover:(lift ring:accent)</code> and <code>auto-grid:240px</code>, or
-                convert markup with <code>fromTailwind()</code>.
-              </p>
-            </div>
-
-            <div data-sf="glass-panel | h:full">
-              <div data-sf="row wrap between center gap:2">
-                <span data-sf="badge primary">Step 2: Week 1</span>
-                <code data-sf="mono text:xs text:muted">Scoped reuse</code>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">@template, @variant &amp; pipe filters</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Promote repeated patterns into <code>@template</code> with scoped
-                <code>@variant</code>s and expressive pipes like
-                <code>$text.base | fluid($text.2xl)</code> and <code>$color.primary | alpha(16%)</code>.
-              </p>
-            </div>
-
-            <div data-sf="glass-panel | h:full">
-              <div data-sf="row wrap between center gap:2">
-                <span data-sf="badge success">Step 3: At Scale</span>
-                <code data-sf="mono text:xs text:muted">Full IDE types</code>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">Twig extends, compound @slots &amp; .d.ts</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Override selective <code>@block</code>s across brands with <code>@parent;</code>,
-                orchestrate multi-part <code>@slot</code> shells, and enable
-                <code>starfall-env.d.ts</code> autocomplete.
-              </p>
-            </div>
-          </div>
-
-          <!-- 0.0 KB Static Build vs. ~2 KB Optional Runtime Boundary Matrix -->
-          <div data-sf="grid cols:1 @lg:cols:2 gap:5">
-            <div data-sf="glass-panel | gap:3">
-              <div data-sf="row wrap between center gap:2">
-                <span data-sf="badge success | mono">0.0 KB Compiler Runtime JS</span>
-                <span data-sf="text:xs font:semibold text:muted">Default Build Path (Vite / PostCSS / CLI)</span>
-              </div>
-              <h3 data-sf="m:0 text:lg font:extrabold">Pure Static CSS Engine</h3>
-              <ul data-sf="m:0 pl:4 col gap:2 text:xs text:muted leading:relaxed">
-                <li>
-                  <strong data-sf="text:fg">Templates &amp; Twig Inheritance:</strong>
-                  <code>@template</code>, <code>extends</code>, <code>@block</code>,
-                  <code>@parent;</code>, <code>@use</code>, and <code>@macro</code> compile 100% at
-                  build time.
-                </li>
-                <li>
-                  <strong data-sf="text:fg">Compound @slots &amp; Headless UI States:</strong>
-                  Donut <code>@scope</code> slots (<code>data-sf="@item"</code>), variant-scoped
-                  slots, and <code>open:</code> / <code>checked:</code> / <code>aria-*</code> states
-                  run natively in the browser CSS engine.
-                </li>
-                <li>
-                  <strong data-sf="text:fg">Pipe Filters &amp; Reactive @vars:</strong>
-                  <code>fluid()</code> emits native <code>clamp()</code>; <code>alpha()</code>,
-                  <code>elevation()</code>, and <code>@vars</code> emit native
-                  <code>color-mix(in oklab, ...)</code> and CSS Custom Properties.
-                </li>
-              </ul>
-            </div>
-
-            <div data-sf="glass-panel | gap:3">
-              <div data-sf="row wrap between center gap:2">
-                <span data-sf="badge primary | mono">~2 KB Optional Browser Runtime</span>
-                <span data-sf="text:xs font:semibold text:muted">Opt-In Only (starfallcss/runtime)</span>
-              </div>
-              <h3 data-sf="m:0 text:lg font:extrabold">When to Add Runtime or Helpers</h3>
-              <ul data-sf="m:0 pl:4 col gap:2 text:xs text:muted leading:relaxed">
-                <li>
-                  <strong data-sf="text:fg">Zero-Build HTML / CDN Prototypes:</strong>
-                  Drop a single <code>&lt;script&gt;</code> tag into static HTML, Twig, HTMX, or
-                  CodePen with zero Node bundler required.
-                </li>
-                <li>
-                  <strong data-sf="text:fg">Dynamic CMS &amp; Database Payloads:</strong>
-                  Synthesizes on-demand rules via <code>CSSStyleSheet.insertRule</code> when user-authored
-                  Markdown or DB records contain utility tokens unknown at build time.
-                </li>
-                <li>
-                  <strong data-sf="text:fg">Tree-Shaken Ergonomic Helpers (~1 KB):</strong>
-                  Import <code>sf</code> from <code>starfallcss/helper</code> separately for
-                  <code>sf.create()</code> typed variant recipes (replacing <code>cva</code> +
-                  <code>tailwind-merge</code>), <code>sf.theme()</code>, <code>sf.pointer()</code>,
-                  and <code>sf.spring()</code> while keeping compiler runtime at <code>0 KB</code>.
-                </li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        <!-- Section 6: Framework Integration Hub -->
+        <!-- Framework Integration Hub -->
         <section id="frameworks" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:primary">
-              Broad Framework &amp; HTML5 Compatibility
-            </span>
+          <div data-sf="col gap:1.5 max-w:2xl">
             <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
               Drop into any stack in under a minute
             </h2>
             <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Whether you ship React Server Components, Vue, Svelte, Symfony Twig, HTMX, or a
-              single static HTML file, your style templates stay 100% portable.
+              Keep your style templates 100% portable across React, Vue, Svelte, Astro, Symfony
+              Twig, HTMX, or plain HTML.
             </p>
           </div>
 
           <div id="frameworks-root"></div>
         </section>
 
-        <!-- Section 7: Searchable Cheat Sheet -->
-        <section id="cheatsheet" data-reveal="pending" data-sf="col gap:5">
-          <div data-sf="col gap:2 max-w:2xl">
-            <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-              Instant Syntax Reference
-            </span>
+        <!-- Interactive Tailwind-to-Starfall Refactorizer -->
+        <section id="refactor" data-reveal="pending" data-sf="col gap:5">
+          <div data-sf="col gap:1.5 max-w:2xl">
             <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-              Interactive Starfall Cheat Sheet
+              Tailwind Soup &rarr; Starfall Refactorizer
             </h2>
             <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              Search directives, pipe filters, animations, container queries, and inline
-              shorthands. Click any card to copy its syntax.
+              Paste any Tailwind class string or JSX snippet to collapse utility noise into a
+              piped <code>data-sf</code> attribute and extendable <code>@template</code>.
             </p>
           </div>
 
-          <div id="cheatsheet-root"></div>
+          <div id="refactor-root"></div>
         </section>
       </main>
 
@@ -513,8 +215,7 @@
               Zero-to-Master Tutorial.md
             </a>
             <span>
-              100% dogfooded with <code>data-sf</code> (click
-              <strong>X-Ray</strong> in the top bar to inspect live!)
+              Press <strong>Ctrl K</strong> for Search &amp; X-Ray inspector
             </span>
           </div>
         </div>
