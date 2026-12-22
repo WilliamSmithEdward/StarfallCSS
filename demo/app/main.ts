@@ -32,29 +32,6 @@ export const SITE_MOODS: SiteMood[] = [
   { id: 'solar', label: 'Solar Gold', swatch: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
 ];
 
-const HERO_MORPH_RECIPES: Array<{ label: string; attr: string; layers: string }> = [
-  {
-    label: 'Starlight CTA',
-    attr: sf('btn primary lg | hover:lift animate:pop'),
-    layers: 'sf.templates -> sf.variants',
-  },
-  {
-    label: 'Frosted Glass Pill',
-    attr: sf('morph-glass lg | pill px:8 hover:lift animate:pop'),
-    layers: 'extends btn -> sf.utilities',
-  },
-  {
-    label: 'Aurora Gradient',
-    attr: sf('morph-aurora lg | radius:2xl px:8 hover:lift animate:pop'),
-    layers: 'extends btn -> oklab gradient',
-  },
-  {
-    label: 'Cyber Brutalist',
-    attr: sf('morph-cyber lg | !radius:none uppercase tracking:wider hover:lift animate:pop'),
-    layers: 'extends btn -> sf.overrides',
-  },
-];
-
 let copyToastTimer = 0;
 
 function showCopyToast(label: string): void {
@@ -142,104 +119,6 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
       btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
     });
   };
-
-  // 2. Hero 1-Line Spring-Physics Cursor-Tracking Aurora Spotlight Card
-  const spotlightCard = document.getElementById('hero-spotlight-card');
-  const spotlightAttr = document.getElementById('hero-spotlight-attr');
-  if (spotlightCard && spotlightAttr) {
-    sf.pointer(spotlightCard, {
-      stiffness: 155,
-      damping: 18,
-      onUpdate(vals) {
-        spotlightAttr.textContent = `data-sf="spotlight-card | $mx:${vals.$mx} $my:${vals.$my}"`;
-      },
-    });
-  }
-
-  // 3. Hero Single-Element Instant Morph Machine
-  const morphPanel = document.getElementById('hero-morph-panel');
-  const morphTarget = document.getElementById('hero-morph-target');
-  const morphRecipesEl = document.getElementById('hero-morph-recipes');
-  const morphLayersEl = document.getElementById('hero-morph-layers');
-  let activeRecipeIdx = 0;
-  let userTouchedMorph = false;
-
-  if (morphRecipesEl) {
-    morphRecipesEl.innerHTML = HERO_MORPH_RECIPES.map(
-      (r, idx) => `
-        <button
-          type="button"
-          data-morph-idx="${idx}"
-          data-sf="tab-pill | w:full justify:between font:mono !text:xs"
-          aria-pressed="${idx === activeRecipeIdx}"
-        >
-          <span data-sf="truncate">data-sf="${r.attr.replace(' animate:pop', '')}"</span>
-          <span data-sf="font:sans text:subtle shrink:0">${r.label}</span>
-        </button>
-      `
-    ).join('');
-
-    morphRecipesEl.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
-        'button[data-morph-idx]'
-      );
-      if (!btn) return;
-      userTouchedMorph = true;
-      activeRecipeIdx = Number(btn.dataset.morphIdx);
-      void sf.morph(renderMorphRecipes);
-    });
-  }
-
-  const renderMorphRecipes = () => {
-    if (!morphRecipesEl || !morphTarget) return;
-    const recipe = HERO_MORPH_RECIPES[activeRecipeIdx];
-    // Retrigger subtle pop animation cleanly
-    morphTarget.style.animation = 'none';
-    void morphTarget.offsetWidth;
-    morphTarget.style.animation = '';
-    morphTarget.setAttribute('data-sf', recipe.attr);
-    if (morphLayersEl) {
-      morphLayersEl.textContent = recipe.layers;
-    }
-
-    morphRecipesEl
-      .querySelectorAll<HTMLButtonElement>('button[data-morph-idx]')
-      .forEach((btn) => {
-        btn.setAttribute('aria-pressed', String(Number(btn.dataset.morphIdx) === activeRecipeIdx));
-      });
-  };
-
-  renderMorphRecipes();
-
-  let morphInView = true;
-  if (morphPanel && typeof IntersectionObserver !== 'undefined') {
-    const morphObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          morphInView = entry.isIntersecting;
-        }
-      },
-      { threshold: 0.05 }
-    );
-    morphObserver.observe(morphPanel);
-  }
-
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.setInterval(() => {
-      if (document.hidden || !morphInView || userTouchedMorph || morphPanel?.matches(':hover')) {
-        return;
-      }
-      activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
-      renderMorphRecipes();
-    }, 3400);
-  }
-
-  morphTarget?.addEventListener('click', () => {
-    userTouchedMorph = true;
-    activeRecipeIdx = (activeRecipeIdx + 1) % HERO_MORPH_RECIPES.length;
-    renderMorphRecipes();
-    starfield?.triggerShower(4);
-  });
 
   return { applyMoodForTheme: applyMoodTokens, setMoodById };
 }
