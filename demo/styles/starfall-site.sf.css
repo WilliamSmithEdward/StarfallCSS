@@ -173,16 +173,47 @@
   }
 }
 
+@template showcase-dot extends tab-pill {
+  --dot-accent: $color.primary;
+  @apply font:mono;
+  background: $color.surface | alpha(75%);
+  border: 1px solid $color.border | alpha(75%);
+
+  @state pressed {
+    background: color-mix(in oklab, var(--dot-accent) 18%, $color.surface);
+    color: $color.fg;
+    border-color: var(--dot-accent);
+    box-shadow:
+      0 0 18px -2px color-mix(in oklab, var(--dot-accent) 68%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--dot-accent) 55%, transparent);
+
+    @light {
+      background: color-mix(in oklab, var(--dot-accent) 16%, #ffffff);
+      color: #0f172a;
+      border-color: color-mix(in oklab, var(--dot-accent) 72%, #0f172a);
+      box-shadow:
+        0 0 14px -2px color-mix(in oklab, var(--dot-accent) 52%, transparent),
+        0 0 0 1px color-mix(in oklab, var(--dot-accent) 45%, transparent);
+    }
+  }
+}
+
 @template code-window {
   @apply col overflow:hidden radius:xl;
   min-width: 0;
   max-width: 100%;
+  --cw-header-bg: #f1f5f9;
+  --cw-header-fg: #475569;
+  --cw-header-border: #cbd5e1;
   background: #f8fafc;
   color: #0f172a;
   border: 1px solid #cbd5e1;
   box-shadow: $shadow.md;
 
   @dark {
+    --cw-header-bg: #0c1326;
+    --cw-header-fg: #93a5c2;
+    --cw-header-border: #1b2742;
     background: #070b17;
     color: #c7d3e6;
     border-color: #1b2742;
@@ -190,15 +221,9 @@
 
   @slot header {
     @apply row wrap between center gap:2 px:4 py:2.5 text:xs font:mono;
-    background: #f1f5f9;
-    color: #475569;
-    border-bottom: 1px solid #cbd5e1;
-
-    @dark {
-      background: #0c1326;
-      color: #93a5c2;
-      border-bottom-color: #1b2742;
-    }
+    background: var(--cw-header-bg);
+    color: var(--cw-header-fg);
+    border-bottom: 1px solid var(--cw-header-border);
   }
 }
 
@@ -256,6 +281,7 @@
   --sc-badge-border: color-mix(in oklab, $slide-accent 52%, transparent);
   --sc-scrim: linear-gradient(110deg, rgba(7, 9, 16, 0.88) 0%, rgba(7, 9, 16, 0.66) 54%, rgba(7, 9, 16, 0.28) 100%);
   --sc-track-bg: rgba(255, 255, 255, 0.14);
+  --sc-art-filter: none;
   background: $slide-bg;
   background-clip: padding-box;
   color: var(--sc-fg);
@@ -269,14 +295,15 @@
 
   @light {
     --sc-fg: #0f172a;
-    --sc-muted: #475569;
-    --sc-accent-ink: color-mix(in oklab, $slide-accent 58%, #0f172a);
+    --sc-muted: #334155;
+    --sc-accent-ink: color-mix(in oklab, $slide-accent 42%, #0f172a);
     --sc-chip-bg: color-mix(in oklab, $slide-accent 10%, #ffffff);
-    --sc-chip-border: color-mix(in oklab, $slide-accent 28%, #cbd5e1);
-    --sc-badge-bg: color-mix(in oklab, $slide-accent 14%, #ffffff);
-    --sc-badge-border: color-mix(in oklab, $slide-accent 40%, #cbd5e1);
-    --sc-scrim: linear-gradient(110deg, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.88) 58%, rgba(248, 250, 252, 0.62) 100%);
-    --sc-track-bg: rgba(15, 23, 42, 0.1);
+    --sc-chip-border: color-mix(in oklab, $slide-accent 32%, #cbd5e1);
+    --sc-badge-bg: color-mix(in oklab, $slide-accent 16%, #ffffff);
+    --sc-badge-border: color-mix(in oklab, $slide-accent 44%, #94a3b8);
+    --sc-scrim: linear-gradient(110deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.86) 60%, rgba(255, 255, 255, 0.72) 100%);
+    --sc-track-bg: rgba(15, 23, 42, 0.12);
+    --sc-art-filter: brightness(0.72) contrast(1.25) saturate(1.25);
     background: color-mix(in oklab, $slide-accent 10%, #ffffff);
     border-color: color-mix(in oklab, $slide-accent 32%, #cbd5e1);
     box-shadow:
@@ -405,6 +432,7 @@
   @slot preview-art {
     display: none;
     pointer-events: none;
+    filter: var(--sc-art-filter);
     opacity: 0;
     visibility: hidden;
     transform: translate3d(12px, 0, 0) scale(0.96);

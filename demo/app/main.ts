@@ -320,6 +320,12 @@ function bootstrap(): void {
     }
   });
 
+  // Hero install snippet copy
+  const heroCopyBtn = document.getElementById('hero-copy-install');
+  heroCopyBtn?.addEventListener('click', () => {
+    void copyToClipboard('npm install starfallcss', 'install command');
+  });
+
   // Mount Ctrl+K Command & Syntax Palette
   const jumpTo = (hash: string) => {
     document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' });
