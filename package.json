@@ -6,6 +6,18 @@
   "unpkg": "./dist-lib/starfall.global.js",
   "jsdelivr": "./dist-lib/starfall.global.js",
   "license": "MIT",
+  "author": "William Smith",
+  "homepage": "https://williamsmithedward.github.io/StarfallCSS/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/WilliamSmithEdward/StarfallCSS.git"
+  },
+  "bugs": {
+    "url": "https://github.com/WilliamSmithEdward/StarfallCSS/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "keywords": [
     "css",
     "twig",
@@ -51,6 +63,7 @@
     "build:lib": "tsc -p tsconfig.lib.json && vite build --config vite.global.config.ts",
     "build:global": "vite build --config vite.global.config.ts",
     "build:demo": "vite build",
+    "prepublishOnly": "npm run build:lib",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
