@@ -490,7 +490,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       btn.setAttribute('aria-pressed', String(idx === activeIndex));
     });
 
-    counterEl.textContent = `${SHOWCASE_SLIDES[activeIndex].indexLabel} / 0${total}`;
+    counterEl.textContent = `${SHOWCASE_SLIDES[activeIndex].indexLabel} / ${String(total).padStart(2, '0')}`;
   };
 
   const syncPlayButton = (): void => {
