@@ -126,28 +126,6 @@
   }
 }
 
-@template mood-pill extends ui-focus {
-  @apply inline-row center gap:2 px:3 py:1.5 pill text:xs font:semibold select:none nowrap-text shrink:0 transition;
-  cursor: pointer;
-  background: $color.surface | alpha(78%);
-  color: $color.muted;
-  border: 1px solid $color.border;
-  backdrop-filter: blur(10px);
-
-  @state hover {
-    color: $color.fg;
-    border-color: $color.primary | alpha(48%);
-    transform: translateY(-1px);
-  }
-
-  @state checked {
-    background: $color.primary | alpha(11%);
-    color: $color.fg;
-    border-color: $color.primary | alpha(42%);
-    box-shadow: inset 0 1px 0 0 ($color.fg | alpha(6%));
-  }
-}
-
 @template tab-pill extends ui-focus {
   @apply inline-row center gap:2 px:3 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text shrink:0 transition;
   cursor: pointer;
