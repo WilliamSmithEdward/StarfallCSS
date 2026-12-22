@@ -2,20 +2,13 @@ import { sf } from '../../src/helper/sf.js';
 import { explainStarfall, generateStarfallTypes } from '../../src/index.js';
 import '../styles/starfall-site.sf.css';
 import siteSfRaw from '../styles/starfall-site.sf.css?raw';
-import { mountCheatSheet } from './cheatsheet.js';
 import { mountCommandPalette, type PaletteCommand } from './command-palette.js';
-import { mountCompoundLab } from './compound-lab.js';
-import { mountDynamicLab } from './dynamic-lab.js';
 import { mountFrameworkHub } from './frameworks.js';
-import { escapeHtml, highlightStarfallCode } from './highlight.js';
+import { escapeHtml } from './highlight.js';
 import { mountPlayground } from './playground.js';
-import { SHOWDOWN_APPROACHES } from './presets.js';
-import { mountRefactorizer } from './refactorizer.js';
 import { mountShowcaseGallery } from './showcase-gallery.js';
 import { mountStarfield, type StarfieldController } from './starfield.js';
-import { mountThemeStudio } from './theme-studio.js';
 import { mountTutorial } from './tutorial.js';
-import { mountCascadeVisualizer } from './visualizer.js';
 
 export interface SiteMood {
   id: string;
@@ -64,20 +57,26 @@ async function copyToClipboard(text: string, label: string): Promise<void> {
   showCopyToast(label);
 }
 
-function mountHeroInteractions(starfield: StarfieldController | null): {
+function mountSiteMood(starfield: StarfieldController | null): {
   applyMoodForTheme(): void;
   setMoodById(id: string): void;
 } {
   const htmlEl = document.documentElement;
   let activeMood = SITE_MOODS[0];
-
-  // 1. Site Mood Switcher (1-line WCAG 2.1 AA live derivation via sf.brand!)
   const moodStrip = document.getElementById('hero-mood-strip');
+
   const applyMoodTokens = () => {
     const mode = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     sf.brand(activeMood.swatch, activeMood.accent, {
       mode,
       secondary: activeMood.secondary,
+    });
+  };
+
+  const renderMoodButtons = () => {
+    if (!moodStrip) return;
+    moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
     });
   };
 
@@ -101,7 +100,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
           data-sf="mood-pill"
           aria-checked="${m.id === activeMood.id}"
         >
-          <span style="width:9px;height:9px;border-radius:99px;background:${m.swatch};display:inline-block;box-shadow:0 0 10px ${m.swatch};"></span>
+          <span style="width:8px;height:8px;border-radius:99px;background:${m.swatch};display:inline-block;"></span>
           ${m.label}
         </button>
       `
@@ -113,155 +112,7 @@ function mountHeroInteractions(starfield: StarfieldController | null): {
     });
   }
 
-  const renderMoodButtons = () => {
-    if (!moodStrip) return;
-    moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
-      btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
-    });
-  };
-
   return { applyMoodForTheme: applyMoodTokens, setMoodById };
-}
-
-function mountShowdown(container: HTMLElement): void {
-  let active = SHOWDOWN_APPROACHES[0];
-  let wideOverride = false;
-
-  container.innerHTML = `
-    <div data-sf="col gap:4">
-      <div id="sd-tabs" data-sf="row wrap gap:2" role="tablist" aria-label="CSS architecture comparison"></div>
-
-      <div data-sf="grid cols:1 @lg:cols:12 gap:5">
-        <div data-sf="glass-panel | justify:between @lg:span:5">
-          <div data-sf="col gap:3">
-            <div data-sf="row between center">
-              <strong id="sd-name" data-sf="text:lg font:bold"></strong>
-              <span id="sd-badge" data-sf="badge primary"></span>
-            </div>
-            <p id="sd-verdict" data-sf="m:0 text:sm text:muted leading:relaxed"></p>
-          </div>
-
-          <div data-sf="col gap:2 pt:2 border-t text:xs">
-            <div data-sf="row between gap:2 py:1">
-              <span data-sf="text:muted">Markup Ergonomics</span>
-              <strong id="sd-tokens" data-sf="text:right"></strong>
-            </div>
-            <div data-sf="row between gap:2 py:1">
-              <span data-sf="text:muted">Client JS Cost</span>
-              <strong id="sd-js" data-sf="font:mono text:accent text:right"></strong>
-            </div>
-            <div data-sf="row between gap:2 py:1">
-              <span data-sf="text:muted">Override Mechanism</span>
-              <strong id="sd-override" data-sf="text:right"></strong>
-            </div>
-            <div data-sf="row between gap:2 py:1">
-              <span data-sf="text:muted">Portability</span>
-              <strong id="sd-port" data-sf="text:right"></strong>
-            </div>
-          </div>
-
-          <div data-sf="col gap:2.5 p:3.5 radius:xl bg:surface-2 border">
-            <div data-sf="row between center gap:2">
-              <span data-sf="text:xs font:bold">Live @layer Precedence Demo</span>
-              <button id="sd-toggle-px" type="button" data-sf="btn xs accent">
-                Toggle | px:10
-              </button>
-            </div>
-            <div data-sf="middle py:2">
-              <button id="sd-demo-btn" type="button" data-sf="btn primary lg | hover:lift">
-                Deploy Release
-              </button>
-            </div>
-            <code id="sd-demo-attr" data-sf="text:xs font:mono text:muted text:center">
-              data-sf="btn primary lg | hover:lift"
-            </code>
-          </div>
-        </div>
-
-        <div data-sf="code-window | @lg:span:7">
-          <header>
-            <span id="sd-lang"></span>
-            <button id="sd-copy" type="button" data-sf="btn xs ghost">Copy</button>
-          </header>
-          <pre id="sd-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:290px text:#c7d3e6"></pre>
-        </div>
-      </div>
-    </div>
-  `;
-
-  const tabsEl = container.querySelector<HTMLElement>('#sd-tabs')!;
-  const nameEl = container.querySelector<HTMLElement>('#sd-name')!;
-  const badgeEl = container.querySelector<HTMLElement>('#sd-badge')!;
-  const verdictEl = container.querySelector<HTMLElement>('#sd-verdict')!;
-  const tokensEl = container.querySelector<HTMLElement>('#sd-tokens')!;
-  const jsEl = container.querySelector<HTMLElement>('#sd-js')!;
-  const overrideEl = container.querySelector<HTMLElement>('#sd-override')!;
-  const portEl = container.querySelector<HTMLElement>('#sd-port')!;
-  const langEl = container.querySelector<HTMLElement>('#sd-lang')!;
-  const codeEl = container.querySelector<HTMLElement>('#sd-code')!;
-  const copyBtn = container.querySelector<HTMLButtonElement>('#sd-copy')!;
-  const togglePxBtn = container.querySelector<HTMLButtonElement>('#sd-toggle-px')!;
-  const demoBtn = container.querySelector<HTMLButtonElement>('#sd-demo-btn')!;
-  const demoAttr = container.querySelector<HTMLElement>('#sd-demo-attr')!;
-
-  tabsEl.innerHTML = SHOWDOWN_APPROACHES.map(
-    (item) => `
-      <button
-        type="button"
-        role="tab"
-        data-sd="${item.id}"
-        data-sf="tab-pill"
-        aria-selected="${item.id === active.id}"
-      >
-        ${item.label}
-      </button>
-    `
-  ).join('');
-
-  tabsEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sd]');
-    if (!btn) return;
-    const found = SHOWDOWN_APPROACHES.find((a) => a.id === btn.dataset.sd);
-    if (found) {
-      active = found;
-      render();
-    }
-  });
-
-  const render = () => {
-    tabsEl.querySelectorAll<HTMLButtonElement>('button[data-sd]').forEach((btn) => {
-      btn.setAttribute('aria-selected', String(btn.dataset.sd === active.id));
-    });
-
-    nameEl.textContent = active.label;
-    badgeEl.textContent = active.badge;
-    badgeEl.setAttribute(
-      'data-sf',
-      active.id === 'starfall' ? 'badge success' : 'badge warning'
-    );
-    verdictEl.textContent = active.verdict;
-    tokensEl.textContent = active.attrTokens;
-    jsEl.textContent = active.runtimeJs;
-    overrideEl.textContent = active.overrideSafety;
-    portEl.textContent = active.portability;
-    langEl.textContent = active.codeLang;
-    codeEl.innerHTML = highlightStarfallCode(active.code);
-  };
-
-  togglePxBtn.addEventListener('click', () => {
-    wideOverride = !wideOverride;
-    const nextAttr = wideOverride
-      ? 'btn primary lg | px:10 pill hover:lift'
-      : 'btn primary lg | hover:lift';
-    demoBtn.setAttribute('data-sf', nextAttr);
-    demoAttr.textContent = `data-sf="${nextAttr}"`;
-  });
-
-  copyBtn.addEventListener('click', () => {
-    void copyToClipboard(active.code, `${active.label} example`);
-  });
-
-  render();
 }
 
 function mountScrollReveal(): void {
@@ -307,23 +158,11 @@ function bootstrap(): void {
     window.addEventListener('beforeunload', () => showcaseCtrl.destroy());
   }
 
-  const heroCtrl = mountHeroInteractions(starfield);
-
-  const showdownRoot = document.getElementById('showdown-root');
-  if (showdownRoot) mountShowdown(showdownRoot);
+  const moodCtrl = mountSiteMood(starfield);
 
   const playgroundRoot = document.getElementById('playground-root');
   const pgCtrl = playgroundRoot
     ? mountPlayground(playgroundRoot, (t, l) => void copyToClipboard(t, l))
-    : null;
-
-  const refactorRoot = document.getElementById('refactor-root');
-  const refactorCtrl = refactorRoot
-    ? mountRefactorizer(
-        refactorRoot,
-        (t, l) => void copyToClipboard(t, l),
-        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
-      )
     : null;
 
   const tutorialRoot = document.getElementById('tutorial-root');
@@ -335,33 +174,8 @@ function bootstrap(): void {
       )
     : null;
 
-  const compoundRoot = document.getElementById('compound-lab-root');
-  const compoundCtrl = compoundRoot
-    ? mountCompoundLab(
-        compoundRoot,
-        (t, l) => void copyToClipboard(t, l),
-        (sfSrc, htmlSrc) => pgCtrl?.loadCustom(sfSrc, htmlSrc)
-      )
-    : null;
-
-  const dynamicLabRoot = document.getElementById('dynamic-lab-root');
-  const dynCtrl = dynamicLabRoot
-    ? mountDynamicLab(dynamicLabRoot, (t, l) => void copyToClipboard(t, l))
-    : null;
-
-  const vizRoot = document.getElementById('visualizer-root');
-  const vizCtrl = vizRoot ? mountCascadeVisualizer(vizRoot) : null;
-
-  const studioRoot = document.getElementById('theme-studio-root');
-  const studioCtrl = studioRoot
-    ? mountThemeStudio(studioRoot, (t, l) => void copyToClipboard(t, l))
-    : null;
-
   const fwRoot = document.getElementById('frameworks-root');
   if (fwRoot) mountFrameworkHub(fwRoot, (t, l) => void copyToClipboard(t, l));
-
-  const csRoot = document.getElementById('cheatsheet-root');
-  if (csRoot) mountCheatSheet(csRoot, (t, l) => void copyToClipboard(t, l));
 
   const scrollBarEl = document.getElementById('site-scroll-bar');
   if (scrollBarEl) {
@@ -380,14 +194,9 @@ function bootstrap(): void {
       'aria-label',
       nextTheme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'
     );
-    heroCtrl.applyMoodForTheme();
-    refactorCtrl?.syncTheme(nextTheme);
+    moodCtrl.applyMoodForTheme();
     tutorialCtrl?.syncTheme(nextTheme);
     pgCtrl?.syncTheme(nextTheme);
-    compoundCtrl?.syncTheme(nextTheme);
-    dynCtrl?.syncTheme(nextTheme);
-    vizCtrl?.syncTheme(nextTheme);
-    studioCtrl?.syncTheme(nextTheme);
   };
 
   const flipTheme = () => {
@@ -396,7 +205,7 @@ function bootstrap(): void {
   };
   themeToggleBtn?.addEventListener('click', flipTheme);
 
-  // X-Ray data-sf Inspector Toggle + Live Unclipped @layer Breakdown HUD
+  // X-Ray data-sf Inspector Toggle (footer button + Ctrl+K palette) + Live Unclipped @layer Breakdown HUD
   const xrayBtn = document.getElementById('site-xray-toggle');
   let siteSchema: ReturnType<typeof generateStarfallTypes> | null = null;
   const getSiteSchema = () => {
@@ -416,11 +225,11 @@ function bootstrap(): void {
   );
   xrayHud.innerHTML = `
     <header>
-      <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:#38d9f0">X-Ray @layer Inspector</span>
-      <button id="sf-xray-close" type="button" data-sf="btn xs ghost | !px:2 !py:0.5 mono text:#cbd5e1">ESC &times;</button>
+      <span id="sf-xray-tag" data-sf="mono text:xs font:bold text:accent">X-Ray @layer Inspector</span>
+      <button id="sf-xray-close" type="button" data-sf="btn xs ghost | !px:2 !py:0.5 mono text:muted">ESC &times;</button>
     </header>
     <div id="sf-xray-body" data-sf="col gap:2 p:3.5 text:xs">
-      <span data-sf="text:#93a5c2">Hover or focus any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
+      <span data-sf="text:muted">Hover or focus any element on this page to inspect its live <code>data-sf</code> attribute and <code>@layer</code> resolution. Click an element to copy its recipe.</span>
     </div>
   `;
   document.body.appendChild(xrayHud);
@@ -442,7 +251,7 @@ function bootstrap(): void {
     if (xrayBtn) {
       xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
       xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
-      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray';
+      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray Inspector';
     }
   };
   xrayBtn?.addEventListener('click', flipXray);
@@ -474,16 +283,16 @@ function bootstrap(): void {
         ([layer, toks]) => `
           <div data-sf="hstack between gap:2 py:0.5">
             <span data-sf="badge primary | mono !px:2 !py:0.5">${escapeHtml(layer)}</span>
-            <code data-sf="mono text:xs text:#d5dfef truncate">${escapeHtml(toks.join(' '))}</code>
+            <code data-sf="mono text:xs text:fg truncate">${escapeHtml(toks.join(' '))}</code>
           </div>
         `
       )
       .join('');
 
     xrayBodyEl.innerHTML = `
-      <code data-sf="p:2 radius:lg bg:#050812 border border:#1c2844 mono text:xs text:#38d9f0 truncate">data-sf="${escapeHtml(rawAttr)}"</code>
+      <code data-sf="p:2 radius:lg bg:surface-2 border mono text:xs text:accent truncate">data-sf="${escapeHtml(rawAttr)}"</code>
       <div data-sf="col gap:1">${layerRows}</div>
-      <span data-sf="text:xs text:#93a5c2">Click element to copy recipe</span>
+      <span data-sf="text:xs text:muted">Click element to copy recipe</span>
     `;
   };
 
@@ -523,14 +332,6 @@ function bootstrap(): void {
   };
 
   const commands: PaletteCommand[] = [
-    {
-      id: 'nav-showcase',
-      group: 'Navigate',
-      title: 'Open Live Theme Showcase Gallery',
-      subtitle: '#showcase (looping accordion hero of themed StarfallCSS sub-apps)',
-      badge: 'New',
-      run: () => jumpTo('#showcase'),
-    },
     {
       id: 'nav-showcase',
       group: 'Navigate',
@@ -648,14 +449,6 @@ function bootstrap(): void {
       run: () => jumpTo('#tutorial'),
     },
     {
-      id: 'nav-rf',
-      group: 'Navigate',
-      title: 'Jump to Tailwind-to-Starfall Refactorizer',
-      subtitle: '#refactor (convert class="..." to piped data-sf & @template)',
-      badge: 'Jump',
-      run: () => jumpTo('#refactor'),
-    },
-    {
       id: 'nav-pg',
       group: 'Navigate',
       title: 'Jump to Live Starfall Studio Playground',
@@ -664,44 +457,12 @@ function bootstrap(): void {
       run: () => jumpTo('#playground'),
     },
     {
-      id: 'nav-cl',
+      id: 'nav-fw',
       group: 'Navigate',
-      title: 'Jump to Compound @slot & Typegen .d.ts Lab',
-      subtitle: '#compound-lab (single-attribute @slots, variant slots, IDE autocomplete)',
+      title: 'Jump to Framework Integration Hub',
+      subtitle: '#frameworks (React, Vue, Svelte, Astro, Twig, plain HTML)',
       badge: 'Jump',
-      run: () => jumpTo('#compound-lab'),
-    },
-    {
-      id: 'nav-arch',
-      group: 'Navigate',
-      title: 'Jump to Adoption Ladder & 0 KB vs. 2 KB Boundary',
-      subtitle: '#architecture (progressive learning curve & static CSS boundary)',
-      badge: 'Jump',
-      run: () => jumpTo('#architecture'),
-    },
-    {
-      id: 'nav-dyn',
-      group: 'Navigate',
-      title: 'Jump to Dynamic Lab (sf.spring & sf.state)',
-      subtitle: '#dynamic-lab (3D spring pass, proxy, container queries)',
-      badge: 'Jump',
-      run: () => jumpTo('#dynamic-lab'),
-    },
-    {
-      id: 'nav-inh',
-      group: 'Navigate',
-      title: 'Jump to Twig Inheritance & @layer Lab',
-      subtitle: '#inheritance-lab (@parent and cascade ownership)',
-      badge: 'Jump',
-      run: () => jumpTo('#inheritance-lab'),
-    },
-    {
-      id: 'nav-ts',
-      group: 'Navigate',
-      title: 'Jump to Theme & Pipe-Filter Studio',
-      subtitle: '#theme-studio (live oklab color-mix swatches)',
-      badge: 'Jump',
-      run: () => jumpTo('#theme-studio'),
+      run: () => jumpTo('#frameworks'),
     },
     {
       id: 'tool-theme',
@@ -726,7 +487,7 @@ function bootstrap(): void {
         title: `Switch Site Mood: ${m.label}`,
         subtitle: `1-line sf.brand('${m.swatch}', '${m.accent}')`,
         badge: 'Mood',
-        run: () => heroCtrl.setMoodById(m.id),
+        run: () => moodCtrl.setMoodById(m.id),
       })
     ),
     {

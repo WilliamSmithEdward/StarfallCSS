@@ -621,6 +621,7 @@ export const STARFALL_UI_STDLIB = `
 @template ui-dialog {
   @block layout {
     @apply p:0 radius:2xl overflow:hidden;
+    flex-direction: column;
     width: min(92vw, 28rem);
     max-width: 28rem;
     max-height: min(88dvh, 46rem);
@@ -641,6 +642,7 @@ export const STARFALL_UI_STDLIB = `
   }
 
   &::backdrop {
+    opacity: 0;
     background: rgb(0 0 0 / 0.58);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -666,13 +668,20 @@ export const STARFALL_UI_STDLIB = `
 
   &[open] {
     display: flex;
-    flex-direction: column;
     opacity: 1;
     transform: translateY(0) scale(1);
 
     @starting {
       opacity: 0;
       transform: translateY(10px) scale(0.97);
+    }
+
+    &::backdrop {
+      opacity: 1;
+
+      @starting {
+        opacity: 0;
+      }
     }
   }
 

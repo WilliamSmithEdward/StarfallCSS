@@ -312,46 +312,14 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
 
   container.innerHTML = `
     <div data-sf="col gap:4 w:full">
-      <!-- Showcase Header & Transport Bar -->
-      <div data-sf="row wrap between items:end gap:3">
-        <div data-sf="col gap:1">
-          <div data-sf="row wrap center gap:2">
-            <span data-sf="badge primary | mono">10 LIVE SUB-APP THEMES</span>
-            <span data-sf="text:xs text:muted">Ten radically different design systems built cleanly with StarfallCSS</span>
-          </div>
-          <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
-            One attribute. Infinite design systems.
-          </h2>
-        </div>
-
-        <div data-sf="row center gap:2">
-          <span id="sc-counter" data-sf="px:2.5 py:1 radius:lg bg:surface/85 border text:xs mono text:muted tabular-nums">01 / 10</span>
-          <button
-            id="sc-prev"
-            type="button"
-            data-sf="btn xs | bg:surface/90 border:border-strong"
-            aria-label="Previous theme slide"
-          >
-            &larr;
-          </button>
-          <button
-            id="sc-toggle-play"
-            type="button"
-            data-sf="btn xs | bg:surface/90 border:border-strong mono"
-            aria-pressed="${isPaused}"
-            aria-label="${isPaused ? 'Resume slideshow auto-advance' : 'Pause slideshow auto-advance'}"
-          >
-            ${isPaused ? 'Play' : 'Pause'}
-          </button>
-          <button
-            id="sc-next"
-            type="button"
-            data-sf="btn xs | bg:surface/90 border:border-strong"
-            aria-label="Next theme slide"
-          >
-            &rarr;
-          </button>
-        </div>
+      <!-- Showcase Header -->
+      <div data-sf="col gap:1.5 max-w:2xl">
+        <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+          One attribute. Infinite design systems.
+        </h2>
+        <p data-sf="m:0 text:sm text:muted leading:relaxed">
+          Ten radically different live sub-apps built cleanly with StarfallCSS.
+        </p>
       </div>
 
       <!-- High-FPS Looping Accordion Slideshow Track -->
@@ -377,7 +345,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
 
               <!-- Collapsed Vertical Spine (Desktop) / Horizontal Ribbon (Mobile) -->
               <div data-sf="@spine" aria-hidden="true">
-                <span data-sf="text:xs mono font:bold text:#cbd5e1">${slide.indexLabel}</span>
+                <span data-sf="text:xs mono font:bold" style="color:var(--sc-muted);">${slide.indexLabel}</span>
                 <span data-sf="@spine-title">${escapeHtml(slide.name)}</span>
                 <span
                   data-sf="circle shrink:0"
@@ -389,33 +357,33 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
               <div data-sf="@stage">
                 <div data-sf="row wrap between center gap:2">
                   <div data-sf="row center gap:2">
-                    <span data-sf="text:xs mono font:bold text:#e2e8f0">${slide.indexLabel}</span>
+                    <span data-sf="text:xs mono font:bold" style="color:var(--sc-fg);">${slide.indexLabel}</span>
                     <span
                       data-sf="px:2.5 py:0.5 pill text:xs mono font:semibold"
-                      style="background:${slide.accent}2e;color:${slide.accent};border:1px solid ${slide.accent}7a;"
+                      style="background:var(--sc-badge-bg);color:var(--sc-accent-ink);border:1px solid var(--sc-badge-border);"
                     >
                       LIVE SUB-APP
                     </span>
                   </div>
-                  <span data-sf="text:xs mono text:#cbd5e1 hidden @sm:inline">${escapeHtml(slide.category)}</span>
+                  <span data-sf="text:xs mono hidden @sm:inline" style="color:var(--sc-muted);">${escapeHtml(slide.category)}</span>
                 </div>
 
                 <div data-sf="row between center gap:6 flex:1 min-w:0">
                   <div data-sf="col gap:2.5 flex:1 min-w:0">
                     <div data-sf="col gap:1">
-                      <span data-sf="text:xs mono uppercase tracking:wider" style="color:${slide.accent}">${escapeHtml(slide.name)}</span>
-                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight text:#f8fafc balance">
+                      <span data-sf="text:xs mono uppercase tracking:wider font:semibold" style="color:var(--sc-accent-ink);">${escapeHtml(slide.name)}</span>
+                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight balance" style="color:var(--sc-fg);">
                         ${escapeHtml(slide.headline)}
                       </h3>
                     </div>
-                    <p data-sf="m:0 text:xs @md:text:sm text:#cbd5e1 leading:relaxed">
+                    <p data-sf="m:0 text:xs @md:text:sm leading:relaxed" style="color:var(--sc-muted);">
                       ${escapeHtml(slide.description)}
                     </p>
                     <div data-sf="row wrap gap:1.5 pt:1">
                       ${slide.highlights
                         .map(
                           (tag) =>
-                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono text:#e2e8f0" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);">${escapeHtml(tag)}</span>`
+                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono" style="color:var(--sc-fg);background:var(--sc-chip-bg);border:1px solid var(--sc-chip-border);">${escapeHtml(tag)}</span>`
                         )
                         .join('')}
                     </div>
@@ -431,7 +399,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                     data-sf="btn sm | font:bold no-underline hover:lift"
                     style="background:${slide.accent};color:#0a0c12;border-color:${slide.accent};box-shadow:0 10px 26px -8px ${slide.accent}88;"
                   >${escapeHtml(slide.ctaLabel)} &rarr;</a>
-                  <span data-sf="text:xs mono text:#cbd5e1">Standalone route &middot; 1 .sf.css file</span>
+                  <span data-sf="text:xs mono" style="color:var(--sc-muted);">Standalone route &middot; 1 .sf.css file</span>
                 </div>
               </div>
 
@@ -451,7 +419,8 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
             <button
               type="button"
               data-sc-dot="${idx}"
-              data-sf="tab-pill | mono bg:surface/70 border:border/70"
+              data-sf="showcase-dot"
+              style="--dot-accent:${slide.accent};"
               aria-pressed="${idx === 0}"
             >
               <span>${slide.indexLabel}</span>
@@ -465,10 +434,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   `;
 
   const trackEl = container.querySelector<HTMLElement>('#sc-track')!;
-  const counterEl = container.querySelector<HTMLElement>('#sc-counter')!;
-  const prevBtn = container.querySelector<HTMLButtonElement>('#sc-prev')!;
-  const nextBtn = container.querySelector<HTMLButtonElement>('#sc-next')!;
-  const playBtn = container.querySelector<HTMLButtonElement>('#sc-toggle-play')!;
   const dotsEl = container.querySelector<HTMLElement>('#sc-dots')!;
 
   const slideEls = Array.from(trackEl.querySelectorAll<HTMLElement>('article[data-slide-idx]'));
@@ -489,17 +454,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     dotEls.forEach((btn, idx) => {
       btn.setAttribute('aria-pressed', String(idx === activeIndex));
     });
-
-    counterEl.textContent = `${SHOWCASE_SLIDES[activeIndex].indexLabel} / ${String(total).padStart(2, '0')}`;
-  };
-
-  const syncPlayButton = (): void => {
-    playBtn.setAttribute('aria-pressed', String(isPaused));
-    playBtn.textContent = isPaused ? 'Play' : 'Pause';
-    playBtn.setAttribute(
-      'aria-label',
-      isPaused ? 'Resume slideshow auto-advance' : 'Pause slideshow auto-advance'
-    );
   };
 
   const hasKeyboardFocus = (): boolean => {
@@ -579,14 +533,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
         if (href) window.location.href = href;
       }
     }
-  });
-
-  prevBtn.addEventListener('click', () => setActiveSlide(activeIndex - 1));
-  nextBtn.addEventListener('click', () => setActiveSlide(activeIndex + 1));
-  playBtn.addEventListener('click', () => {
-    isPaused = !isPaused;
-    syncPlayButton();
-    if (!isPaused && !reducedMotion) startLoop();
   });
 
   dotsEl.addEventListener('click', (e) => {

@@ -602,7 +602,7 @@ export function mountTutorial(
       </div>
 
       <div data-sf="grid cols:1 @lg:cols:2 gap:5">
-        <div data-sf="code-window" data-theme="dark">
+        <div data-sf="code-window">
           <header>
             <div data-sf="row center gap:2">
               <span data-sf="size:2.5 pill bg:primary"></span>
@@ -610,10 +610,10 @@ export function mountTutorial(
             </div>
             <span data-sf="text:xs text:subtle">Starfall Template</span>
           </header>
-          <pre id="tut-sf-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto h:365px text:#c7d3e6"></pre>
+          <pre id="tut-sf-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto h:365px text:fg"></pre>
         </div>
 
-        <div data-sf="code-window" data-theme="dark">
+        <div data-sf="code-window">
           <header>
             <div data-sf="row center gap:2">
               <span data-sf="size:2.5 pill bg:accent"></span>
@@ -621,7 +621,7 @@ export function mountTutorial(
             </div>
             <span data-sf="text:xs text:subtle">Single HTML Attribute</span>
           </header>
-          <pre id="tut-html-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto h:365px text:#c7d3e6"></pre>
+          <pre id="tut-html-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto h:365px text:fg"></pre>
         </div>
       </div>
     </div>

@@ -75,8 +75,8 @@ export function mountPlayground(
       <!-- Main Studio Grid: Left Editors + Right Preview & CSS Output -->
       <div data-sf="grid cols:1 @lg:cols:2 gap:5">
         <!-- Left Column: .sf.css + HTML Editors -->
-        <div data-sf="col gap:4 min-w:0">
-          <div data-sf="code-window" data-theme="dark">
+        <div data-sf="col gap:4 min-w:0 h:full">
+          <div data-sf="code-window">
             <header>
               <div data-sf="row center gap:2">
                 <span data-sf="size:2.5 pill bg:primary"></span>
@@ -96,7 +96,7 @@ export function mountPlayground(
             ></div>
           </div>
 
-          <div data-sf="code-window" data-theme="dark">
+          <div data-sf="code-window | flex:1">
             <header>
               <div data-sf="row center gap:2">
                 <span data-sf="size:2.5 pill bg:accent"></span>
@@ -106,7 +106,7 @@ export function mountPlayground(
             </header>
             <textarea
               id="pg-html-editor"
-              data-sf="code-editor | min-h:360px"
+              data-sf="code-editor | min-h:360px flex:1"
               spellcheck="false"
               aria-label="HTML markup editor"
             ></textarea>
@@ -118,7 +118,7 @@ export function mountPlayground(
         </div>
 
         <!-- Right Column: Isolated Live Preview + Compiled @layer CSS Inspector -->
-        <div data-sf="col gap:4 min-w:0">
+        <div data-sf="col gap:4 min-w:0 h:full">
           <div data-sf="glass-panel | !p:0 overflow:hidden">
             <div data-sf="row wrap between center gap:2 px:4 py:2.5 border-b bg:surface-2/60">
               <div data-sf="row center gap:2 shrink:0">
@@ -143,7 +143,7 @@ export function mountPlayground(
           </div>
 
           <!-- Compiled @layer CSS Output Inspector (Clean two-tier header + single-row layer filter bar!) -->
-          <div data-sf="code-window" data-theme="dark">
+          <div data-sf="code-window | flex:1">
             <header>
               <div data-sf="row center gap:2">
                 <span data-sf="size:2.5 pill bg:secondary shrink:0"></span>
@@ -159,7 +159,7 @@ export function mountPlayground(
               id="pg-layer-tabs"
               role="tablist"
               aria-label="Filter compiled cascade layers"
-              data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:#090f1f min-w:0 max-w:full"
+              data-sf="row nowrap center gap:1 px:3 py:2 border-b overflow-x:auto scrollbar:none bg:surface-2/80 min-w:0 max-w:full"
             >
               <span data-sf="text:xs mono text:subtle pr:1 nowrap-text">@layer:</span>
               <button type="button" role="tab" data-layer="all" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="true">All</button>
@@ -170,7 +170,7 @@ export function mountPlayground(
               <button type="button" role="tab" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
               <button type="button" role="tab" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
             </div>
-            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px text:#cbd5e1"></pre>
+            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px flex:1 text:fg"></pre>
           </div>
         </div>
       </div>
