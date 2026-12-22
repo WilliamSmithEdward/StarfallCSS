@@ -300,14 +300,14 @@
 @template showcase-track {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.5rem;
   width: 100%;
 
-  @media (min-width: 900px) {
+  @media (min-width: 1120px) {
     flex-direction: row;
     align-items: stretch;
-    gap: 0.45rem;
-    height: clamp(420px, 54vh, 510px);
+    gap: 0.4rem;
+    height: clamp(448px, 56vh, 520px);
   }
 }
 
@@ -322,8 +322,8 @@
   position: relative;
   overflow: hidden;
   contain: layout style paint;
-  border-radius: 1.5rem;
-  height: 4.5rem;
+  border-radius: 1.25rem;
+  height: 3.25rem;
   min-width: 0;
   cursor: pointer;
   background: $slide-bg;
@@ -334,14 +334,14 @@
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     0 12px 30px -16px rgba(0, 0, 0, 0.55);
   transition:
-    height 480ms cubic-bezier(0.26, 0.08, 0.16, 1),
     border-color 360ms ease,
     box-shadow 480ms ease;
 
-  @media (min-width: 900px) {
+  @media (min-width: 1120px) {
+    border-radius: 1.5rem;
     height: auto;
     flex: 1 1 0%;
-    min-width: 3.1rem;
+    min-width: 2.65rem;
     transition:
       flex-grow 580ms cubic-bezier(0.26, 0.08, 0.16, 1),
       border-color 360ms ease,
@@ -405,9 +405,9 @@
       opacity 280ms ease 440ms,
       transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
 
-    @media (min-width: 900px) {
+    @media (min-width: 1120px) {
       flex-direction: column;
-      padding: 1.25rem 0.45rem;
+      padding: 1.25rem 0.35rem;
     }
 
     @motion-reduce {
@@ -417,14 +417,14 @@
   }
 
   @slot spine-title {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: #f4eee6;
     white-space: nowrap;
 
-    @media (min-width: 900px) {
+    @media (min-width: 1120px) {
       writing-mode: vertical-rl;
       transform: rotate(180deg);
     }
@@ -437,8 +437,8 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1.25rem;
-    padding: 1.35rem 1.4rem 1.75rem;
+    gap: 1rem;
+    padding: 1.35rem 1.4rem 1.65rem;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -449,9 +449,9 @@
       visibility 0ms linear 90ms;
     will-change: transform, opacity;
 
-    @media (min-width: 900px) {
-      min-width: 30rem;
-      padding: 1.75rem 2rem 2rem;
+    @media (min-width: 1120px) {
+      min-width: 34rem;
+      padding: 1.65rem 1.9rem 1.85rem;
     }
 
     @motion-reduce {
@@ -471,11 +471,18 @@
       transform 120ms ease,
       visibility 0ms linear 80ms;
 
-    @media (min-width: 960px) {
+    @media (min-width: 680px) and (max-width: 1119px) {
       display: block;
       flex: 0 0 auto;
-      width: clamp(11.5rem, 16vw, 15.5rem);
-      height: clamp(11.5rem, 16vw, 15.5rem);
+      width: clamp(9.5rem, 18vw, 13.5rem);
+      height: clamp(9.5rem, 18vw, 13.5rem);
+    }
+
+    @media (min-width: 1240px) {
+      display: block;
+      flex: 0 0 auto;
+      width: clamp(11rem, 15vw, 15rem);
+      height: clamp(11rem, 15vw, 15rem);
     }
 
     @motion-reduce {
@@ -507,16 +514,18 @@
   }
 
   @variant active {
-    height: 25rem;
+    height: auto;
+    min-height: 20rem;
     cursor: default;
     border-color: color-mix(in oklab, $slide-accent 66%, rgba(255, 255, 255, 0.22));
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
       0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72));
 
-    @media (min-width: 900px) {
+    @media (min-width: 1120px) {
       height: auto;
-      flex-grow: 10.5;
+      min-height: 0;
+      flex-grow: 12;
     }
 
     @slot backdrop {
@@ -537,16 +546,20 @@
     }
 
     @slot stage {
+      position: relative;
+      inset: auto;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: translate3d(0, 0, 0);
       transition:
-        opacity 260ms ease 390ms,
-        transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 390ms,
-        visibility 0ms linear 390ms;
+        opacity 220ms ease 120ms,
+        transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
+        visibility 0ms linear 120ms;
 
-      @media (min-width: 900px) {
+      @media (min-width: 1120px) {
+        position: absolute;
+        inset: 0;
         transition:
           opacity 280ms ease 470ms,
           transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 470ms,
