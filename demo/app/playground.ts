@@ -86,7 +86,7 @@ export function mountPlayground(
             </header>
             <textarea
               id="pg-sf-editor"
-              data-sf="code-editor | min-h:380px"
+              data-sf="code-editor | min-h:320px"
               spellcheck="false"
               aria-label="Starfall template editor"
             ></textarea>
@@ -106,7 +106,7 @@ export function mountPlayground(
             </header>
             <textarea
               id="pg-html-editor"
-              data-sf="code-editor | min-h:360px flex:1"
+              data-sf="code-editor | min-h:240px flex:1"
               spellcheck="false"
               aria-label="HTML markup editor"
             ></textarea>
@@ -170,7 +170,7 @@ export function mountPlayground(
               <button type="button" role="tab" data-layer="states" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">states</button>
               <button type="button" role="tab" data-layer="overrides" data-sf="tab-pill | !px:2.5 !py:1 !radius:md mono" aria-selected="false">overrides</button>
             </div>
-            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:340px max-h:460px flex:1 text:fg"></pre>
+            <pre id="pg-css-output" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto min-h:240px max-h:300px flex:1 text:fg"></pre>
           </div>
         </div>
       </div>

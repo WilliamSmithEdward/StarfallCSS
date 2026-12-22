@@ -66,6 +66,12 @@
               <span>Search</span>
               <kbd data-sf="hidden @sm:inline-block px:1.5 py:0.5 radius:xs bg:surface-3 mono text:xs text:muted">Ctrl K</kbd>
             </button>
+            <select
+              id="site-mood-select"
+              aria-label="Color palette"
+              title="Switch site color palette"
+              data-sf="ui-select | !w:auto !py:1 !pl:2.5 !pr:7 !text:xs !radius:lg font:semibold cursor:pointer hidden @sm:inline-block"
+            ></select>
             <button
               id="site-theme-toggle"
               type="button"
@@ -102,18 +108,12 @@
             attribute that always overrides cleanly.
           </p>
 
-          <!-- Instant Whole-Site Theme Selector -->
-          <div data-sf="col @sm:row middle gap:2 pt:1 animate:rise delay:200">
-            <span data-sf="text:xs font:semibold text:subtle @sm:pr:1">Theme:</span>
-            <div id="hero-mood-strip" data-sf="row wrap middle gap:2" role="radiogroup" aria-label="Live site color theme"></div>
-          </div>
-
           <!-- Quick Install Command -->
-          <div data-sf="row middle pt:1 animate:rise delay:250">
+          <div data-sf="row middle pt:2 animate:rise delay:200">
             <button
               id="hero-copy-install"
               type="button"
-              data-sf="btn sm | font:mono !text:xs hover:border:primary/50"
+              data-sf="btn lg | font:mono !text:base px:7 py:3.5 hover:border:primary/50 hover:lift"
               title="Click to copy install command"
             >
               <span data-sf="text:accent">$</span> npm install starfallcss

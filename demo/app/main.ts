@@ -63,7 +63,7 @@ function mountSiteMood(starfield: StarfieldController | null): {
 } {
   const htmlEl = document.documentElement;
   let activeMood = SITE_MOODS[0];
-  const moodStrip = document.getElementById('hero-mood-strip');
+  const moodSelect = document.getElementById('site-mood-select') as HTMLSelectElement | null;
 
   const applyMoodTokens = () => {
     const mode = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -73,43 +73,24 @@ function mountSiteMood(starfield: StarfieldController | null): {
     });
   };
 
-  const renderMoodButtons = () => {
-    if (!moodStrip) return;
-    moodStrip.querySelectorAll<HTMLButtonElement>('button[data-mood]').forEach((btn) => {
-      btn.setAttribute('aria-checked', String(btn.dataset.mood === activeMood.id));
-    });
-  };
-
   const setMoodById = (id: string) => {
     const found = SITE_MOODS.find((m) => m.id === id);
     if (found) {
       activeMood = found;
       applyMoodTokens();
-      renderMoodButtons();
+      if (moodSelect && moodSelect.value !== activeMood.id) {
+        moodSelect.value = activeMood.id;
+      }
       starfield?.triggerShower(5);
     }
   };
 
-  if (moodStrip) {
-    moodStrip.innerHTML = SITE_MOODS.map(
-      (m) => `
-        <button
-          type="button"
-          role="radio"
-          data-mood="${m.id}"
-          data-sf="mood-pill"
-          aria-checked="${m.id === activeMood.id}"
-        >
-          <span style="width:8px;height:8px;border-radius:99px;background:${m.swatch};display:inline-block;"></span>
-          ${m.label}
-        </button>
-      `
+  if (moodSelect) {
+    moodSelect.innerHTML = SITE_MOODS.map(
+      (m) => `<option value="${m.id}">${m.label}</option>`
     ).join('');
-
-    moodStrip.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-mood]');
-      if (btn?.dataset.mood) setMoodById(btn.dataset.mood);
-    });
+    moodSelect.value = activeMood.id;
+    moodSelect.addEventListener('change', () => setMoodById(moodSelect.value));
   }
 
   return { applyMoodForTheme: applyMoodTokens, setMoodById };
