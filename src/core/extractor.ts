@@ -818,6 +818,16 @@ function extractSfCreateRecipeTokens(callBody: string, out: Set<string>): void {
   }
 }
 
+const HTML_COMMENT_RE = /(^|[\s>])<!--[\s\S]*?-->(?=$|[\s<])/g;
+
+function maskHtmlComments(content: string): string {
+  if (!content.includes('<!--')) return content;
+  return content.replace(HTML_COMMENT_RE, (match, prefix: string) => {
+    const commentBody = match.slice(prefix.length);
+    return prefix + commentBody.replace(/[^\n]/g, ' ');
+  });
+}
+
 /**
  * Extracts checkable `data-sf` spans (including static attributes, interpolated HTML/Twig/Svelte
  * attributes, JSX `data-sf={...}`, Vue `:data-sf="..."`, direct `sf(...)` calls, and `sf.create(...)`
@@ -829,6 +839,7 @@ export function extractCheckableSpans(
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
   const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
+  const scanContent = maskHtmlComments(content);
 
   const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
     if (subTokens.size > 0) {
@@ -843,14 +854,14 @@ export function extractCheckableSpans(
   // 1. Plain & interpolated HTML / Twig / Svelte string attributes
   plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = plainAttr.exec(content)) !== null) {
+  while ((match = plainAttr.exec(scanContent)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw.includes('{') || raw.includes('<%')) {
       const subTokens = new Set<string>();
       extractInterpolatedAttribute(raw, subTokens, 'strings');
       pushDynamicSpan(subTokens, match.index);
     } else {
-      const hostCtx = extractHostTagContext(content, match.index);
+      const hostCtx = extractHostTagContext(scanContent, match.index);
       spans.push({
         attrValue: raw,
         offset: match.index,
@@ -862,7 +873,7 @@ export function extractCheckableSpans(
 
   // 2. Vue / Angular bound attributes `:data-sf="..."` (extract string literals / recipe override args; `sf(...)` calls are handled in step 4)
   boundAttr.lastIndex = 0;
-  while ((match = boundAttr.exec(content)) !== null) {
+  while ((match = boundAttr.exec(scanContent)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     const subTokens = new Set<string>();
     extractBoundAttributeExprTokens(expr, subTokens);
@@ -871,9 +882,9 @@ export function extractCheckableSpans(
 
   // 3. JSX / Svelte curly expression attributes `data-sf={...}`
   attrBracePrefix.lastIndex = 0;
-  while ((match = attrBracePrefix.exec(content)) !== null) {
+  while ((match = attrBracePrefix.exec(scanContent)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
+    const slice = readBalancedSlice(scanContent, openBraceIdx, '{', '}');
     if (slice) {
       const subTokens = new Set<string>();
       extractBoundAttributeExprTokens(slice.content, subTokens);
@@ -883,10 +894,10 @@ export function extractCheckableSpans(
 
   // 4. Direct `sf(...)` helper calls (excluding member calls like `obj.sf(...)` or `sf.toast(...)`)
   DIRECT_SF_RE.lastIndex = 0;
-  while ((match = DIRECT_SF_RE.exec(content)) !== null) {
-    if (match.index > 0 && content[match.index - 1] === '.') continue;
+  while ((match = DIRECT_SF_RE.exec(scanContent)) !== null) {
+    if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
     if (slice) {
       const subTokens = new Set<string>();
       scanJsTokens(slice.content, subTokens, 'strict-sf');
@@ -896,10 +907,10 @@ export function extractCheckableSpans(
 
   // 5. Typed `sf.create('base', { variants, compound })` recipes (excluding member calls like `obj.sf.create(...)`)
   SF_CREATE_RE.lastIndex = 0;
-  while ((match = SF_CREATE_RE.exec(content)) !== null) {
-    if (match.index > 0 && content[match.index - 1] === '.') continue;
+  while ((match = SF_CREATE_RE.exec(scanContent)) !== null) {
+    if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
     const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
     if (slice) {
       const subTokens = new Set<string>();
       extractSfCreateRecipeTokens(slice.content, subTokens);

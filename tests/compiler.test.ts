@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { PLAYGROUND_PRESETS } from '../demo/app/presets.js';
+import { TUTORIAL_CHAPTERS } from '../demo/app/tutorial.js';
 import { compileStarfall } from '../src/core/compiler.js';
 import {
   convertTailwindMarkup,
@@ -2261,5 +2263,59 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     const chipBlock = out.layers.slots.slice(out.layers.slots.indexOf('@chip'));
     expect(chipBlock).toContain('display: inline-flex;');
     expect(chipBlock).not.toContain('display: flex;');
+  });
+
+  it('skips non-text pseudo-elements like ::backdrop during template contrast checks', () => {
+    const out = compileStarfall(`
+      @template modal-shell {
+        background: $color.surface;
+        color: $color.fg;
+
+        &::backdrop {
+          background: rgb(2 6 23 / 0.72);
+        }
+      }
+    `);
+    expect(out.diagnostics.filter((d) => d.code === 'SF_TEMPLATE_CONTRAST')).toEqual([]);
+  });
+
+  it('ignores HTML comments during extractCheckableSpans while preserving offsets', () => {
+    const html = `<div>\n  <!-- Example: data-sf="@slotName | not-a-real-token" -->\n  <button data-sf="btn primary">OK</button>\n</div>`;
+    const spans = extractCheckableSpans(html, 'data-sf');
+    expect(spans).toHaveLength(1);
+    expect(spans[0].attrValue).toBe('btn primary');
+    expect(html.slice(spans[0].offset).trimStart().startsWith('data-sf="btn primary"')).toBe(true);
+  });
+
+  it('validates all embedded Playground presets and Tutorial chapters with zero diagnostics and WCAG contrast compliance', () => {
+    const failures: string[] = [];
+
+    const auditSpecimen = (kind: string, id: string, sfSource: string, htmlSource: string) => {
+      const compiled = compileStarfall(sfSource, { content: [htmlSource] });
+      for (const d of compiled.diagnostics) {
+        failures.push(`[${kind}:${id}] ${d.code}: ${d.message}`);
+      }
+      if (sfSource.includes('@theme')) {
+        const contrast = auditThemeContrast(sfSource);
+        if (!contrast.ok) {
+          failures.push(`[${kind}:${id}] theme contrast failed`);
+        }
+      }
+      const types = generateStarfallTypes(sfSource);
+      for (const span of extractCheckableSpans(htmlSource, 'data-sf')) {
+        for (const w of validateStarfallAttribute(span.attrValue, types)) {
+          failures.push(`[${kind}:${id} html] ${w.message}`);
+        }
+      }
+    };
+
+    for (const preset of PLAYGROUND_PRESETS) {
+      auditSpecimen('preset', preset.id, preset.sfSource, preset.htmlSource);
+    }
+    for (const chapter of TUTORIAL_CHAPTERS) {
+      auditSpecimen('tutorial', chapter.id, chapter.sfSource, chapter.htmlSource);
+    }
+
+    expect(failures).toEqual([]);
   });
 });

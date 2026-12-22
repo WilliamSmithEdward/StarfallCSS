@@ -59,8 +59,8 @@ export function mountPlayground(
   container.innerHTML = `
     <div data-sf="col gap:5">
       <!-- Preset Selector Strip -->
-      <div data-sf="row wrap between center gap:3">
-        <div id="pg-presets" data-sf="row wrap gap:2" role="tablist" aria-label="Playground starter presets"></div>
+      <div data-sf="row wrap between center gap:3 min-w:0">
+        <div id="pg-presets" data-sf="row nowrap @sm:wrap gap:2 overflow-x:auto max-w:full w:full @lg:w:auto scrollbar:none py:0.5 min-w:0" role="tablist" aria-label="Playground starter presets"></div>
         <div data-sf="row wrap center gap:2">
           <button id="pg-share-url" type="button" data-sf="btn sm primary" title="Encode current .sf.css + HTML into a zero-backend shareable URL">
             Share Link
@@ -250,6 +250,7 @@ export function mountPlayground(
       sfEditor.value = found.sfSource;
       htmlEditor.value = found.htmlSource;
       renderPresetButtons();
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       compileAndRender();
     }
   });
@@ -322,8 +323,9 @@ export function mountPlayground(
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
     PLAYGROUND_ATTR_RE.lastIndex = 0;
+    const htmlNoComments = htmlEditor.value.replace(/<!--[\s\S]*?-->/g, '');
     let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlEditor.value)) !== null) {
+    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlNoComments)) !== null) {
       const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
       for (const item of explainStarfall(rawVal, typegen)) {
         if (item.layer === 'unknown' && !seenBad.has(item.token)) {
