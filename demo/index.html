@@ -101,17 +101,11 @@
       <main id="main-content" data-sf="col gap:24 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24">
         <!-- Hero Section -->
         <section data-sf="col center text:center gap:6 pt:2 @md:pt:6">
-          <div data-sf="row wrap middle gap:2 animate:rise">
-            <span data-sf="badge accent">Twig Mental Model for Modern CSS</span>
-            <span data-sf="badge">Auto .d.ts IDE Autocomplete</span>
-            <span data-sf="badge success">0 KB Static / Fluid clamp() Pipes</span>
-          </div>
-
           <h1
-            data-sf="m:0 max-w:4xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight balance animate:rise delay:75"
+            data-sf="m:0 max-w:4xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight balance animate:rise"
           >
             Extendable CSS templates.
-            <span data-sf="block gradient-text:brand">One effortless HTML attribute.</span>
+            <span data-sf="block gradient-text:brand">One super charged HTML attribute.</span>
           </h1>
 
           <p
@@ -163,129 +157,6 @@
           <div data-sf="col @sm:row middle gap:2 pt:2 animate:rise delay:300">
             <span data-sf="text:xs font:semibold text:subtle @sm:pr:1">Live Site Mood:</span>
             <div id="hero-mood-strip" data-sf="row wrap middle gap:2" role="radiogroup" aria-label="Live site color mood"></div>
-          </div>
-
-          <!-- Above-the-Fold Interactive "Touch Me!" Hero Bento -->
-          <div
-            data-sf="grid cols:1 @lg:cols:12 gap:4 w:full pt:4 align:left animate:rise delay:300"
-          >
-            <!-- Hero Interactive 1: 120fps Cursor-Tracking Aurora Spotlight -->
-            <div
-              id="hero-spotlight-card"
-              data-sf="spotlight-card | justify:between @lg:span:7 select:none"
-            >
-              <div data-sf="row wrap between center gap:2">
-                <div data-sf="row center gap:2">
-                  <span data-sf="size:2.5 pill bg:accent animate:pulse"></span>
-                  <span data-sf="text:xs font:bold uppercase tracking:wider text:accent">
-                    Interactive: Move Cursor or Tap Here
-                  </span>
-                </div>
-                <span data-sf="badge primary | mono">1-Line sf.pointer(card)</span>
-              </div>
-
-              <div data-sf="col gap:2 my:2">
-                <h2 data-sf="m:0 text:xl @md:text:2xl font:extrabold tracking:tight">
-                  Spring-physics cursor aurora in one attribute
-                </h2>
-                <p data-sf="m:0 text:sm text:muted leading:relaxed max-w:xl">
-                  This card's multi-layer oklab radial beam glides with real Hooke's-law momentum via
-                  <code>sf.spring()</code> driving reactive <code>@vars { $mx; $my; }</code>.
-                </p>
-              </div>
-
-              <div data-sf="row wrap between center gap:2 p:3 radius:xl bg:bg/65 border">
-                <span data-sf="text:xs font:semibold text:muted">Live Spring DOM Attribute:</span>
-                <code id="hero-spotlight-attr" data-sf="font:mono text:xs text:accent tabular-nums break-words min-w:0 max-w:full">
-                  data-sf="spotlight-card | $mx:280.0px $my:120.0px"
-                </code>
-              </div>
-            </div>
-
-            <!-- Hero Interactive 2: Single-Element Instant Morph Machine -->
-            <div id="hero-morph-panel" data-sf="glass-panel | justify:between @lg:span:5">
-              <div data-sf="row wrap @sm:nowrap between center gap:2 min-w:0">
-                <span data-sf="text:xs font:bold uppercase tracking:wider text:primary whitespace:nowrap shrink:0">
-                  One Element, 4 Personalities
-                </span>
-                <code id="hero-morph-layers" data-sf="badge accent | mono !text:11px @sm:!text:xs !px:2.5 @sm:!px:3 !shrink:1 min-w:0 max-w:full truncate">sf.templates -&gt; sf.variants</code>
-              </div>
-
-              <div data-sf="middle px:3 radius:xl bg:bg/60 border h:28 shrink:0">
-                <button
-                  id="hero-morph-target"
-                  type="button"
-                  data-sf="btn primary lg | hover:lift"
-                >
-                  Launch Starfall
-                </button>
-              </div>
-
-              <div id="hero-morph-recipes" data-sf="col gap:1.5"></div>
-            </div>
-          </div>
-
-          <!-- 3-Card Core Value Pillars with group-hover micro-motion -->
-          <div data-sf="grid cols:1 @md:cols:3 gap:4 w:full pt:2 align:left | [grid-auto-rows:1fr]">
-            <a href="#inheritance-lab" data-sf="feature-card group | h:full no-underline text:fg">
-              <div data-sf="row between center">
-                <span data-sf="badge primary">1. Twig Inheritance</span>
-                <span data-sf="text:sm font:bold text:primary transition group-hover:x:4px">&rarr;</span>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">Override one block, keep the rest</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Extend a base card or button and rewrite only <code>@block surface</code> (or call
-                <code>@parent;</code>) without touching layout or focus accessibility.
-              </p>
-            </a>
-
-            <a href="#playground" data-sf="feature-card group | h:full no-underline text:fg">
-              <div data-sf="row between center">
-                <span data-sf="badge accent">2. Single Attribute</span>
-                <span data-sf="text:sm font:bold text:accent transition group-hover:x:4px">&rarr;</span>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">Parameterized calls &amp; readable pipes</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Invoke <code>card(pad: 8)</code> or pipe
-                <code>btn primary | w:full @md:w:auto | hover:lift</code> inside one valid HTML5
-                attribute.
-              </p>
-            </a>
-
-            <a href="#showdown" data-sf="feature-card group | h:full no-underline text:fg">
-              <div data-sf="row between center">
-                <span data-sf="badge success">3. Native @layer</span>
-                <span data-sf="text:sm font:bold text:success transition group-hover:x:4px">&rarr;</span>
-              </div>
-              <h3 data-sf="m:0 text:base font:bold">Inline tweaks win in pure CSS</h3>
-              <p data-sf="m:0 text:xs text:muted leading:relaxed">
-                Deterministic Cascade Layers
-                (<code>sf.templates &lt; sf.variants &lt; sf.utilities &lt; sf.states &lt; sf.overrides</code>)
-                replace <code>tailwind-merge</code> forever.
-              </p>
-            </a>
-          </div>
-
-          <!-- Frosted Glass Telemetry Ribbon -->
-          <div
-            data-sf="grid cols:2 @lg:cols:4 gap:3.5 w:full p:4 @lg:p:3.5 radius:2xl glass align:left"
-          >
-            <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
-              <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums">0</strong>
-              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Runtime NPM Dependencies</span>
-            </div>
-            <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
-              <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums">8</strong>
-              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Deterministic @layer Tiers</span>
-            </div>
-            <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
-              <strong data-sf="text:xl font:extrabold text:primary mono tabular-nums nowrap-text">120fps</strong>
-              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">Built-In Spring &amp; Proxy Helpers</span>
-            </div>
-            <div data-sf="col @lg:row items:start @lg:items:center gap:1 @lg:gap:3 px:2 py:1">
-              <strong data-sf="text:xl font:extrabold text:accent mono tabular-nums nowrap-text">1-Line</strong>
-              <span data-sf="text:xs text:muted leading:tight balance max-w:20ch">@import "starfall:ui" Starter Kit</span>
-            </div>
           </div>
         </section>
 

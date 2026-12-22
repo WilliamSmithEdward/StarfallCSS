@@ -101,55 +101,6 @@
   }
 }
 
-// Morph presets for Hero Single-Element Instant Morph Machine
-@template morph-glass extends btn {
-  @block surface {
-    background-color: $color.accent | alpha(14%);
-    color: $color.accent | darken(8%);
-    border: 1px solid $color.accent | alpha(50%);
-    backdrop-filter: blur(16px);
-    @include starlight-glow($color.accent, 26px);
-
-    @dark {
-      color: $color.accent;
-    }
-  }
-
-  @state hover {
-    background-color: $color.accent | alpha(22%);
-    border-color: $color.accent | alpha(78%);
-  }
-}
-
-@template morph-aurora extends btn {
-  @block surface {
-    background: linear-gradient(135deg, $color.brand, ($color.brand | mix(#0b556b, 50%)));
-    color: $color.on-brand;
-    border: 1px solid $color.accent | alpha(48%);
-    box-shadow: 0 12px 32px -8px ($color.accent | alpha(42%));
-  }
-
-  @state hover {
-    background: linear-gradient(135deg, ($color.brand | lighten(8%)), ($color.brand | mix(#0b556b, 42%)));
-    border-color: $color.accent | alpha(72%);
-  }
-}
-
-@template morph-cyber extends btn {
-  @block surface {
-    background: #070c1b;
-    color: #38d9f0;
-    border: 1.5px solid #38d9f0;
-    box-shadow: 3px 3px 0px $color.brand;
-  }
-
-  @state hover {
-    background: #0c152d;
-    border-color: #67e8f9;
-    box-shadow: 5px 5px 0px $color.primary;
-  }
-}
-
 // Extends built-in ui-badge and ui-card from starfall:ui!
 @template badge extends ui-badge {
   @apply px:3 py:1;
@@ -172,37 +123,6 @@
     box-shadow:
       inset 0 1px 0 0 ($color.fg | alpha(6%)),
       $shadow.md;
-  }
-}
-
-@template spotlight-card extends glass-panel {
-  @vars {
-    $mx: 50%;
-    $my: 50%;
-  }
-
-  @block surface {
-    @parent;
-    background:
-      radial-gradient(280px circle at $mx $my, ($color.accent | alpha(20%)), transparent 70%),
-      radial-gradient(360px circle at $mx $my, ($color.primary | alpha(15%)), transparent 80%),
-      ($color.surface | alpha(82%));
-    border-color: $color.primary | alpha(42%);
-  }
-}
-
-@template feature-card extends glass-panel, ui-focus {
-  @state hover {
-    transform: translateY(-2px);
-    border-color: $color.primary | alpha(55%);
-    box-shadow:
-      inset 0 1px 0 0 ($color.fg | alpha(10%)),
-      $shadow.lg;
-  }
-
-  @variant highlighted {
-    border-color: $color.primary | alpha(60%);
-    @include starlight-glow($color.primary, 28px);
   }
 }
 
