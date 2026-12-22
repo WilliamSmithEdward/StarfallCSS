@@ -818,14 +818,61 @@ function extractSfCreateRecipeTokens(callBody: string, out: Set<string>): void {
   }
 }
 
-const HTML_COMMENT_RE = /(^|[\s>])<!--[\s\S]*?-->(?=$|[\s<])/g;
+function isHtmlCommentBoundaryBefore(ch: string | undefined): boolean {
+  return (
+    ch === undefined ||
+    ch === '>' ||
+    ch === ' ' ||
+    ch === '\t' ||
+    ch === '\n' ||
+    ch === '\r'
+  );
+}
 
+/**
+ * Masks HTML comments (`<!-- ... -->`) in strict O(n) linear time with equal-length
+ * spaces (preserving newlines and character offsets) without regex backtracking.
+ */
 function maskHtmlComments(content: string): string {
-  if (!content.includes('<!--')) return content;
-  return content.replace(HTML_COMMENT_RE, (match, prefix: string) => {
-    const commentBody = match.slice(prefix.length);
-    return prefix + commentBody.replace(/[^\n]/g, ' ');
-  });
+  const openToken = '<!--';
+  const closeToken = '-->';
+  let cursor = content.indexOf(openToken);
+  if (cursor < 0) return content;
+
+  const parts: string[] = [];
+  let emitted = 0;
+
+  while (cursor >= 0) {
+    const prev = cursor > 0 ? content[cursor - 1] : undefined;
+    if (!isHtmlCommentBoundaryBefore(prev)) {
+      cursor = content.indexOf(openToken, cursor + openToken.length);
+      continue;
+    }
+
+    const closeIdx = content.indexOf(closeToken, cursor + openToken.length);
+    if (closeIdx < 0) {
+      break;
+    }
+
+    const endIdx = closeIdx + closeToken.length;
+    if (cursor > emitted) {
+      parts.push(content.slice(emitted, cursor));
+    }
+    const masked = content
+      .slice(cursor, endIdx)
+      .split('\n')
+      .map((line) => ' '.repeat(line.length))
+      .join('\n');
+    parts.push(masked);
+    emitted = endIdx;
+    cursor = content.indexOf(openToken, emitted);
+  }
+
+  if (emitted === 0) return content;
+  if (emitted < content.length) {
+    parts.push(content.slice(emitted));
+  }
+  return parts.join('');
 }
 
 /**

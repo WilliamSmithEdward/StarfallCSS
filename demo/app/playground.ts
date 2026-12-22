@@ -1,6 +1,7 @@
 import {
   compileStarfallAst,
   explainStarfall,
+  extractCheckableSpans,
   fixStarfallAttribute,
   generateTypesFromAst,
   parseStarfall,
@@ -16,7 +17,6 @@ type LayerFilter = 'all' | keyof CompiledLayers;
 const MAX_PLAYGROUND_HASH_LENGTH = 65536;
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
-const PLAYGROUND_ATTR_RE = /(?:^|\s)data-sf\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 function encodePlaygroundHash(sf: string, html: string): string {
   const bytes = UTF8_ENCODER.encode(JSON.stringify({ sf, html }));
@@ -318,16 +318,12 @@ export function mountPlayground(
 
     renderCssOutput();
 
-    // Validate static HTML data-sf="..." attributes for unknown tokens & "Did you mean?" autofixes
+    // Validate HTML data-sf attributes (skipping comments via shared linear extractor) for typo autofixes
     const typegen = generateTypesFromAst(ast, { augmentJsx: false });
     const htmlIssues: Array<{ bad: string; fix?: string; message: string }> = [];
     const seenBad = new Set<string>();
-    PLAYGROUND_ATTR_RE.lastIndex = 0;
-    const htmlNoComments = htmlEditor.value.replace(/<!--[\s\S]*?-->/g, '');
-    let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = PLAYGROUND_ATTR_RE.exec(htmlNoComments)) !== null) {
-      const rawVal = attrMatch[1] ?? attrMatch[2] ?? '';
-      for (const item of explainStarfall(rawVal, typegen)) {
+    for (const span of extractCheckableSpans(htmlEditor.value, 'data-sf')) {
+      for (const item of explainStarfall(span.attrValue, typegen)) {
         if (item.layer === 'unknown' && !seenBad.has(item.token)) {
           seenBad.add(item.token);
           htmlIssues.push({

@@ -2279,12 +2279,20 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(out.diagnostics.filter((d) => d.code === 'SF_TEMPLATE_CONTRAST')).toEqual([]);
   });
 
-  it('ignores HTML comments during extractCheckableSpans while preserving offsets', () => {
-    const html = `<div>\n  <!-- Example: data-sf="@slotName | not-a-real-token" -->\n  <button data-sf="btn primary">OK</button>\n</div>`;
+  it('ignores HTML comments during extractCheckableSpans while preserving offsets and linear performance', () => {
+    const html = `<div>\n  <!--\n    Multiline example: data-sf="@slotName | not-a-real-token"\n  -->\n  <button data-sf="btn primary">OK</button>\n</div>`;
     const spans = extractCheckableSpans(html, 'data-sf');
     expect(spans).toHaveLength(1);
     expect(spans[0].attrValue).toBe('btn primary');
     expect(html.slice(spans[0].offset).trimStart().startsWith('data-sf="btn primary"')).toBe(true);
+
+    // Pathological repeated unclosed HTML comments must stay O(n) and never backtrack
+    const pathological = `${'\t<!--'.repeat(5000)}\n<div data-sf="row gap:2"></div>`;
+    const start = performance.now();
+    const pathSpans = extractCheckableSpans(pathological, 'data-sf');
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(pathSpans).toHaveLength(1);
+    expect(pathSpans[0].attrValue).toBe('row gap:2');
   });
 
   it('validates all embedded Playground presets and Tutorial chapters with zero diagnostics and WCAG contrast compliance', () => {
