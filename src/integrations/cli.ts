@@ -8,6 +8,7 @@ import {
   extractCheckableSpans,
   tokenizeAttributeValue,
 } from '../core/extractor.js';
+import { formatStarfall, formatUnifiedDiff, StarfallFormatSafetyError } from '../core/formatter.js';
 import { parseStarfall } from '../core/parser.js';
 import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
 import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../core/types.js';
@@ -28,6 +29,7 @@ import {
 } from '../core/typegen.js';
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
 import {
+  collectProjectFiles,
   formatDiagnostic,
   IGNORED_DIRS,
   isStarfallTemplateFile,
@@ -64,6 +66,7 @@ function printHelp(): void {
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch] [--json]    Compile .sf.css templates & markup tokens (zero-config ready)',
       '  starfall check [--fix] [--strict] [--json] Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall format [paths...] [--check] [--diff] [--json] Format (or check formatting of) .sf.css / .sf files',
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
       '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
@@ -78,7 +81,11 @@ function printHelp(): void {
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
       '      --strict             Fail `starfall check` on same-scope conflicts and WCAG @theme contrast failures',
-      '      --json               Emit machine-readable JSON output (build / check / explain / schema / migrate / contrast)',
+      '      --check              Check .sf.css / .sf formatting without writing; exit 1 if changes needed (`starfall format`)',
+      '      --diff               Print unified diff of formatting changes without writing (`starfall format`)',
+      '      --indent <n>         Spaces per indentation level for `starfall format` (default: 2)',
+      '      --crlf               Emit CRLF line endings in `starfall format` (default: LF)',
+      '      --json               Emit machine-readable JSON output (build / check / format / explain / schema / migrate / contrast)',
       '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
       '      --template <name>    Refactor a Tailwind class string into a Twig-style `@template` (`starfall migrate`)',
@@ -910,9 +917,151 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
   return evaluated.aaNormal ? 0 : 1;
 }
 
+function runFormatCommand(flagArgs: string[], rootDir: string): number {
+  let checkOnly = false;
+  let diffOnly = false;
+  let jsonOutput = false;
+  let indentSize = 2;
+  let lineEnding: 'lf' | 'crlf' = 'lf';
+  const targets: string[] = [];
+
+  for (let i = 0; i < flagArgs.length; i++) {
+    const arg = flagArgs[i];
+    if (arg === '--check') {
+      checkOnly = true;
+    } else if (arg === '--diff') {
+      diffOnly = true;
+    } else if (arg === '--write') {
+      checkOnly = false;
+      diffOnly = false;
+    } else if (arg === '--json') {
+      jsonOutput = true;
+    } else if (arg === '--crlf') {
+      lineEnding = 'crlf';
+    } else if (arg === '--indent' && flagArgs[i + 1] !== undefined) {
+      const parsed = Number.parseInt(flagArgs[i + 1], 10);
+      if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 8) {
+        indentSize = parsed;
+      }
+      i++;
+    } else if (!arg.startsWith('-')) {
+      targets.push(path.resolve(rootDir, arg));
+    }
+  }
+
+  const scanTargets = targets.length > 0 ? targets : [rootDir];
+  const files = collectProjectFiles(scanTargets, isStarfallTemplateFile).sort();
+  const mode = diffOnly ? 'diff' : checkOnly ? 'check' : 'write';
+
+  const fileReports: Array<{
+    file: string;
+    changed: boolean;
+    verified: boolean;
+    diff?: string;
+    error?: string;
+  }> = [];
+  let changedCount = 0;
+  let errorCount = 0;
+
+  for (const absPath of files) {
+    const relPath = path.relative(rootDir, absPath).replace(/\\/g, '/') || path.basename(absPath);
+    let raw: string;
+    try {
+      raw = fs.readFileSync(absPath, 'utf8');
+    } catch (err) {
+      errorCount++;
+      const message = err instanceof Error ? err.message : String(err);
+      fileReports.push({ file: relPath, changed: false, verified: false, error: message });
+      if (!jsonOutput) {
+        console.error(`[${relPath}] Could not read file: ${message}`);
+      }
+      continue;
+    }
+
+    try {
+      const result = formatStarfall(raw, {
+        indentSize,
+        lineEnding,
+        verifySafety: true,
+      });
+
+      if (result.changed) {
+        changedCount++;
+        if (diffOnly) {
+          const diff = formatUnifiedDiff(relPath, raw, result.output);
+          fileReports.push({ file: relPath, changed: true, verified: result.verified, diff });
+          if (!jsonOutput) {
+            process.stdout.write(diff);
+          }
+        } else if (checkOnly) {
+          fileReports.push({ file: relPath, changed: true, verified: result.verified });
+          if (!jsonOutput) {
+            console.log(`Would format: ${relPath}`);
+          }
+        } else {
+          fs.writeFileSync(absPath, result.output, 'utf8');
+          fileReports.push({ file: relPath, changed: true, verified: result.verified });
+          if (!jsonOutput) {
+            console.log(`Formatted: ${relPath}`);
+          }
+        }
+      } else {
+        fileReports.push({ file: relPath, changed: false, verified: result.verified });
+      }
+    } catch (err) {
+      errorCount++;
+      const message =
+        err instanceof StarfallFormatSafetyError || err instanceof Error
+          ? err.message
+          : String(err);
+      fileReports.push({ file: relPath, changed: false, verified: false, error: message });
+      if (!jsonOutput) {
+        console.error(`[${relPath}] ${message}`);
+      }
+    }
+  }
+
+  const ok = errorCount === 0 && (mode === 'write' || changedCount === 0);
+
+  if (jsonOutput) {
+    console.log(
+      JSON.stringify(
+        {
+          ok,
+          mode,
+          checked: files.length,
+          changed: changedCount,
+          errors: errorCount,
+          files: fileReports,
+        },
+        null,
+        2
+      )
+    );
+  } else if (errorCount === 0) {
+    if (mode === 'check') {
+      if (changedCount === 0) {
+        console.log(`Starfall format check passed: ${files.length} file(s) already formatted.`);
+      } else {
+        console.error(
+          `Starfall format check failed: ${changedCount} of ${files.length} file(s) need formatting. Run "npx starfall format" to fix.`
+        );
+      }
+    } else if (mode === 'write') {
+      console.log(
+        `Starfall formatted ${changedCount} of ${files.length} file(s) (AST & comments verified).`
+      );
+    }
+  }
+
+  if (errorCount > 0) return 2;
+  if ((checkOnly || diffOnly) && changedCount > 0) return 1;
+  return 0;
+}
+
 /**
- * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `explain`,
- * `schema`, `migrate`, and `contrast`), returning the process exit code (`0` on success).
+ * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `format`,
+ * `explain`, `schema`, `migrate`, and `contrast`), returning the process exit code (`0` on success).
  */
 export function runCli(
   argv: string[] = process.argv.slice(2),
@@ -929,6 +1078,9 @@ export function runCli(
   switch (subcommand) {
     case 'init':
       return runInitCommand(flagArgs, rootDir);
+    case 'format':
+    case 'fmt':
+      return runFormatCommand(flagArgs, rootDir);
     case 'explain':
       return runExplainCommand(flagArgs, rootDir);
     case 'schema':
@@ -943,7 +1095,7 @@ export function runCli(
       return runBuildCommand(parseFlags(flagArgs, rootDir));
     default:
       console.error(
-        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "explain", "schema", "migrate", or "contrast".`
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "format", "explain", "schema", "migrate", or "contrast".`
       );
       printHelp();
       return 1;

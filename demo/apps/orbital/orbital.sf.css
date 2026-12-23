@@ -240,11 +240,11 @@
     margin-top: -120px;
     border-radius: 9999px;
     background: conic-gradient(
-      from 0deg,
-      color-mix(in oklab, var(--sf-color-primary) 26%, transparent) 0deg,
-      transparent 68deg,
-      transparent 360deg
-    );
+        from 0deg,
+        color-mix(in oklab, var(--sf-color-primary) 26%, transparent) 0deg,
+        transparent 68deg,
+        transparent 360deg
+      );
     animation: orb-radar-spin 4.6s linear infinite;
     pointer-events: none;
     will-change: transform;
@@ -272,11 +272,11 @@
 
     @slot radar-sweep {
       background: conic-gradient(
-        from 0deg,
-        color-mix(in oklab, var(--sf-color-warning) 36%, transparent) 0deg,
-        transparent 74deg,
-        transparent 360deg
-      );
+          from 0deg,
+          color-mix(in oklab, var(--sf-color-warning) 36%, transparent) 0deg,
+          transparent 74deg,
+          transparent 360deg
+        );
       animation-duration: 1.6s;
     }
   }
@@ -303,14 +303,14 @@
     width: 180%;
     height: 180%;
     background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--sf-color-accent) 44%, #082038) 0%,
-      color-mix(in oklab, var(--sf-color-accent) 26%, #0d2f4f) 49.4%,
-      var(--sf-color-primary) 49.5%,
-      var(--sf-color-primary) 50.5%,
-      #2b1e14 50.6%,
-      #140d09 100%
-    );
+        to bottom,
+        color-mix(in oklab, var(--sf-color-accent) 44%, #082038) 0%,
+        color-mix(in oklab, var(--sf-color-accent) 26%, #0d2f4f) 49.4%,
+        var(--sf-color-primary) 49.5%,
+        var(--sf-color-primary) 50.5%,
+        #2b1e14 50.6%,
+        #140d09 100%
+      );
     transform: rotate($roll) translateY($pitch-px);
     will-change: transform;
   }
@@ -379,20 +379,25 @@
     color: #6d9182;
     font-style: italic;
   }
+
   .hl-at {
     color: #34d399;
     font-weight: 700;
   }
+
   .hl-var {
     color: #38bdf8;
   }
+
   .hl-pipe {
     color: #fbbf24;
     font-weight: 700;
   }
+
   .hl-str {
     color: #a7f3d0;
   }
+
   .hl-sf {
     color: #6ee7b7;
     font-weight: 700;
@@ -417,6 +422,7 @@ html[data-xray="on"] [data-sf~="hud-module"] {
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }

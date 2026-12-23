@@ -23,6 +23,13 @@ export {
   type ValueDiagnostic,
   type ValueDiagnosticHandler,
 } from './core/filters.js';
+export {
+  formatStarfall,
+  formatUnifiedDiff,
+  StarfallFormatSafetyError,
+  type StarfallFormatOptions,
+  type StarfallFormatResult,
+} from './core/formatter.js';
 export { getAstLocation, parseStarfall, stripComments, type AstLocation } from './core/parser.js';
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {

@@ -346,20 +346,25 @@
     color: #828894;
     font-style: italic;
   }
+
   .hl-at {
     color: #ff7e42;
     font-weight: 600;
   }
+
   .hl-var {
     color: #5cd3e8;
   }
+
   .hl-pipe {
     color: #fbbf24;
     font-weight: 600;
   }
+
   .hl-str {
     color: #6ee7a8;
   }
+
   .hl-sf {
     color: #fff3c4;
     font-weight: 700;

@@ -220,10 +220,10 @@
     inset: -5px;
     border-radius: 9999px;
     background: repeating-conic-gradient(
-      from 0deg,
-      rgba(235, 205, 152, 0.48) 0deg 2deg,
-      transparent 2deg 6deg
-    );
+        from 0deg,
+        rgba(235, 205, 152, 0.48) 0deg 2deg,
+        transparent 2deg 6deg
+      );
     mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     animation: kissa-spin $rpm-duration linear infinite;
@@ -591,20 +591,25 @@
     color: #8f7e6c;
     font-style: italic;
   }
+
   .hl-at {
     color: #f08b57;
     font-weight: 600;
   }
+
   .hl-var {
     color: #e5b25d;
   }
+
   .hl-pipe {
     color: #7bc4a8;
     font-weight: 600;
   }
+
   .hl-str {
     color: #a7d7b8;
   }
+
   .hl-sf {
     color: #f5c27a;
     font-weight: 700;
@@ -615,6 +620,7 @@
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
