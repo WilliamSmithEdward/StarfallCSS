@@ -148,6 +148,46 @@
   }
 }
 
+@template hero-supercharged {
+  position: relative;
+  display: inline;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -0.06em -0.1em;
+    pointer-events: none;
+    z-index: -1;
+    border-radius: 9999px;
+    background: radial-gradient(
+        ellipse 72% 62% at 50% 54%,
+        rgb(253 224 71 / 0.26) 0%,
+        rgb(250 204 21 / 0.11) 52%,
+        transparent 76%
+      );
+    filter: blur(8px);
+    animation: sf-supercharged-aura 3.8s ease-in-out infinite;
+  }
+
+  @light {
+    &::before {
+      background: radial-gradient(
+          ellipse 72% 62% at 50% 54%,
+          rgb(234 179 8 / 0.24) 0%,
+          rgb(217 119 6 / 0.1) 52%,
+          transparent 76%
+        );
+    }
+  }
+
+  @motion-reduce {
+    &::before {
+      animation: none;
+      opacity: 0.85;
+    }
+  }
+}
+
 // Extends built-in ui-btn from starfall:ui, customizing only hover, glow, and xs/lg sizing!
 @template btn extends ui-btn {
   @state hover {
@@ -849,6 +889,103 @@
   91% {
     opacity: 0.95;
     transform: scale(1.08) rotate(45deg);
+  }
+}
+
+.sf-electric-arcs {
+  position: absolute;
+  inset: -0.14em -0.05em;
+  width: calc(100% + 0.1em);
+  height: calc(100% + 0.28em);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.sf-electric-arcs .sf-arc {
+  fill: none;
+  stroke: #fde047;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 28 110;
+  stroke-dashoffset: 138;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px rgb(250 204 21 / 0.85));
+}
+
+[data-theme="light"] .sf-electric-arcs .sf-arc {
+  stroke: #ca8a04;
+  filter: drop-shadow(0 0 3px rgb(217 119 6 / 0.65));
+}
+
+.sf-electric-arcs .sf-arc-a {
+  animation: sf-electric-spark 3.6s linear infinite;
+}
+
+.sf-electric-arcs .sf-arc-b {
+  animation: sf-electric-spark 4.4s linear 1.3s infinite;
+}
+
+.sf-electric-arcs .sf-arc-c {
+  animation: sf-electric-spark 4.9s linear 0.6s infinite;
+}
+
+.sf-electric-arcs .sf-arc-d {
+  animation: sf-electric-spark 3.9s linear 2.1s infinite;
+}
+
+@keyframes sf-supercharged-aura {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+
+  48% {
+    opacity: 0.94;
+    transform: scale(1.02);
+  }
+
+  52% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+
+  56% {
+    opacity: 0.78;
+    transform: scale(0.99);
+  }
+}
+
+@keyframes sf-electric-spark {
+  0%,
+  74%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 138;
+  }
+
+  78% {
+    opacity: 0.85;
+  }
+
+  84% {
+    opacity: 0.35;
+  }
+
+  88% {
+    opacity: 0.92;
+  }
+
+  95% {
+    opacity: 0;
+    stroke-dashoffset: -16;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-electric-arcs {
+    display: none;
   }
 }
 
