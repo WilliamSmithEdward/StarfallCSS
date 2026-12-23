@@ -27,8 +27,10 @@ const ARTICLES: DispatchArticle[] = [
     deck: 'How deterministic eight-tier CSS architecture replaced runtime class mergers across modern frontend newsrooms.',
     byline: 'BY CLARA VANCE · LONDON BUREAU',
     readTime: '4 MIN READ',
-    quote: '“When the browser itself guarantees override precedence, style sheets shrink back to human-scale prose.”',
-    plateCaption: 'Fig. I — Ascending eight-tier cascade strata etched in architectural cross-section.',
+    quote:
+      '“When the browser itself guarantees override precedence, style sheets shrink back to human-scale prose.”',
+    plateCaption:
+      'Fig. I — Ascending eight-tier cascade strata etched in architectural cross-section.',
     plateSvg: `
       <svg viewBox="0 0 560 154" width="100%" height="154" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="8" y="8" width="544" height="138" stroke="var(--sf-color-border-strong)" stroke-width="1"/>
@@ -61,8 +63,10 @@ const ARTICLES: DispatchArticle[] = [
     deck: 'Perceptually uniform luminance keeps warm newsprint inks and dark archival editions readable without washed-out grays.',
     byline: 'BY DR. KENJI SATO · TOKYO',
     readTime: '3 MIN READ',
-    quote: '“In sRGB, mixing crimson with ivory slides through muddy browns; in oklab, the ink stays true to paper.”',
-    plateCaption: 'Fig. II — Perceptual luminance gamut curves comparing sRGB collapse against oklab stability.',
+    quote:
+      '“In sRGB, mixing crimson with ivory slides through muddy browns; in oklab, the ink stays true to paper.”',
+    plateCaption:
+      'Fig. II — Perceptual luminance gamut curves comparing sRGB collapse against oklab stability.',
     plateSvg: `
       <svg viewBox="0 0 560 154" width="100%" height="154" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="8" y="8" width="544" height="138" stroke="var(--sf-color-border-strong)" stroke-width="1"/>
@@ -88,8 +92,10 @@ const ARTICLES: DispatchArticle[] = [
     deck: 'Donut-scoped @scope slots let complex literary layouts nest cards inside columns without style leakage.',
     byline: 'BY MARGOT DELACROIX · GENEVA',
     readTime: '3 MIN READ',
-    quote: '“Great newspaper design relies on restraint: crisp hairlines, generous measure, and clear typographic hierarchy.”',
-    plateCaption: 'Fig. III — Donut-scoped containment ring shielding nested editorial embeds from outer styles.',
+    quote:
+      '“Great newspaper design relies on restraint: crisp hairlines, generous measure, and clear typographic hierarchy.”',
+    plateCaption:
+      'Fig. III — Donut-scoped containment ring shielding nested editorial embeds from outer styles.',
     plateSvg: `
       <svg viewBox="0 0 560 154" width="100%" height="154" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="8" y="8" width="544" height="138" stroke="var(--sf-color-border-strong)" stroke-width="1"/>
@@ -112,8 +118,10 @@ const ARTICLES: DispatchArticle[] = [
     deck: 'Block inheritance and @parent; echo the modular brass rules and wood-type matrices of historic print houses.',
     byline: 'BY HENRIK LINDQVIST · ZURICH',
     readTime: '4 MIN READ',
-    quote: '“Compositors never re-cast an entire alphabet just to change the ink weight of a single headline.”',
-    plateCaption: 'Fig. IV — Modular brass-rule type tray dividing layout, surface, and state blocks cleanly.',
+    quote:
+      '“Compositors never re-cast an entire alphabet just to change the ink weight of a single headline.”',
+    plateCaption:
+      'Fig. IV — Modular brass-rule type tray dividing layout, surface, and state blocks cleanly.',
     plateSvg: `
       <svg viewBox="0 0 560 154" width="100%" height="154" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="8" y="8" width="544" height="138" stroke="var(--sf-color-border-strong)" stroke-width="1"/>
@@ -132,7 +140,13 @@ const ARTICLES: DispatchArticle[] = [
   },
 ];
 
-const SECTIONS: Array<'ALL' | DispatchArticle['section']> = ['ALL', 'Front Page', 'Science', 'Culture', 'Design'];
+const SECTIONS: Array<'ALL' | DispatchArticle['section']> = [
+  'ALL',
+  'Front Page',
+  'Science',
+  'Culture',
+  'Design',
+];
 const TYPE_SIZES = [
   { id: 'compact', label: 'A-', size: '0.95rem' },
   { id: 'standard', label: 'A', size: '1.04rem' },
@@ -231,8 +245,7 @@ function bootstrapPress(): void {
 
     bodyWrapEl.innerHTML = current.paragraphs
       .map(
-        (p, idx) =>
-          `<p data-sf="${idx === 0 ? 'dropcap-lead | m:0' : 'm:0'}">${escapeHtml(p)}</p>`
+        (p, idx) => `<p data-sf="${idx === 0 ? 'dropcap-lead | m:0' : 'm:0'}">${escapeHtml(p)}</p>`
       )
       .join('');
 
@@ -296,7 +309,9 @@ function bootstrapPress(): void {
   });
 
   clipListEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-clip-jump]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-clip-jump]'
+    );
     if (!btn?.dataset.clipJump) return;
     activeSection = 'ALL';
     activeArticleId = btn.dataset.clipJump;

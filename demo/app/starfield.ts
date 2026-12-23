@@ -219,7 +219,7 @@ function buildLunarSurfaceMap(): LunarSurfaceMap {
     const maxY = Math.min(TEX_H - 3, Math.ceil(c.cy + reach));
 
     for (let y = minY; y <= maxY; y++) {
-      const lat = ((y / TEX_H) - 0.5) * Math.PI;
+      const lat = (y / TEX_H - 0.5) * Math.PI;
       const cosLat = Math.max(0.28, Math.cos(lat));
       const dy = y - c.cy;
       const reachX = Math.ceil(reach / cosLat);
@@ -280,7 +280,7 @@ function buildLunarSurfaceMap(): LunarSurfaceMap {
   const bumpScale = 0.72;
 
   for (let y = 1; y < TEX_H - 1; y++) {
-    const lat = ((y / TEX_H) - 0.5) * Math.PI;
+    const lat = (y / TEX_H - 0.5) * Math.PI;
     const invCos = 1 / Math.max(0.3, Math.cos(lat));
     const row = y * TEX_W;
     for (let x = 0; x < TEX_W; x++) {
@@ -311,10 +311,7 @@ function buildSolarSurfaceMap(): SolarSurfaceMap {
       const filaments = periodicFbm(u, v, 24, 12, 3, 263);
       const granules = periodicFbm(u, v, 64, 32, 3, 307);
       const cell = Math.pow(1 - Math.abs(granules - 0.5) * 2, 1.35);
-      heat[y * TEX_W + x] = Math.max(
-        0,
-        Math.min(1, plasma * 0.4 + filaments * 0.22 + cell * 0.46)
-      );
+      heat[y * TEX_W + x] = Math.max(0, Math.min(1, plasma * 0.4 + filaments * 0.22 + cell * 0.46));
     }
   }
 
@@ -328,7 +325,11 @@ function buildSolarSurfaceMap(): SolarSurfaceMap {
 
   for (const sp of spots) {
     const reach = Math.ceil(sp.r * 3.2);
-    for (let y = Math.max(2, Math.floor(sp.cy - reach)); y <= Math.min(TEX_H - 3, Math.ceil(sp.cy + reach)); y++) {
+    for (
+      let y = Math.max(2, Math.floor(sp.cy - reach));
+      y <= Math.min(TEX_H - 3, Math.ceil(sp.cy + reach));
+      y++
+    ) {
       for (let dx = -reach; dx <= reach; dx++) {
         const x = (Math.round(sp.cx) + dx + TEX_W * 2) & TEX_W_MASK;
         let rawDx = x - sp.cx;
@@ -423,7 +424,7 @@ function buildCornerSphereTable(radius: number): SpherePixelTable | null {
   const tmpAlpha = new Uint8Array(maxPixels);
 
   // Directional grazing sunlight from lower-left-front so every crater rim casts crisp 3D relief
-  const lx = -0.60;
+  const lx = -0.6;
   const ly = 0.44;
   const lz = 0.668;
 
@@ -631,7 +632,12 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     const nextHeight = Math.max(1, Math.round(canvas.clientHeight), window.innerHeight || 0);
 
     // Ignore iOS Safari toolbar collapse/expand height jitter during vertical scroll (unless DPR changed across displays)
-    if (width > 0 && dpr === lastDpr && nextWidth === width && Math.abs(nextHeight - height) < 160) {
+    if (
+      width > 0 &&
+      dpr === lastDpr &&
+      nextWidth === width &&
+      Math.abs(nextHeight - height) < 160
+    ) {
       return;
     }
 
@@ -717,7 +723,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     const rotShiftB = reducedMotion ? 520 : 520 - timeSec * 3.8 + TEX_W * 64;
 
     // Directional grazing sunlight from lower-left-front so every crater rim casts crisp 3D relief
-    const lx = -0.60;
+    const lx = -0.6;
     const ly = 0.44;
     const lz = 0.668;
 
@@ -873,11 +879,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
 
     // 2. Render exact 3D bump-mapped sphere buffer onto main canvas (throttle CPU putImageData to ~30fps while compositing at full 60/120fps)
     const isMorphing = Math.abs(solarMix - lastShadedSolarMix) > 0.002;
-    if (
-      lastSphereShadeAt < 0 ||
-      isMorphing ||
-      (!reducedMotion && now - lastSphereShadeAt >= 33)
-    ) {
+    if (lastSphereShadeAt < 0 || isMorphing || (!reducedMotion && now - lastSphereShadeAt >= 33)) {
       shadeSphereToOffscreen(sphereTable, timeSec, palette);
       lastSphereShadeAt = now;
       lastShadedSolarMix = solarMix;
@@ -1048,9 +1050,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
         s.y = wrapCoord(s.y - 1.7 * depthSpeed * dt, height * 1.15, 24);
       }
 
-      const twinkle = reducedMotion
-        ? 1
-        : 0.64 + 0.36 * Math.sin(now * s.twinkleSpeed + s.phase);
+      const twinkle = reducedMotion ? 1 : 0.64 + 0.36 * Math.sin(now * s.twinkleSpeed + s.phase);
       const sx = wrapCoord(s.x + viewCamX * s.z, width, 24);
       const sy = wrapCoord(s.y - scrollY * (0.04 + s.z * 0.08) + viewCamY * s.z, height, 24);
 
@@ -1083,10 +1083,7 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
         m.life += dt;
 
         const progress = m.life / m.maxLife;
-        const opacity =
-          progress < 0.2
-            ? progress / 0.2
-            : Math.max(0, 1 - (progress - 0.2) / 0.8);
+        const opacity = progress < 0.2 ? progress / 0.2 : Math.max(0, 1 - (progress - 0.2) / 0.8);
 
         const norm = Math.hypot(m.vx, m.vy) || 1;
         const tailX = m.x - (m.vx / norm) * m.len;

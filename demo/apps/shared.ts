@@ -18,12 +18,36 @@ export interface SubAppChromeOptions {
 }
 
 const LAYER_BADGE_COLORS: Record<string, { bg: string; fg: string; border: string }> = {
-  'sf.templates': { bg: 'rgba(99, 102, 241, 0.24)', fg: '#c7d2fe', border: 'rgba(129, 140, 248, 0.45)' },
-  'sf.slots': { bg: 'rgba(236, 72, 153, 0.22)', fg: '#fbcfe8', border: 'rgba(244, 114, 182, 0.45)' },
-  'sf.variants': { bg: 'rgba(245, 158, 11, 0.22)', fg: '#fde68a', border: 'rgba(251, 191, 36, 0.45)' },
-  'sf.utilities': { bg: 'rgba(6, 182, 212, 0.22)', fg: '#a5f3fc', border: 'rgba(34, 211, 238, 0.45)' },
-  'sf.states': { bg: 'rgba(16, 185, 129, 0.22)', fg: '#a7f3d0', border: 'rgba(52, 211, 153, 0.45)' },
-  'sf.overrides': { bg: 'rgba(244, 63, 94, 0.24)', fg: '#fecdd3', border: 'rgba(251, 113, 133, 0.45)' },
+  'sf.templates': {
+    bg: 'rgba(99, 102, 241, 0.24)',
+    fg: '#c7d2fe',
+    border: 'rgba(129, 140, 248, 0.45)',
+  },
+  'sf.slots': {
+    bg: 'rgba(236, 72, 153, 0.22)',
+    fg: '#fbcfe8',
+    border: 'rgba(244, 114, 182, 0.45)',
+  },
+  'sf.variants': {
+    bg: 'rgba(245, 158, 11, 0.22)',
+    fg: '#fde68a',
+    border: 'rgba(251, 191, 36, 0.45)',
+  },
+  'sf.utilities': {
+    bg: 'rgba(6, 182, 212, 0.22)',
+    fg: '#a5f3fc',
+    border: 'rgba(34, 211, 238, 0.45)',
+  },
+  'sf.states': {
+    bg: 'rgba(16, 185, 129, 0.22)',
+    fg: '#a7f3d0',
+    border: 'rgba(52, 211, 153, 0.45)',
+  },
+  'sf.overrides': {
+    bg: 'rgba(244, 63, 94, 0.24)',
+    fg: '#fecdd3',
+    border: 'rgba(251, 113, 133, 0.45)',
+  },
 };
 
 /**
@@ -176,7 +200,11 @@ export function mountSubAppChrome(opts: SubAppChromeOptions): void {
   );
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && htmlEl.getAttribute('data-xray') === 'on' && !opts.sourceDialog.open) {
+    if (
+      e.key === 'Escape' &&
+      htmlEl.getAttribute('data-xray') === 'on' &&
+      !opts.sourceDialog.open
+    ) {
       setXray(false);
     }
   });

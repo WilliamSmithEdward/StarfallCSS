@@ -1,19 +1,7 @@
 export type SfDictionaryValue =
-  | boolean
-  | string
-  | number
-  | ReadonlyArray<string | false | null | undefined>
-  | null
-  | undefined;
+  boolean | string | number | ReadonlyArray<string | false | null | undefined> | null | undefined;
 export type SfDictionary = Record<string, SfDictionaryValue>;
-export type SfInput =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | SfDictionary
-  | SfInput[];
+export type SfInput = string | number | boolean | null | undefined | SfDictionary | SfInput[];
 
 export interface SfSpringOptions {
   /** Hooke's law spring stiffness. Defaults to 190. */
@@ -120,9 +108,7 @@ function formatSfPair(
   val: string | number | ReadonlyArray<string | false | null | undefined>
 ): string | null {
   if (Array.isArray(val)) {
-    const active = val
-      .map((v) => (typeof v === 'string' ? v.trim() : ''))
-      .filter(Boolean);
+    const active = val.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean);
     return active.length > 0 ? `${key}:(${active.join(' ')})` : null;
   }
   const str = String(val).trim();
@@ -209,10 +195,7 @@ function decodeInlineVarValue(value: string): string {
   let preserveDepth = 0;
   for (let i = 0; i < value.length; i++) {
     const ch = value[i];
-    if (
-      preserveDepth === 0 &&
-      (value.startsWith('url(', i) || value.startsWith('var(', i))
-    ) {
+    if (preserveDepth === 0 && (value.startsWith('url(', i) || value.startsWith('var(', i))) {
       out += value.slice(i, i + 4);
       i += 3;
       preserveDepth = 1;
@@ -248,11 +231,7 @@ function syncInlineCustomProperty(el: Element, key: string, value: string | null
  * on an element's `data-sf` attribute without clobbering existing static tokens.
  * Also fast-paths `$var` updates onto CSS custom properties for 120fps animations.
  */
-function sfSet(
-  el: Element,
-  updates: SfDictionary,
-  attribute: string = 'data-sf'
-): string {
+function sfSet(el: Element, updates: SfDictionary, attribute: string = 'data-sf'): string {
   const current = el.getAttribute(attribute) ?? '';
   const tokens = splitSfTokens(current);
 
@@ -272,9 +251,7 @@ function sfSet(
       }
 
       const singleKey = keyParts[0] ?? key;
-      const idx = tokens.findIndex(
-        (t) => t === singleKey || t.startsWith(`${singleKey}:`)
-      );
+      const idx = tokens.findIndex((t) => t === singleKey || t.startsWith(`${singleKey}:`));
       if (val === true) {
         if (idx === -1) tokens.push(singleKey);
         else tokens[idx] = singleKey;
@@ -555,9 +532,7 @@ function sfPointer(el: Element, options: SfPointerOptions = {}): SfPointerContro
   const initial: Record<string, number> =
     tilt > 0 ? { $rx: 0, $ry: 0, $mx: cx, $my: cy } : { $mx: cx, $my: cy };
   const units: Record<string, string> =
-    tilt > 0
-      ? { $rx: 'deg', $ry: 'deg', $mx: 'px', $my: 'px' }
-      : { $mx: 'px', $my: 'px' };
+    tilt > 0 ? { $rx: 'deg', $ry: 'deg', $mx: 'px', $my: 'px' } : { $mx: 'px', $my: 'px' };
 
   const spring = sfSpring(el, initial, {
     stiffness: options.stiffness ?? 165,
@@ -750,7 +725,8 @@ export type SfVariantEntry = Record<string, string> | readonly string[] | boolea
 
 export type SfVariantMap = Record<string, SfVariantEntry>;
 
-export type SfResolveVariantProp<E extends SfVariantEntry> = E extends readonly (infer Item extends string)[]
+export type SfResolveVariantProp<E extends SfVariantEntry> = E extends readonly (infer Item extends
+  string)[]
   ? Item
   : E extends boolean | string
     ? boolean
@@ -1010,9 +986,7 @@ function detectActiveThemeMode(
   const attr =
     target?.getAttribute('data-theme') ??
     target?.closest?.('[data-theme]')?.getAttribute('data-theme') ??
-    (typeof document !== 'undefined'
-      ? document.documentElement.getAttribute('data-theme')
-      : null);
+    (typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : null);
   if (attr === 'light') return 'light';
   if (attr === 'dark') return 'dark';
   if (
@@ -1078,8 +1052,7 @@ function flattenThemeTokens(
  */
 function sfTheme(tokens: SfThemeInput, options: SfThemeOptions = {}): SfThemeHandle {
   const target =
-    options.target ??
-    (typeof document !== 'undefined' ? document.documentElement : null);
+    options.target ?? (typeof document !== 'undefined' ? document.documentElement : null);
   const prevMode = target?.getAttribute('data-theme') ?? null;
   const flat = flattenThemeTokens(tokens);
 
@@ -1158,8 +1131,7 @@ function sfBrand(
   const opts: SfBrandOptions =
     (typeof accentHex === 'object' && accentHex !== null ? accentHex : maybeOptions) ?? {};
 
-  const target =
-    opts.target ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  const target = opts.target ?? (typeof document !== 'undefined' ? document.documentElement : null);
   const mode = detectActiveThemeMode(target, opts.mode);
   const refSurface = readReferenceSurfaceHex(target, mode);
   const surfRgb: SfRgbTuple = parseHexRgb(refSurface) ?? defaultSurfaceRgb(mode);
@@ -1261,10 +1233,7 @@ export interface SfDialogController {
  * One-line native HTML <dialog> modal controller with Promise-based open(),
  * blurred backdrop-click dismissal, static lock mode, and async busy guards.
  */
-function sfDialog(
-  el: HTMLDialogElement,
-  options: SfDialogOptions = {}
-): SfDialogController {
+function sfDialog(el: HTMLDialogElement, options: SfDialogOptions = {}): SfDialogController {
   const backdropClose = options.backdropClose ?? true;
   let locked = options.locked ?? false;
   let busy = false;
@@ -1374,11 +1343,7 @@ function sfDialog(
 
 export type SfToastTone = 'default' | 'primary' | 'success' | 'warning' | 'danger';
 export type SfToastPosition =
-  | 'bottom-right'
-  | 'top-right'
-  | 'top-center'
-  | 'bottom-center'
-  | 'bottom-left';
+  'bottom-right' | 'top-right' | 'top-center' | 'bottom-center' | 'bottom-left';
 
 export interface SfToastOptions {
   title?: string;
@@ -1426,10 +1391,7 @@ const TOAST_TONE_GLYPH: Record<SfToastTone, string> = {
   danger: 'X',
 };
 
-function getOrCreateToastStack(
-  position: SfToastPosition,
-  attribute: string
-): HTMLElement | null {
+function getOrCreateToastStack(position: SfToastPosition, attribute: string): HTMLElement | null {
   if (typeof document === 'undefined' || !document.body) return null;
   const selector = `[data-sf-toast-stack="${position}"]`;
   const existing = document.body.querySelector<HTMLElement>(selector);
@@ -1441,10 +1403,7 @@ function getOrCreateToastStack(
   stack.setAttribute('role', 'region');
   stack.setAttribute('aria-label', 'Notifications');
   stack.setAttribute('aria-live', 'polite');
-  stack.setAttribute(
-    attribute,
-    sf('ui-toast-stack', position !== 'bottom-right' && position)
-  );
+  stack.setAttribute(attribute, sf('ui-toast-stack', position !== 'bottom-right' && position));
   document.body.appendChild(stack);
   return stack;
 }
@@ -1453,9 +1412,7 @@ const TOAST_CLEANUP_MAP = new WeakMap<Element, () => void>();
 
 function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   const opts: SfToastOptions =
-    typeof messageOrOptions === 'string'
-      ? { title: messageOrOptions }
-      : { ...messageOrOptions };
+    typeof messageOrOptions === 'string' ? { title: messageOrOptions } : { ...messageOrOptions };
   const attribute = opts.attribute ?? 'data-sf';
   const position: SfToastPosition = opts.position ?? 'bottom-right';
   const maxVisible = opts.maxVisible ?? 4;
@@ -1561,10 +1518,7 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
     const tone: SfToastTone = next.tone ?? 'default';
     const glass = next.glass !== false;
     toastEl.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
-    toastEl.setAttribute(
-      attribute,
-      sf('ui-toast', tone !== 'default' && tone, glass && 'glass')
-    );
+    toastEl.setAttribute(attribute, sf('ui-toast', tone !== 'default' && tone, glass && 'glass'));
     iconEl.textContent = Object.hasOwn(TOAST_TONE_GLYPH, tone)
       ? TOAST_TONE_GLYPH[tone]
       : TOAST_TONE_GLYPH.default;
@@ -1648,9 +1602,7 @@ const sfToast: SfToastFn = Object.assign(sfToastCore, {
     options: Omit<SfToastOptions, 'title' | 'body' | 'tone'> = {}
   ): Promise<T> {
     const loadingOpts: SfToastOptions =
-      typeof messages.loading === 'string'
-        ? { title: messages.loading }
-        : messages.loading;
+      typeof messages.loading === 'string' ? { title: messages.loading } : messages.loading;
     const handle = sfToastCore({
       ...options,
       ...loadingOpts,
@@ -1707,11 +1659,7 @@ const TOOLTIP_TIMERS = new WeakMap<Element, ReturnType<typeof setTimeout>>();
  * One-line programmatic tooltip popup helper for event-driven feedback
  * (e.g. click "Copied!", validation alerts, or keyboard shortcut confirmation).
  */
-function sfTooltip(
-  el: Element,
-  text: string,
-  options: SfTooltipOptions = {}
-): SfTooltipHandle {
+function sfTooltip(el: Element, text: string, options: SfTooltipOptions = {}): SfTooltipHandle {
   const attribute = options.attribute ?? 'data-sf';
   const placement = options.placement ?? 'top';
   const duration = options.duration ?? 1800;

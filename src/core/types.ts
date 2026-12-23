@@ -68,14 +68,7 @@ export interface ThemeBlock {
 }
 
 export type StarfallLayerTier =
-  | 'reset'
-  | 'tokens'
-  | 'templates'
-  | 'slots'
-  | 'variants'
-  | 'utilities'
-  | 'states'
-  | 'overrides';
+  'reset' | 'tokens' | 'templates' | 'slots' | 'variants' | 'utilities' | 'states' | 'overrides';
 
 export type StarfallDiagnosticCode =
   | 'SF_INVALID_TEMPLATE_HEADER'
@@ -134,8 +127,7 @@ export interface StarfallDiagnostic {
 }
 
 export type StarfallImportResolver =
-  | Record<string, string>
-  | ((importPath: string) => string | null | undefined);
+  Record<string, string> | ((importPath: string) => string | null | undefined);
 
 export interface CompileOptions {
   /** HTML attribute name to target. Defaults to 'data-sf'. */

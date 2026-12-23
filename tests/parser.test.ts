@@ -173,7 +173,9 @@ describe('Starfall Parser', () => {
     // Whole-expression pipe filter check
     expect(
       evaluateValueExpression('160ms cubic-bezier(0.2, 1, 0.3, 1) | for(opacity, transform)')
-    ).toBe('opacity 160ms cubic-bezier(0.2, 1, 0.3, 1), transform 160ms cubic-bezier(0.2, 1, 0.3, 1)');
+    ).toBe(
+      'opacity 160ms cubic-bezier(0.2, 1, 0.3, 1), transform 160ms cubic-bezier(0.2, 1, 0.3, 1)'
+    );
 
     // convertTailwindMarkup ignores Vue `:class`, `data-class`, and Svelte `class="flex {extra}"`
     const vueSvelteSample = `<div :class="open ? 'flex' : 'hidden'" data-class="flex p-4" class="flex items-center p-4"><span class="flex {dynamicCls}">Hi</span></div>`;

@@ -285,7 +285,7 @@ function bootstrapMonolith(): void {
 
   const stepPlate = (delta: number): void => {
     const idx = LANDMARKS.findIndex((l) => l.code === activeCode);
-    const nextIdx = ((idx + delta) % LANDMARKS.length + LANDMARKS.length) % LANDMARKS.length;
+    const nextIdx = (((idx + delta) % LANDMARKS.length) + LANDMARKS.length) % LANDMARKS.length;
     activeCode = LANDMARKS[nextIdx].code;
     renderPlate();
     renderTable();

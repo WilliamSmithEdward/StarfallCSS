@@ -261,8 +261,16 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
       console.log(JSON.stringify(caps, null, 2));
     } else {
       console.log(`Layers: ${caps.layers.join(' -> ')}`);
-      console.log(`Breakpoints: ${Object.keys(caps.breakpoints).map((b) => `@${b}`).join(', ')}`);
-      console.log(`Containers: ${Object.keys(caps.containers).map((c) => `@${c}`).join(', ')}`);
+      console.log(
+        `Breakpoints: ${Object.keys(caps.breakpoints)
+          .map((b) => `@${b}`)
+          .join(', ')}`
+      );
+      console.log(
+        `Containers: ${Object.keys(caps.containers)
+          .map((c) => `@${c}`)
+          .join(', ')}`
+      );
       console.log(`States (${caps.states.length}): ${caps.states.join(', ')}`);
       console.log(`Pipe filters (${caps.pipes.length}): ${caps.pipes.join(', ')}`);
       console.log(`Utility keys (${caps.utilityKeys.length}): ${caps.utilityKeys.join(', ')}`);
@@ -322,9 +330,7 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
     const defaultTokens = Object.keys(schema.themeTokens.default).length;
     const lightTokens = Object.keys(schema.themeTokens.light).length;
     const darkTokens = Object.keys(schema.themeTokens.dark).length;
-    console.log(
-      `Theme tokens: ${defaultTokens} default, ${lightTokens} light, ${darkTokens} dark`
-    );
+    console.log(`Theme tokens: ${defaultTokens} default, ${lightTokens} light, ${darkTokens} dark`);
     console.log(`Layers: ${schema.layers.join(' -> ')}`);
   }
   return 0;
@@ -337,7 +343,14 @@ function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   if (tplFlagIdx !== -1) {
     const tplName = flagArgs[tplFlagIdx + 1] ?? '';
     const rawClasses = flagArgs
-      .filter((a, idx) => idx !== tplFlagIdx && idx !== tplFlagIdx + 1 && a !== '--write' && a !== '-w' && a !== '--json')
+      .filter(
+        (a, idx) =>
+          idx !== tplFlagIdx &&
+          idx !== tplFlagIdx + 1 &&
+          a !== '--write' &&
+          a !== '-w' &&
+          a !== '--json'
+      )
       .join(' ')
       .trim();
     if (!tplName || !rawClasses) {
@@ -470,10 +483,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   }
 
   const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const staticAttrRe = new RegExp(
-    `((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`,
-    'g'
-  );
+  const staticAttrRe = new RegExp(`((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`, 'g');
 
   const palettes = flags.strict ? resolveThemePalettes(templateAst) : null;
 
@@ -507,8 +517,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         (s.kind === 'declaration' &&
           s.property.toLowerCase() === 'cursor' &&
           s.value.trim().toLowerCase() === 'pointer') ||
-        (s.kind === 'apply' &&
-          s.tokens.some((t) => t === 'pointer' || t === 'cursor:pointer'))
+        (s.kind === 'apply' && s.tokens.some((t) => t === 'pointer' || t === 'cursor:pointer'))
     );
 
   const templateHasPointer = (
@@ -806,7 +815,9 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       const absChanged = path.resolve(rootDir, filename);
       if (absChanged === resolvedOut || (resolvedDts && absChanged === resolvedDts)) return;
       const pathParts = filename.split(/[\\/]/);
-      if (pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))) {
+      if (
+        pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))
+      ) {
         return;
       }
       if (filename.endsWith('.d.ts')) return;
@@ -869,8 +880,12 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
       console.log(JSON.stringify({ seed, light, dark }, null, 2));
     } else {
       console.log(`Brand seed: ${seed}`);
-      console.log(`  light -> primary: ${light.primary}, brand: ${light.brand}, on-brand: ${light.onBrand}`);
-      console.log(`  dark  -> primary: ${dark.primary}, brand: ${dark.brand}, on-brand: ${dark.onBrand}`);
+      console.log(
+        `  light -> primary: ${light.primary}, brand: ${light.brand}, on-brand: ${light.onBrand}`
+      );
+      console.log(
+        `  dark  -> primary: ${dark.primary}, brand: ${dark.brand}, on-brand: ${dark.onBrand}`
+      );
     }
     return 0;
   }

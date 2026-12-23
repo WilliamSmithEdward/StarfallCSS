@@ -66,7 +66,24 @@ const PATCHES: SynthPatch[] = [
     cutoff: 1420,
     res: 5,
     delay: 35,
-    gates: [true, false, true, false, true, false, false, true, true, false, true, false, false, true, true, false],
+    gates: [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ],
   },
   {
     id: 'detroit',
@@ -76,7 +93,24 @@ const PATCHES: SynthPatch[] = [
     cutoff: 880,
     res: 9,
     delay: 24,
-    gates: [true, false, false, true, false, false, true, false, true, false, false, false, true, false, true, false],
+    gates: [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+    ],
   },
   {
     id: 'ambient',
@@ -86,7 +120,24 @@ const PATCHES: SynthPatch[] = [
     cutoff: 1180,
     res: 3,
     delay: 64,
-    gates: [true, false, false, false, false, true, false, false, true, false, false, false, false, false, true, false],
+    gates: [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+    ],
   },
   {
     id: 'acid',
@@ -96,7 +147,24 @@ const PATCHES: SynthPatch[] = [
     cutoff: 1850,
     res: 14,
     delay: 42,
-    gates: [true, true, false, true, false, true, true, false, true, false, true, true, false, true, false, true],
+    gates: [
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+    ],
   },
 ];
 
@@ -180,7 +248,11 @@ function bootstrapSynth(): void {
       }
       if (audioCtx.state === 'suspended') void audioCtx.resume();
       if (feedbackGain) {
-        feedbackGain.gain.setTargetAtTime(Number(delaySlider.value) / 100, audioCtx.currentTime, 0.02);
+        feedbackGain.gain.setTargetAtTime(
+          Number(delaySlider.value) / 100,
+          audioCtx.currentTime,
+          0.02
+        );
       }
       return audioCtx;
     } catch {
@@ -292,7 +364,8 @@ function bootstrapSynth(): void {
       if (document.hidden) return;
       currentStep = (currentStep + 1) % gates.length;
       updatePlayheadVisual();
-      if (gates[currentStep]) triggerNote(SCALE_NOTES[currentStep].hz, SCALE_NOTES[currentStep].name);
+      if (gates[currentStep])
+        triggerNote(SCALE_NOTES[currentStep].hz, SCALE_NOTES[currentStep].name);
     }, msPer16th);
   };
 
@@ -310,7 +383,11 @@ function bootstrapSynth(): void {
     resValEl.textContent = `${resSlider.value}.0 Q`;
     delayValEl.textContent = `${delaySlider.value}%`;
     if (feedbackGain && audioCtx) {
-      feedbackGain.gain.setTargetAtTime(Number(delaySlider.value) / 100, audioCtx.currentTime, 0.02);
+      feedbackGain.gain.setTargetAtTime(
+        Number(delaySlider.value) / 100,
+        audioCtx.currentTime,
+        0.02
+      );
     }
     playBtn.textContent = isPlaying ? 'Stop Sequencer' : 'Start Sequencer';
     playBtn.setAttribute('aria-pressed', String(isPlaying));
@@ -366,7 +443,9 @@ function bootstrapSynth(): void {
   };
 
   keybedEl.addEventListener('pointerdown', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-key-idx]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-key-idx]'
+    );
     if (!btn?.dataset.keyIdx) return;
     fireKeybedIdx(Number(btn.dataset.keyIdx));
   });
@@ -383,7 +462,8 @@ function bootstrapSynth(): void {
     isPlaying = !isPlaying;
     syncControls();
     updatePlayheadVisual();
-    if (isPlaying && gates[currentStep]) triggerNote(SCALE_NOTES[currentStep].hz, SCALE_NOTES[currentStep].name);
+    if (isPlaying && gates[currentStep])
+      triggerNote(SCALE_NOTES[currentStep].hz, SCALE_NOTES[currentStep].name);
     restartClock();
   });
 

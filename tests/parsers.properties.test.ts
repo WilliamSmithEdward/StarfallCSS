@@ -44,29 +44,25 @@ describe('Property-based parser and compiler fuzzing', () => {
         const migrated = convertTailwindMarkup(input);
         expect(typeof migrated.code).toBe('string');
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS }
     );
   }, 120_000);
 
   it('never throws on arbitrary template and attribute inputs in compile, validate, and fix', () => {
     fc.assert(
-      fc.property(
-        fc.string({ maxLength: 160 }),
-        fc.string({ maxLength: 120 }),
-        (source, attr) => {
-          const compiled = compileStarfall(source, { tokens: tokenizeAttributeValue(attr) });
-          expect(typeof compiled.css).toBe('string');
-          expect(Array.isArray(compiled.diagnostics)).toBe(true);
+      fc.property(fc.string({ maxLength: 160 }), fc.string({ maxLength: 120 }), (source, attr) => {
+        const compiled = compileStarfall(source, { tokens: tokenizeAttributeValue(attr) });
+        expect(typeof compiled.css).toBe('string');
+        expect(Array.isArray(compiled.diagnostics)).toBe(true);
 
-          const typegen = generateStarfallTypes(source);
-          const validation = validateStarfallAttribute(attr, typegen);
-          expect(Array.isArray(validation)).toBe(true);
+        const typegen = generateStarfallTypes(source);
+        const validation = validateStarfallAttribute(attr, typegen);
+        expect(Array.isArray(validation)).toBe(true);
 
-          const fixed = fixStarfallAttribute(attr, typegen);
-          expect(typeof fixed.fixed).toBe('string');
-        },
-      ),
-      { numRuns: RUNS },
+        const fixed = fixStarfallAttribute(attr, typegen);
+        expect(typeof fixed.fixed).toBe('string');
+      }),
+      { numRuns: RUNS }
     );
   }, 120_000);
 });

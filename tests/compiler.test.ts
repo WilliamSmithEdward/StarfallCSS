@@ -5,11 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PLAYGROUND_PRESETS } from '../demo/app/presets.js';
 import { TUTORIAL_CHAPTERS } from '../demo/app/tutorial.js';
 import { compileStarfall } from '../src/core/compiler.js';
-import {
-  convertTailwindMarkup,
-  fromTailwind,
-  tailwindToTemplate,
-} from '../src/core/converter.js';
+import { convertTailwindMarkup, fromTailwind, tailwindToTemplate } from '../src/core/converter.js';
 import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
 import {
   auditThemeContrastFromAst,
@@ -116,7 +112,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     // Container query & group-hover
     expect(result.layers.utilities).toContain('container-type: inline-size;');
     expect(result.layers.states).toContain('@container (min-width: 480px)');
-    expect(result.layers.states).toContain(':where([data-sf~="group"]:hover) [data-sf~="group-hover:x:4px"]');
+    expect(result.layers.states).toContain(
+      ':where([data-sf~="group"]:hover) [data-sf~="group-hover:x:4px"]'
+    );
     // Tree-shaken keyframe emitted only for sf-rise (not sf-spin)
     expect(result.css).toContain('@keyframes sf-rise');
     expect(result.css).not.toContain('@keyframes sf-spin');
@@ -133,9 +131,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(result.diagnostics.some((d) => d.message.includes('Did you mean "base-card"?'))).toBe(
       true
     );
-    expect(result.diagnostics.some((d) => d.message.includes('Did you mean "pad:6"?'))).toBe(
-      true
-    );
+    expect(result.diagnostics.some((d) => d.message.includes('Did you mean "pad:6"?'))).toBe(true);
   });
 
   it('supports @import "starfall:ui", @dark/@container blocks, telepathic shorthands, and safe Shadow-DOM :host inheritance', () => {
@@ -167,7 +163,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(result.templates).toContain('ui-card');
     expect(result.templates).toContain('ui-prose');
     expect(result.templates).toContain('custom-card');
-    expect(result.layers.templates).toContain(':where([data-theme="dark"], :host([data-theme="dark"]), .dark) [data-sf~="custom-card"]');
+    expect(result.layers.templates).toContain(
+      ':where([data-theme="dark"], :host([data-theme="dark"]), .dark) [data-sf~="custom-card"]'
+    );
     expect(result.layers.templates).toContain('@container (min-width: 480px)');
     // ui-btn preserves inline-flex when combining @apply inline-row middle
     const uiBtnIdx = result.layers.templates.indexOf('[data-sf~="ui-btn"]');
@@ -177,7 +175,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     // Standalone middle emits :where([data-sf~="middle"]) { display: flex; }
     expect(result.layers.utilities).toContain(':where([data-sf~="middle"])');
     // Unconditional :host is NOT on the light-theme token block so Shadow Hosts inherit dark mode cleanly
-    expect(result.layers.tokens).toContain(':root, [data-theme="light"], :host([data-theme="light"]), .light');
+    expect(result.layers.tokens).toContain(
+      ':root, [data-theme="light"], :host([data-theme="light"]), .light'
+    );
   });
 
   it('converts Tailwind utility strings into pipe-grouped attributes and Twig @template blocks that compile cleanly', () => {
@@ -324,9 +324,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     `;
 
     const result = compileStarfall(source);
-    expect(result.layers.slots).toContain(
-      '@scope ([data-sf~="panel"]) to ([data-sf~="panel"])'
-    );
+    expect(result.layers.slots).toContain('@scope ([data-sf~="panel"]) to ([data-sf~="panel"])');
     expect(result.layers.slots).toContain('header, [data-sf~="@header"], [data-sf-slot="header"]');
     expect(result.layers.slots).toContain('[data-sf~="@actions"], [data-sf-slot="actions"]');
     expect(result.layers.variants).toContain(
@@ -335,13 +333,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
   });
 
   it('supports custom attribute names like sf="..."', () => {
-    const result = compileStarfall(
-      `@template pill { @apply px:3 py:1 radius:full; }`,
-      {
-        attribute: 'sf',
-        content: [`<span sf="pill | bg:primary/20">New</span>`],
-      }
-    );
+    const result = compileStarfall(`@template pill { @apply px:3 py:1 radius:full; }`, {
+      attribute: 'sf',
+      content: [`<span sf="pill | bg:primary/20">New</span>`],
+    });
 
     expect(result.layers.templates).toContain('[sf~="pill"]');
     expect(result.layers.utilities).toContain('[sf~="bg:primary/20"]');
@@ -503,7 +498,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(result.layers.slots).toContain('[data-sf~="@tab"][aria-selected="true"]');
 
     // Also supports passing an array of separate template file contents directly
-    const arrayResult = compileStarfall([tokensFile, '@template pill-item extends base-item { @apply pill; }']);
+    const arrayResult = compileStarfall([
+      tokensFile,
+      '@template pill-item extends base-item { @apply pill; }',
+    ]);
     expect(arrayResult.diagnostics).toHaveLength(0);
     expect(arrayResult.templates).toContain('pill-item');
 
@@ -551,9 +549,13 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     const jsx = `<div className="my-widget flex items-center justify-between p-5 rounded-2xl bg-slate-900"><section className="flex flex-col gap-2"><button className="px-4 py-2 rounded-lg bg-indigo-600 text-white disabled:opacity-50 disabled:pointer-events-none">Save</button></section></div>`;
     const migrated = convertTailwindMarkup(jsx);
     expect(migrated.convertedAttributes).toBe(3);
-    expect(migrated.code).toContain('className="my-widget" data-sf="row center between | pad:5 radius:2xl bg:surface"');
+    expect(migrated.code).toContain(
+      'className="my-widget" data-sf="row center between | pad:5 radius:2xl bg:surface"'
+    );
     expect(migrated.code).toContain('<section data-sf="col gap:2">');
-    expect(migrated.code).toContain('data-sf="px:4 py:2 radius:lg bg:brand text:on-brand | disabled:(opacity:50 pointer:none)"');
+    expect(migrated.code).toContain(
+      'data-sf="px:4 py:2 radius:lg bg:brand text:on-brand | disabled:(opacity:50 pointer:none)"'
+    );
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-migrate-'));
     try {
@@ -591,9 +593,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     const result = compileStarfall(sfSource);
     expect(result.diagnostics).toHaveLength(0);
     // Every branch of the expanded @slot selector receives :hover, > :where(* + *), and :focus-visible
-    expect(result.layers.slots).toContain(
-      '[data-sf~="@item"]:hover, [data-sf-slot="item"]:hover'
-    );
+    expect(result.layers.slots).toContain('[data-sf~="@item"]:hover, [data-sf-slot="item"]:hover');
     expect(result.layers.slots).toContain(
       '[data-sf~="@item"] > :where(* + *), [data-sf-slot="item"] > :where(* + *)'
     );
@@ -692,7 +692,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(compiled.emittedTemplates).toEqual(['ui-btn', 'ui-badge', 'ui-table', 'ui-progress']);
     expect(compiled.layers.variants).toContain('[data-sf~="ui-btn"][data-sf~="outline"]');
     expect(compiled.layers.variants).toContain('[data-sf~="ui-badge"][data-sf~="danger"]');
-    expect(compiled.layers.slots).toContain('@scope ([data-sf~="ui-table"]) to ([data-sf~="ui-table"])');
+    expect(compiled.layers.slots).toContain(
+      '@scope ([data-sf~="ui-table"]) to ([data-sf~="ui-table"])'
+    );
     expect(compiled.layers.slots).toContain('width: var(--sf-value);');
 
     const explained = explainStarfall(
@@ -749,10 +751,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.templates).toContain('[data-sf~="ok-pill"]');
     expect(res.layers.templates).toContain('background: var(--sf-color-success);');
 
-    const twInput = fromTailwind('w-full bg-transparent outline-none resize-none accent-indigo-500');
-    expect(twInput.attribute).toBe(
-      'w:full bg:transparent outline:none resize:none accent:primary'
+    const twInput = fromTailwind(
+      'w-full bg-transparent outline-none resize-none accent-indigo-500'
     );
+    expect(twInput.attribute).toBe('w:full bg:transparent outline:none resize:none accent:primary');
   });
 
   it('supports surgical slot-level @block inheritance and @parent splicing across 3-tier production component hierarchies', () => {
@@ -858,7 +860,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     `;
     const res = compileStarfall(sfSrc);
     expect(res.layers.templates).toContain('color: red;');
-    expect(res.diagnostics.some((d) => d.message.includes('Circular @macro inclusion detected'))).toBe(true);
+    expect(
+      res.diagnostics.some((d) => d.message.includes('Circular @macro inclusion detected'))
+    ).toBe(true);
   });
 
   it('respects custom attribute names inside conditional @apply rules in @template', () => {
@@ -896,7 +900,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(res.layers.variants).toContain('[data-sf~="ui-toast"][data-sf~="success"]');
     expect(res.layers.templates).toContain('content: attr(data-tooltip);');
     expect(res.layers.variants).toContain('[data-sf~="ui-tooltip"][data-sf~="bottom"]');
-    expect(res.layers.slots).toContain('@scope ([data-sf~="ui-dialog"]) to ([data-sf~="ui-dialog"])');
+    expect(res.layers.slots).toContain(
+      '@scope ([data-sf~="ui-dialog"]) to ([data-sf~="ui-dialog"])'
+    );
   });
 
   it('tracks transitively imported template partials in loadStarfallTemplates and reports exact line numbers in starfall check', () => {
@@ -1012,8 +1018,12 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(useDiag?.suggestion).toBe('ui-focus');
 
     const tokenDiags = res.diagnostics.filter((d) => d.code === 'SF_UNKNOWN_TOKEN');
-    expect(tokenDiags.some((d) => d.token === '$color.primry' && d.suggestion === '$color.primary')).toBe(true);
-    expect(tokenDiags.some((d) => d.token === '$space(padd)' && d.suggestion === '$space(pad)')).toBe(true);
+    expect(
+      tokenDiags.some((d) => d.token === '$color.primry' && d.suggestion === '$color.primary')
+    ).toBe(true);
+    expect(
+      tokenDiags.some((d) => d.token === '$space(padd)' && d.suggestion === '$space(pad)')
+    ).toBe(true);
 
     const defDiag = res.diagnostics.find((d) => d.code === 'SF_UNKNOWN_DEFAULT');
     expect(defDiag?.suggestion).toBe('tone:subtle');
@@ -1028,7 +1038,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       }
     `);
     expect(cleanFallback.diagnostics).toHaveLength(0);
-    expect(cleanFallback.layers.templates).toContain('background: var(--sf-external-cta, #6366f1);');
+    expect(cleanFallback.layers.templates).toContain(
+      'background: var(--sf-external-cta, #6366f1);'
+    );
   });
 
   it('compiles layer-safe @layer sf.<tier> / @raw(<tier>) escape-hatch blocks with full $token, pipe, and @apply evaluation', () => {
@@ -1183,9 +1195,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       } finally {
         warnSpy.mockRestore();
       }
-      expect(viteWarnings.some((w) => w.includes('tokens.sf.css:3') && w.includes('surfaces'))).toBe(
-        true
-      );
+      expect(
+        viteWarnings.some((w) => w.includes('tokens.sf.css:3') && w.includes('surfaces'))
+      ).toBe(true);
 
       const postcssMessages: Array<Record<string, unknown>> = [];
       const mockRule: MinimalPostcssAtRule = {
@@ -1312,7 +1324,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
 
     const res = compileStarfall(blueprintsSf);
     expect(res.diagnostics).toHaveLength(0);
-    expect(res.layers.slots).toContain('@scope ([data-sf~="tree-node"]) to ([data-sf~="tree-node"])');
+    expect(res.layers.slots).toContain(
+      '@scope ([data-sf~="tree-node"]) to ([data-sf~="tree-node"])'
+    );
     expect(res.layers.templates).toContain('@media (prefers-reduced-motion: reduce)');
     expect(res.layers.templates).toContain('@starting-style');
 
@@ -1392,7 +1406,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     ).toHaveLength(0);
 
     // Valid named parameter call passes with 0 warnings
-    expect(validateStarfallAttribute('metric-card(pad: 8, accent: accent) highlighted', typegen)).toHaveLength(0);
+    expect(
+      validateStarfallAttribute('metric-card(pad: 8, accent: accent) highlighted', typegen)
+    ).toHaveLength(0);
 
     // Unknown named parameter reports SF_UNKNOWN_PARAM with a full-token suggestion
     const badParam = validateStarfallAttribute('metric-card(padd: 8)', typegen);
@@ -1533,7 +1549,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(migrateJson.files[0].unmapped).toEqual(['js-hook']);
 
         // Attribute conflict detection & isolated CSS preview in analyzeStarfallAttribute & `starfall explain --json`
-        const analysis = analyzeStarfallAttribute('billing-card featured | pad:4 pad:8 @md:pad:10', sf);
+        const analysis = analyzeStarfallAttribute(
+          'billing-card featured | pad:4 pad:8 @md:pad:10',
+          sf
+        );
         expect(analysis.ok).toBe(true);
         expect(analysis.conflicts).toEqual([
           {
@@ -1579,12 +1598,20 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(checkTsJson.ok).toBe(false);
         expect(
           checkTsJson.diagnostics.some(
-            (d) => d.file === 'recipes.ts' && d.line === 2 && d.token === 'padd:4' && d.suggestion === 'pad:4'
+            (d) =>
+              d.file === 'recipes.ts' &&
+              d.line === 2 &&
+              d.token === 'padd:4' &&
+              d.suggestion === 'pad:4'
           )
         ).toBe(true);
         expect(
           checkTsJson.conflicts.some(
-            (c) => c.file === 'conflict.html' && c.line === 1 && c.property === 'padding' && c.winner === 'pad:8'
+            (c) =>
+              c.file === 'conflict.html' &&
+              c.line === 1 &&
+              c.property === 'padding' &&
+              c.winner === 'pad:8'
           )
         ).toBe(true);
 
@@ -1621,7 +1648,13 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         // CLI Tailwind-to-@template refactoring (`starfall migrate --template <name> "<classes>" --json`)
         expect(
           runCli(
-            ['migrate', '--template', 'promo-card', 'flex flex-col gap-4 p-6 rounded-2xl hover:-translate-y-1', '--json'],
+            [
+              'migrate',
+              '--template',
+              'promo-card',
+              'flex flex-col gap-4 p-6 rounded-2xl hover:-translate-y-1',
+              '--json',
+            ],
             tmpDir
           )
         ).toBe(0);
@@ -1731,7 +1764,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         expect(strictContrastJson.ok).toBe(false);
         expect(
           strictContrastJson.diagnostics.some(
-            (d) => d.code === 'SF_CONTRAST_FAILURE' && d.token === '[dark] muted on surface' && Boolean(d.suggestion)
+            (d) =>
+              d.code === 'SF_CONTRAST_FAILURE' &&
+              d.token === '[dark] muted on surface' &&
+              Boolean(d.suggestion)
           )
         ).toBe(true);
       } finally {
@@ -1776,14 +1812,10 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     expect(compiled.css).toContain('color: green;');
     expect(compiled.css).toContain('color: purple;');
     expect(
-      compiled.diagnostics.some(
-        (d) => d.code === 'SF_UNKNOWN_TEMPLATE' && d.token === 'toString'
-      )
+      compiled.diagnostics.some((d) => d.code === 'SF_UNKNOWN_TEMPLATE' && d.token === 'toString')
     ).toBe(true);
     expect(
-      compiled.diagnostics.some(
-        (d) => d.code === 'SF_UNKNOWN_MACRO' && d.token === 'valueOf'
-      )
+      compiled.diagnostics.some((d) => d.code === 'SF_UNKNOWN_MACRO' && d.token === 'valueOf')
     ).toBe(true);
 
     const typegen = generateStarfallTypes(trickySource);
@@ -2168,9 +2200,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         }
       }
     `);
-    expect(
-      clobberedRadius.diagnostics.some((d) => d.code === 'SF_INHERITED_VARIANT_CLOBBER')
-    ).toBe(true);
+    expect(clobberedRadius.diagnostics.some((d) => d.code === 'SF_INHERITED_VARIANT_CLOBBER')).toBe(
+      true
+    );
 
     // 8. SF_SLOT_HTML_TAG_COLLISION catches bare @slot label with box/surface styling vs attribute-only @slot @label
     const collidingSlot = compileStarfall(`
@@ -2182,9 +2214,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         }
       }
     `);
-    expect(
-      collidingSlot.diagnostics.some((d) => d.code === 'SF_SLOT_HTML_TAG_COLLISION')
-    ).toBe(true);
+    expect(collidingSlot.diagnostics.some((d) => d.code === 'SF_SLOT_HTML_TAG_COLLISION')).toBe(
+      true
+    );
 
     const safeAttrSlot = compileStarfall(`
       @template record-deck {
@@ -2259,7 +2291,9 @@ describe('Starfall Compiler & Inheritance Engine', () => {
         }
       }
     `);
-    expect(out.layers.slots).toContain('display: flex;\n    align-items: center;\n    justify-content: center;');
+    expect(out.layers.slots).toContain(
+      'display: flex;\n    align-items: center;\n    justify-content: center;'
+    );
     const chipBlock = out.layers.slots.slice(out.layers.slots.indexOf('@chip'));
     expect(chipBlock).toContain('display: inline-flex;');
     expect(chipBlock).not.toContain('display: flex;');

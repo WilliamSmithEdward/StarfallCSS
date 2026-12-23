@@ -15,12 +15,27 @@ const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
 
 const ROUTES = [
   { name: 'main', urlPath: '/index.html', xraySelector: '#site-xray-toggle' },
-  { name: 'kissa', urlPath: '/apps/kissa/index.html', xraySelector: '#kissa-xray-btn', equalGrid: '#pairings-grid' },
+  {
+    name: 'kissa',
+    urlPath: '/apps/kissa/index.html',
+    xraySelector: '#kissa-xray-btn',
+    equalGrid: '#pairings-grid',
+  },
   { name: 'verdant', urlPath: '/apps/verdant/index.html', xraySelector: '#vd-xray-btn' },
   { name: 'monolith', urlPath: '/apps/monolith/index.html', xraySelector: '#mn-xray-btn' },
-  { name: 'solarium', urlPath: '/apps/solarium/index.html', xraySelector: '#sol-xray-btn', equalGrid: '#sol-rituals-grid' },
+  {
+    name: 'solarium',
+    urlPath: '/apps/solarium/index.html',
+    xraySelector: '#sol-xray-btn',
+    equalGrid: '#sol-rituals-grid',
+  },
   { name: 'orbital', urlPath: '/apps/orbital/index.html', xraySelector: '#orb-xray-btn' },
-  { name: 'chrono', urlPath: '/apps/chrono/index.html', xraySelector: '#chr-xray-btn', equalGrid: '#chr-calibers' },
+  {
+    name: 'chrono',
+    urlPath: '/apps/chrono/index.html',
+    xraySelector: '#chr-xray-btn',
+    equalGrid: '#chr-calibers',
+  },
   { name: 'synth', urlPath: '/apps/synth/index.html', xraySelector: '#syn-xray-btn' },
   { name: 'press', urlPath: '/apps/press/index.html', xraySelector: '#pr-xray-btn' },
   { name: 'nocturne', urlPath: '/apps/nocturne/index.html', xraySelector: '#noc-xray-btn' },
@@ -384,7 +399,9 @@ async function main() {
 
   const chromeBin = findChromeBinary();
   if (!chromeBin) {
-    console.error('No headless Chrome/Chromium binary found (checked CHROME_PATH and system paths).');
+    console.error(
+      'No headless Chrome/Chromium binary found (checked CHROME_PATH and system paths).'
+    );
     process.exit(1);
   }
 
@@ -455,9 +472,7 @@ async function main() {
       await loaded;
       await new Promise((r) => setTimeout(r, 250));
 
-      const routeFailures = await session.eval(
-        `(${AUDIT_PAGE_SCRIPT})(${JSON.stringify(route)})`
-      );
+      const routeFailures = await session.eval(`(${AUDIT_PAGE_SCRIPT})(${JSON.stringify(route)})`);
 
       // Mobile 390x844 horizontal overflow check
       await session.send('Emulation.setDeviceMetricsOverride', {
@@ -482,7 +497,9 @@ async function main() {
         for (const f of routeFailures) console.error(`  - ${f}`);
         allFailures.push(...routeFailures.map((f) => `[${route.name}] ${f}`));
       } else {
-        console.log(`PASS [${route.name}] (${route.urlPath}) — desktop/mobile overflow, light/dark contrast, X-Ray HUD`);
+        console.log(
+          `PASS [${route.name}] (${route.urlPath}) — desktop/mobile overflow, light/dark contrast, X-Ray HUD`
+        );
       }
     }
 

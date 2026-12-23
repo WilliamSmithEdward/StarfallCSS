@@ -19,9 +19,27 @@ export interface SiteMood {
 }
 
 export const SITE_MOODS: SiteMood[] = [
-  { id: 'indigo', label: 'Cosmic Indigo', swatch: '#8f98fb', accent: '#2ad6ee', secondary: '#c084fc' },
-  { id: 'emerald', label: 'Emerald Aurora', swatch: '#34d399', accent: '#38bdf8', secondary: '#8f98fb' },
-  { id: 'sakura', label: 'Cyber Sakura', swatch: '#f472b6', accent: '#c084fc', secondary: '#2ad6ee' },
+  {
+    id: 'indigo',
+    label: 'Cosmic Indigo',
+    swatch: '#8f98fb',
+    accent: '#2ad6ee',
+    secondary: '#c084fc',
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald Aurora',
+    swatch: '#34d399',
+    accent: '#38bdf8',
+    secondary: '#8f98fb',
+  },
+  {
+    id: 'sakura',
+    label: 'Cyber Sakura',
+    swatch: '#f472b6',
+    accent: '#c084fc',
+    secondary: '#2ad6ee',
+  },
   { id: 'solar', label: 'Solar Gold', swatch: '#fbbf24', accent: '#fb7185', secondary: '#f97316' },
 ];
 
@@ -317,7 +335,8 @@ function bootstrap(): void {
       id: 'nav-showcase',
       group: 'Navigate',
       title: 'Jump to 10-App Design System Showcase Gallery',
-      subtitle: '#showcase (KISSA, VERDANT, MONOLITH, SOLARIUM, ORBITAL, CHRONO, SYNTH, PRESS, NOCTURNE, GLACIER)',
+      subtitle:
+        '#showcase (KISSA, VERDANT, MONOLITH, SOLARIUM, ORBITAL, CHRONO, SYNTH, PRESS, NOCTURNE, GLACIER)',
       badge: 'Showcase',
       run: () => jumpTo('#showcase'),
     },
@@ -461,16 +480,14 @@ function bootstrap(): void {
       badge: 'Tool',
       run: flipXray,
     },
-    ...SITE_MOODS.map(
-      (m): PaletteCommand => ({
-        id: `mood-${m.id}`,
-        group: 'Theme & Tools',
-        title: `Switch Site Mood: ${m.label}`,
-        subtitle: `1-line sf.brand('${m.swatch}', '${m.accent}')`,
-        badge: 'Mood',
-        run: () => moodCtrl.setMoodById(m.id),
-      })
-    ),
+    ...SITE_MOODS.map((m): PaletteCommand => ({
+      id: `mood-${m.id}`,
+      group: 'Theme & Tools',
+      title: `Switch Site Mood: ${m.label}`,
+      subtitle: `1-line sf.brand('${m.swatch}', '${m.accent}')`,
+      badge: 'Mood',
+      run: () => moodCtrl.setMoodById(m.id),
+    })),
     {
       id: 'copy-ui',
       group: 'Copy Syntax',
@@ -485,8 +502,7 @@ function bootstrap(): void {
       title: 'Copy 1-Line sf.pointer() Spotlight & 3D Tilt',
       subtitle: 'sf.pointer(cardEl, { tilt: 15 });',
       badge: 'Copy',
-      run: () =>
-        void copyToClipboard('sf.pointer(cardEl, { tilt: 15 });', 'sf.pointer() 1-liner'),
+      run: () => void copyToClipboard('sf.pointer(cardEl, { tilt: 15 });', 'sf.pointer() 1-liner'),
     },
     {
       id: 'copy-tw',
@@ -528,7 +544,8 @@ function bootstrap(): void {
       id: 'copy-create',
       group: 'Copy Syntax',
       title: 'Copy sf.create() Type-Safe Variant Recipe (Replaces cva)',
-      subtitle: "const btn = sf.create('ui-btn', { variants: { tone: ['primary', 'danger'], pill: true } })",
+      subtitle:
+        "const btn = sf.create('ui-btn', { variants: { tone: ['primary', 'danger'], pill: true } })",
       badge: 'Copy',
       run: () =>
         void copyToClipboard(
@@ -555,10 +572,7 @@ function bootstrap(): void {
       subtitle: "sf.brand('#34d399', '#38bdf8')",
       badge: 'Copy',
       run: () =>
-        void copyToClipboard(
-          "const brand = sf.brand('#34d399', '#38bdf8');",
-          'sf.brand() snippet'
-        ),
+        void copyToClipboard("const brand = sf.brand('#34d399', '#38bdf8');", 'sf.brand() snippet'),
     },
     {
       id: 'copy-dts',
@@ -591,10 +605,7 @@ function bootstrap(): void {
       subtitle: 'background: $color.primary | alpha(16%);',
       badge: 'Copy',
       run: () =>
-        void copyToClipboard(
-          'background: $color.primary | alpha(16%);',
-          'pipe-filter expression'
-        ),
+        void copyToClipboard('background: $color.primary | alpha(16%);', 'pipe-filter expression'),
     },
   ];
 

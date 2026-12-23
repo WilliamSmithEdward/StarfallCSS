@@ -35,11 +35,7 @@ function channelToLinear(c8: number): number {
 }
 
 function relativeLuminance([r, g, b]: RGB): number {
-  return (
-    0.2126 * channelToLinear(r) +
-    0.7152 * channelToLinear(g) +
-    0.0722 * channelToLinear(b)
-  );
+  return 0.2126 * channelToLinear(r) + 0.7152 * channelToLinear(g) + 0.0722 * channelToLinear(b);
 }
 
 function contrastRatio(fg: RGB, bg: RGB): number {
@@ -270,8 +266,12 @@ describe('WCAG 2.1 AA Contrast Audit (>= 4.5:1)', () => {
         const obHex = handle.applied['--sf-color-on-brand'];
         expect(contrastRatio(parseHex(obHex), parseHex(bHex))).toBeGreaterThanOrEqual(4.5);
         for (const sKey of ['color.bg', 'color.surface', 'color.surface-2']) {
-          expect(contrastRatio(parseHex(pHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(parseHex(aHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(parseHex(pHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(
+            4.5
+          );
+          expect(contrastRatio(parseHex(aHex), parseHex(palette[sKey]))).toBeGreaterThanOrEqual(
+            4.5
+          );
         }
       }
     }
@@ -306,7 +306,8 @@ describe('WCAG 2.1 AA Contrast Audit (>= 4.5:1)', () => {
       ).toBeGreaterThanOrEqual(4.5);
     } finally {
       (globalThis as unknown as { Element: unknown }).Element = origElement;
-      (globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle = origGetComputedStyle;
+      (globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle =
+        origGetComputedStyle;
     }
   });
 });

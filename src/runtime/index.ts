@@ -489,9 +489,7 @@ export function initStarfallRuntime(
     load: loadExternalUrls,
     ensureTokens,
     getCss: () =>
-      dynamicRuleChunks.length > 0
-        ? `${baseCss}\n\n${dynamicRuleChunks.join('\n')}`
-        : baseCss,
+      dynamicRuleChunks.length > 0 ? `${baseCss}\n\n${dynamicRuleChunks.join('\n')}` : baseCss,
     destroy() {
       destroyed = true;
       observer?.disconnect();

@@ -155,9 +155,7 @@ export function loadStarfallTemplates(
 ): { files: string[]; source: string } {
   const files =
     configuredTemplates && configuredTemplates.length > 0
-      ? configuredTemplates
-          .map((p) => path.resolve(rootDir, p))
-          .filter((p) => fs.existsSync(p))
+      ? configuredTemplates.map((p) => path.resolve(rootDir, p)).filter((p) => fs.existsSync(p))
       : collectProjectFiles([rootDir], isStarfallTemplateFile);
 
   const visited = new Set<string>();

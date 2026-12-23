@@ -74,7 +74,10 @@ function mapTailwindColor(rawColor: string, role: 'bg' | 'text' | 'border' = 'bg
   if (base.startsWith('[') && base.endsWith(']')) {
     return `${base.slice(1, -1)}${alpha}`;
   }
-  if (role === 'text' && (base === 'white' || /^(slate|gray|zinc|neutral|stone)-(50|100)$/.test(base))) {
+  if (
+    role === 'text' &&
+    (base === 'white' || /^(slate|gray|zinc|neutral|stone)-(50|100)$/.test(base))
+  ) {
     return `on-brand${alpha}`;
   }
   if (base === 'white' || base === 'black' || base === 'transparent' || base === 'current') {
@@ -415,7 +418,9 @@ function collapseSharedStatePrefixes(rawStates: string[]): string[] {
   return order.map((entry) => {
     if (entry.kind === 'raw') return entry.token;
     const items = prefixGroups.get(entry.prefix) ?? [];
-    return items.length >= 2 ? `${entry.prefix}:(${items.join(' ')})` : `${entry.prefix}:${items[0]}`;
+    return items.length >= 2
+      ? `${entry.prefix}:(${items.join(' ')})`
+      : `${entry.prefix}:${items[0]}`;
   });
 }
 
@@ -549,10 +554,7 @@ function collapseSemanticShortcuts(layout: string[], surface: string[], effects:
  * Converts a Tailwind `class="..."` string into a clean, pipe-grouped Starfall `data-sf` value.
  */
 export function fromTailwind(classString: string): TailwindConversionResult {
-  const rawClasses = classString
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const rawClasses = classString.trim().split(/\s+/).filter(Boolean);
 
   const layout: string[] = [];
   const surface: string[] = [];

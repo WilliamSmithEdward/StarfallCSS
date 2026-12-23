@@ -24,7 +24,8 @@ const FILMS: FilmFeature[] = [
     format: '35MM NITRATE',
     meta: 'FRITZ LANG · 153 MIN · ORCHESTRA PIT LIVE',
     kicker: 'ACCOMPANIED BY 14-PIECE CHAMBER ENSEMBLE',
-    notes: 'Restored archival 35mm print projected at 24fps with live grand organ and brass fanfare in Hall I.',
+    notes:
+      'Restored archival 35mm print projected at 24fps with live grand organ and brass fanfare in Hall I.',
     posterSvg: `
       <svg viewBox="0 0 92 112" width="92" height="112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="2" y="2" width="88" height="108" fill="#091a16" stroke="#e8c36b" stroke-width="1.5"/>
@@ -43,7 +44,8 @@ const FILMS: FilmFeature[] = [
     format: '70MM RESTORED',
     meta: 'MIDNIGHT GALA · 112 MIN · BLACK TIE OPTIONAL',
     kicker: 'SILVER NITRATE REPERTORY RESTORATION',
-    notes: 'Double-projector carbon-arc presentation with velvet intermission promenade and cocktail service.',
+    notes:
+      'Double-projector carbon-arc presentation with velvet intermission promenade and cocktail service.',
     posterSvg: `
       <svg viewBox="0 0 92 112" width="92" height="112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="2" y="2" width="88" height="108" fill="#180d14" stroke="#e8c36b" stroke-width="1.5"/>
@@ -243,7 +245,9 @@ function bootstrapNocturne(): void {
     if (!ticketDialog.open) ticketDialog.showModal();
   });
 
-  document.getElementById('noc-ticket-close')?.addEventListener('click', () => ticketDialog.close());
+  document
+    .getElementById('noc-ticket-close')
+    ?.addEventListener('click', () => ticketDialog.close());
   document.getElementById('noc-ticket-ok')?.addEventListener('click', () => ticketDialog.close());
   ticketDialog.addEventListener('click', (e) => {
     if (e.target === ticketDialog) ticketDialog.close();

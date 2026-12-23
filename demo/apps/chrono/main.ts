@@ -110,7 +110,7 @@ function buildDialSvg(
   activeCityIdx: number,
   splitSeconds: number
 ): string {
-  let complicationSvg = '';
+  let complicationSvg: string;
 
   if (cal.id === 'tourbillon') {
     complicationSvg = `
@@ -147,7 +147,11 @@ function buildDialSvg(
       <text x="120" y="25" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono, monospace" font-size="6.2">TACHY 400</text>
       <circle cx="76" cy="120" r="24" fill="#100f0d" stroke="rgba(226,190,116,0.55)" stroke-width="1.1" />
       <text x="76" y="114" text-anchor="middle" fill="#b8ad9b" font-family="JetBrains Mono, monospace" font-size="6">30 MIN</text>
-      <text x="76" y="128" text-anchor="middle" fill="#e2be74" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600">${Math.floor(splitSeconds / 60).toString().padStart(2, '0')}</text>
+      <text x="76" y="128" text-anchor="middle" fill="#e2be74" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600">${Math.floor(
+        splitSeconds / 60
+      )
+        .toString()
+        .padStart(2, '0')}</text>
       <circle cx="164" cy="120" r="24" fill="#100f0d" stroke="rgba(226,190,116,0.55)" stroke-width="1.1" />
       <text x="164" y="114" text-anchor="middle" fill="#b8ad9b" font-family="JetBrains Mono, monospace" font-size="6">SPLIT</text>
       <text x="164" y="128" text-anchor="middle" fill="#fb7185" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600">${(splitSeconds % 60).toFixed(1)}</text>
@@ -263,12 +267,14 @@ function bootstrapChrono(): void {
           <input id="chr-lunar-slider" type="range" min="0" max="29.5" step="0.5" value="${lunarDay}" aria-label="Lunar phase day" />
         </label>
       `;
-      complicationPanelEl.querySelector<HTMLInputElement>('#chr-lunar-slider')?.addEventListener('input', (e) => {
-        lunarDay = Number((e.target as HTMLInputElement).value);
-        const valEl = complicationPanelEl.querySelector('#chr-lunar-val');
-        if (valEl) valEl.textContent = `DAY ${lunarDay.toFixed(1)} / 29.5`;
-        dialArtEl.innerHTML = buildDialSvg(cal, lunarDay, activeCityIdx, splitSeconds);
-      });
+      complicationPanelEl
+        .querySelector<HTMLInputElement>('#chr-lunar-slider')
+        ?.addEventListener('input', (e) => {
+          lunarDay = Number((e.target as HTMLInputElement).value);
+          const valEl = complicationPanelEl.querySelector('#chr-lunar-val');
+          if (valEl) valEl.textContent = `DAY ${lunarDay.toFixed(1)} / 29.5`;
+          dialArtEl.innerHTML = buildDialSvg(cal, lunarDay, activeCityIdx, splitSeconds);
+        });
     } else if (cal.id === 'rattrapante') {
       complicationPanelEl.innerHTML = `
         <div data-sf="row between center text:xs mono">
@@ -307,7 +313,9 @@ function bootstrapChrono(): void {
         </div>
       `;
       complicationPanelEl.querySelector('#chr-city-group')?.addEventListener('click', (e) => {
-        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-city-idx]');
+        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+          'button[data-city-idx]'
+        );
         if (!btn?.dataset.cityIdx) return;
         const nextIdx = Number(btn.dataset.cityIdx);
         const deltaHours = GMT_CITIES[nextIdx].offset - GMT_CITIES[activeCityIdx].offset;
@@ -385,7 +393,9 @@ function bootstrapChrono(): void {
   });
 
   calibersEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-caliber]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-caliber]'
+    );
     if (!btn?.dataset.caliber) return;
     activeCaliberId = btn.dataset.caliber as CaliberSpec['id'];
     if (activeCaliberId === 'rattrapante') splitRunning = true;

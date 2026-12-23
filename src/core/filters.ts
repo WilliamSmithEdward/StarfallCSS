@@ -163,7 +163,8 @@ function replaceOutsideStrings(
   return result;
 }
 
-const DYNAMIC_LOOKUP_RE = /\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/y;
+const DYNAMIC_LOOKUP_RE =
+  /\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/y;
 const DOTTED_TOKEN_RE = /\$([a-zA-Z_][a-zA-Z0-9_.-]*)/y;
 
 /**
@@ -211,91 +212,77 @@ function resolveTokensInSegment(
   knownTokens?: ReadonlySet<string>
 ): string {
   // 1. Dynamic lookup functions like $space(pad), $radius(r), $color(tone) (skipping quoted CSS strings)
-  let out = replaceOutsideStrings(
-    segment,
-    DYNAMIC_LOOKUP_RE,
-    (m) => {
-      const group = m[1];
-      const argName = m[2];
-      const cleanArg = argName.replace(/^\$/, '');
-      const hasParam = Object.hasOwn(params, cleanArg);
-      const bound = hasParam ? params[cleanArg] : cleanArg;
-      // If bound value is already a CSS length, hex color, or var(), use it directly
-      if (
-        bound.startsWith('#') ||
-        bound.startsWith('var(') ||
-        bound.startsWith('rgb') ||
-        bound.startsWith('hsl') ||
-        bound.startsWith('oklch') ||
-        bound.startsWith('oklab') ||
-        bound.startsWith('color-mix(') ||
-        /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|lvh|svh|ch|deg|ms|s)$/.test(bound)
-      ) {
-        return bound;
-      }
-      if (bound.startsWith('$')) {
-        if (activeParams.has(cleanArg)) {
-          return tokenToCssVar(`${group}.${cleanArg}`);
-        }
-        const nextActive = new Set(activeParams);
-        nextActive.add(cleanArg);
-        return resolveTokensInSegment(bound, params, onDiagnostic, nextActive, knownTokens);
-      }
-      const fullKey = `${group}.${bound}`;
-      if (knownTokens && !knownTokens.has(fullKey)) {
-        const subKeys = collectGroupSubKeys(group, knownTokens);
-        const candidates = hasParam ? subKeys : [...Object.keys(params), ...subKeys];
-        const hint = suggestClosest(bound, candidates);
-        emitValueDiag(onDiagnostic, {
-          code: 'SF_UNKNOWN_TOKEN',
-          token: `$${group}(${cleanArg})`,
-          suggestion: hint ? `$${group}(${hint})` : undefined,
-          message: `Unknown ${group} token or parameter "${bound}" in $${group}(${cleanArg}).${hint ? ` Did you mean "${hint}"?` : ''}`,
-        });
-      }
-      return tokenToCssVar(fullKey);
+  let out = replaceOutsideStrings(segment, DYNAMIC_LOOKUP_RE, (m) => {
+    const group = m[1];
+    const argName = m[2];
+    const cleanArg = argName.replace(/^\$/, '');
+    const hasParam = Object.hasOwn(params, cleanArg);
+    const bound = hasParam ? params[cleanArg] : cleanArg;
+    // If bound value is already a CSS length, hex color, or var(), use it directly
+    if (
+      bound.startsWith('#') ||
+      bound.startsWith('var(') ||
+      bound.startsWith('rgb') ||
+      bound.startsWith('hsl') ||
+      bound.startsWith('oklch') ||
+      bound.startsWith('oklab') ||
+      bound.startsWith('color-mix(') ||
+      /^-?\d+(\.\d+)?(px|rem|em|%|vh|vw|dvh|lvh|svh|ch|deg|ms|s)$/.test(bound)
+    ) {
+      return bound;
     }
-  );
+    if (bound.startsWith('$')) {
+      if (activeParams.has(cleanArg)) {
+        return tokenToCssVar(`${group}.${cleanArg}`);
+      }
+      const nextActive = new Set(activeParams);
+      nextActive.add(cleanArg);
+      return resolveTokensInSegment(bound, params, onDiagnostic, nextActive, knownTokens);
+    }
+    const fullKey = `${group}.${bound}`;
+    if (knownTokens && !knownTokens.has(fullKey)) {
+      const subKeys = collectGroupSubKeys(group, knownTokens);
+      const candidates = hasParam ? subKeys : [...Object.keys(params), ...subKeys];
+      const hint = suggestClosest(bound, candidates);
+      emitValueDiag(onDiagnostic, {
+        code: 'SF_UNKNOWN_TOKEN',
+        token: `$${group}(${cleanArg})`,
+        suggestion: hint ? `$${group}(${hint})` : undefined,
+        message: `Unknown ${group} token or parameter "${bound}" in $${group}(${cleanArg}).${hint ? ` Did you mean "${hint}"?` : ''}`,
+      });
+    }
+    return tokenToCssVar(fullKey);
+  });
 
   // 2. Dotted theme tokens or parameter variables: $color.primary, $space.2.5, $pad (skipping quoted CSS strings)
-  out = replaceOutsideStrings(
-    out,
-    DOTTED_TOKEN_RE,
-    (m) => {
-      const rawPath = m[1];
-      // Clean trailing dot if any
-      const path = rawPath.replace(/\.$/, '');
-      if (Object.hasOwn(params, path)) {
-        if (!activeParams.has(path)) {
-          const paramVal = params[path];
-          // Prevent direct and mutual parameter recursion
-          if (paramVal !== `$${path}`) {
-            const nextActive = new Set(activeParams);
-            nextActive.add(path);
-            return evaluateValueExpression(
-              paramVal,
-              params,
-              onDiagnostic,
-              nextActive,
-              knownTokens
-            );
-          }
+  out = replaceOutsideStrings(out, DOTTED_TOKEN_RE, (m) => {
+    const rawPath = m[1];
+    // Clean trailing dot if any
+    const path = rawPath.replace(/\.$/, '');
+    if (Object.hasOwn(params, path)) {
+      if (!activeParams.has(path)) {
+        const paramVal = params[path];
+        // Prevent direct and mutual parameter recursion
+        if (paramVal !== `$${path}`) {
+          const nextActive = new Set(activeParams);
+          nextActive.add(path);
+          return evaluateValueExpression(paramVal, params, onDiagnostic, nextActive, knownTokens);
         }
-        return tokenToCssVar(path);
-      }
-      if (knownTokens && !knownTokens.has(path)) {
-        const candidates = [...Object.keys(params), ...knownTokens];
-        const hint = suggestClosest(path, candidates);
-        emitValueDiag(onDiagnostic, {
-          code: 'SF_UNKNOWN_TOKEN',
-          token: `$${path}`,
-          suggestion: hint ? `$${hint}` : undefined,
-          message: `Unknown token "$${path}".${hint ? ` Did you mean "$${hint}"?` : ''}`,
-        });
       }
       return tokenToCssVar(path);
     }
-  );
+    if (knownTokens && !knownTokens.has(path)) {
+      const candidates = [...Object.keys(params), ...knownTokens];
+      const hint = suggestClosest(path, candidates);
+      emitValueDiag(onDiagnostic, {
+        code: 'SF_UNKNOWN_TOKEN',
+        token: `$${path}`,
+        suggestion: hint ? `$${hint}` : undefined,
+        message: `Unknown token "$${path}".${hint ? ` Did you mean "$${hint}"?` : ''}`,
+      });
+    }
+    return tokenToCssVar(path);
+  });
 
   return out;
 }
@@ -345,9 +332,7 @@ export function buildFluidClamp(
 
   const sign = slopeVw >= 0 ? '+' : '-';
   const preferred =
-    interceptRem === 0
-      ? `${slopeVw}vw`
-      : `${interceptRem}rem ${sign} ${Math.abs(slopeVw)}vw`;
+    interceptRem === 0 ? `${slopeVw}vw` : `${interceptRem}rem ${sign} ${Math.abs(slopeVw)}vw`;
 
   return `clamp(${minExpr}, ${preferred}, ${maxExpr})`;
 }
@@ -415,9 +400,7 @@ const ELEVATION_LEVELS = ['sm', 'md', 'lg', 'xl'] as const;
 function isValidPercentArg(raw: string): boolean {
   const trimmed = raw.trim();
   return (
-    /^-?\d+(?:\.\d+)?%?$/.test(trimmed) ||
-    trimmed.startsWith('var(') ||
-    trimmed.startsWith('calc(')
+    /^-?\d+(?:\.\d+)?%?$/.test(trimmed) || trimmed.startsWith('var(') || trimmed.startsWith('calc(')
   );
 }
 
@@ -479,7 +462,15 @@ function applyFilter(
   switch (filter.name) {
     case 'alpha':
     case 'opacity': {
-      return mixOklabPercent(filter.name, baseValue, 'transparent', resolvedArgs[0], '50%', onDiagnostic, true);
+      return mixOklabPercent(
+        filter.name,
+        baseValue,
+        'transparent',
+        resolvedArgs[0],
+        '50%',
+        onDiagnostic,
+        true
+      );
     }
     case 'lighten':
     case 'tint': {
@@ -497,7 +488,14 @@ function applyFilter(
           message: 'Pipe filter "mix()" requires a target color (e.g. "mix($color.accent, 40%)").',
         });
       }
-      return mixOklabPercent('mix', baseValue, resolvedArgs[0] ?? 'transparent', resolvedArgs[1], '50%', onDiagnostic);
+      return mixOklabPercent(
+        'mix',
+        baseValue,
+        resolvedArgs[0] ?? 'transparent',
+        resolvedArgs[1],
+        '50%',
+        onDiagnostic
+      );
     }
     case 'scale':
     case 'mul': {
@@ -595,11 +593,27 @@ function applyFilter(
       return `${baseValue} ${filter.name}(${normalizePercent(resolvedArgs[0])})`;
     }
     case 'bevel': {
-      const mixed = mixOklabPercent('bevel', resolvedArgs[0] ?? 'white', 'transparent', resolvedArgs[1], '10%', onDiagnostic, true);
+      const mixed = mixOklabPercent(
+        'bevel',
+        resolvedArgs[0] ?? 'white',
+        'transparent',
+        resolvedArgs[1],
+        '10%',
+        onDiagnostic,
+        true
+      );
       return `${baseValue}, inset 0 1px 0 0 ${mixed}`;
     }
     case 'ring': {
-      const mixed = mixOklabPercent('ring', resolvedArgs[0] ?? 'currentColor', 'transparent', resolvedArgs[1], '24%', onDiagnostic, true);
+      const mixed = mixOklabPercent(
+        'ring',
+        resolvedArgs[0] ?? 'currentColor',
+        'transparent',
+        resolvedArgs[1],
+        '24%',
+        onDiagnostic,
+        true
+      );
       const ringWidth = resolvedArgs[2] ?? '1px';
       return `${baseValue}, 0 0 0 ${ringWidth} ${mixed}`;
     }
@@ -623,12 +637,28 @@ function applyFilter(
     }
     case 'glow': {
       const spread = resolvedArgs[0]?.trim() || '28px';
-      const mixed = mixOklabPercent('glow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
+      const mixed = mixOklabPercent(
+        'glow',
+        baseValue,
+        'transparent',
+        resolvedArgs[1],
+        '38%',
+        onDiagnostic,
+        true
+      );
       return `0 0 ${spread} -4px ${mixed}`;
     }
     case 'drop-shadow': {
       const spread = resolvedArgs[0]?.trim() || '12px';
-      const mixed = mixOklabPercent('drop-shadow', baseValue, 'transparent', resolvedArgs[1], '38%', onDiagnostic, true);
+      const mixed = mixOklabPercent(
+        'drop-shadow',
+        baseValue,
+        'transparent',
+        resolvedArgs[1],
+        '38%',
+        onDiagnostic,
+        true
+      );
       return `drop-shadow(0 0 ${spread} ${mixed})`;
     }
     case 'elevation': {
@@ -708,13 +738,7 @@ export function evaluateValueExpression(
     return '';
   }
   if (pipeSegments.length === 1) {
-    return resolveTokensInSegment(
-      pipeSegments[0],
-      params,
-      onDiagnostic,
-      activeParams,
-      knownTokens
-    );
+    return resolveTokensInSegment(pipeSegments[0], params, onDiagnostic, activeParams, knownTokens);
   }
 
   const parsedFilters = pipeSegments.slice(1).map(parseFilterCall);
@@ -741,13 +765,7 @@ export function evaluateValueExpression(
     targetAtom = spaceAtoms[spaceAtoms.length - 1];
   }
 
-  let acc = resolveTokensInSegment(
-    targetAtom,
-    params,
-    onDiagnostic,
-    activeParams,
-    baseKnownTokens
-  );
+  let acc = resolveTokensInSegment(targetAtom, params, onDiagnostic, activeParams, baseKnownTokens);
   for (const filter of parsedFilters) {
     acc = applyFilter(acc, filter, params, onDiagnostic, activeParams, knownTokens);
   }
@@ -808,13 +826,7 @@ function evaluateParenthesizedPipes(
 
       const inner = input.slice(i + 1, depth === 0 ? j - 1 : j);
       if (!isFunctionCall && depth === 0 && splitTopLevel(inner, '|').length > 1) {
-        result += evaluateValueExpression(
-          inner,
-          params,
-          onDiagnostic,
-          activeParams,
-          knownTokens
-        );
+        result += evaluateValueExpression(inner, params, onDiagnostic, activeParams, knownTokens);
       } else {
         result += `(${evaluateParenthesizedPipes(inner, params, onDiagnostic, activeParams, knownTokens)}${depth === 0 ? ')' : ''}`;
       }

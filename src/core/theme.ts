@@ -82,8 +82,10 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   'shadow.glow': '0 0 28px -4px color-mix(in oklab, var(--sf-color-primary) 45%, transparent)',
 
   // Typography
-  'font.sans': "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  'font.mono': "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  'font.sans':
+    "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  'font.mono':
+    "'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   'text.xs': '0.75rem',
   'text.sm': '0.875rem',
   'text.base': '1rem',
