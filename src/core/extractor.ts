@@ -392,6 +392,13 @@ function extractFromJsExpression(expr: string, out: Set<string>): void {
   scanJsTokens(expr, out, 'loose');
 }
 
+const BLADE_DIRECTIVE_RE = /@(?:if|elseif|else|endif|unless|endunless)\b/;
+const BLADE_DIRECTIVE_AT_RE = /^@(if|elseif|else|endif|unless|endunless)\b/;
+
+function hasInterpolatedTemplateSyntax(raw: string): boolean {
+  return raw.includes('{') || raw.includes('<%') || BLADE_DIRECTIVE_RE.test(raw);
+}
+
 function extractInterpolatedAttribute(raw: string, out: Set<string>, mode: JsScanMode): void {
   let staticBuf = '';
   let idx = 0;
@@ -414,6 +421,22 @@ function extractInterpolatedAttribute(raw: string, out: Set<string>, mode: JsSca
         continue;
       }
     }
+    if (raw[idx] === '{' && raw[idx + 1] === '%') {
+      const closeIdx = raw.indexOf('%}', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
+    if (raw[idx] === '{' && raw[idx + 1] === '#') {
+      const closeIdx = raw.indexOf('#}', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
     if (raw[idx] === '<' && raw[idx + 1] === '%') {
       const closeIdx = raw.indexOf('%>', idx + 2);
       if (closeIdx !== -1) {
@@ -421,6 +444,28 @@ function extractInterpolatedAttribute(raw: string, out: Set<string>, mode: JsSca
         scanJsTokens(raw.slice(idx + 2, closeIdx), out, mode);
         idx = closeIdx + 2;
         continue;
+      }
+    }
+    if (raw[idx] === '@') {
+      const bladeMatch = BLADE_DIRECTIVE_AT_RE.exec(raw.slice(idx));
+      if (bladeMatch) {
+        const keyword = bladeMatch[1];
+        let nextIdx = idx + bladeMatch[0].length;
+        if (keyword === 'if' || keyword === 'elseif' || keyword === 'unless') {
+          while (nextIdx < raw.length && /\s/.test(raw[nextIdx])) nextIdx++;
+          if (raw[nextIdx] === '(') {
+            const cond = readBalancedSlice(raw, nextIdx, '(', ')');
+            if (cond) {
+              staticBuf += ' ';
+              idx = cond.endIndex;
+              continue;
+            }
+          }
+        } else {
+          staticBuf += ' ';
+          idx = nextIdx;
+          continue;
+        }
       }
     }
     if (raw[idx] === '{') {
@@ -635,7 +680,7 @@ export function extractTokensFromContent(
   let match: RegExpExecArray | null;
   while ((match = plainAttr.exec(content)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
-    if (raw.includes('{') || raw.includes('<%')) {
+    if (hasInterpolatedTemplateSyntax(raw)) {
       extractInterpolatedAttribute(raw, tokens, 'loose');
     } else {
       for (const tok of tokenizeAttributeValue(raw)) {
@@ -732,7 +777,7 @@ function extractHostTagContext(
     }
   }
   if (openIdx === -1) return {};
-  const tagMatch = /^<([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>])/.exec(content.slice(openIdx, openIdx + 48));
+  const tagMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)(?=[\s/>])/.exec(content.slice(openIdx, openIdx + 48));
   if (!tagMatch) return {};
   const closeLimit = Math.min(content.length, attrOffset + 400);
   let closeIdx = content.indexOf('>', attrOffset);
@@ -876,7 +921,47 @@ function maskHtmlComments(content: string): string {
 }
 
 /**
- * Extracts checkable `data-sf` spans (including static attributes, interpolated HTML/Twig/Svelte
+ * Masks Twig comments (`{# ... #}`) in strict O(n) linear time with equal-length
+ * spaces (preserving newlines and character offsets) without regex backtracking.
+ */
+function maskTwigComments(content: string): string {
+  const openToken = '{#';
+  const closeToken = '#}';
+  let cursor = content.indexOf(openToken);
+  if (cursor < 0) return content;
+
+  const parts: string[] = [];
+  let emitted = 0;
+
+  while (cursor >= 0) {
+    const closeIdx = content.indexOf(closeToken, cursor + openToken.length);
+    if (closeIdx < 0) {
+      break;
+    }
+
+    const endIdx = closeIdx + closeToken.length;
+    if (cursor > emitted) {
+      parts.push(content.slice(emitted, cursor));
+    }
+    const masked = content
+      .slice(cursor, endIdx)
+      .split('\n')
+      .map((line) => ' '.repeat(line.length))
+      .join('\n');
+    parts.push(masked);
+    emitted = endIdx;
+    cursor = content.indexOf(openToken, emitted);
+  }
+
+  if (emitted === 0) return content;
+  if (emitted < content.length) {
+    parts.push(content.slice(emitted));
+  }
+  return parts.join('');
+}
+
+/**
+ * Extracts checkable `data-sf` spans (including static attributes, interpolated HTML/Twig/Blade/Svelte
  * attributes, JSX `data-sf={...}`, Vue `:data-sf="..."`, direct `sf(...)` calls, and `sf.create(...)`
  * recipes) with character offsets for line-accurate `starfall check` diagnostics.
  */
@@ -886,7 +971,7 @@ export function extractCheckableSpans(
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
   const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
-  const scanContent = maskHtmlComments(content);
+  const scanContent = maskTwigComments(maskHtmlComments(content));
 
   const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
     if (subTokens.size > 0) {
@@ -898,12 +983,12 @@ export function extractCheckableSpans(
     }
   };
 
-  // 1. Plain & interpolated HTML / Twig / Svelte string attributes
+  // 1. Plain & interpolated HTML / Twig / Blade / Svelte string attributes
   plainAttr.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = plainAttr.exec(scanContent)) !== null) {
     const raw = match[1] ?? match[2] ?? '';
-    if (raw.includes('{') || raw.includes('<%')) {
+    if (hasInterpolatedTemplateSyntax(raw)) {
       const subTokens = new Set<string>();
       extractInterpolatedAttribute(raw, subTokens, 'strings');
       pushDynamicSpan(subTokens, match.index);

@@ -674,4 +674,152 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(rt2.getCss()).toContain('[data-sf~="recovered-box"]');
     rt2.destroy();
   });
+
+  it('marks sf.toast() stacks with data-turbo-temporary and survives Turbo Drive body swaps in runtime mode', () => {
+    const prevDoc = (globalThis as Record<string, unknown>).document;
+    const prevMO = (globalThis as Record<string, unknown>).MutationObserver;
+    const prevEl = (globalThis as Record<string, unknown>).Element;
+    const prevHtmlEl = (globalThis as Record<string, unknown>).HTMLElement;
+
+    try {
+      class MockEl {
+        tagName: string;
+        nodeType = 1;
+        children: MockEl[] = [];
+        textContent = '';
+        private attrs = new Map<string, string>();
+        private styleProps = new Map<string, string>();
+        style = {
+          setProperty: (k: string, v: string) => this.styleProps.set(k, v),
+          getPropertyValue: (k: string) => this.styleProps.get(k) ?? '',
+          removeProperty: (k: string) => this.styleProps.delete(k),
+        };
+        constructor(tag: string) {
+          this.tagName = tag.toUpperCase();
+        }
+        getAttribute(k: string): string | null {
+          return this.attrs.get(k) ?? null;
+        }
+        setAttribute(k: string, v: string): void {
+          this.attrs.set(k, v);
+        }
+        hasAttribute(k: string): boolean {
+          return this.attrs.has(k);
+        }
+        removeAttribute(k: string): void {
+          this.attrs.delete(k);
+        }
+        appendChild(child: MockEl): MockEl {
+          this.children.push(child);
+          return child;
+        }
+        remove(): void {}
+        addEventListener(): void {}
+        removeEventListener(): void {}
+        querySelector(selector: string): MockEl | null {
+          for (const c of this.children) {
+            if (selector.includes('data-sf-toast-stack') && c.getAttribute('data-sf-toast-stack')) {
+              return c;
+            }
+          }
+          return null;
+        }
+        querySelectorAll(selector: string): MockEl[] {
+          const out: MockEl[] = [];
+          const walk = (node: MockEl) => {
+            for (const c of node.children) {
+              if (selector === '[data-sf]' && c.hasAttribute('data-sf')) out.push(c);
+              walk(c);
+            }
+          };
+          walk(this);
+          return out;
+        }
+        matches(selector: string): boolean {
+          return selector === '[data-sf]' && this.attrs.has('data-sf');
+        }
+      }
+
+      const htmlEl = new MockEl('html');
+      const headEl = new MockEl('head');
+      const bodyEl = new MockEl('body');
+      htmlEl.appendChild(headEl);
+      htmlEl.appendChild(bodyEl);
+
+      let observedTarget: unknown = null;
+      const callbacks: Array<(mutations: unknown[]) => void> = [];
+
+      class StubMutationObserver {
+        constructor(cb: (mutations: unknown[]) => void) {
+          callbacks.push(cb);
+        }
+        observe(target: unknown) {
+          observedTarget = target;
+        }
+        disconnect() {}
+      }
+
+      (globalThis as Record<string, unknown>).Element = MockEl;
+      (globalThis as Record<string, unknown>).HTMLElement = MockEl;
+      (globalThis as Record<string, unknown>).MutationObserver = StubMutationObserver;
+      (globalThis as Record<string, unknown>).document = {
+        documentElement: htmlEl,
+        head: headEl,
+        body: bodyEl,
+        createElement: (tag: string) => new MockEl(tag),
+        querySelector: () => null,
+        querySelectorAll: (sel: string) => htmlEl.querySelectorAll(sel),
+      };
+
+      const toast = sf.toast({ title: 'Saved', duration: 0 });
+      const stack = bodyEl.children[0];
+      expect(stack?.getAttribute('data-sf-toast-stack')).toBe('bottom-right');
+      expect(stack?.hasAttribute('data-turbo-temporary')).toBe(true);
+      toast.dismiss();
+
+      const rt = initStarfallRuntime({ includeReset: false, includeTheme: false });
+      expect(observedTarget).toBe(htmlEl);
+
+      // Simulate Hotwire Turbo Drive swapping in a brand-new <body> with a Live Component node
+      const swappedBody = new MockEl('body');
+      const liveCard = new MockEl('div');
+      liveCard.setAttribute('data-sf', 'pad:6 $tint:#10b981');
+      swappedBody.appendChild(liveCard);
+
+      for (const cb of callbacks) {
+        cb([
+          {
+            type: 'childList',
+            addedNodes: [swappedBody],
+            target: htmlEl,
+          },
+        ]);
+      }
+
+      expect(rt.getCss()).toContain('padding: var(--sf-space-6);');
+      expect(liveCard.style.getPropertyValue('--sf-tint')).toBe('#10b981');
+      rt.destroy();
+    } finally {
+      if (prevDoc === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        (globalThis as Record<string, unknown>).document = prevDoc;
+      }
+      if (prevMO === undefined) {
+        delete (globalThis as Record<string, unknown>).MutationObserver;
+      } else {
+        (globalThis as Record<string, unknown>).MutationObserver = prevMO;
+      }
+      if (prevEl === undefined) {
+        delete (globalThis as Record<string, unknown>).Element;
+      } else {
+        (globalThis as Record<string, unknown>).Element = prevEl;
+      }
+      if (prevHtmlEl === undefined) {
+        delete (globalThis as Record<string, unknown>).HTMLElement;
+      } else {
+        (globalThis as Record<string, unknown>).HTMLElement = prevHtmlEl;
+      }
+    }
+  });
 });

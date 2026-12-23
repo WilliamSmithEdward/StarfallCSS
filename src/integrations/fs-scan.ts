@@ -23,7 +23,17 @@ export const MARKUP_EXTENSIONS = new Set([
   '.erb',
 ]);
 
-export const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-lib', 'coverage']);
+export const IGNORED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'dist-lib',
+  'coverage',
+  'vendor',
+  'var',
+  'storage',
+  'tmp',
+  'log',
+]);
 
 /** Returns true when `filePath` uses a Starfall template extension (`.sf.css` or `.sf`). */
 export function isStarfallTemplateFile(filePath: string): boolean {
