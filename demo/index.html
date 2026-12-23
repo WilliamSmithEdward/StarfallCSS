@@ -107,12 +107,15 @@
             data-sf="m:0 max-w:6xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight animate:rise"
           >
             Extendable CSS templates.
-            <span data-sf="hero-shine-wrap | block">
-              <span data-sf="hero-shine-text | inline-block @lg:nowrap-text pb:2"
-                >One
-                <span data-sf="hero-supercharged" data-text="supercharged">supercharged</span>
-                HTML attribute.</span
-              >
+            <span data-sf="hero-shine-wrap | block @lg:nowrap-text">
+              <span data-sf="hero-brand-left">One</span>
+              <span data-sf="hero-supercharged"
+                >supercharged<span class="sf-sparkle sf-sparkle-1" aria-hidden="true"></span
+                ><span class="sf-sparkle sf-sparkle-2" aria-hidden="true"></span
+                ><span class="sf-sparkle sf-sparkle-3" aria-hidden="true"></span
+                ><span class="sf-sparkle sf-sparkle-4" aria-hidden="true"></span
+              ></span>
+              <span data-sf="hero-brand-right">HTML attribute.</span>
             </span>
           </h1>
 
@@ -144,7 +147,7 @@
         </section>
 
         <!-- Guided 10-Chapter Zero-to-Master Walkthrough Tutorial -->
-        <section id="tutorial" data-reveal="pending" data-sf="col gap:5">
+        <section id="tutorial" data-reveal="pending" data-sf="col gap:5 mt:8 @md:mt:10">
           <div data-sf="row wrap between end gap:4">
             <div data-sf="col gap:1.5 max-w:2xl">
               <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
@@ -169,7 +172,7 @@
         </section>
 
         <!-- Full Live Compiler Playground -->
-        <section id="playground" data-reveal="pending" data-sf="col gap:5">
+        <section id="playground" data-reveal="pending" data-sf="col gap:5 mt:8 @md:mt:10">
           <div data-sf="col gap:1.5 max-w:2xl">
             <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
               Live Starfall Studio Playground
@@ -184,7 +187,7 @@
         </section>
 
         <!-- Framework Integration Hub -->
-        <section id="frameworks" data-reveal="pending" data-sf="col gap:5">
+        <section id="frameworks" data-reveal="pending" data-sf="col gap:5 mt:8 @md:mt:10">
           <div data-sf="col gap:1.5 max-w:2xl">
             <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
               Drop into any stack in under a minute
