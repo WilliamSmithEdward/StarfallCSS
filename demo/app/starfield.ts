@@ -546,10 +546,6 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
   let lastFrameTime = 0;
   let nextAutoMeteorAt = performance.now() + 1800;
 
-  let targetCamX = 0;
-  let targetCamY = 0;
-  let camX = 0;
-  let camY = 0;
   let viewCamX = 0;
   let viewCamY = 0;
   let smoothScrollY = Math.max(0, window.scrollY || 0);
@@ -659,14 +655,6 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
     if (prevWidth === 0 || Math.abs(width - prevWidth) > 140) {
       initCosmicObjects();
     }
-  };
-
-  const onPointerMove = (e: PointerEvent) => {
-    if (reducedMotion || width === 0 || height === 0) return;
-    const nx = e.clientX / width - 0.5;
-    const ny = e.clientY / height - 0.5;
-    targetCamX = nx * -14;
-    targetCamY = ny * -10;
   };
 
   const spawnMeteor = (spreadTop = true) => {
@@ -1025,14 +1013,9 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       viewCamX = 0;
       viewCamY = 0;
     } else {
-      const camSmooth = 1 - Math.exp(-dt * 4.8);
-      camX += (targetCamX - camX) * camSmooth;
-      camY += (targetCamY - camY) * camSmooth;
-      // Gentle zero-G Lissajous camera float so space glides fluidly at 120fps even hands-off
-      const floatX = Math.sin(timeSec * 0.22) * 5.5 + Math.cos(timeSec * 0.13) * 3;
-      const floatY = Math.cos(timeSec * 0.18) * 4 + Math.sin(timeSec * 0.11) * 2.5;
-      viewCamX = camX + floatX;
-      viewCamY = camY + floatY;
+      // Gentle zero-G Lissajous camera float so space glides fluidly hands-off
+      viewCamX = Math.sin(timeSec * 0.22) * 5.5 + Math.cos(timeSec * 0.13) * 3;
+      viewCamY = Math.cos(timeSec * 0.18) * 4 + Math.sin(timeSec * 0.11) * 2.5;
       const morphSmooth = 1 - Math.exp(-dt * 6.5);
       solarMix += (targetSolar - solarMix) * morphSmooth;
       if (Math.abs(targetSolar - solarMix) < 0.002) solarMix = targetSolar;
@@ -1157,7 +1140,6 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
   resize();
   resizeObserver?.observe(canvas);
   window.addEventListener('resize', onResize, { passive: true });
-  window.addEventListener('pointermove', onPointerMove, { passive: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
   if (!document.hidden) {
     rafId = window.requestAnimationFrame(drawFrame);
@@ -1182,7 +1164,6 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       resizeObserver?.disconnect();
       themeObserver.disconnect();
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     },
   };
