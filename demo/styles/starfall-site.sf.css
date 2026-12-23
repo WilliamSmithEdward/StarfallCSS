@@ -65,6 +65,89 @@
   }
 }
 
+@template hero-shine-wrap {
+  position: relative;
+  display: block;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    clip-path: polygon(
+      50% 0%,
+      60% 40%,
+      100% 50%,
+      60% 60%,
+      50% 100%,
+      40% 60%,
+      0% 50%,
+      40% 40%
+    );
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+    will-change: transform, opacity;
+  }
+
+  // Left-center subtle starfall glint (ignites as the mirror sweep crosses mid-left)
+  &::before {
+    top: -0.06em;
+    left: 28%;
+    width: 12px;
+    height: 12px;
+    background: color-mix(in oklab, white 82%, $color.accent);
+    filter: drop-shadow(0 0 6px ($color.accent | alpha(85%)));
+    animation: sf-hero-star-glint-a 7.2s ease-in-out infinite;
+  }
+
+  // Upper-right subtle starfall glint (ignites as the mirror sweep finishes)
+  &::after {
+    top: 0.04em;
+    right: 11%;
+    width: 14px;
+    height: 14px;
+    background: color-mix(in oklab, white 86%, $color.primary);
+    filter: drop-shadow(0 0 7px ($color.primary | alpha(85%)));
+    animation: sf-hero-star-glint-b 7.2s ease-in-out infinite;
+  }
+
+  @motion-reduce {
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+}
+
+@template hero-shine-text {
+  background-image:
+    linear-gradient(
+      110deg,
+      transparent 0%,
+      transparent 40%,
+      rgb(255 255 255 / 0.16) 45%,
+      rgb(255 255 255 / 0.78) 50%,
+      rgb(255 255 255 / 0.16) 55%,
+      transparent 60%,
+      transparent 100%
+    ),
+    linear-gradient(120deg, $color.primary, $color.accent, $color.secondary);
+  background-size: 260% 100%, 100% 100%;
+  background-position: 120% 0, 0 0;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sf-hero-mirror-glint 7.2s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+
+  @motion-reduce {
+    background-image: linear-gradient(120deg, $color.primary, $color.accent, $color.secondary);
+    background-size: 100% 100%;
+    background-position: 0 0;
+    animation: none;
+  }
+}
+
 // Extends built-in ui-btn from starfall:ui, customizing only hover, glow, and xs/lg sizing!
 @template btn extends ui-btn {
   @state hover {
@@ -706,6 +789,51 @@
     opacity: 1;
     transform: translateY(0);
     transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
+  }
+}
+
+// Periodic specular mirror-glint sweep + synced celestial starfall glints on hero headline
+@keyframes sf-hero-mirror-glint {
+  0%,
+  72% {
+    background-position: 120% 0, 0 0;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  84% {
+    filter: drop-shadow(0 0 14px color-mix(in oklab, var(--sf-color-accent) 26%, transparent));
+  }
+  96%,
+  100% {
+    background-position: -20% 0, 0 0;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+
+@keyframes sf-hero-star-glint-a {
+  0%,
+  75%,
+  89%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+  }
+  81% {
+    opacity: 0.9;
+    transform: scale(1) rotate(35deg);
+  }
+}
+
+@keyframes sf-hero-star-glint-b {
+  0%,
+  84%,
+  98%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+  }
+  91% {
+    opacity: 0.95;
+    transform: scale(1.08) rotate(45deg);
   }
 }
 
