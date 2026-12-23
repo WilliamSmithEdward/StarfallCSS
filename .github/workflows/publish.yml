@@ -101,4 +101,4 @@ jobs:
           subject-path: dist-pack/*.tgz
 
       - name: Publish package to npm with SLSA provenance
-        run: npm publish dist-pack/*.tgz --provenance --access public
+        run: npm publish ./dist-pack/*.tgz --provenance --access public
