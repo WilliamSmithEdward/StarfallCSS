@@ -99,17 +99,19 @@
 
       <main
         id="main-content"
-        data-sf="col gap:20 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:10 pb:24"
+        data-sf="col gap:12 @md:gap:14 w:full max-w:92rem mx:auto px:4 @md:px:6 pt:4 @md:pt:5 pb:20"
       >
         <!-- Hero Section -->
-        <section data-sf="col center text:center gap:5 pt:2 @md:pt:6">
+        <section data-sf="col center text:center gap:4">
           <h1
             data-sf="m:0 max-w:6xl text:4xl @md:text:6xl font:extrabold tracking:tighter leading:tight animate:rise"
           >
             Extendable CSS templates.
-            <span data-sf="block gradient-text:brand @lg:nowrap-text pb:2"
-              >One supercharged HTML attribute.</span
-            >
+            <span data-sf="hero-shine-wrap | block">
+              <span data-sf="hero-shine-text | inline-block @lg:nowrap-text pb:2"
+                >One supercharged HTML attribute.</span
+              >
+            </span>
           </h1>
 
           <p
@@ -122,7 +124,7 @@
           </p>
 
           <!-- Quick Install Command -->
-          <div data-sf="row middle pt:2 animate:rise delay:200">
+          <div data-sf="row middle pt:1 animate:rise delay:200">
             <button
               id="hero-copy-install"
               type="button"
