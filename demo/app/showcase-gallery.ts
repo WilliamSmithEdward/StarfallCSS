@@ -304,7 +304,7 @@ export interface ShowcaseGalleryController {
 export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryController {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let activeIndex = 0;
-  let isPaused = reducedMotion;
+  const isPaused = reducedMotion;
   let isPointerInside = false;
   let elapsedMs = 0;
   let lastTickAt = 0;
@@ -566,7 +566,10 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   };
   const onPageShow = () => {
     isPointerInside = false;
-    if (document.activeElement instanceof HTMLElement && container.contains(document.activeElement)) {
+    if (
+      document.activeElement instanceof HTMLElement &&
+      container.contains(document.activeElement)
+    ) {
       document.activeElement.blur();
     }
     lastTickAt = 0;

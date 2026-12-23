@@ -309,10 +309,11 @@ function bootstrapVerdant(): void {
           a.zoneId === activeZoneId ? -1 : b.zoneId === activeZoneId ? 1 : 0
         );
 
-    specimenGridEl.innerHTML = visible.map((s) => {
-      const low = s.moisture < 55;
-      const inWing = s.zoneId === activeZoneId;
-      return `
+    specimenGridEl.innerHTML = visible
+      .map((s) => {
+        const low = s.moisture < 55;
+        const inWing = s.zoneId === activeZoneId;
+        return `
         <article
           data-specimen-id="${s.id}"
           data-sf="specimen-arch ${inWing ? 'active-wing' : ''}"
@@ -349,7 +350,8 @@ function bootstrapVerdant(): void {
           </div>
         </article>
       `;
-    }).join('');
+      })
+      .join('');
   };
 
   const renderCareTasks = (): void => {
@@ -367,7 +369,9 @@ function bootstrapVerdant(): void {
   };
 
   zoneListEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-zone-id]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-zone-id]'
+    );
     if (!btn?.dataset.zoneId) return;
     activeZoneId = btn.dataset.zoneId;
     renderZones();
@@ -382,7 +386,9 @@ function bootstrapVerdant(): void {
       'data-sf',
       filterToActiveWing ? 'vd-btn xs primary' : 'vd-btn xs ghost'
     );
-    filterWingBtn.textContent = filterToActiveWing ? 'Showing Active Wing' : 'Filter to Active Wing';
+    filterWingBtn.textContent = filterToActiveWing
+      ? 'Showing Active Wing'
+      : 'Filter to Active Wing';
     renderSpecimens();
   });
 

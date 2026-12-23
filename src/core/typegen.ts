@@ -141,7 +141,10 @@ export function generateTypesFromAst(
     for (const v of node.variants) {
       if (v.name.includes('+')) {
         variants.add(v.name);
-        for (const sub of v.name.split('+').map((s) => s.trim()).filter(Boolean)) {
+        for (const sub of v.name
+          .split('+')
+          .map((s) => s.trim())
+          .filter(Boolean)) {
           variants.add(sub);
           const colonIdx = sub.indexOf(':');
           if (colonIdx > 0) variants.add(sub.slice(colonIdx + 1).trim());
@@ -206,7 +209,9 @@ export function generateTypesFromAst(
       completionItems.push({
         token: combo,
         kind: 'variant',
-        detail: v.includes('+') ? `Compound @variant on ${entry.name}` : `@variant on ${entry.name}`,
+        detail: v.includes('+')
+          ? `Compound @variant on ${entry.name}`
+          : `@variant on ${entry.name}`,
       });
     }
 
@@ -363,7 +368,16 @@ export function inspectStarfallSchema(
     templates,
     macros,
     themeTokens,
-    layers: ['reset', 'tokens', 'templates', 'slots', 'variants', 'utilities', 'states', 'overrides'],
+    layers: [
+      'reset',
+      'tokens',
+      'templates',
+      'slots',
+      'variants',
+      'utilities',
+      'states',
+      'overrides',
+    ],
   };
 }
 
@@ -430,7 +444,16 @@ export interface StarfallCapabilities {
  */
 export function inspectStarfallCapabilities(): StarfallCapabilities {
   return {
-    layers: ['reset', 'tokens', 'templates', 'slots', 'variants', 'utilities', 'states', 'overrides'],
+    layers: [
+      'reset',
+      'tokens',
+      'templates',
+      'slots',
+      'variants',
+      'utilities',
+      'states',
+      'overrides',
+    ],
     breakpoints: { ...DEFAULT_BREAKPOINTS },
     containers: { ...DEFAULT_CONTAINERS },
     states: Object.keys(STATE_PSEUDO_MAP),
@@ -542,7 +565,14 @@ export function auditInlineAttributeContrast(
   let fgRaw: string | undefined;
 
   for (const tok of expanded) {
-    if (tok.startsWith('hover:') || tok.startsWith('focus:') || tok.startsWith('active:') || tok.startsWith('dark:') || tok.startsWith('light:') || tok.startsWith('@')) {
+    if (
+      tok.startsWith('hover:') ||
+      tok.startsWith('focus:') ||
+      tok.startsWith('active:') ||
+      tok.startsWith('dark:') ||
+      tok.startsWith('light:') ||
+      tok.startsWith('@')
+    ) {
       continue;
     }
     const clean = tok.startsWith('!') ? tok.slice(1) : tok;
@@ -563,11 +593,12 @@ export function auditInlineAttributeContrast(
     const slashIdx = raw.indexOf('/');
     const base = slashIdx > 0 ? raw.slice(0, slashIdx) : raw;
     const alphaStr = slashIdx > 0 ? raw.slice(slashIdx + 1) : undefined;
-    const expr = base.startsWith('#') || base.startsWith('rgb')
-      ? base
-      : base === 'white' || base === 'black'
+    const expr =
+      base.startsWith('#') || base.startsWith('rgb')
         ? base
-        : `$color.${base}`;
+        : base === 'white' || base === 'black'
+          ? base
+          : `$color.${base}`;
     const fullExpr = alphaStr ? `${expr} | alpha(${alphaStr}%)` : expr;
     return evaluateTokenColorExpr(fullExpr, pal);
   };
@@ -582,7 +613,8 @@ export function auditInlineAttributeContrast(
     let effBg = bg.rgb;
     if (bg.alpha < 0.99) {
       const surfaceRgb =
-        parseHexRgb(pal['color.surface'] ?? '') ?? (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
+        parseHexRgb(pal['color.surface'] ?? '') ??
+        (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
       effBg = [
         Math.round(bg.rgb[0] * bg.alpha + surfaceRgb[0] * (1 - bg.alpha)),
         Math.round(bg.rgb[1] * bg.alpha + surfaceRgb[1] * (1 - bg.alpha)),
@@ -654,11 +686,7 @@ function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
     }
   }
 
-  const schemaPool = [
-    ...templateMap.keys(),
-    ...variantOwners.keys(),
-    ...slotOwners.keys(),
-  ];
+  const schemaPool = [...templateMap.keys(), ...variantOwners.keys(), ...slotOwners.keys()];
   const candidatePool = [...schemaPool, ...KNOWN_UTILITY_EXAMPLES];
 
   const index: TypegenLookupIndex = {
@@ -674,11 +702,7 @@ function getTypegenIndex(typegen: StarfallTypegenResult): TypegenLookupIndex {
 
 const PARAM_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
 
-function replaceTemplateParamKey(
-  tok: string,
-  fromKey: string,
-  toKey: string
-): string | undefined {
+function replaceTemplateParamKey(tok: string, fromKey: string, toKey: string): string | undefined {
   const openParen = tok.indexOf('(');
   const closeParen = tok.lastIndexOf(')');
   if (openParen === -1 || closeParen <= openParen) return undefined;
@@ -932,11 +956,11 @@ function explainExpandedTokens(
 
     const best =
       (tok.includes(':')
-        ? suggestUtilityFix(tok) ?? suggestClosest(tok, candidatePool)
-        : (activeVariantPool.length > 0 ? suggestClosest(tok, activeVariantPool) : null) ??
+        ? (suggestUtilityFix(tok) ?? suggestClosest(tok, candidatePool))
+        : ((activeVariantPool.length > 0 ? suggestClosest(tok, activeVariantPool) : null) ??
           suggestClosest(tok, schemaPool) ??
           suggestUtilityFix(tok) ??
-          suggestClosest(tok, KNOWN_UTILITY_EXAMPLES)) ?? undefined;
+          suggestClosest(tok, KNOWN_UTILITY_EXAMPLES))) ?? undefined;
     results.push({
       token: tok,
       layer: 'unknown',
@@ -1200,11 +1224,7 @@ function candidateDifferingGroupPrefixes(
   return pairs;
 }
 
-function replaceGroupPrefix(
-  input: string,
-  fromPrefix: string,
-  toPrefix: string
-): string | null {
+function replaceGroupPrefix(input: string, fromPrefix: string, toPrefix: string): string | null {
   const needle = `${fromPrefix}(`;
   let idx = input.indexOf(needle);
   while (idx !== -1) {

@@ -353,9 +353,7 @@ function bootstrapKissa(): void {
   const renderCrate = (): void => {
     const activeId = VINYL_CRATE[activeIndex].id;
     const filtered =
-      activeGenre === 'All'
-        ? VINYL_CRATE
-        : VINYL_CRATE.filter((rec) => rec.genre === activeGenre);
+      activeGenre === 'All' ? VINYL_CRATE : VINYL_CRATE.filter((rec) => rec.genre === activeGenre);
 
     crateGridEl.innerHTML = filtered
       .map((rec) => {
@@ -558,7 +556,9 @@ function bootstrapKissa(): void {
   });
 
   nowTracklistEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-track-idx]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-track-idx]'
+    );
     if (!btn) return;
     activeTrackIdx = Number(btn.dataset.trackIdx) || 0;
     elapsedSec = 0;
@@ -601,7 +601,9 @@ function bootstrapKissa(): void {
   });
 
   pairingsGridEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-pairing-id]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-pairing-id]'
+    );
     if (!btn?.dataset.pairingId) return;
     if (selectedPairings.has(btn.dataset.pairingId)) {
       selectedPairings.delete(btn.dataset.pairingId);

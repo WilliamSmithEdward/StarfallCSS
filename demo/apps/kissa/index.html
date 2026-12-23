@@ -59,23 +59,24 @@
           >
             X-Ray
           </button>
-          <button
-            id="kissa-theme-btn"
-            type="button"
-            data-sf="kissa-btn xs"
-          >
-            Washi Day
-          </button>
+          <button id="kissa-theme-btn" type="button" data-sf="kissa-btn xs">Washi Day</button>
         </div>
       </div>
     </header>
 
-    <main id="kissa-main" data-sf="col gap:12 w:full max-w:80rem mx:auto px:4 @md:px:6 py:8 @md:py:10">
+    <main
+      id="kissa-main"
+      data-sf="col gap:12 w:full max-w:80rem mx:auto px:4 @md:px:6 py:8 @md:py:10"
+    >
       <!-- Print Magazine Masthead -->
       <section data-sf="kissa-masthead">
-        <div data-sf="row wrap between center gap:2 text:xs mono uppercase tracking:wider text:subtle">
+        <div
+          data-sf="row wrap between center gap:2 text:xs mono uppercase tracking:wider text:subtle"
+        >
           <span>STARFALLCSS SUB-APP 01 &middot; KYOTO JAZZ KISSA</span>
-          <span id="kissa-status-pill" data-sf="text:primary font:bold">33&#x2153; RPM &middot; SPINNING</span>
+          <span id="kissa-status-pill" data-sf="text:primary font:bold"
+            >33&#x2153; RPM &middot; SPINNING</span
+          >
           <span>COUNTER SEAT 04 &middot; OPEN UNTIL 02:00</span>
         </div>
 
@@ -87,7 +88,8 @@
           </div>
           <p data-sf="m:0 text:sm text:muted leading:relaxed @lg:span:4">
             A daylight print-paper listening room built from one <code>kissa.sf.css</code> file:
-            walnut turntable chassis, spring VU meters, Japanese obi-strip sleeves, and hairline index grids.
+            walnut turntable chassis, spring VU meters, Japanese obi-strip sleeves, and hairline
+            index grids.
           </p>
         </div>
       </section>
@@ -99,11 +101,17 @@
           <div data-sf="row wrap between center gap:2">
             <div data-sf="row center gap:2">
               <span data-sf="@tube-led" aria-hidden="true"></span>
-              <span data-sf="text:xs mono uppercase tracking:wider text:muted">Direct-Drive Plinth &middot; Model SL-04</span>
+              <span data-sf="text:xs mono uppercase tracking:wider text:muted"
+                >Direct-Drive Plinth &middot; Model SL-04</span
+              >
             </div>
             <div data-sf="row center gap:1.5" role="group" aria-label="Turntable speed">
-              <button id="rpm-33" type="button" data-sf="kissa-tab" aria-pressed="true">33&#x2153; RPM</button>
-              <button id="rpm-45" type="button" data-sf="kissa-tab" aria-pressed="false">45 RPM</button>
+              <button id="rpm-33" type="button" data-sf="kissa-tab" aria-pressed="true">
+                33&#x2153; RPM
+              </button>
+              <button id="rpm-45" type="button" data-sf="kissa-tab" aria-pressed="false">
+                45 RPM
+              </button>
             </div>
           </div>
 
@@ -167,13 +175,28 @@
           <!-- Transport & Reactive Tube Bias Row (cleanly separated from @slot disc-label!) -->
           <div data-sf="row wrap between center gap:4 pt:2 border-t">
             <div data-sf="row center gap:2">
-              <button id="deck-prev" type="button" data-sf="kissa-btn sm ghost" aria-label="Previous record">
+              <button
+                id="deck-prev"
+                type="button"
+                data-sf="kissa-btn sm ghost"
+                aria-label="Previous record"
+              >
                 &larr; Prev
               </button>
-              <button id="deck-play" type="button" data-sf="kissa-btn primary sm" aria-pressed="true">
+              <button
+                id="deck-play"
+                type="button"
+                data-sf="kissa-btn primary sm"
+                aria-pressed="true"
+              >
                 Pause Platter
               </button>
-              <button id="deck-next" type="button" data-sf="kissa-btn sm ghost" aria-label="Next record">
+              <button
+                id="deck-next"
+                type="button"
+                data-sf="kissa-btn sm ghost"
+                aria-label="Next record"
+              >
                 Next &rarr;
               </button>
             </div>
@@ -190,7 +213,9 @@
                   value="0"
                   aria-label="Turntable pitch tempo percent"
                 />
-                <span id="deck-pitch-val" data-sf="text:accent font:bold tabular-nums nowrap-text">+0%</span>
+                <span id="deck-pitch-val" data-sf="text:accent font:bold tabular-nums nowrap-text"
+                  >+0%</span
+                >
               </label>
 
               <label data-sf="row center gap:2 text:xs mono text:muted shrink:0">
@@ -203,7 +228,9 @@
                   value="68"
                   aria-label="Tube amplifier warmth bias"
                 />
-                <span id="deck-warmth-val" data-sf="text:primary font:bold tabular-nums nowrap-text">68%</span>
+                <span id="deck-warmth-val" data-sf="text:primary font:bold tabular-nums nowrap-text"
+                  >68%</span
+                >
               </label>
             </div>
           </div>
@@ -213,8 +240,14 @@
         <aside data-sf="kissa-folio | col between gap:5 @lg:span:5">
           <div data-sf="col gap:4">
             <div data-sf="row between center gap:2 pb:2 border-b">
-              <span id="now-genre" data-sf="text:xs mono font:bold uppercase tracking:wider text:primary">LATE NIGHT JAZZ</span>
-              <span id="now-spec" data-sf="text:xs mono text:subtle">1978 &middot; 180g JAPAN PRESS</span>
+              <span
+                id="now-genre"
+                data-sf="text:xs mono font:bold uppercase tracking:wider text:primary"
+                >LATE NIGHT JAZZ</span
+              >
+              <span id="now-spec" data-sf="text:xs mono text:subtle"
+                >1978 &middot; 180g JAPAN PRESS</span
+              >
             </div>
 
             <div data-sf="col gap:1">
@@ -227,8 +260,8 @@
             </div>
 
             <p id="now-notes" data-sf="m:0 text:sm text:muted leading:relaxed">
-              Recorded live to two-track quarter-inch tape after midnight; brushed cymbals, upright bass
-              resonance, and warm Fender Rhodes chords built for rainy Tokyo avenues.
+              Recorded live to two-track quarter-inch tape after midnight; brushed cymbals, upright
+              bass resonance, and warm Fender Rhodes chords built for rainy Tokyo avenues.
             </p>
 
             <!-- Track Progress Bar -->
@@ -248,7 +281,9 @@
 
             <!-- Ruled Tracklist -->
             <div data-sf="col gap:1">
-              <span data-sf="text:xs mono uppercase tracking:wider text:subtle">Side A Tracklist</span>
+              <span data-sf="text:xs mono uppercase tracking:wider text:subtle"
+                >Side A Tracklist</span
+              >
               <div id="now-tracklist" data-sf="col"></div>
             </div>
           </div>
@@ -272,7 +307,12 @@
             <h2 data-sf="kissa-serif | m:0 text:3xl leading:tight">From the Listening Crate</h2>
           </div>
 
-          <div id="crate-filters" data-sf="row wrap center gap:1.5" role="group" aria-label="Filter vinyl crate by genre"></div>
+          <div
+            id="crate-filters"
+            data-sf="row wrap center gap:1.5"
+            role="group"
+            aria-label="Filter vinyl crate by genre"
+          ></div>
         </div>
 
         <div id="crate-grid" data-sf="grid cols:1 @md:cols:2 @lg:cols:3 gap:5"></div>
@@ -283,13 +323,22 @@
         <div data-sf="kissa-folio | col gap:4 @lg:span:7">
           <div data-sf="row wrap between center gap:2 pb:2 border-b">
             <div data-sf="col gap:0.5">
-              <span data-sf="text:xs mono uppercase tracking:wider text:accent">Counter Service</span>
-              <h2 data-sf="kissa-serif | m:0 text:2xl leading:tight">Pour-Over &amp; Nightcap Pairings</h2>
+              <span data-sf="text:xs mono uppercase tracking:wider text:accent"
+                >Counter Service</span
+              >
+              <h2 data-sf="kissa-serif | m:0 text:2xl leading:tight">
+                Pour-Over &amp; Nightcap Pairings
+              </h2>
             </div>
-            <span id="pairing-total" data-sf="text:xs mono font:bold text:primary tabular-nums">TAB: $0</span>
+            <span id="pairing-total" data-sf="text:xs mono font:bold text:primary tabular-nums"
+              >TAB: $0</span
+            >
           </div>
 
-          <div id="pairings-grid" data-sf="grid cols:1 @sm:cols:2 gap:3 | [grid-auto-rows:1fr]"></div>
+          <div
+            id="pairings-grid"
+            data-sf="grid cols:1 @sm:cols:2 gap:3 | [grid-auto-rows:1fr]"
+          ></div>
         </div>
 
         <div data-sf="col gap:5 @lg:span:5">
@@ -302,10 +351,13 @@
           </div>
 
           <div data-sf="kissa-folio | col gap:3">
-            <span data-sf="text:xs mono uppercase tracking:wider text:primary">Archival CSS Spec</span>
+            <span data-sf="text:xs mono uppercase tracking:wider text:primary"
+              >Archival CSS Spec</span
+            >
             <p data-sf="m:0 text:sm text:muted leading:relaxed">
-              This entire Kyoto print-inspired app compiles from <strong>one</strong> <code>kissa.sf.css</code>
-              file. Toggle <em>Washi Day / Night Room</em> or <em>X-Ray</em> to inspect every layer.
+              This entire Kyoto print-inspired app compiles from <strong>one</strong>
+              <code>kissa.sf.css</code> file. Toggle <em>Washi Day / Night Room</em> or
+              <em>X-Ray</em> to inspect every layer.
             </p>
             <div data-sf="row wrap gap:2">
               <button id="callout-view-source" type="button" data-sf="kissa-btn sm primary">
@@ -331,8 +383,15 @@
           </span>
         </div>
         <div data-sf="row center gap:2">
-          <button id="kissa-copy-source" type="button" data-sf="kissa-btn xs primary">Copy Source</button>
-          <button id="kissa-close-source" type="button" data-sf="kissa-btn xs ghost" aria-label="Close source dialog">
+          <button id="kissa-copy-source" type="button" data-sf="kissa-btn xs primary">
+            Copy Source
+          </button>
+          <button
+            id="kissa-close-source"
+            type="button"
+            data-sf="kissa-btn xs ghost"
+            aria-label="Close source dialog"
+          >
             Close
           </button>
         </div>

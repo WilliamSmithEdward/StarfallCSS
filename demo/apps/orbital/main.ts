@@ -318,7 +318,9 @@ function bootstrapOrbital(): void {
   };
 
   profilesEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-profile]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-profile]'
+    );
     if (!btn?.dataset.profile) return;
     activeProfileId = btn.dataset.profile;
     renderProfiles();
@@ -338,7 +340,10 @@ function bootstrapOrbital(): void {
   armSwitch.addEventListener('change', () => {
     isArmed = armSwitch.checked;
     armLabelEl.textContent = isArmed ? 'ARMED' : 'SAFE';
-    armLabelEl.setAttribute('data-sf', isArmed ? 'text:primary font:bold' : 'text:warning font:bold');
+    armLabelEl.setAttribute(
+      'data-sf',
+      isArmed ? 'text:primary font:bold' : 'text:warning font:bold'
+    );
     fireBtn.disabled = !isArmed;
     fireBtn.textContent = isArmed ? 'EXECUTE 2S BURN' : 'IGNITION SAFE';
     pushLog(isArmed ? 'RCS IGNITION CIRCUIT ARMED' : 'RCS IGNITION LOCKED SAFE');
@@ -474,7 +479,7 @@ function bootstrapOrbital(): void {
       const baseVel = p.id === 'tli' ? 10.82 : p.id === 'l2' ? 1.48 : 7.66;
       const jitter = (isBurning ? 0.14 : 0.015) * Math.sin(now * 0.006);
       velLiveEl.textContent = `${(baseVel + jitter).toFixed(2)} KM/S`;
-      const phaseDeg = (((orbitPhase * 180) / Math.PI) % 360 + 360) % 360;
+      const phaseDeg = ((((orbitPhase * 180) / Math.PI) % 360) + 360) % 360;
       phaseReadoutEl.textContent = `PHASE ${phaseDeg.toFixed(1).padStart(5, '0')}°`;
     }
 

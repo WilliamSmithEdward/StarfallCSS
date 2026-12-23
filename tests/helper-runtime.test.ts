@@ -7,27 +7,19 @@ import { initStarfallRuntime } from '../src/runtime/index.js';
 
 describe('sf() Framework Helper & Headless Runtime Fallback', () => {
   it('joins strings, arrays, boolean flags, and dynamic key:value bindings while skipping falsy values', () => {
-    const attr = sf(
-      'btn primary',
-      false && 'hidden',
-      null,
-      undefined,
-      ['lg', 'hover:lift'],
-      {
-        elevated: true,
-        disabled: false,
-        w: '73%',
-        cols: 3,
-      }
-    );
+    const isHidden = false;
+    const attr = sf('btn primary', isHidden && 'hidden', null, undefined, ['lg', 'hover:lift'], {
+      elevated: true,
+      disabled: false,
+      w: '73%',
+      cols: 3,
+    });
 
     expect(attr).toBe('btn primary lg hover:lift elevated w:73% cols:3');
   });
 
   it('formats reactive variables via sf.vars() and mutates DOM attributes cleanly with sf.set() and sf.toggle()', () => {
-    expect(sf.vars({ mx: '120px', $hue: '#22d3ee', empty: '' })).toBe(
-      '$mx:120px $hue:#22d3ee'
-    );
+    expect(sf.vars({ mx: '120px', $hue: '#22d3ee', empty: '' })).toBe('$mx:120px $hue:#22d3ee');
 
     // Lightweight mock Element for Node test environment
     const store = new Map<string, string>([['data-sf', 'card | pad:6']]);
@@ -347,11 +339,12 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
   });
 
   it('supports grouped modifier arrays in sf()/sf.set()/sf.toggle() and statically extracts object key:value pairs and ternaries', () => {
+    const isHidden = false;
     const attr = sf('ui-card', {
       featured: true,
       pad: 8,
       '@md': ['hstack', 'between', 'pad:8'],
-      hover: ['lift', false && 'hidden', 'border:primary/60'],
+      hover: ['lift', isHidden && 'hidden', 'border:primary/60'],
     });
     expect(attr).toBe(
       'ui-card featured pad:8 @md:(hstack between pad:8) hover:(lift border:primary/60)'
@@ -377,9 +370,7 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     expect(store.get('data-sf')).toBe('card(pad: 6, radius: xl) |');
 
     sf.set(mockEl, { hover: ['lift', 'border:primary/60'] });
-    expect(store.get('data-sf')).toBe(
-      'card(pad: 6, radius: xl) | hover:(lift border:primary/60)'
-    );
+    expect(store.get('data-sf')).toBe('card(pad: 6, radius: xl) | hover:(lift border:primary/60)');
 
     // Static JSX extractor captures object key:value literals, ternaries, and modifier arrays for 0 KB builds
     const jsxSample = `
@@ -472,10 +463,7 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
   });
 
   it('preserves multiple tokens sharing a modifier prefix in sf.stagger()', () => {
-    const stores = [
-      new Map([['data-sf', 'card @md:row']]),
-      new Map([['data-sf', 'card @md:row']]),
-    ];
+    const stores = [new Map([['data-sf', 'card @md:row']]), new Map([['data-sf', 'card @md:row']])];
     const els = stores.map(
       (s) =>
         ({
@@ -642,7 +630,8 @@ describe('sf() Framework Helper & Headless Runtime Fallback', () => {
     let nestedFetches = 0;
     let shouldFail = true;
     const files: Record<string, string> = {
-      '/styles/components/btn.sf.css': '@import "../tokens.sf.css";\n@template sub-btn { padding: $space.4; }',
+      '/styles/components/btn.sf.css':
+        '@import "../tokens.sf.css";\n@template sub-btn { padding: $space.4; }',
       '/styles/tokens.sf.css': '@template base-tok { color: var(--sf-color-fg); }',
     };
     const rt2 = initStarfallRuntime({

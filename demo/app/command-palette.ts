@@ -23,10 +23,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
 
   const backdrop = document.createElement('div');
   backdrop.id = 'sf-cmd-backdrop';
-  backdrop.setAttribute(
-    'data-sf',
-    'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md'
-  );
+  backdrop.setAttribute('data-sf', 'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md');
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
   backdrop.setAttribute('aria-hidden', 'true');
@@ -129,7 +126,9 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   };
 
   listEl.addEventListener('mouseover', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-cmd-idx]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-cmd-idx]'
+    );
     if (!btn) return;
     const nextIdx = Number(btn.dataset.cmdIdx);
     if (nextIdx !== activeIndex) {
@@ -139,7 +138,9 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
   });
 
   listEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-cmd-idx]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-cmd-idx]'
+    );
     if (!btn) return;
     const targetCmd = filtered[Number(btn.dataset.cmdIdx)];
     if (targetCmd) {
@@ -155,10 +156,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     activeIndex = 0;
     inputEl.value = '';
     backdrop.setAttribute('aria-hidden', 'false');
-    backdrop.setAttribute(
-      'data-sf',
-      'fixed inset:0 z:50 middle p:4 bg:black/60 backdrop:md'
-    );
+    backdrop.setAttribute('data-sf', 'fixed inset:0 z:50 middle p:4 bg:black/60 backdrop:md');
     renderList();
     window.setTimeout(() => inputEl.focus(), 15);
   };

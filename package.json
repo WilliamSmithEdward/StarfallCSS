@@ -66,12 +66,25 @@
     "prepublishOnly": "npm run build:lib",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:css": "stylelint \"**/*.css\" --allow-empty-input",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "fast-check": "^4.11.0",
-    "typescript": "^7.0.2",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "stylelint": "^18.3.0",
+    "stylelint-config-standard": "^41.1.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }

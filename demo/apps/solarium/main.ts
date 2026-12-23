@@ -344,7 +344,9 @@ function bootstrapSolarium(): void {
   });
 
   ritualsGridEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-ritual-id]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-ritual-id]'
+    );
     if (!btn?.dataset.ritualId) return;
     if (selectedRituals.has(btn.dataset.ritualId)) selectedRituals.delete(btn.dataset.ritualId);
     else selectedRituals.add(btn.dataset.ritualId);

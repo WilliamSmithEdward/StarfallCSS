@@ -887,11 +887,7 @@ export function mountTutorial(
 
     const prevIdx = activeIdx;
     const dir: 1 | -1 =
-      prevIdx === TUTORIAL_CHAPTERS.length - 1 && nextIdx === 0
-        ? -1
-        : nextIdx > prevIdx
-          ? 1
-          : -1;
+      prevIdx === TUTORIAL_CHAPTERS.length - 1 && nextIdx === 0 ? -1 : nextIdx > prevIdx ? 1 : -1;
 
     activeIdx = nextIdx;
     const seq = ++transitionSeq;

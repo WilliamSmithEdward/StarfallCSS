@@ -21,7 +21,6 @@ export interface StarfallViteOptions extends Omit<CompileOptions, 'content'> {
   dts?: string | boolean;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface MinimalVitePlugin<M = any> {
   name: string;
   enforce?: 'pre' | 'post';

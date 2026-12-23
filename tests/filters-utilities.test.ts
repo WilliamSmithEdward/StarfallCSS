@@ -20,9 +20,7 @@ describe('Twig-Style Pipe Filters', () => {
     expect(evaluateValueExpression('$color.primary | mix($color.accent, 40%)')).toBe(
       'color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 40%)'
     );
-    expect(evaluateValueExpression('$space.4 | scale(1.5)')).toBe(
-      'calc(var(--sf-space-4) * 1.5)'
-    );
+    expect(evaluateValueExpression('$space.4 | scale(1.5)')).toBe('calc(var(--sf-space-4) * 1.5)');
     expect(evaluateValueExpression('$custom.brand | fallback(#6366f1)')).toBe(
       'var(--sf-custom-brand, #6366f1)'
     );
@@ -75,12 +73,8 @@ describe('Inline Utility Resolver', () => {
       ['align-items', 'center'],
       ['justify-content', 'center'],
     ]);
-    expect(resolveUtilityToken('pad:6')?.declarations).toEqual([
-      ['padding', 'var(--sf-space-6)'],
-    ]);
-    expect(resolveUtilityToken('p-4')?.declarations).toEqual([
-      ['padding', 'var(--sf-space-4)'],
-    ]);
+    expect(resolveUtilityToken('pad:6')?.declarations).toEqual([['padding', 'var(--sf-space-6)']]);
+    expect(resolveUtilityToken('p-4')?.declarations).toEqual([['padding', 'var(--sf-space-4)']]);
     expect(resolveUtilityToken('bg:primary/15')?.declarations).toEqual([
       ['background', 'color-mix(in oklab, var(--sf-color-primary) 15%, transparent)'],
     ]);
@@ -117,12 +111,8 @@ describe('Inline Utility Resolver', () => {
   });
 
   it('supports inline CSS custom properties, fluid utilities, and ignores @slot role tokens', () => {
-    expect(resolveUtilityToken('--progress:73%')?.declarations).toEqual([
-      ['--progress', '73%'],
-    ]);
-    expect(resolveUtilityToken('$hue:240')?.declarations).toEqual([
-      ['--sf-hue', '240'],
-    ]);
+    expect(resolveUtilityToken('--progress:73%')?.declarations).toEqual([['--progress', '73%']]);
+    expect(resolveUtilityToken('$hue:240')?.declarations).toEqual([['--sf-hue', '240']]);
     expect(resolveUtilityToken('[grid-template-columns:1fr_2fr]')?.declarations).toEqual([
       ['grid-template-columns', '1fr 2fr'],
     ]);
@@ -219,7 +209,9 @@ describe('Inline Utility Resolver', () => {
     expect(compiled.layers.templates).toContain('[data-sf~="ui-switch"]');
     expect(compiled.layers.templates).toContain('@starting-style');
     expect(compiled.layers.templates).toContain(':has(:is(:checked');
-    expect(compiled.layers.states).toContain('[data-sf*="has-checked:(bg:primary/12 ring:primary)"]:has(');
+    expect(compiled.layers.states).toContain(
+      '[data-sf*="has-checked:(bg:primary/12 ring:primary)"]:has('
+    );
   });
 
   it('compiles peer-* sibling modifiers, group-open:, @print/@motion-safe media guards, balance/pretty, cover, and subgrid', () => {
@@ -266,7 +258,9 @@ describe('Inline Utility Resolver', () => {
     );
     expect(compiled.layers.utilities).toContain('border-left: 3px solid var(--sf-color-accent);');
     expect(compiled.layers.utilities).toContain('border-top-left-radius: var(--sf-radius-none);');
-    expect(compiled.layers.utilities).toContain('border-bottom-left-radius: var(--sf-radius-none);');
+    expect(compiled.layers.utilities).toContain(
+      'border-bottom-left-radius: var(--sf-radius-none);'
+    );
     expect(compiled.layers.utilities).toContain('margin-top: calc(var(--sf-space-2) * -1);');
     expect(compiled.layers.utilities).toContain('grid-template-rows: repeat(3, minmax(0, 1fr));');
     expect(compiled.layers.utilities).toContain('order: -9999;');
@@ -278,7 +272,9 @@ describe('Inline Utility Resolver', () => {
       '[data-sf~="not-disabled:hover:lift"]:not(:is(:disabled, [aria-disabled="true"], [data-disabled])):hover'
     );
     expect(compiled.layers.states).toContain('@container (min-width: 480px)');
-    expect(compiled.layers.states).toContain(':where([data-sf~="group"]:hover) [data-sf~="group-hover:lift"]');
+    expect(compiled.layers.states).toContain(
+      ':where([data-sf~="group"]:hover) [data-sf~="group-hover:lift"]'
+    );
   });
 
   it('preserves modifier prefixes, numeric args, and /alpha suffixes in suggestUtilityFix and supports fluid-px / fluid-py', () => {
@@ -337,28 +333,24 @@ describe('Inline Utility Resolver', () => {
     const glass = evaluateValueExpression(
       '12px | fluid(20px) | blur | saturate(165%) | contrast(104%)'
     );
-    expect(glass).toBe(
-      'blur(clamp(12px, 0.554rem + 0.87vw, 20px)) saturate(165%) contrast(104%)'
-    );
+    expect(glass).toBe('blur(clamp(12px, 0.554rem + 0.87vw, 20px)) saturate(165%) contrast(104%)');
 
     // 5. Composite specular depth (`elevation` + `bevel` + `ring`)
     const shadow = evaluateValueExpression(
       '$color.primary | elevation(md, 28%) | bevel(white, 10%) | ring($color.primary, 22%)'
     );
     expect(shadow).toContain('inset 0 1px 0 0 color-mix(in oklab, white 10%, transparent)');
-    expect(shadow).toContain('0 0 0 1px color-mix(in oklab, var(--sf-color-primary) 22%, transparent)');
+    expect(shadow).toContain(
+      '0 0 0 1px color-mix(in oklab, var(--sf-color-primary) 22%, transparent)'
+    );
 
     // 6. Accessibility, table, list, whitespace, break, and appearance utilities + Tailwind parity
     expect(resolveUtilityToken('focus:not-sr-only')?.pseudoSuffix).toBe(':focus-visible');
     expect(resolveUtilityToken('border-collapse')?.declarations).toEqual([
       ['border-collapse', 'collapse'],
     ]);
-    expect(resolveUtilityToken('table-fixed')?.declarations).toEqual([
-      ['table-layout', 'fixed'],
-    ]);
-    expect(resolveUtilityToken('list-none')?.declarations).toEqual([
-      ['list-style-type', 'none'],
-    ]);
+    expect(resolveUtilityToken('table-fixed')?.declarations).toEqual([['table-layout', 'fixed']]);
+    expect(resolveUtilityToken('list-none')?.declarations).toEqual([['list-style-type', 'none']]);
     expect(resolveUtilityToken('appearance:none')?.declarations).toContainEqual([
       'appearance',
       'none',
@@ -411,8 +403,12 @@ describe('Inline Utility Resolver', () => {
     const entranceAndHover = compileStarfall('', {
       content: ['<button data-sf="animate:pop animate:rise hover:lift">Launch</button>'],
     });
-    expect(entranceAndHover.layers.utilities).toContain('sf-pop 380ms var(--sf-ease-spring) backwards');
-    expect(entranceAndHover.layers.utilities).toContain('sf-rise 520ms var(--sf-ease-out) backwards');
+    expect(entranceAndHover.layers.utilities).toContain(
+      'sf-pop 380ms var(--sf-ease-spring) backwards'
+    );
+    expect(entranceAndHover.layers.utilities).toContain(
+      'sf-rise 520ms var(--sf-ease-out) backwards'
+    );
     expect(entranceAndHover.layers.states).toContain(':where([data-sf~="hover:lift"])');
     expect(entranceAndHover.layers.states).toContain('[data-sf~="hover:lift"]:hover');
 
@@ -453,17 +449,13 @@ describe('Inline Utility Resolver', () => {
     const cyclic = evaluateValueExpression('$a', { a: '$b', b: '$a' }, (m) => diagnostics.push(m));
     expect(cyclic).toBe('var(--sf-a)');
 
-    const selfPipe = evaluateValueExpression(
-      '$a',
-      { a: '$a | alpha(50%)' },
-      (m) => diagnostics.push(m)
+    const selfPipe = evaluateValueExpression('$a', { a: '$a | alpha(50%)' }, (m) =>
+      diagnostics.push(m)
     );
     expect(selfPipe).toBe('color-mix(in oklab, var(--sf-a) 50%, transparent)');
 
-    const quotedContent = evaluateValueExpression(
-      '"($color.primary | notafilter)"',
-      {},
-      (m) => diagnostics.push(m)
+    const quotedContent = evaluateValueExpression('"($color.primary | notafilter)"', {}, (m) =>
+      diagnostics.push(m)
     );
     expect(quotedContent).toBe('"($color.primary | notafilter)"');
     expect(diagnostics).toHaveLength(0);
@@ -482,7 +474,9 @@ describe('Inline Utility Resolver', () => {
 
   it('combines stacked @media queries with `and` and strictly validates z-index values', () => {
     const stacked = resolveUtilityToken('@md:@motion-safe:animate:rise');
-    expect(stacked?.mediaQuery).toBe('(min-width: 768px) and (prefers-reduced-motion: no-preference)');
+    expect(stacked?.mediaQuery).toBe(
+      '(min-width: 768px) and (prefers-reduced-motion: no-preference)'
+    );
 
     const printLg = resolveUtilityToken('@print:@lg:hidden');
     expect(printLg?.mediaQuery).toBe('print and (min-width: 1024px)');
@@ -533,7 +527,9 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('span:abc')).toBeNull();
     expect(resolveUtilityToken('grow:abc')).toBeNull();
     expect(resolveUtilityToken('self:auto')?.declarations).toEqual([['align-self', 'auto']]);
-    expect(resolveUtilityToken('self:baseline')?.declarations).toEqual([['align-self', 'baseline']]);
+    expect(resolveUtilityToken('self:baseline')?.declarations).toEqual([
+      ['align-self', 'baseline'],
+    ]);
   });
 
   it('supports first-class arbitrary escape hatches (key:[val] and [prop:val]) with $token and \\_ expansion across layers while rejecting invalid bare values', () => {
@@ -583,7 +579,8 @@ describe('Inline Utility Resolver', () => {
   });
 
   it('validates pipe filter arguments with structured ValueDiagnostic codes and prototype safety', () => {
-    const captured: Array<{ code?: string; token?: string; suggestion?: string; message: string }> = [];
+    const captured: Array<{ code?: string; token?: string; suggestion?: string; message: string }> =
+      [];
     evaluateValueExpression('$color.primary | elevation(huge)', {}, (message, detail) => {
       captured.push({ message, ...detail });
     });
@@ -602,9 +599,13 @@ describe('Inline Utility Resolver', () => {
     expect(captured[1].token).toBe('for');
 
     captured.length = 0;
-    evaluateValueExpression('$color.primary | ease(constructor) | elevation(toString)', {}, (message, detail) => {
-      captured.push({ message, ...detail });
-    });
+    evaluateValueExpression(
+      '$color.primary | ease(constructor) | elevation(toString)',
+      {},
+      (message, detail) => {
+        captured.push({ message, ...detail });
+      }
+    );
     expect(captured).toHaveLength(2);
     expect(captured[0].code).toBe('SF_INVALID_PIPE_ARG');
     expect(captured[1].code).toBe('SF_INVALID_PIPE_ARG');
@@ -694,9 +695,7 @@ describe('Inline Utility Resolver', () => {
     ]);
     expect(
       resolveUtilityToken('bg:color-mix(in_oklab,$color.primary_40%,transparent)')?.declarations
-    ).toEqual([
-      ['background', 'color-mix(in oklab,var(--sf-color-primary) 40%,transparent)'],
-    ]);
+    ).toEqual([['background', 'color-mix(in oklab,var(--sf-color-primary) 40%,transparent)']]);
 
     const tw = fromTailwind('p-[12px_20px] rounded-[12px_4px] min-h-dvh backdrop-blur-3xl');
     expect(tw.unmapped).toEqual([]);
@@ -721,10 +720,14 @@ describe('Inline Utility Resolver', () => {
       }
     );
     expect(mixDiags.some((d) => d.code === 'SF_INVALID_PIPE_ARG')).toBe(true);
-    expect(mixedEmpty).toBe('color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)');
+    expect(mixedEmpty).toBe(
+      'color-mix(in oklab, var(--sf-color-primary), var(--sf-color-accent) 50%)'
+    );
 
     // Pass 4: valid @media print ordering, WAI-ARIA pressed state, clip-path sr-only, strict ident/$token validation, and converter fixes
-    expect(resolveUtilityToken('@md:@print:hidden')?.mediaQuery).toBe('print and (min-width: 768px)');
+    expect(resolveUtilityToken('@md:@print:hidden')?.mediaQuery).toBe(
+      'print and (min-width: 768px)'
+    );
     expect(resolveUtilityToken('pressed:bg:primary')?.pseudoSuffix).toBe(
       ':is([aria-pressed="true"], [data-pressed="true"])'
     );
@@ -739,7 +742,10 @@ describe('Inline Utility Resolver', () => {
     expect(resolveUtilityToken('opacity:$')).toBeNull();
     expect(resolveUtilityToken('shadow:$')).toBeNull();
     expect(resolveUtilityToken('scale:$')).toBeNull();
-    expect(resolveUtilityToken('sr-only')?.declarations).toContainEqual(['clip-path', 'inset(50%)']);
+    expect(resolveUtilityToken('sr-only')?.declarations).toContainEqual([
+      'clip-path',
+      'inset(50%)',
+    ]);
     expect(resolveUtilityToken('not-sr-only')?.declarations).toContainEqual(['clip-path', 'none']);
 
     const twBang = fromTailwind('!text-lg !text-white min-h-lvh w-dvw aria-pressed:bg-indigo-500');

@@ -338,7 +338,8 @@ function expandBlockNestedHeader(header: string): string {
     return `@media (min-width: ${DEFAULT_BREAKPOINTS[directBpMatch[1]]})`;
   }
   // Unified `@cq-md { ... }`, `@container md { ... }`, and `@container cq-md { ... }`
-  const cqMatch = header.match(/^@(?:container\s+)?(cq-[a-zA-Z0-9_-]+)$/) ??
+  const cqMatch =
+    header.match(/^@(?:container\s+)?(cq-[a-zA-Z0-9_-]+)$/) ??
     header.match(/^@container\s+([a-zA-Z0-9_-]+)$/);
   if (cqMatch) {
     const key = cqMatch[1].startsWith('cq-') ? cqMatch[1] : `cq-${cqMatch[1]}`;
@@ -785,9 +786,7 @@ function parseTemplateVariantBlock(
         )
       );
     } else {
-      out.push(
-        setAstLocation({ name: vTarget, statements: parsedVar.statements, slots }, itemLoc)
-      );
+      out.push(setAstLocation({ name: vTarget, statements: parsedVar.statements, slots }, itemLoc));
     }
   }
   return out;

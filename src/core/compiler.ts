@@ -850,13 +850,7 @@ function resolveTemplateGraph(
   for (const chainNode of chain) {
     // Merge horizontal @use traits before the node's own blocks so the node can override them
     for (const traitName of chainNode.uses) {
-      const traitResolved = resolveTemplateGraph(
-        traitName,
-        ast,
-        cache,
-        visiting,
-        diagnostics
-      );
+      const traitResolved = resolveTemplateGraph(traitName, ast, cache, visiting, diagnostics);
       if (traitResolved) {
         for (const pName of traitResolved.paramOrder) {
           if (!paramOrder.includes(pName)) paramOrder.push(pName);
@@ -1415,10 +1409,7 @@ function computeUtilityCascadeOrder(
 ): number {
   const scopedOffset = util.mediaQuery || util.containerQuery || util.themeScope ? 3 : 0;
   if (util.declarations.length > 1) return scopedOffset;
-  if (
-    util.declarations.length === 1 &&
-    UTILITY_SHORTHAND_PROPS.has(util.declarations[0][0])
-  ) {
+  if (util.declarations.length === 1 && UTILITY_SHORTHAND_PROPS.has(util.declarations[0][0])) {
     return scopedOffset + 1;
   }
   return scopedOffset + 2;
@@ -1527,12 +1518,7 @@ function evaluateRawCssBody(
         lines.push(`${indent}${item.header};`);
       }
     } else {
-      const inner = evaluateRawCssBody(
-        item.body ?? '',
-        knownTokens,
-        diagnostics,
-        `${indent}  `
-      );
+      const inner = evaluateRawCssBody(item.body ?? '', knownTokens, diagnostics, `${indent}  `);
       lines.push(`${indent}${item.header} {\n${inner}\n${indent}}`);
     }
   }
@@ -1612,7 +1598,13 @@ function collectTopLevelColorBgProps(statements: RuleStatement[]): {
     } else if (stmt.kind === 'apply') {
       for (const tok of stmt.tokens) {
         const util = resolveUtilityToken(tok);
-        if (!util || util.pseudoSuffix || util.mediaQuery || util.containerQuery || util.themeScope) {
+        if (
+          !util ||
+          util.pseudoSuffix ||
+          util.mediaQuery ||
+          util.containerQuery ||
+          util.themeScope
+        ) {
           continue;
         }
         for (const [p] of util.declarations) {
@@ -2132,7 +2124,9 @@ function evaluateTokenizedBlockContrast(
     if (bg.alpha >= 0.99) {
       ratio = Math.round(wcagContrastRatio(fg.rgb, bg.rgb) * 100) / 100;
     } else {
-      const surfaceRgb = parseHexRgb(pal['color.surface'] ?? '') ?? (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
+      const surfaceRgb =
+        parseHexRgb(pal['color.surface'] ?? '') ??
+        (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
       const bgRgb = parseHexRgb(pal['color.bg'] ?? '') ?? surfaceRgb;
       const onSurface = compositeRgbOver(bg.rgb, bg.alpha, surfaceRgb);
       const onBg = compositeRgbOver(bg.rgb, bg.alpha, bgRgb);
@@ -2158,7 +2152,7 @@ function evaluateTokenizedBlockContrast(
 function statementSetsBorderRadius(stmt: RuleStatement): boolean {
   if (stmt.kind === 'declaration') {
     const p = stmt.property.toLowerCase();
-    return p === 'border-radius' || p.startsWith('border-') && p.endsWith('-radius');
+    return p === 'border-radius' || (p.startsWith('border-') && p.endsWith('-radius'));
   }
   if (stmt.kind === 'apply') {
     for (const tok of stmt.tokens) {
@@ -2241,10 +2235,7 @@ function slotHasBoxOrSurfaceStyling(slot: SlotNode): boolean {
   return false;
 }
 
-function detectSlotHtmlTagCollision(
-  tpl: TemplateNode,
-  diagnostics: StarfallDiagnostic[]
-): void {
+function detectSlotHtmlTagCollision(tpl: TemplateNode, diagnostics: StarfallDiagnostic[]): void {
   if (tpl.isStdlib || tpl.slots.length === 0) return;
   const tplLoc = getAstLocation(tpl);
   for (const slot of tpl.slots) {
@@ -2308,17 +2299,47 @@ function detectTemplateContrastIssues(
     const lightBg = scoped.light?.bg ?? bgRaw;
     const darkFg = scoped.dark?.fg ?? fgRaw;
     const darkBg = scoped.dark?.bg ?? bgRaw;
-    evaluateTokenizedBlockContrast(lightFg, lightBg, palettes, ['light'], ownerLabel, token, loc, diagnostics);
-    evaluateTokenizedBlockContrast(darkFg, darkBg, palettes, ['dark'], ownerLabel, token, loc, diagnostics);
+    evaluateTokenizedBlockContrast(
+      lightFg,
+      lightBg,
+      palettes,
+      ['light'],
+      ownerLabel,
+      token,
+      loc,
+      diagnostics
+    );
+    evaluateTokenizedBlockContrast(
+      darkFg,
+      darkBg,
+      palettes,
+      ['dark'],
+      ownerLabel,
+      token,
+      loc,
+      diagnostics
+    );
   };
 
   const baseScoped = findScopedOverrides(resolved.statements);
-  checkBlockPair(baseColors.fg, baseColors.bg, baseScoped, `Template "${tpl.name}"`, tpl.name, tplLoc);
+  checkBlockPair(
+    baseColors.fg,
+    baseColors.bg,
+    baseScoped,
+    `Template "${tpl.name}"`,
+    tpl.name,
+    tplLoc
+  );
 
   for (const stmt of resolved.statements) {
     if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
-    if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
-      const mode: 'dark' | 'light' = stmt.selector.includes('[data-theme="dark"]') ? 'dark' : 'light';
+    if (
+      stmt.selector.includes('[data-theme="dark"]') ||
+      stmt.selector.includes('[data-theme="light"]')
+    ) {
+      const mode: 'dark' | 'light' = stmt.selector.includes('[data-theme="dark"]')
+        ? 'dark'
+        : 'light';
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
       if (!nestedColors.fg && !nestedColors.bg) continue;
       evaluateLiteralBlockContrast(
@@ -2361,8 +2382,14 @@ function detectTemplateContrastIssues(
       stColors.fg ?? baseColors.fg,
       stColors.bg ?? baseColors.bg,
       {
-        light: { fg: stScoped.light?.fg ?? baseScoped.light?.fg, bg: stScoped.light?.bg ?? baseScoped.light?.bg },
-        dark: { fg: stScoped.dark?.fg ?? baseScoped.dark?.fg, bg: stScoped.dark?.bg ?? baseScoped.dark?.bg },
+        light: {
+          fg: stScoped.light?.fg ?? baseScoped.light?.fg,
+          bg: stScoped.light?.bg ?? baseScoped.light?.bg,
+        },
+        dark: {
+          fg: stScoped.dark?.fg ?? baseScoped.dark?.fg,
+          bg: stScoped.dark?.bg ?? baseScoped.dark?.bg,
+        },
       },
       `State "@state ${st.name}" on "${tpl.name}"`,
       st.name,
@@ -2390,7 +2417,10 @@ function detectTemplateContrastIssues(
     const effectiveVarBg = varColors.bg ?? baseColors.bg;
     for (const stmt of variant.statements) {
       if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
-      if (stmt.selector.includes('[data-theme="dark"]') || stmt.selector.includes('[data-theme="light"]')) {
+      if (
+        stmt.selector.includes('[data-theme="dark"]') ||
+        stmt.selector.includes('[data-theme="light"]')
+      ) {
         continue;
       }
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
@@ -2465,9 +2495,7 @@ function emitTemplateRules(
   const effectiveParams = paramOverrides
     ? { ...resolved.params, ...paramOverrides }
     : resolved.params;
-  const effectiveVars = varOverrides
-    ? { ...resolved.vars, ...varOverrides }
-    : resolved.vars;
+  const effectiveVars = varOverrides ? { ...resolved.vars, ...varOverrides } : resolved.vars;
 
   const tplNode = Object.hasOwn(ast.templates, resolved.name)
     ? ast.templates[resolved.name]
@@ -2569,9 +2597,7 @@ function emitTemplateRules(
       return `:is(${attrTokenSelector(attribute, n)}, ${attrTokenSelector(attribute, `${g}:${n}`)})`;
     }
     const vShort = attrTokenSelector(attribute, part);
-    return group
-      ? `:is(${vShort}, ${attrTokenSelector(attribute, `${group}:${part}`)})`
-      : vShort;
+    return group ? `:is(${vShort}, ${attrTokenSelector(attribute, `${group}:${part}`)})` : vShort;
   };
 
   for (const st of resolved.states) {
@@ -2632,10 +2658,7 @@ function emitTemplateRules(
 /**
  * Compiles a pre-parsed Starfall AST and optional markup content/tokens into `@layer`-structured CSS.
  */
-export function compileStarfallAst(
-  ast: StarfallAST,
-  options: CompileOptions = {}
-): CompileResult {
+export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {}): CompileResult {
   const attribute = options.attribute ?? 'data-sf';
   const includeReset = options.includeReset ?? true;
   const includeTheme = options.includeTheme ?? true;
@@ -2688,17 +2711,16 @@ export function compileStarfallAst(
       continue;
     }
     const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
-    if (!onlyTemplateSet && hasContentFilter && tplNode?.isStdlib && !candidateTokens.has(tplName)) {
+    if (
+      !onlyTemplateSet &&
+      hasContentFilter &&
+      tplNode?.isStdlib &&
+      !candidateTokens.has(tplName)
+    ) {
       continue;
     }
 
-    const resolved = resolveTemplateGraph(
-      tplName,
-      ast,
-      resolvedCache,
-      new Set(),
-      diagnostics
-    );
+    const resolved = resolveTemplateGraph(tplName, ast, resolvedCache, new Set(), diagnostics);
     if (!resolved) continue;
 
     emittedTemplateNames.push(tplName);

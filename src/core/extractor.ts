@@ -514,10 +514,7 @@ function findTopLevelChar(input: string, targetChar: string, startFrom: number =
 }
 
 function unquoteLiteral(raw: string): string | null {
-  if (
-    (raw.startsWith("'") && raw.endsWith("'")) ||
-    (raw.startsWith('"') && raw.endsWith('"'))
-  ) {
+  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
     return raw.slice(1, -1);
   }
   return null;
@@ -568,7 +565,12 @@ function extractKeyValueExpr(key: string, rawVal: string, out: Set<string>): voi
   }
 
   // Boolean flag expression: `{ featured: isFeatured, loading: busy }`
-  if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(key) && val !== 'false' && val !== 'null' && val !== 'undefined') {
+  if (
+    /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(key) &&
+    val !== 'false' &&
+    val !== 'null' &&
+    val !== 'undefined'
+  ) {
     out.add(key);
   }
 }
@@ -607,11 +609,7 @@ function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
       extractVariantMapTokens(value.slice(1, -1), out);
       continue;
     }
-    if (
-      (key === 'defaults' || key === 'when') &&
-      value.startsWith('{') &&
-      value.endsWith('}')
-    ) {
+    if ((key === 'defaults' || key === 'when') && value.startsWith('{') && value.endsWith('}')) {
       continue;
     }
 
@@ -777,7 +775,9 @@ function extractHostTagContext(
     }
   }
   if (openIdx === -1) return {};
-  const tagMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)(?=[\s/>])/.exec(content.slice(openIdx, openIdx + 48));
+  const tagMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)(?=[\s/>])/.exec(
+    content.slice(openIdx, openIdx + 48)
+  );
   if (!tagMatch) return {};
   const closeLimit = Math.min(content.length, attrOffset + 400);
   let closeIdx = content.indexOf('>', attrOffset);
@@ -864,14 +864,7 @@ function extractSfCreateRecipeTokens(callBody: string, out: Set<string>): void {
 }
 
 function isHtmlCommentBoundaryBefore(ch: string | undefined): boolean {
-  return (
-    ch === undefined ||
-    ch === '>' ||
-    ch === ' ' ||
-    ch === '\t' ||
-    ch === '\n' ||
-    ch === '\r'
-  );
+  return ch === undefined || ch === '>' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
 }
 
 /**

@@ -30,7 +30,9 @@
           <a href="../../index.html#showcase" data-sf="gl-btn xs ghost | no-underline">
             &larr; Gallery
           </a>
-          <span data-sf="text:xs mono uppercase tracking:wider text:primary font:bold hidden @sm:inline">
+          <span
+            data-sf="text:xs mono uppercase tracking:wider text:primary font:bold hidden @sm:inline"
+          >
             68.2342&deg;N &middot; LOFOTEN FIELD ATLAS
           </span>
         </div>
@@ -42,9 +44,7 @@
           <button id="gl-xray-btn" type="button" aria-pressed="false" data-sf="gl-btn xs ghost">
             X-Ray
           </button>
-          <button id="gl-theme-btn" type="button" data-sf="gl-btn xs">
-            Glacial Day
-          </button>
+          <button id="gl-theme-btn" type="button" data-sf="gl-btn xs">Glacial Day</button>
         </div>
       </div>
     </header>
@@ -64,7 +64,12 @@
             telemetry, and zero-JS <code>@state has-checked</code> alpine gear packing.
           </p>
         </div>
-        <div id="gl-peaks" data-sf="row wrap gap:2" role="group" aria-label="Select alpine expedition route"></div>
+        <div
+          id="gl-peaks"
+          data-sf="row wrap gap:2"
+          role="group"
+          aria-label="Select alpine expedition route"
+        ></div>
       </section>
 
       <!-- Topographic Route Map + Elevation Telemetry -->
@@ -72,20 +77,37 @@
         <div data-sf="topo-map | col between gap:5 @lg:span:8">
           <div data-sf="row wrap between center gap:2">
             <div data-sf="col gap:0.5">
-              <span id="gl-sector" data-sf="text:xs mono uppercase text:primary font:bold">SECTOR 01 · NORWEGIAN SEA</span>
-              <h2 id="gl-peak-name" data-sf="gl-head | m:0 text:3xl font:bold">Svolv&aelig;r North Couloir</h2>
+              <span id="gl-sector" data-sf="text:xs mono uppercase text:primary font:bold"
+                >SECTOR 01 · NORWEGIAN SEA</span
+              >
+              <h2 id="gl-peak-name" data-sf="gl-head | m:0 text:3xl font:bold">
+                Svolv&aelig;r North Couloir
+              </h2>
             </div>
-            <span id="gl-avalanche" data-sf="ui-badge warning | mono">AVALANCHE: MODERATE (2/5)</span>
+            <span id="gl-avalanche" data-sf="ui-badge warning | mono"
+              >AVALANCHE: MODERATE (2/5)</span
+            >
           </div>
 
           <div id="gl-profile-svg" data-sf="w:full"></div>
 
           <!-- Interactive Route Waypoints + Field Checkpoint Note -->
           <div data-sf="col gap:2.5">
-            <div id="gl-waypoints" data-sf="grid cols:1 @sm:cols:3 gap:2.5" role="group" aria-label="Select route checkpoint"></div>
-            <div data-sf="row wrap between center gap:2 px:3.5 py:2.5 radius:lg bg:surface-2 border text:xs">
-              <span id="gl-wp-note" data-sf="text:muted">Select any checkpoint to inspect elevation gradient and wind exposure.</span>
-              <strong id="gl-wp-grade" data-sf="mono text:accent shrink:0 tabular-nums">GRADE 28%</strong>
+            <div
+              id="gl-waypoints"
+              data-sf="grid cols:1 @sm:cols:3 gap:2.5"
+              role="group"
+              aria-label="Select route checkpoint"
+            ></div>
+            <div
+              data-sf="row wrap between center gap:2 px:3.5 py:2.5 radius:lg bg:surface-2 border text:xs"
+            >
+              <span id="gl-wp-note" data-sf="text:muted"
+                >Select any checkpoint to inspect elevation gradient and wind exposure.</span
+              >
+              <strong id="gl-wp-grade" data-sf="mono text:accent shrink:0 tabular-nums"
+                >GRADE 28%</strong
+              >
             </div>
           </div>
 
@@ -100,23 +122,32 @@
             </div>
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
               <span data-sf="text:xs mono text:subtle">ALT WIND CHILL</span>
-              <strong id="gl-chill" data-sf="text:lg font:bold text:primary tabular-nums">-14&deg;C</strong>
+              <strong id="gl-chill" data-sf="text:lg font:bold text:primary tabular-nums"
+                >-14&deg;C</strong
+              >
             </div>
             <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
               <span data-sf="text:xs mono text:subtle">PACK WEIGHT</span>
-              <strong id="gl-pack-kg" data-sf="text:lg font:bold text:accent tabular-nums">9.4 KG</strong>
+              <strong id="gl-pack-kg" data-sf="text:lg font:bold text:accent tabular-nums"
+                >9.4 KG</strong
+              >
             </div>
           </div>
 
           <!-- Arctic Daylight & Wind Window Strip -->
-          <div id="gl-weather-strip" data-sf="grid cols:2 @sm:cols:4 gap:2 pt:2 border-t text:xs mono"></div>
+          <div
+            id="gl-weather-strip"
+            data-sf="grid cols:2 @sm:cols:4 gap:2 pt:2 border-t text:xs mono"
+          ></div>
         </div>
 
         <!-- Right Telemetry, Spring Compass Rose & Gear Loadout -->
         <aside data-sf="col between gap:5 p:5 radius:xl bg:surface border @lg:span:4">
           <div data-sf="col gap:4">
             <div data-sf="col gap:1 pb:3 border-b">
-              <span data-sf="text:xs mono uppercase text:primary font:bold">Weather &amp; Loadout</span>
+              <span data-sf="text:xs mono uppercase text:primary font:bold"
+                >Weather &amp; Loadout</span
+              >
               <h3 data-sf="gl-head | m:0 text:xl font:bold">Ridge Wind Compass</h3>
             </div>
 
@@ -132,7 +163,12 @@
 
               <div data-sf="col gap:2 grow min-w:0">
                 <span data-sf="text:xs mono text:subtle">WIND BEARING</span>
-                <div id="gl-wind-dirs" data-sf="grid cols:4 gap:1" role="group" aria-label="Wind bearing"></div>
+                <div
+                  id="gl-wind-dirs"
+                  data-sf="grid cols:4 gap:1"
+                  role="group"
+                  aria-label="Wind bearing"
+                ></div>
               </div>
             </div>
 
@@ -141,26 +177,41 @@
                 <span>RIDGE WIND SPEED</span>
                 <strong id="gl-wind-val" data-sf="text:fg tabular-nums">32 KM/H</strong>
               </span>
-              <input id="gl-wind-slider" type="range" min="5" max="85" value="32" aria-label="Ridge wind speed km/h" />
+              <input
+                id="gl-wind-slider"
+                type="range"
+                min="5"
+                max="85"
+                value="32"
+                aria-label="Ridge wind speed km/h"
+              />
             </label>
 
             <div id="gl-beacon-warn" data-sf="ui-alert danger | hidden !p:3">
               <span data-sf="@icon">!</span>
               <div data-sf="col gap:0.5">
                 <strong data-sf="@title | text:xs">Transceiver Unpacked</strong>
-                <p data-sf="@body | text:xs">457 kHz avalanche beacon is mandatory on Nordic glacier crossings.</p>
+                <p data-sf="@body | text:xs">
+                  457 kHz avalanche beacon is mandatory on Nordic glacier crossings.
+                </p>
               </div>
             </div>
 
             <div data-sf="col gap:2">
-              <span data-sf="text:xs mono uppercase text:subtle">Zero-JS @state has-checked Kit</span>
+              <span data-sf="text:xs mono uppercase text:subtle"
+                >Zero-JS @state has-checked Kit</span
+              >
               <div id="gl-gear-list" data-sf="col gap:2"></div>
             </div>
           </div>
 
           <div data-sf="row wrap gap:2 pt:2 border-t">
-            <button id="gl-callout-source" type="button" data-sf="gl-btn xs fjord">Inspect glacier.sf.css</button>
-            <a href="../../index.html#showcase" data-sf="gl-btn xs ghost | no-underline">Back to Gallery</a>
+            <button id="gl-callout-source" type="button" data-sf="gl-btn xs fjord">
+              Inspect glacier.sf.css
+            </button>
+            <a href="../../index.html#showcase" data-sf="gl-btn xs ghost | no-underline"
+              >Back to Gallery</a
+            >
           </div>
         </aside>
       </section>
@@ -169,12 +220,21 @@
     <dialog id="gl-source-dialog" data-sf="ui-dialog xl" aria-labelledby="gl-source-title">
       <div data-sf="@header">
         <div data-sf="col gap:0.5">
-          <h2 id="gl-source-title" data-sf="gl-head | m:0 text:2xl">glacier.sf.css — Nordic Atlas Source</h2>
+          <h2 id="gl-source-title" data-sf="gl-head | m:0 text:2xl">
+            glacier.sf.css — Nordic Atlas Source
+          </h2>
           <span id="gl-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
         </div>
         <div data-sf="row center gap:2">
           <button id="gl-copy-source" type="button" data-sf="gl-btn xs fjord">Copy Source</button>
-          <button id="gl-close-source" type="button" data-sf="gl-btn xs ghost" aria-label="Close source dialog">Close</button>
+          <button
+            id="gl-close-source"
+            type="button"
+            data-sf="gl-btn xs ghost"
+            aria-label="Close source dialog"
+          >
+            Close
+          </button>
         </div>
       </div>
       <div data-sf="@body">
@@ -183,7 +243,10 @@
             <span>demo/apps/glacier/glacier.sf.css</span>
             <span>Nordic Ice Cartography + Fjord Cobalt + Rescue Coral</span>
           </div>
-          <pre id="gl-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+          <pre
+            id="gl-source-code"
+            data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"
+          ></pre>
         </div>
       </div>
     </dialog>

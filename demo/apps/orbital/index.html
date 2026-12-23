@@ -45,9 +45,7 @@
           <button id="orb-xray-btn" type="button" aria-pressed="false" data-sf="hud-btn xs">
             X-RAY
           </button>
-          <button id="orb-theme-btn" type="button" data-sf="hud-btn xs">
-            COCKPIT HUD
-          </button>
+          <button id="orb-theme-btn" type="button" data-sf="hud-btn xs">COCKPIT HUD</button>
         </div>
       </div>
     </header>
@@ -68,7 +66,7 @@
                 <span data-sf="text:muted">MAIN TANK</span>
                 <strong id="orb-fuel-pct" data-sf="text:primary tabular-nums">84%</strong>
               </div>
-              <div id="orb-fuel-bar" data-sf="ui-progress sm success" style="--sf-value:84%">
+              <div id="orb-fuel-bar" data-sf="ui-progress sm success" style="--sf-value: 84%">
                 <div data-sf="@bar"></div>
               </div>
             </div>
@@ -78,7 +76,7 @@
                 <span data-sf="text:muted">RCS MONOPROP</span>
                 <strong id="orb-rcs-pct" data-sf="text:accent tabular-nums">92%</strong>
               </div>
-              <div id="orb-rcs-bar" data-sf="ui-progress sm" style="--sf-value:92%">
+              <div id="orb-rcs-bar" data-sf="ui-progress sm" style="--sf-value: 92%">
                 <div data-sf="@bar"></div>
               </div>
             </div>
@@ -88,7 +86,7 @@
                 <span data-sf="text:muted">THERMAL SHIELD</span>
                 <strong id="orb-thermal-val" data-sf="text:secondary tabular-nums">318 K</strong>
               </div>
-              <div id="orb-thermal-bar" data-sf="ui-progress sm warning" style="--sf-value:42%">
+              <div id="orb-thermal-bar" data-sf="ui-progress sm warning" style="--sf-value: 42%">
                 <div data-sf="@bar"></div>
               </div>
             </div>
@@ -98,15 +96,32 @@
             <span data-sf="text:muted">IGNITION GUARD</span>
             <label data-sf="row center gap:2 pointer">
               <span id="orb-arm-label" data-sf="text:primary font:bold">ARMED</span>
-              <input id="orb-arm-switch" type="checkbox" role="switch" data-sf="ui-switch" checked aria-label="Arm RCS propulsion ignition" />
+              <input
+                id="orb-arm-switch"
+                type="checkbox"
+                role="switch"
+                data-sf="ui-switch"
+                checked
+                aria-label="Arm RCS propulsion ignition"
+              />
             </label>
           </div>
 
           <div data-sf="row gap:2">
-            <button id="orb-fire-btn" type="button" data-sf="hud-btn nominal sm | flex:1" aria-busy="false">
+            <button
+              id="orb-fire-btn"
+              type="button"
+              data-sf="hud-btn nominal sm | flex:1"
+              aria-busy="false"
+            >
               EXECUTE 2S BURN
             </button>
-            <button id="orb-refuel-btn" type="button" data-sf="hud-btn sm" title="Restore tanks and cool thermal shield">
+            <button
+              id="orb-refuel-btn"
+              type="button"
+              data-sf="hud-btn sm"
+              title="Restore tanks and cool thermal shield"
+            >
               REFUEL
             </button>
           </div>
@@ -122,7 +137,7 @@
               height="46"
               aria-hidden="true"
               data-sf="w:full bg:bg border"
-              style="height:46px;display:block;"
+              style="height: 46px; display: block"
             ></canvas>
           </div>
         </div>
@@ -136,7 +151,12 @@
           <div id="orb-navball" data-sf="navball" aria-hidden="true">
             <div data-sf="@horizon"></div>
             <svg data-sf="@wings" viewBox="0 0 68 14" fill="none">
-              <path d="M2 7 H24 L29 12 M66 7 H44 L39 12" stroke="var(--sf-color-warning)" stroke-width="2" stroke-linecap="square" />
+              <path
+                d="M2 7 H24 L29 12 M66 7 H44 L39 12"
+                stroke="var(--sf-color-warning)"
+                stroke-width="2"
+                stroke-linecap="square"
+              />
               <circle cx="34" cy="7" r="2.2" fill="var(--sf-color-warning)" />
             </svg>
           </div>
@@ -146,7 +166,14 @@
               <span>PITCH BIAS</span>
               <span id="orb-pitch-val" data-sf="text:accent tabular-nums">0.0&deg;</span>
             </span>
-            <input id="orb-pitch" type="range" min="-12" max="12" value="0" aria-label="Spacecraft pitch bias" />
+            <input
+              id="orb-pitch"
+              type="range"
+              min="-12"
+              max="12"
+              value="0"
+              aria-label="Spacecraft pitch bias"
+            />
           </label>
 
           <label data-sf="col gap:1 text:xs text:muted">
@@ -154,13 +181,36 @@
               <span>ROLL VECTOR</span>
               <span id="orb-roll-val" data-sf="text:accent tabular-nums">0.0&deg;</span>
             </span>
-            <input id="orb-roll" type="range" min="-24" max="24" value="0" aria-label="Spacecraft roll vector" />
+            <input
+              id="orb-roll"
+              type="range"
+              min="-24"
+              max="24"
+              value="0"
+              aria-label="Spacecraft roll vector"
+            />
           </label>
 
           <div data-sf="row wrap gap:1.5 pt:1">
-            <button id="orb-mode-nominal" type="button" data-sf="hud-btn xs" aria-pressed="true">NOMINAL</button>
-            <button id="orb-mode-caution" type="button" data-sf="hud-btn xs caution" aria-pressed="false">CAUTION</button>
-            <button id="orb-mode-abort" type="button" data-sf="hud-btn xs abort" aria-pressed="false">ABORT DRILL</button>
+            <button id="orb-mode-nominal" type="button" data-sf="hud-btn xs" aria-pressed="true">
+              NOMINAL
+            </button>
+            <button
+              id="orb-mode-caution"
+              type="button"
+              data-sf="hud-btn xs caution"
+              aria-pressed="false"
+            >
+              CAUTION
+            </button>
+            <button
+              id="orb-mode-abort"
+              type="button"
+              data-sf="hud-btn xs abort"
+              aria-pressed="false"
+            >
+              ABORT DRILL
+            </button>
           </div>
         </div>
       </section>
@@ -174,12 +224,28 @@
           </div>
 
           <div data-sf="row wrap between center gap:2">
-            <div id="orb-profiles" data-sf="row wrap gap:2" role="group" aria-label="Select orbital transfer profile"></div>
-            <div id="orb-warp-group" data-sf="row center gap:1" role="group" aria-label="Time warp speed">
+            <div
+              id="orb-profiles"
+              data-sf="row wrap gap:2"
+              role="group"
+              aria-label="Select orbital transfer profile"
+            ></div>
+            <div
+              id="orb-warp-group"
+              data-sf="row center gap:1"
+              role="group"
+              aria-label="Time warp speed"
+            >
               <span data-sf="text:xs text:subtle pr:1">WARP</span>
-              <button type="button" data-warp="1" data-sf="hud-btn xs" aria-pressed="true">1X</button>
-              <button type="button" data-warp="10" data-sf="hud-btn xs" aria-pressed="false">10X</button>
-              <button type="button" data-warp="50" data-sf="hud-btn xs" aria-pressed="false">50X</button>
+              <button type="button" data-warp="1" data-sf="hud-btn xs" aria-pressed="true">
+                1X
+              </button>
+              <button type="button" data-warp="10" data-sf="hud-btn xs" aria-pressed="false">
+                10X
+              </button>
+              <button type="button" data-warp="50" data-sf="hud-btn xs" aria-pressed="false">
+                50X
+              </button>
             </div>
           </div>
 
@@ -187,7 +253,9 @@
             <div data-sf="@scope-hud" aria-hidden="true">
               <div data-sf="row between center">
                 <span>FRAME: ECI J2000</span>
-                <span id="orb-phase-readout" data-sf="text:primary tabular-nums">PHASE 034.4&deg;</span>
+                <span id="orb-phase-readout" data-sf="text:primary tabular-nums"
+                  >PHASE 034.4&deg;</span
+                >
               </div>
               <div data-sf="row between center">
                 <span>PROGRADE VECTOR LOCKED</span>
@@ -236,14 +304,16 @@
             <span>FLIGHT EVENT LOG</span>
             <span>UTC</span>
           </div>
-          <div id="orb-log" data-sf="col gap:1.5 text:xs overflow:auto" style="max-height:190px;"></div>
+          <div
+            id="orb-log"
+            data-sf="col gap:1.5 text:xs overflow:auto"
+            style="max-height: 190px"
+          ></div>
           <div data-sf="row wrap gap:2 pt:2 border-t">
             <button id="orb-callout-source" type="button" data-sf="hud-btn xs nominal">
               INSPECT CSS
             </button>
-            <a href="../../index.html#showcase" data-sf="hud-btn xs | no-underline">
-              GALLERY
-            </a>
+            <a href="../../index.html#showcase" data-sf="hud-btn xs | no-underline"> GALLERY </a>
           </div>
         </div>
       </section>
@@ -252,12 +322,21 @@
     <dialog id="orb-source-dialog" data-sf="ui-dialog xl" aria-labelledby="orb-source-title">
       <div data-sf="@header">
         <div data-sf="col gap:0.5">
-          <h2 id="orb-source-title" data-sf="hud-title | m:0 text:xl uppercase">orbital.sf.css — Avionics HUD Source</h2>
+          <h2 id="orb-source-title" data-sf="hud-title | m:0 text:xl uppercase">
+            orbital.sf.css — Avionics HUD Source
+          </h2>
           <span id="orb-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
         </div>
         <div data-sf="row center gap:2">
           <button id="orb-copy-source" type="button" data-sf="hud-btn xs nominal">COPY</button>
-          <button id="orb-close-source" type="button" data-sf="hud-btn xs" aria-label="Close source dialog">CLOSE</button>
+          <button
+            id="orb-close-source"
+            type="button"
+            data-sf="hud-btn xs"
+            aria-label="Close source dialog"
+          >
+            CLOSE
+          </button>
         </div>
       </div>
       <div data-sf="@body">
@@ -266,7 +345,10 @@
             <span>demo/apps/orbital/orbital.sf.css</span>
             <span>Chamfered HUD modules + @state busy + reactive @vars radar</span>
           </div>
-          <pre id="orb-source-code" data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"></pre>
+          <pre
+            id="orb-source-code"
+            data-sf="m:0 p:4 font:mono text:xs leading:relaxed overflow:auto max-h:60vh"
+          ></pre>
         </div>
       </div>
     </dialog>
