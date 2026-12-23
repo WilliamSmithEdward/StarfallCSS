@@ -14,7 +14,7 @@ TypeScript compiler, parser, utility engine, CLI, and Vite plugin for StarfallCS
 
 These rules are the same in every WilliamSmithEdward repository.
 
-- **How a release happens here:** publishing a GitHub release starts the release reports, which scan it and attach their reports to it. Any other step, such as a marketplace upload, is described elsewhere in this file.
+- **How a release happens here:** publishing a GitHub release runs Publish, which attests the tarball and publishes to npm via OIDC Trusted Publishing.
 - **Starting a workflow by hand never releases anything.** Publish and every
   release report are dry runs when started with `gh workflow run` or the Run
   workflow button. They build, scan and assemble the release files exactly
