@@ -248,6 +248,10 @@ npx starfall migrate src --json
 npx starfall contrast --theme --json
 ```
 
+### ESLint, Prettier & Stylelint
+
+ESLint and Prettier work out of the box on HTML, JSX/TSX, Vue, Svelte, Astro, and JS/TS files (`data-sf` is a standard HTML5 `data-*` attribute). For `.sf.css` template files, either ignore `*.sf.css` (and generated `starfall-env.d.ts`) in `.prettierignore` / `.stylelintignore` / ESLint `ignores` and lint them with `npx starfall check --strict`, or use the `.sf` file extension (supported natively by the Vite plugin, PostCSS plugin, and CLI).
+
 ### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary
 
 | Capability | Static Build (`0.0 KB` JS) | Optional Micro-Runtime (`~2 KB` JS) |
