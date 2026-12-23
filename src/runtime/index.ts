@@ -177,7 +177,8 @@ export function initStarfallRuntime(
   let baseCss = '';
   let destroyed = false;
 
-  const mountTarget = root instanceof ShadowRoot ? root : doc.head;
+  const mountTarget =
+    typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot ? root : doc.head;
 
   const baseStyleEl = doc.createElement('style');
   baseStyleEl.setAttribute('data-starfall-runtime', attribute);

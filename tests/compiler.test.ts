@@ -32,7 +32,7 @@ import {
   validateStarfallAttribute,
 } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
-import { loadStarfallTemplates } from '../src/integrations/fs-scan.js';
+import { collectProjectFiles, loadStarfallTemplates } from '../src/integrations/fs-scan.js';
 import { starfallPostcss, type MinimalPostcssAtRule } from '../src/integrations/postcss.js';
 import { starfallVite } from '../src/integrations/vite.js';
 
@@ -2325,5 +2325,101 @@ describe('Starfall Compiler & Inheritance Engine', () => {
     }
 
     expect(failures).toEqual([]);
+  });
+
+  it('extracts and validates Symfony Twig control tags, comments, and colon-namespaced <twig:Component> tags cleanly', () => {
+    const twig = `
+      {#
+        Commented-out template should never trigger warnings:
+        <div data-sf="totally-broken-token | bogus:123"></div>
+      #}
+      <twig:Button
+        data-sf="ui-btn {% if user.role == 'admin' %}primary{% else %}ghost{% endif %} {{ isCompact ? 'sm' : 'lg' }} {# inline 'ignored' #} | hover:lift"
+      >
+        Save
+      </twig:Button>
+      <twig:Alert:Banner data-sf="ui-alert success | pad:4">Heads up</twig:Alert:Banner>
+    `;
+
+    const extracted = extractTokensFromContent(twig, 'data-sf');
+    expect(extracted.has('ui-btn')).toBe(true);
+    expect(extracted.has('primary')).toBe(true);
+    expect(extracted.has('ghost')).toBe(true);
+    expect(extracted.has('sm')).toBe(true);
+    expect(extracted.has('lg')).toBe(true);
+    expect(extracted.has('hover:lift')).toBe(true);
+    expect(extracted.has('ui-alert')).toBe(true);
+    expect(extracted.has('success')).toBe(true);
+    expect(extracted.has('admin')).toBe(false);
+    expect(extracted.has('ignored')).toBe(false);
+    expect(extracted.has('{%')).toBe(false);
+
+    const spans = extractCheckableSpans(twig, 'data-sf');
+    expect(spans).toHaveLength(2);
+    expect(spans[1].hostTag).toBe('twig:alert:banner');
+
+    const types = generateStarfallTypes('@import "starfall:ui";');
+    const warnings = spans.flatMap((span) => validateStarfallAttribute(span.attrValue, types));
+    expect(warnings).toEqual([]);
+  });
+
+  it('extracts and validates Laravel Blade directives and Alpine x-bind:data-sf cleanly', () => {
+    const blade = `
+      <button
+        data-sf="ui-btn @if($active) primary @elseif($muted) ghost @else outline @endif @unless($locked) hover:lift @endunless | px:4"
+      >
+        Action
+      </button>
+      <div x-bind:data-sf="open ? 'bg:primary pad:4' : 'bg:surface pad:2'">Panel</div>
+    `;
+
+    const extracted = extractTokensFromContent(blade, 'data-sf');
+    expect(extracted.has('ui-btn')).toBe(true);
+    expect(extracted.has('primary')).toBe(true);
+    expect(extracted.has('ghost')).toBe(true);
+    expect(extracted.has('outline')).toBe(true);
+    expect(extracted.has('hover:lift')).toBe(true);
+    expect(extracted.has('px:4')).toBe(true);
+    expect(extracted.has('bg:primary')).toBe(true);
+    expect(extracted.has('bg:surface')).toBe(true);
+    expect(extracted.has('@if($active)')).toBe(false);
+    expect(extracted.has('@endif')).toBe(false);
+
+    const spans = extractCheckableSpans(blade, 'data-sf');
+    expect(spans).toHaveLength(2);
+    const types = generateStarfallTypes('@import "starfall:ui";');
+    const warnings = spans.flatMap((span) => validateStarfallAttribute(span.attrValue, types));
+    expect(warnings).toEqual([]);
+  });
+
+  it('skips Composer, Symfony, Laravel, and Rails vendor/cache directories in collectProjectFiles', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-symfony-scan-'));
+    try {
+      const files = [
+        'templates/base.html.twig',
+        'assets/controllers/modal_controller.js',
+        'vendor/symfony/twig-bridge/Resources/views/form.html.twig',
+        'var/cache/dev/twig/cached.php',
+        'storage/framework/views/compiled.php',
+        'tmp/cache/partial.erb',
+        'log/dev.html',
+      ];
+      for (const rel of files) {
+        const abs = path.join(root, rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, '<div data-sf="pad:4"></div>', 'utf8');
+      }
+
+      const collected = collectProjectFiles([root], (f) => /\.(twig|php|js|erb|html)$/.test(f))
+        .map((f) => path.relative(root, f).replace(/\\/g, '/'))
+        .sort();
+
+      expect(collected).toEqual([
+        'assets/controllers/modal_controller.js',
+        'templates/base.html.twig',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

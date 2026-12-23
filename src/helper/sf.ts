@@ -1437,6 +1437,7 @@ function getOrCreateToastStack(
 
   const stack = document.createElement('div');
   stack.setAttribute('data-sf-toast-stack', position);
+  stack.setAttribute('data-turbo-temporary', '');
   stack.setAttribute('role', 'region');
   stack.setAttribute('aria-label', 'Notifications');
   stack.setAttribute('aria-live', 'polite');

@@ -751,7 +751,115 @@ When building responsive apps or demo pages with StarfallCSS, apply these rules 
 
 ---
 
-## 9. Mandatory Agent Verification Loop & Anti-Patterns
+## 9. Symfony, Hotwire, Stimulus & Server-Rendered Framework Integration
+
+StarfallCSS is designed to work cleanly alongside server-rendered HTML, hypermedia, and progressive-enhancement stacks (Symfony, Laravel, Rails, HTMX) because all compiled styling is standard native CSS targeting a single `data-sf` attribute with zero client-side framework lock-in.
+
+### A. Symfony Asset Pipelines
+
+`starfall build` and `starfall check` automatically skip `vendor/`, `var/`, `storage/`, `tmp/`, and `log/` directories, so scanning from the project root never crawls Composer dependencies or compiled Twig PHP cache files.
+
+- **Symfony AssetMapper (Zero Node Bundler in Browser):**
+  Compile `.sf.css` + Twig/JS markup into a static CSS file that AssetMapper fingerprints and serves directly:
+  ```bash
+  npx starfall build assets/styles/app.sf.css --scan templates,assets -o assets/styles/starfall.built.css
+  # During local dev:
+  npx starfall build assets/styles/app.sf.css --scan templates,assets -o assets/styles/starfall.built.css --watch
+  ```
+  Then import `./styles/starfall.built.css` in `assets/app.js` (or link it with `asset('styles/starfall.built.css')` in `base.html.twig`).
+- **Pentatrion Vite Bundle (`symfony/ux` + Vite):**
+  Register `starfallVite()` in `vite.config.ts` and scan both `templates/` and `assets/`:
+  ```ts
+  import { starfallVite } from 'starfallcss/vite';
+  export default defineConfig({
+    plugins: [symfonyPlugin(), starfallVite({ scan: ['templates', 'assets'] })],
+  });
+  ```
+  Import `import 'starfall.css';` once in `assets/app.js`.
+- **Webpack Encore:**
+  Enable `Encore.enablePostCssLoader()` in `webpack.config.js` and add `starfallPostcss()` to `postcss.config.js`.
+
+### B. Twig Templates & Symfony UX Twig Components
+
+The static extractor and `starfall check` handle Twig syntax directly:
+
+- `{% if ... %} ... {% elseif ... %} ... {% else %} ... {% endif %}` control tags and `{# ... #}` comments inside `data-sf="..."` are skipped cleanly (comparison literals like `user.role == 'admin'` will not trigger false-positive token warnings), while static tokens between control tags and `{{ ... }}` ternary branches are extracted.
+- Commented-out Twig blocks `{# <div data-sf="..."></div> #}` are ignored by `starfall check`.
+- Colon-namespaced UX Twig Component tags (`<twig:Button>`, `<twig:Alert:Banner>`, `<live:SearchBox>`) are recognized by host-tag accessibility checks.
+
+```twig
+{# Static tokens, Twig control blocks, and ternary expressions are all scanned cleanly #}
+<twig:Button
+  data-sf="ui-btn {% if user.role == 'admin' %}primary{% else %}ghost{% endif %} {{ isCompact ? 'sm' : 'lg' }} | hover:lift"
+>
+  Save Changes
+</twig:Button>
+
+{# Never interpolate dynamic token prefixes like bg:{{ tone }}; use static branches or $var:value #}
+<div data-sf="ui-card | $accent:{{ tenant.brandHex }}">...</div>
+```
+
+### C. Stimulus Controllers
+
+Stimulus (`data-controller`, `data-action`, `data-*-target`, `data-*-value`) and StarfallCSS (`data-sf`, `data-sf-state`) occupy completely disjoint attribute namespaces.
+
+- **Prefer state attributes over rewriting `data-sf` strings:** toggle `aria-expanded`, `data-sf-state="open"`, or use `sf.state(el, 'active', isActive)` so server-rendered `data-sf` recipes stay untouched.
+- **Always clean up interactive handles in `disconnect()`:** `sf.pointer()`, `sf.scroll()`, `sf.spring()`, and `sf.tooltip()` return cleanup handles so Turbo navigations never leak listeners or animation loops:
+
+```js
+import { Controller } from '@hotwired/stimulus';
+import { sf } from 'starfallcss/helper';
+
+export default class extends Controller {
+  connect() {
+    this.pointer = sf.pointer(this.element, { stiffness: 120, damping: 18 });
+  }
+
+  toggle(event) {
+    const next = this.element.getAttribute('aria-expanded') !== 'true';
+    this.element.setAttribute('aria-expanded', String(next));
+    sf.state(this.element, 'open', next);
+  }
+
+  disconnect() {
+    this.pointer?.destroy();
+  }
+}
+```
+
+### D. Hotwire Turbo (Turbo Drive, Frames & Streams)
+
+- **Static CSS needs zero re-initialization:** Because compiled StarfallCSS is native CSS, Turbo Drive page swaps, Turbo Frame lazy loads, and Turbo Stream inserts/morphs style immediately with `0 KB` JS overhead.
+- **Runtime mode survives `<body>` swaps:** If you load `starfallcss/runtime`, `initStarfallRuntime()` attaches its `MutationObserver` to `document.documentElement` (not `document.body`), automatically synthesizing utilities and inline `$var:value` custom properties on newly swapped trees.
+- **Cache-safe toasts:** `sf.toast()` automatically tags its toast stack container with `data-turbo-temporary`, preventing active notifications from being frozen into Turbo Drive's snapshot cache on navigation.
+- **Theme persistence:** Keep `data-theme="dark"` (or `sf.theme('dark')`) on `<html>`, which persists across Turbo Drive `<body>` replacements.
+
+### E. Symfony UX Live Components (Morphdom)
+
+- Morphdom diffs `data-sf` attributes cleanly without breaking StarfallCSS `@layer` cascade order.
+- Pair UX Live Component loading hooks directly with StarfallCSS state modifiers for zero-JS pending states:
+  ```twig
+  <button
+    data-action="live#action"
+    data-live-action-param="save"
+    data-loading="addAttribute(aria-busy) addAttribute(disabled)"
+    data-sf="ui-btn primary | busy:opacity:60 disabled:opacity:50"
+  >
+    Save Profile
+  </button>
+  ```
+
+### F. Adjacent Server-Rendered & Hypermedia Stacks
+
+| Stack | Scanner & Integration Notes |
+| --- | --- |
+| **Laravel Blade + Livewire + Alpine.js** | `.php` files are scanned automatically; Blade `@if(...) ... @elseif(...) ... @else ... @endif` and `@unless(...) ... @endunless` inside `data-sf="..."` are stripped cleanly; Alpine `x-bind:data-sf="..."` and `:data-sf="..."` are statically scanned; `vendor/` and `storage/` are auto-ignored. |
+| **Ruby on Rails (ERB + Hotwire)** | `.erb` (`<%= ... %>`) is scanned natively; `vendor/`, `tmp/`, and `log/` are auto-ignored; Turbo Drive, Frames, Streams, and `data-turbo-temporary` toasts work identically to Symfony Hotwire. |
+| **HTMX** | `hx-*` attributes never collide with `data-sf`; swapped HTML fragments inherit compiled `@layer` styles immediately (and `starfallcss/runtime` auto-processes swapped nodes if runtime mode is enabled). |
+
+---
+
+## 10. Mandatory Agent Verification Loop & Anti-Patterns
 
 ### Verification Loop
 
@@ -799,7 +907,7 @@ npx tsc --noEmit
 
 ---
 
-## 10. Copy-Paste Drop-In Block for Downstream `AGENTS.md` / `CLAUDE.md`
+## 11. Copy-Paste Drop-In Block for Downstream `AGENTS.md` / `CLAUDE.md`
 
 When installing StarfallCSS into an application repository, append the block below to that repository's `AGENTS.md` or `CLAUDE.md`:
 
@@ -811,6 +919,7 @@ When installing StarfallCSS into an application repository, append the block bel
 - Group repeated modifiers cleanly (`@md:(hstack between pad:6)`, `hover:(lift border:primary/50)`), and use 2-token oklab inline gradients (`from:primary/20 to:accent/10`) when needed.
 - For one-off arbitrary values or raw CSS escape hatches, preserve the `@layer` model: use `$var:val`, `!token` (`sf.overrides`), `key:[val]` (`w:[calc(100%_-_2rem)]`), `[prop:val]` (`_` -> space, `\_` -> `_`, `$token` -> `var(--sf-...)`), or `@layer sf.reset` / `@layer sf.utilities` blocks in `.sf.css` (never unlayered raw CSS except for third-party overrides).
 - Use `sf()`, `sf.create()`, `sf.brand(primaryHex, accentHex?)`, `sf.dialog()`, `sf.toast()`, and `sf.tooltip()` from `starfallcss/helper` for conditional props, typed component recipes, WCAG AA live brand switching, and overlays (use `tip-accent` on `ui-tooltip` to avoid colliding with `ui-btn accent`).
+- In Symfony / Hotwire / Stimulus / Blade / Rails / HTMX apps: keep `data-sf` tokens static or inside explicit Twig `{% if %}` / `{{ ... }}` or Blade `@if(...)` branches (never `bg:{{ color }}`; use `$var:{{ hex }}`), toggle `data-sf-state` or `aria-*` attributes from Stimulus/Live Components, and call `.destroy()` on `sf.pointer()`/`sf.scroll()`/`sf.spring()` handles inside Stimulus `disconnect()`.
 - Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips. Pair motion with `@motion-reduce` fallbacks.
 - Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0` inside `@layer sf.reset`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
 - Always run `npx starfall schema --json` to discover project templates/variants/slots/tokens before authoring, and run `npx starfall check --strict --json` after editing `.sf.css` or `data-sf` attributes to catch token, variant, parameter, slot, `@block`, `$token`, pipe, conflict, or WCAG `@theme` contrast issues before finishing.
