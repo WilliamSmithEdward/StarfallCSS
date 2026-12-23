@@ -227,7 +227,7 @@ export default defineConfig({
 
 Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
-### Standalone CLI (`init`, `build`, `check`, `explain`, `schema`, `migrate`, `contrast`)
+### Standalone CLI (`init`, `build`, `check`, `format`, `explain`, `schema`, `migrate`, `contrast`)
 
 ```bash
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
@@ -237,7 +237,10 @@ npx starfall init
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --watch
 
-# 3. Validate, auto-repair, inspect schema/capabilities, migrate, explain, or audit WCAG contrast (all support --json)
+# 3. Format, validate, auto-repair, inspect schema/capabilities, migrate, explain, or audit WCAG contrast (all support --json)
+npx starfall format
+npx starfall format --check --json
+npx starfall format --diff
 npx starfall check --strict --json
 npx starfall check --fix --json
 npx starfall schema --json
@@ -248,9 +251,9 @@ npx starfall migrate src --json
 npx starfall contrast --theme --json
 ```
 
-### ESLint, Prettier & Stylelint
+### ESLint, Prettier, Stylelint & Starfall Formatter
 
-ESLint and Prettier work out of the box on HTML, JSX/TSX, Vue, Svelte, Astro, and JS/TS files (`data-sf` is a standard HTML5 `data-*` attribute). For `.sf.css` template files, either ignore `*.sf.css` (and generated `starfall-env.d.ts`) in `.prettierignore` / `.stylelintignore` / ESLint `ignores` and lint them with `npx starfall check --strict`, or use the `.sf` file extension (supported natively by the Vite plugin, PostCSS plugin, and CLI).
+ESLint and Prettier work out of the box on HTML, JSX/TSX, Vue, Svelte, Astro, and JS/TS files (`data-sf` is a standard HTML5 `data-*` attribute). For `.sf.css` / `.sf` template files, ignore `*.sf.css`, `*.sf`, and generated `starfall-env.d.ts` in `.prettierignore`, Stylelint `ignoreFiles`, and ESLint `ignores`, then format templates with `npx starfall format` (`npx starfall format --check` in CI, with automatic AST and comment safety verification) and lint them with `npx starfall check --strict`.
 
 ### Static `0.0 KB` Build vs. `~2 KB` Micro-Runtime Boundary
 

@@ -349,20 +349,25 @@
     color: #7ea18b;
     font-style: italic;
   }
+
   .hl-at {
     color: #5ee292;
     font-weight: 600;
   }
+
   .hl-var {
     color: #f29c6b;
   }
+
   .hl-pipe {
     color: #6fd3e3;
     font-weight: 600;
   }
+
   .hl-str {
     color: #bef264;
   }
+
   .hl-sf {
     color: #86efac;
     font-weight: 700;
@@ -373,6 +378,7 @@
   from {
     transform: translate3d(-10px, 4px, 0) scale(1);
   }
+
   to {
     transform: translate3d(12px, -6px, 0) scale(1.04);
   }
@@ -382,6 +388,7 @@
   from {
     transform: translate3d(-8px, 6px, 0);
   }
+
   to {
     transform: translate3d(10px, -8px, 0);
   }

@@ -267,20 +267,25 @@
     color: #7c9b92;
     font-style: italic;
   }
+
   .hl-at {
     color: #e8c36b;
     font-weight: 600;
   }
+
   .hl-var {
     color: #5ee2c0;
   }
+
   .hl-pipe {
     color: #fb7185;
     font-weight: 600;
   }
+
   .hl-str {
     color: #fde68a;
   }
+
   .hl-sf {
     color: #f5edd9;
     font-weight: 700;
@@ -302,6 +307,7 @@ html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
     opacity: 0.48;
     transform: scale(0.9);
   }
+
   to {
     opacity: 1;
     transform: scale(1.08);

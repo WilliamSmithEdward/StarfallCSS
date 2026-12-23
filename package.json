@@ -71,7 +71,9 @@
     "lint:fix": "eslint . --fix",
     "lint:css": "stylelint \"**/*.css\" --allow-empty-input",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "format:sf": "tsc -p tsconfig.lib.json && node dist-lib/integrations/cli.js format",
+    "format:sf:check": "tsc -p tsconfig.lib.json && node dist-lib/integrations/cli.js format --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

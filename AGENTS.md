@@ -9,6 +9,7 @@ TypeScript compiler, parser, utility engine, CLI, and Vite plugin for StarfallCS
 - `npm run lint` runs ESLint (`eslint.config.mjs`) across TS/JS/MJS files.
 - `npm run lint:css` runs Stylelint (`.stylelintrc.json`, ignoring `*.sf.css` / `*.sf`) across standard CSS files.
 - `npm run format:check` checks Prettier formatting (`.prettierrc.json`, ignoring `*.sf.css` / `*.sf` and `starfall-env.d.ts`).
+- `npm run format:sf:check` checks Starfall template formatting (`starfall format --check`) across all `.sf.css` / `.sf` files.
 - `npm run build` builds the Vite demo (`dist/`) and the TypeScript library (`dist-lib/`).
 - `npm audit --audit-level=low` checks production and dev dependencies.
 

@@ -54,6 +54,7 @@
   @vars {
     $reader-size: 1.04rem;
   }
+
   font-family: $font.body-serif;
   font-size: $reader-size;
   line-height: 1.72;
@@ -252,20 +253,25 @@
     color: #8f887d;
     font-style: italic;
   }
+
   .hl-at {
     color: #f87171;
     font-weight: 600;
   }
+
   .hl-var {
     color: #67c4d6;
   }
+
   .hl-pipe {
     color: #fbbf24;
     font-weight: 600;
   }
+
   .hl-str {
     color: #6ee7b7;
   }
+
   .hl-sf {
     color: #f0ebe1;
     font-weight: 700;

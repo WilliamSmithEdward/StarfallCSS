@@ -42,6 +42,9 @@ jobs:
       - name: Format check
         run: npm run format:check
 
+      - name: Format check (.sf.css)
+        run: npm run format:sf:check
+
       - name: Type check
         run: npm run typecheck
 

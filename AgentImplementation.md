@@ -857,12 +857,13 @@ export default class extends Controller {
 | **Ruby on Rails (ERB + Hotwire)** | `.erb` (`<%= ... %>`) is scanned natively; `vendor/`, `tmp/`, and `log/` are auto-ignored; Turbo Drive, Frames, Streams, and `data-turbo-temporary` toasts work identically to Symfony Hotwire. |
 | **HTMX** | `hx-*` attributes never collide with `data-sf`; swapped HTML fragments inherit compiled `@layer` styles immediately (and `starfallcss/runtime` auto-processes swapped nodes if runtime mode is enabled). |
 
-### G. ESLint, Prettier & Stylelint
+### G. ESLint, Prettier, Stylelint & Starfall Formatter
 
 - **HTML, JSX/TSX, Vue, Svelte, Astro, JS/TS:** ESLint and Prettier work out of the box with zero custom plugins (`data-sf` is a standard HTML5 `data-*` attribute, and `sf()` / `sf.create()` are typed TypeScript functions). Multiline formatting inside `data-sf` attributes or template literals is handled cleanly by StarfallCSS's whitespace tokenizer.
-- **`.sf.css` template files:** Because `.sf.css` ends in `.css`, Prettier's CSS parser, Stylelint, and `@eslint/css` will try to parse `.sf.css` as standard CSS and reject StarfallCSS extensions (`//` comments, `@template foo(pad: 6) extends bar`, pipe filters like `$color.primary | alpha(20%)`, `@parent;`). Either:
-  1. Add `*.sf.css` (and generated `starfall-env.d.ts`) to `.prettierignore`, `.stylelintignore`, and ESLint `ignores`, and use `npx starfall check --strict` as the linter for `.sf.css` files; or
-  2. Name template files with the `.sf` extension (e.g. `starfall.sf`), which StarfallCSS discovers and compiles natively while CSS formatters/linters ignore them automatically.
+- **`.sf.css` / `.sf` template files:** Because `.sf.css` ends in `.css`, Prettier's CSS parser, Stylelint, and `@eslint/css` will try to parse `.sf.css` as standard CSS and reject StarfallCSS extensions (`//` comments, `@template foo(pad: 6) extends bar`, pipe filters like `$color.primary | alpha(20%)`, `@parent;`).
+  - Keep `*.sf.css`, `*.sf`, and generated `starfall-env.d.ts` in `.prettierignore`, `.stylelintignore` / `stylelint.config.mjs`, and ESLint `ignores`.
+  - Format `.sf.css` / `.sf` files with Starfall's built-in **Starfall Formatter** (`npx starfall format`, `npx starfall format --check` in CI, `npx starfall format --diff`, or `formatStarfall()` from `starfallcss`). It enforces 2-space indentation, K&R same-line braces, blank-line separation between blocks, clean ` | ` pipe spacing, lowercase hex colors, and comment preservation, and re-parses every file to verify AST and comment equivalence before writing. Use `// starfall-format-ignore` (next line/block) or `// starfall-format-ignore-start` ... `// starfall-format-ignore-end` to opt out specific lines.
+  - Lint `.sf.css` templates and `data-sf` markup with `npx starfall check --strict`.
 
 ---
 
@@ -885,6 +886,8 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
 npx starfall check --strict --json   # also fail on same-scope property conflicts & WCAG @theme contrast failures
 npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
+npx starfall format --check --json   # verify canonical .sf.css / .sf formatting (AST & comment safety checked)
+npx starfall format                  # format all project .sf.css / .sf files in place (--diff for unified diff)
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
 npx starfall contrast --theme --json             # audit resolved Light & Dark @theme pairs for WCAG 2.1 AA
 npx starfall contrast "#6366f1" "#0d1426" --json # verify WCAG 2.1 AA contrast & get an accessible fg suggestion
@@ -927,7 +930,7 @@ When installing StarfallCSS into an application repository, append the block bel
 - For one-off arbitrary values or raw CSS escape hatches, preserve the `@layer` model: use `$var:val`, `!token` (`sf.overrides`), `key:[val]` (`w:[calc(100%_-_2rem)]`), `[prop:val]` (`_` -> space, `\_` -> `_`, `$token` -> `var(--sf-...)`), or `@layer sf.reset` / `@layer sf.utilities` blocks in `.sf.css` (never unlayered raw CSS except for third-party overrides).
 - Use `sf()`, `sf.create()`, `sf.brand(primaryHex, accentHex?)`, `sf.dialog()`, `sf.toast()`, and `sf.tooltip()` from `starfallcss/helper` for conditional props, typed component recipes, WCAG AA live brand switching, and overlays (use `tip-accent` on `ui-tooltip` to avoid colliding with `ui-btn accent`).
 - In Symfony / Hotwire / Stimulus / Blade / Rails / HTMX apps: keep `data-sf` tokens static or inside explicit Twig `{% if %}` / `{{ ... }}` or Blade `@if(...)` branches (never `bg:{{ color }}`; use `$var:{{ hex }}`), toggle `data-sf-state` or `aria-*` attributes from Stimulus/Live Components, and call `.destroy()` on `sf.pointer()`/`sf.scroll()`/`sf.spring()` handles inside Stimulus `disconnect()`.
-- Keep `.sf.css` files (and generated `starfall-env.d.ts`) out of CSS formatters/linters (`.prettierignore`, `.stylelintignore`, ESLint `ignores`), or use the `.sf` extension; lint `.sf.css` with `npx starfall check --strict`.
+- Keep `.sf.css` / `.sf` files (and generated `starfall-env.d.ts`) out of CSS formatters/linters (`.prettierignore`, Stylelint `ignoreFiles`, ESLint `ignores`); format templates with `npx starfall format` (`npx starfall format --check` in CI) and lint with `npx starfall check --strict`.
 - Maintain WCAG 2.1 AA contrast: use `bg:brand text:on-brand` (or `ui-btn primary`) for solid fills, and `text:primary` / `bg:primary/15` for foreground accents and translucent chips. Pair motion with `@motion-reduce` fallbacks.
 - Keep mobile and iOS Safari overflow-free: guard grid children with `min-w:0` inside `@layer sf.reset`, use `overflow-x: clip` + `overscroll-behavior-x: none`, prefer `cols:1 @lg:cols:3` for button-heavy cards, add `!shrink:1 min-w:0 max-w:full truncate` on long card-header badges, use `fixed top:0` (with shell `padding-top`) over `sticky` for top bars, and use `100lvh` on full-viewport fixed canvases.
 - Always run `npx starfall schema --json` to discover project templates/variants/slots/tokens before authoring, and run `npx starfall check --strict --json` after editing `.sf.css` or `data-sf` attributes to catch token, variant, parameter, slot, `@block`, `$token`, pipe, conflict, or WCAG `@theme` contrast issues before finishing.
