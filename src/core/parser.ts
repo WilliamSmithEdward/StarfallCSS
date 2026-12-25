@@ -5,6 +5,7 @@ import { DEFAULT_BREAKPOINTS, isUnsafeKey, suggestClosest } from './theme.js';
 import { DEFAULT_CONTAINERS } from './utilities.js';
 import type {
   BlockNode,
+  ContainsContract,
   LayeredCssBlock,
   MacroNode,
   RuleStatement,
@@ -19,6 +20,8 @@ import type {
   ThemeBlock,
   VariantNode,
 } from './types.js';
+
+export const MAX_LOOP_ITERATIONS = 128;
 
 export interface AstLocation {
   file?: string;
@@ -188,6 +191,23 @@ export function splitBlockItems(source: string, startLine: number = 1): SegmentI
       parenDepth = Math.max(0, parenDepth - 1);
       current += ch;
       i++;
+      continue;
+    }
+
+    // Preserve compile-time interpolation `#{...}` without treating `{` as a block opener
+    if (ch === '#' && source[i + 1] === '{') {
+      if (!headerLine) headerLine = line;
+      let interpDepth = 1;
+      current += '#{';
+      i += 2;
+      while (i < source.length && interpDepth > 0) {
+        const ic = source[i];
+        if (ic === '\n') line++;
+        if (ic === '{') interpDepth++;
+        else if (ic === '}') interpDepth--;
+        current += ic;
+        i++;
+      }
       continue;
     }
 
@@ -366,48 +386,286 @@ function expandBlockNestedHeader(header: string): string {
   if (header === '@motion-reduce') {
     return '@media (prefers-reduced-motion: reduce)';
   }
+  if (header === '@forced-colors') {
+    return '@media (forced-colors: active)';
+  }
+  if (header === '@contrast-more') {
+    return '@media (prefers-contrast: more)';
+  }
+  if (header === '@contrast-less') {
+    return '@media (prefers-contrast: less)';
+  }
+  if (header === '@rtl' || header === '@ltr') {
+    return header;
+  }
   return header;
 }
+
+/**
+ * Computes and validates static iteration bounds for a `@for` loop.
+ * Returns the sequence of integer values on success, or an error message if bounds are invalid or exceed `MAX_LOOP_ITERATIONS`.
+ */
+export function evaluateForLoopBounds(
+  fromRaw: string,
+  toRaw: string,
+  inclusive: boolean,
+  stepRaw: string | undefined
+): { values: number[] } | { error: string } {
+  const fromVal = Number(fromRaw.trim());
+  const toVal = Number(toRaw.trim());
+  const stepVal = stepRaw !== undefined && stepRaw.trim() !== '' ? Number(stepRaw.trim()) : 1;
+
+  if (!Number.isInteger(fromVal) || !Number.isInteger(toVal) || !Number.isInteger(stepVal)) {
+    return {
+      error: `Invalid @for bounds ("${fromRaw}" to "${toRaw}"${stepRaw ? ` step "${stepRaw}"` : ''}): start, end, and step must be integers.`,
+    };
+  }
+  if (stepVal === 0) {
+    return { error: 'Invalid @for step: step must be non-zero.' };
+  }
+  if (stepVal > 0 && fromVal > toVal) {
+    return {
+      error: `Invalid @for range: start (${fromVal}) exceeds end (${toVal}) with positive step ${stepVal}.`,
+    };
+  }
+  if (stepVal < 0 && fromVal < toVal) {
+    return {
+      error: `Invalid @for range: start (${fromVal}) is less than end (${toVal}) with negative step ${stepVal}.`,
+    };
+  }
+
+  const distance = Math.abs(toVal - fromVal);
+  const absStep = Math.abs(stepVal);
+  let count: number;
+  if (inclusive) {
+    count = Math.floor(distance / absStep) + 1;
+  } else {
+    count = distance === 0 ? 0 : Math.ceil(distance / absStep);
+  }
+
+  if (count > MAX_LOOP_ITERATIONS) {
+    return {
+      error: `@for loop exceeds the maximum static bound of ${MAX_LOOP_ITERATIONS} iterations (requested ${count}).`,
+    };
+  }
+
+  const values: number[] = [];
+  if (stepVal > 0) {
+    for (let cur = fromVal; inclusive ? cur <= toVal : cur < toVal; cur += stepVal) {
+      values.push(cur);
+    }
+  } else {
+    for (let cur = fromVal; inclusive ? cur >= toVal : cur > toVal; cur += stepVal) {
+      values.push(cur);
+    }
+  }
+  return { values };
+}
+
+const FOR_FROM_RE =
+  /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+from\s+(\S+)\s+(to|through|until)\s+(\S+)(?:\s+step\s+(\S+))?$/;
+const FOR_RANGE_RE = /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+in\s+([^\s.]+)\.\.(\S+)(?:\s+step\s+(\S+))?$/;
+const EACH_IN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+in\s+([\s\S]+)$/;
 
 function parseNestedBlockStatement(
   item: SegmentItem,
   diagnostics: StarfallDiagnostic[],
   ctx: ParseSourceContext
-): RuleStatement {
-  return setAstLocation(
+): RuleStatement | null {
+  const loc = locFromCtx(ctx, item.line);
+  const bodyStart = item.bodyLine ?? item.line;
+
+  const forArg = extractDirectiveArg(item.header, '@for');
+  if (forArg !== null) {
+    const fromMatch = FOR_FROM_RE.exec(forArg);
+    const rangeMatch = fromMatch ? null : FOR_RANGE_RE.exec(forArg);
+    if (!fromMatch && !rangeMatch) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: item.header,
+        ...loc,
+        message: `Malformed @for header "${item.header}". Expected "@for $i from 0 to 8 { ... }" or "@for $i in 0..8 { ... }".`,
+      });
+      return null;
+    }
+
+    const variable = (fromMatch ? fromMatch[1] : rangeMatch![1]).trim();
+    if (isUnsafeKey(variable)) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: variable,
+        ...loc,
+        message: `Invalid @for variable name "$${variable}".`,
+      });
+      return null;
+    }
+
+    const from = (fromMatch ? fromMatch[2] : rangeMatch![2]).trim();
+    const inclusive = fromMatch ? fromMatch[3] !== 'until' : true;
+    const to = (fromMatch ? fromMatch[4] : rangeMatch![3]).trim();
+    const step = (fromMatch ? fromMatch[5] : rangeMatch![4])?.trim();
+
+    // Validate literal numeric bounds immediately at parse time
+    if (!from.includes('$') && !to.includes('$') && !(step && step.includes('$'))) {
+      const checked = evaluateForLoopBounds(from, to, inclusive, step);
+      if ('error' in checked) {
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_INVALID_LOOP',
+          token: item.header,
+          ...loc,
+          message: checked.error,
+        });
+      }
+    }
+
+    return setAstLocation<RuleStatement>(
+      {
+        kind: 'for',
+        variable,
+        from,
+        to,
+        inclusive,
+        ...(step ? { step } : {}),
+        statements: parseRuleStatements(item.body ?? '', diagnostics, ctx, bodyStart),
+      },
+      loc
+    );
+  }
+
+  const eachArg = extractDirectiveArg(item.header, '@each');
+  if (eachArg !== null) {
+    const eachMatch = EACH_IN_RE.exec(eachArg);
+    if (!eachMatch) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: item.header,
+        ...loc,
+        message: `Malformed @each header "${item.header}". Expected "@each $item in a, b, c { ... }".`,
+      });
+      return null;
+    }
+
+    const variable = eachMatch[1].trim();
+    if (isUnsafeKey(variable)) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: variable,
+        ...loc,
+        message: `Invalid @each variable name "$${variable}".`,
+      });
+      return null;
+    }
+
+    const rawList = eachMatch[2].trim();
+    const values = (
+      rawList.includes(',') ? splitTopLevel(rawList, ',') : splitTopLevel(rawList, ' ')
+    )
+      .map((v) => v.trim())
+      .filter(Boolean);
+
+    if (values.length === 0) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: item.header,
+        ...loc,
+        message: `@each loop "${item.header}" has an empty value list.`,
+      });
+      return null;
+    }
+
+    if (values.length > MAX_LOOP_ITERATIONS) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_LOOP',
+        token: item.header,
+        ...loc,
+        message: `@each loop exceeds the maximum static bound of ${MAX_LOOP_ITERATIONS} items (got ${values.length}).`,
+      });
+    }
+
+    return setAstLocation<RuleStatement>(
+      {
+        kind: 'each',
+        variable,
+        values,
+        statements: parseRuleStatements(item.body ?? '', diagnostics, ctx, bodyStart),
+      },
+      loc
+    );
+  }
+
+  return setAstLocation<RuleStatement>(
     {
       kind: 'nested',
       selector: expandBlockNestedHeader(item.header),
-      statements: parseRuleStatements(
-        item.body ?? '',
-        diagnostics,
-        ctx,
-        item.bodyLine ?? item.line
-      ),
+      statements: parseRuleStatements(item.body ?? '', diagnostics, ctx, bodyStart),
     },
-    locFromCtx(ctx, item.line)
+    loc
   );
 }
 
-function parseRuleStatementItem(
+function parseUseTargets(
+  useArg: string,
+  loc: AstLocation,
+  diagnostics: StarfallDiagnostic[]
+): Array<Extract<RuleStatement, { kind: 'use' }>> {
+  const entries = splitTopLevel(useArg, ',').filter(Boolean);
+  const out: Array<Extract<RuleStatement, { kind: 'use' }>> = [];
+
+  for (const entry of entries) {
+    const trimmed = entry.trim();
+    const parenIdx = trimmed.indexOf('(');
+    if (parenIdx === -1) {
+      out.push(setAstLocation({ kind: 'use', name: trimmed }, loc));
+    } else if (trimmed.endsWith(')')) {
+      const name = trimmed.slice(0, parenIdx).trim();
+      const argsStr = trimmed.slice(parenIdx + 1, -1).trim();
+      const args = argsStr ? splitTopLevel(argsStr, ',') : [];
+      out.push(setAstLocation({ kind: 'use', name, args }, loc));
+    } else {
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_INVALID_INCLUDE',
+        token: `@use ${trimmed}`,
+        ...loc,
+        message: `Malformed @use directive: "@use ${trimmed}"`,
+      });
+    }
+  }
+  return out;
+}
+
+function parseRuleStatementItems(
   item: SegmentItem,
   diagnostics: StarfallDiagnostic[],
   ctx: ParseSourceContext
-): RuleStatement | null {
+): RuleStatement[] {
   if (item.type === 'block') {
-    return parseNestedBlockStatement(item, diagnostics, ctx);
+    const nested = parseNestedBlockStatement(item, diagnostics, ctx);
+    return nested ? [nested] : [];
   }
 
   const loc = locFromCtx(ctx, item.line);
   const text = item.header;
   if (text === '@parent') {
-    return setAstLocation<RuleStatement>({ kind: 'parent' }, loc);
+    return [setAstLocation<RuleStatement>({ kind: 'parent' }, loc)];
   }
 
   const applyArg = extractDirectiveArg(text, '@apply');
   if (applyArg !== null) {
     const rawTokens = tokenizeAttributeValue(applyArg).flatMap(expandGroupedTokens);
-    return setAstLocation<RuleStatement>({ kind: 'apply', tokens: rawTokens }, loc);
+    return [setAstLocation<RuleStatement>({ kind: 'apply', tokens: rawTokens }, loc)];
+  }
+
+  const useArg = extractDirectiveArg(text, '@use');
+  if (useArg !== null) {
+    return parseUseTargets(useArg, loc, diagnostics);
   }
 
   const includeArg = extractDirectiveArg(text, '@include');
@@ -415,13 +673,13 @@ function parseRuleStatementItem(
     const rest = includeArg;
     const parenIdx = rest.indexOf('(');
     if (parenIdx === -1) {
-      return setAstLocation<RuleStatement>({ kind: 'include', name: rest, args: [] }, loc);
+      return [setAstLocation<RuleStatement>({ kind: 'include', name: rest, args: [] }, loc)];
     }
     if (rest.endsWith(')')) {
       const name = rest.slice(0, parenIdx).trim();
       const argsStr = rest.slice(parenIdx + 1, -1).trim();
       const args = argsStr ? splitTopLevel(argsStr, ',') : [];
-      return setAstLocation<RuleStatement>({ kind: 'include', name, args }, loc);
+      return [setAstLocation<RuleStatement>({ kind: 'include', name, args }, loc)];
     }
     diagnostics.push({
       level: 'warning',
@@ -430,7 +688,7 @@ function parseRuleStatementItem(
       ...loc,
       message: `Malformed @include directive: "${text}"`,
     });
-    return null;
+    return [];
   }
 
   // Standard CSS declaration: `property: value`
@@ -438,7 +696,9 @@ function parseRuleStatementItem(
   if (colonIdx > 0) {
     const prop = text.slice(0, colonIdx).trim();
     const val = text.slice(colonIdx + 1).trim();
-    return setAstLocation<RuleStatement>({ kind: 'declaration', property: prop, value: val }, loc);
+    return [
+      setAstLocation<RuleStatement>({ kind: 'declaration', property: prop, value: val }, loc),
+    ];
   }
 
   diagnostics.push({
@@ -448,16 +708,30 @@ function parseRuleStatementItem(
     ...loc,
     message: `Unrecognized statement in style block: "${text}"`,
   });
-  return null;
+  return [];
+}
+
+function parseSlotTargetAndRequired(rawTarget: string): { target: string; required: boolean } {
+  const trimmed = rawTarget.trim();
+  const leadReq = /^required\s+([\s\S]+)$/i.exec(trimmed);
+  if (leadReq) {
+    return { target: leadReq[1].trim(), required: true };
+  }
+  const trailReq = /^([\s\S]+?)\s+required$/i.exec(trimmed);
+  if (trailReq) {
+    return { target: trailReq[1].trim(), required: true };
+  }
+  return { target: trimmed, required: false };
 }
 
 function parseSlotBody(
-  target: string,
+  rawTarget: string,
   body: string,
   diagnostics: StarfallDiagnostic[],
   ctx: ParseSourceContext = { lineDelta: 0 },
   startLine: number = 1
 ): SlotNode {
+  const { target, required } = parseSlotTargetAndRequired(rawTarget);
   const items = splitBlockItems(body, startLine);
   const statements: RuleStatement[] = [];
   const blockOrder: string[] = [];
@@ -468,7 +742,7 @@ function parseSlotBody(
       const nestedSlotArg =
         item.header === '@slot' ? '' : extractDirectiveArg(item.header, '@slot');
       if (nestedSlotArg !== null) {
-        const nestedTarget = nestedSlotArg || 'child';
+        const nestedTarget = parseSlotTargetAndRequired(nestedSlotArg).target || 'child';
         const loc = locFromCtx(ctx, item.line);
         diagnostics.push({
           level: 'error',
@@ -502,13 +776,13 @@ function parseSlotBody(
         continue;
       }
     }
-    const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
-    if (parsedStmt) statements.push(parsedStmt);
+    statements.push(...parseRuleStatementItems(item, diagnostics, ctx));
   }
 
   return setAstLocation(
     {
       target,
+      ...(required ? { required: true } : {}),
       statements,
       blockOrder: blockOrder.length > 0 ? blockOrder : undefined,
       blocks: blockOrder.length > 0 ? Object.fromEntries(blocksMap) : undefined,
@@ -534,8 +808,7 @@ function parseStatementsAndSlots(
         parseSlotBody(slotTarget, item.body ?? '', diagnostics, ctx, item.bodyLine ?? item.line)
       );
     } else {
-      const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
-      if (parsedStmt) statements.push(parsedStmt);
+      statements.push(...parseRuleStatementItems(item, diagnostics, ctx));
     }
   }
 
@@ -552,8 +825,7 @@ function parseRuleStatements(
   const statements: RuleStatement[] = [];
 
   for (const item of items) {
-    const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
-    if (parsedStmt) statements.push(parsedStmt);
+    statements.push(...parseRuleStatementItems(item, diagnostics, ctx));
   }
 
   return statements;
@@ -562,7 +834,15 @@ function parseRuleStatements(
 function parseThemeBlock(header: string, body: string): ThemeBlock {
   const rest = header.slice('@theme'.length).trim().toLowerCase();
   const mode: ThemeBlock['mode'] =
-    rest === 'dark' ? 'dark' : rest === 'light' ? 'light' : 'default';
+    rest === 'dark'
+      ? 'dark'
+      : rest === 'light'
+        ? 'light'
+        : rest === 'bridge'
+          ? 'bridge'
+          : rest === 'all'
+            ? 'all'
+            : 'default';
 
   const tokensMap = new Map<string, string>();
   const items = splitBlockItems(body);
@@ -832,11 +1112,44 @@ function parseTemplateNode(
     if (item.type === 'statement') {
       const useArg = extractDirectiveArg(item.header, '@use');
       if (useArg !== null) {
-        const names = useArg
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        node.uses.push(...names);
+        if (useArg.includes('(')) {
+          node.baseStatements.push(...parseUseTargets(useArg, itemLoc, diagnostics));
+        } else {
+          const names = useArg
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          node.uses.push(...names);
+        }
+        continue;
+      }
+
+      const containsArg = extractDirectiveArg(item.header, '@contains');
+      if (containsArg !== null) {
+        const reqMatch = /^required\s+([\s\S]+)$/i.exec(containsArg.trim());
+        const groupRequired = Boolean(reqMatch);
+        const listStr = reqMatch ? reqMatch[1] : containsArg;
+        const parsedContracts: ContainsContract[] = [];
+        for (const rawEntry of listStr.split(',')) {
+          let clean = rawEntry.trim();
+          if (!clean) continue;
+          let itemRequired = groupRequired;
+          const itemReq = /^required\s+(\S+)$/i.exec(clean);
+          if (itemReq) {
+            itemRequired = true;
+            clean = itemReq[1];
+          }
+          if (!/^@?[a-zA-Z_][a-zA-Z0-9_-]*$/.test(clean) || isUnsafeKey(clean)) continue;
+          const kind: ContainsContract['kind'] = clean.startsWith('@') ? 'slot' : 'template';
+          parsedContracts.push({
+            target: clean,
+            kind,
+            ...(itemRequired ? { required: true } : {}),
+          });
+        }
+        if (parsedContracts.length > 0) {
+          node.contains = [...(node.contains ?? []), ...parsedContracts];
+        }
         continue;
       }
 
@@ -852,8 +1165,7 @@ function parseTemplateNode(
         continue;
       }
 
-      const parsedStmt = parseRuleStatementItem(item, diagnostics, ctx);
-      if (parsedStmt) node.baseStatements.push(parsedStmt);
+      node.baseStatements.push(...parseRuleStatementItems(item, diagnostics, ctx));
       continue;
     }
 
@@ -921,8 +1233,9 @@ function parseTemplateNode(
       continue;
     }
 
-    // Standard nested selector, @media, @container, or @dark/@light inside template root
-    node.baseStatements.push(parseNestedBlockStatement(item, diagnostics, ctx));
+    // Standard nested selector, @for/@each, @media, @container, @rtl/@ltr, @forced-colors/@contrast-more, or @dark/@light inside template root
+    const nestedStmt = parseNestedBlockStatement(item, diagnostics, ctx);
+    if (nestedStmt) node.baseStatements.push(nestedStmt);
   }
 
   node.vars = Object.fromEntries(varsMap);
@@ -1085,6 +1398,12 @@ export function parseStarfall(
         }
         continue;
       }
+      if (/^@theme\s+dark\s*:\s*inherit$/i.test(item.header)) {
+        ast.themes.push(
+          setAstLocation({ mode: 'dark-inherit', tokens: {} }, locFromCtx(ctx, item.line))
+        );
+        continue;
+      }
       if (extractDirectiveArg(item.header, '@import') !== null) {
         ast.rawCss.push(`${item.header};`);
       }
@@ -1095,7 +1414,7 @@ export function parseStarfall(
     const bodyStart = item.bodyLine ?? item.line;
 
     if (header === '@theme' || extractDirectiveArg(header, '@theme') !== null) {
-      ast.themes.push(parseThemeBlock(header, body));
+      ast.themes.push(setAstLocation(parseThemeBlock(header, body), locFromCtx(ctx, item.line)));
       continue;
     }
 
@@ -1118,6 +1437,24 @@ export function parseStarfall(
           ast.templateOrder.push(tpl.name);
         }
         templatesMap.set(tpl.name, tpl);
+      }
+      continue;
+    }
+
+    if (
+      extractDirectiveArg(header, '@for') !== null ||
+      extractDirectiveArg(header, '@each') !== null
+    ) {
+      const loopStmt = parseNestedBlockStatement(item, diagnostics, ctx);
+      if (loopStmt) {
+        const layeredNode: LayeredCssBlock = setAstLocation(
+          {
+            layer: 'utilities',
+            statements: [loopStmt],
+          },
+          locFromCtx(ctx, item.line)
+        );
+        ast.layeredCss.push(layeredNode);
       }
       continue;
     }

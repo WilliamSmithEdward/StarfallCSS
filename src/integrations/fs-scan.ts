@@ -230,7 +230,12 @@ export function formatDiagnostic(
   fallbackPrefix?: string
 ): string {
   const rel = normalizeDiagnosticFile(diag.file, rootDir);
-  const lineSuffix = diag.line ? `:${diag.line}` : '';
+  const lineSuffix =
+    diag.line !== undefined
+      ? diag.column !== undefined
+        ? `:${diag.line}:${diag.column}`
+        : `:${diag.line}`
+      : '';
   if (rel && rel !== 'starfall:ui') {
     return `[${rel}${lineSuffix}] ${diag.message}`;
   }

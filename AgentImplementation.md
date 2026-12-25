@@ -273,12 +273,12 @@ All tokens below work inside `data-sf="..."`, `sf(...)`, and `.sf.css` `@apply .
 
 - **Flex & Stack:** `row`, `inline-row`, `col` (`stack`, `vstack`), `hstack` (row + vertical center), `wrap`, `nowrap`, `center` (`items:center`), `start`, `end`, `stretch`, `middle` (center both axes), `place-center`, `between`, `around`, `evenly`, `justify:end`, `self:auto|start|end|center|stretch|baseline`, `grow` (`flex-1`), `shrink:0`.
 - **Grid & Container Queries:** `grid`, `subgrid` (`grid-template-rows: subgrid`), `cols:1..12`, `rows:1..12`, `order:first|last|1..12`, `cols:auto-fit`, `auto-grid` (`min(100%, 220px)` mobile-safe), `auto-grid:240px`, `span:2`, `span:full`, `row-span:3`, `container` (enables `@cq-xs:` `240px`, `@cq-sm:` `340px`, `@cq-md:` `480px`, `@cq-lg:` `640px`, `@cq-xl:` `800px`).
-- **Spacing & Fluid Spacing:** `pad:4` (`p:4`), `px:4`, `py:2.5`, `pt:4`, `pr:4`, `pb:4`, `pl:4`, `m:0`, `mx:auto`, `my:4`, `mt:2`, `-mt:2` (`mt:-2`), `mb:2`, `gap:4`, `gap-x:4`, `gap-y:2`, `space-y:4`, `space-x:4`, `fluid-pad:4:8`, `fluid-px:4:12`, `fluid-py:8:20`, `fluid-gap:3:6`.
+- **Spacing, Logical Properties & Fluid Spacing:** `pad:4` (`p:4`), `px:4`, `py:2.5`, `pt:4`, `pr:4`, `pb:4`, `pl:4`, `ps:4` (`padding-inline-start`), `pe:4` (`padding-inline-end`), `pbs:4`, `pbe:4`, `m:0`, `mx:auto`, `my:4`, `mt:2`, `-mt:2` (`mt:-2`), `mb:2`, `ms:4` (`margin-inline-start`), `me:4` (`margin-inline-end`), `mbs:2`, `mbe:2`, `gap:4`, `gap-x:4`, `gap-y:2`, `space-y:4`, `space-x:4`, `fluid-pad:4:8`, `fluid-px:4:12`, `fluid-py:8:20`, `fluid-gap:3:6`.
 - **Sizing & Shapes:** `w:full`, `w:fit`, `w:1/2`, `w:64`, `w:dvw|svw|lvw`, `max-w:xs..7xl`, `max-w:prose`, `h:full`, `min-h:screen`, `min-h:dvh|svh|lvh`, `size:10` (`square:10`), `circle` / `circle:10` (`width` + `height` + `9999px` radius), `aspect:square`, `aspect:video`, `cover` (`object-fit: cover` + `100%`), `contain` (`fit:contain`).
-- **Surfaces, Borders & Dividers:** `bg:bg`, `bg:surface`, `bg:surface-2`, `bg:surface-3`, `bg:brand`, `bg:primary/15`, `bg-gradient:brand|aurora`, 2-token oklab inline gradients (`from:primary/20`, `via:secondary/15`, `to:accent/10`, `gradient:to-r|to-br|radial`), `border`, `border:2` (`2px`), `border:2:primary/50`, `border-t`, `border-b`, `border-l`, `border-r`, `border-x`, `border-y`, `border-l:3:accent`, `border:0`, `border:primary/40`, `divide-y`, `divide-x`, `rounded` (`lg`), `radius:none|xs|sm|md|lg|xl|2xl|3xl|full`, `radius-t:*`, `radius-b:*`, `radius-l:*`, `radius-r:*`, `pill`, `glass`, `ring`, `ring:4` (`4px`), `ring:3:accent/40`, `ring:0`, `ring:accent`, `shadow:xs|sm|md|lg|xl|2xl`, `glow`, `glow:accent`.
-- **Typography:** `text:xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl`, `fluid-text:lg:4xl`, `text:fg|muted|subtle|primary|accent|success|warning|danger|on-brand`, `bold`, `semibold`, `medium`, `font:extrabold`, `mono`, `sans`, `tabular-nums`, `balance` (`text-wrap: balance`), `pretty` (`text-wrap: pretty`), `leading:tight|snug|normal|relaxed`, `tracking:tighter|tight|wide|wider`, `align:left|center|right`, `uppercase`, `italic`, `no-underline`, `truncate`, `truncate:2` (`line-clamp:2`), `nowrap-text`, `gradient-text`, `gradient-text:brand`, `sr-only`.
-- **Positioning & Interaction:** `relative`, `absolute`, `fixed`, `sticky`, `isolate` (`isolation: isolate`), `inset:0`, `top:0`, `right:0`, `bottom:0`, `left:0`, `z:10..50`, `overflow:hidden|auto`, `overflow-x:auto`, `overflow-y:auto`, `scrollbar:none|thin`, `outline:none`, `outline:2:primary`, `outline-offset:2`, `accent:primary`, `caret:primary`, `resize:none|y|x`, `pointer` (`cursor:pointer`), `pointer:none`, `no-select`, `opacity:80`, `backdrop:md`.
-- **Motion, Print & Relational Choreography:** `transition`, `lift`, `press`, `animate:rise|fade|pop|float|pulse|spin|shimmer`, `delay:150`, `duration:200`, `stagger` (`65ms`), `stagger:75ms` (pure-CSS `:nth-child(2..12)` entrance delays on direct children), `collapse-rows` (`0fr`), `expand-rows` (`1fr`), `@motion-safe:...`, `@motion-reduce:...`, `@print:...`, `not-*` negated states (`not-disabled:`, `not-last:`), `group` + `group-hover:...` / `group-open:...`, `peer` + `peer-invalid:...` / `peer-checked:...` / `peer-focus:...`.
+- **Surfaces, Borders & Dividers:** `bg:bg`, `bg:surface`, `bg:surface-2`, `bg:surface-3`, `bg:brand`, `bg:primary/15`, CSS system colors (`canvas`, `canvas-text`, `button-face`, `button-text`, `button-border`, `highlight`, `highlight-text`, `link-text`, `gray-text`, `field`, `field-text`), `bg-gradient:brand|aurora`, 2-token oklab inline gradients (`from:primary/20`, `via:secondary/15`, `to:accent/10`, `gradient:to-r|to-br|radial`), `border`, `border:2` (`2px`), `border:2:primary/50`, `border-t`, `border-b`, `border-l`, `border-r`, `border-s` (`border-inline-start`), `border-e` (`border-inline-end`), `border-bs`, `border-be`, `border-inline`, `border-block`, `border-x`, `border-y`, `border-l:3:accent`, `border-s:3:accent`, `border:0`, `border:primary/40`, `divide-y`, `divide-x`, `rounded` (`lg`), `radius:none|xs|sm|md|lg|xl|2xl|3xl|full`, `radius-t:*`, `radius-b:*`, `radius-l:*`, `radius-r:*`, `radius-s:*` (`rounded-s:*`), `radius-e:*` (`rounded-e:*`), `pill`, `glass`, `ring`, `ring:4` (`4px`), `ring:3:accent/40`, `ring:0`, `ring:accent`, `shadow:xs|sm|md|lg|xl|2xl`, `glow`, `glow:accent`.
+- **Typography:** `text:xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl`, `fluid-text:lg:4xl`, `text:fg|muted|subtle|primary|accent|success|warning|danger|on-brand`, `text:start`, `text:end`, `bold`, `semibold`, `medium`, `font:extrabold`, `mono`, `sans`, `tabular-nums`, `balance` (`text-wrap: balance`), `pretty` (`text-wrap: pretty`), `leading:tight|snug|normal|relaxed`, `tracking:tighter|tight|wide|wider`, `align:left|center|right|start|end`, `uppercase`, `italic`, `no-underline`, `truncate`, `truncate:2` (`line-clamp:2`), `nowrap-text`, `gradient-text`, `gradient-text:brand`, `sr-only`.
+- **Positioning & Interaction:** `relative`, `absolute`, `fixed`, `sticky`, `isolate` (`isolation: isolate`), `inset:0`, `inset-inline:0`, `inset-block:0`, `start:0` (`inset-inline-start`), `end:0` (`inset-inline-end`), `top:0`, `right:0`, `bottom:0`, `left:0`, `z:10..50`, `overflow:hidden|auto`, `overflow-x:auto`, `overflow-y:auto`, `scrollbar:none|thin`, `outline:none`, `outline:2:primary`, `outline-offset:2`, `accent:primary`, `caret:primary`, `resize:none|y|x`, `pointer` (`cursor:pointer`), `pointer:none`, `no-select`, `opacity:80`, `backdrop:md`.
+- **Motion, Contrast, RTL/LTR, Print & Relational Choreography:** `transition`, `lift`, `press`, `animate:rise|fade|pop|float|pulse|spin|shimmer`, `delay:150`, `duration:200`, `stagger` (`65ms`), `stagger:75ms` (pure-CSS `:nth-child(2..12)` entrance delays on direct children), `collapse-rows` (`0fr`), `expand-rows` (`1fr`), `@motion-safe:...` (`motion-safe:...`), `@motion-reduce:...` (`motion-reduce:...`), `@forced-colors:...` (`forced-colors:...`), `@contrast-more:...` (`contrast-more:...`), `@rtl:...` (`rtl:...`), `@ltr:...` (`ltr:...`), `@print:...`, `not-*` negated states (`not-disabled:`, `not-last:`), `group` + `group-hover:...` / `group-open:...`, `peer` + `peer-invalid:...` / `peer-checked:...` / `peer-focus:...`.
 - **Grouped Modifiers:** Bundle any breakpoint (`@sm:`, `@md:`, `@lg:`, `@xl:`, `@2xl:`), container (`@cq-md:`), theme (`@dark:`, `@light:`), state (`hover:`, `focus:`, `active:`, `disabled:`, `busy:`, `open:`, `closed:`, `selected:`, `pressed:`, `checked:`, `invalid:`), or top-layer override (`!`) prefix without repetition:
   ```html
   <div data-sf="ui-card | @md:(hstack between pad:8) hover:(lift border:primary/60 shadow:lg)">
@@ -867,6 +867,199 @@ export default class extends Controller {
 
 ---
 
+## 9B. Production Design-System Features (Composition, CSP Scales, Accessibility, Runtime Bridges & Coexistence)
+
+### A. Nested `@use` Composition
+
+`@use <template>;` (and parameterized `@use <template>(args);`) works both at the root of a `@template` and inside nested selectors (`& .child`), `@slot`, `@variant`, `@state`, `@block`, `@macro`, and conditional blocks. Declarations expand in place in source order, circular references emit `SF_CIRCULAR_INHERITANCE`, unknown targets emit `SF_UNKNOWN_TEMPLATE`, and `starfall check` / tree-shaking treat nested `@use` targets as used:
+
+```css
+@template surface-panel {
+  background: $color.surface;
+  border: 1px solid $color.border;
+  border-radius: $radius.lg;
+}
+
+@template inspector-shell {
+  & .drawer-pane {
+    @use surface-panel;
+    padding-inline: $space.4;
+  }
+}
+```
+
+### B. Strict-CSP Scales: Parameterized `@macro`s and Bounded `@for` / `@each` Loops
+
+Under strict Content Security Policy (`style-src 'nonce-...'` without `'unsafe-inline'`), replace JS inline `style="..."` calculations with statically bounded compile-time loops (`<= 128` iterations, validated by `SF_INVALID_LOOP`) and required `$`-prefixed macro parameters (validated by `SF_INVALID_MACRO_ARGS`):
+
+```css
+@macro depth-step($step, $px) {
+  & [data-depth="#{$step}"] {
+    padding-inline-start: #{$px};
+  }
+}
+
+@template tree-panel {
+  // Inclusive range `0..8` (or `from 0 to 8`, `from 0 through 8`, exclusive `until`, optional `step N`)
+  @for $i from 0 to 8 {
+    & [data-depth="#{$i}"] {
+      padding-inline-start: calc(8px + #{$i} * 12px);
+    }
+  }
+
+  @each $tone in primary, accent, danger {
+    & [data-tone="#{$tone}"] {
+      border-inline-start: 3px solid $color($tone);
+    }
+  }
+}
+```
+
+### C. Accessibility Modifiers: `@motion-reduce`, `autoMotionReduce`, `@rtl` / `@ltr`, `@forced-colors`, and `@contrast-more`
+
+1. **Reduced Motion:** Author explicit `@motion-reduce { ... }` overrides inside any `@template`, `@macro`, `@slot`, `@variant`, `@state`, or nested rule. Enable `autoMotionReduce: true` in `starfall.config.json` (or `--auto-motion-reduce`) to automatically emit `@media (prefers-reduced-motion: reduce)` (`transition: none; animation: none;`) for every rule declaring `transition` or `animation` that does not already have an explicit `@motion-reduce` block.
+2. **Bidirectional (RTL / LTR):** Use logical properties (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, `border-inline-start`, `text-align: start`) and logical utilities (`ps:`, `pe:`, `ms:`, `me:`, `start:`, `end:`, `border-s`, `border-e`, `text:start`, `text:end`, `rounded-s:`, `rounded-e:`). Scope directional overrides with `@rtl { ... }` and `@ltr { ... }` (configured via `rtlSelector: "both" | "dir-pseudo" | "attr"`). Enable `lint.preferLogicalProperties: true` to catch accidental physical `left` / `right` leaks with exact `file:line:col` diagnostics.
+3. **High Contrast & Forced Colors:** Author `@forced-colors { ... }` (`@media (forced-colors: active)`) and `@contrast-more { ... }` (`@media (prefers-contrast: more)`) blocks directly inside templates and macros, pairing them with CSS system-color tokens (`$sys.canvas`, `$sys.canvas-text`, `$sys.button-face`, `$sys.button-text`, `$sys.button-border`, `$sys.highlight`, `$sys.highlight-text`, `$sys.link-text`, `$sys.gray-text`, `$sys.field`, `$sys.field-text`) so focus rings, active tabs, and borderless buttons stay visible when OS high-contrast mode strips background fills:
+   ```css
+   @template action-btn {
+     border: 1px solid transparent;
+     background: $color.brand;
+     color: $color.on-brand;
+
+     @forced-colors {
+       border-color: $sys.button-border;
+       background: $sys.button-face;
+       color: $sys.button-text;
+
+       &:focus-visible {
+         outline: 2px solid $sys.highlight;
+       }
+     }
+
+     @contrast-more {
+       border-color: $color.fg;
+     }
+   }
+   ```
+
+### D. Single-Source Runtime Token Bridge Mode (`@theme bridge` / `includeDefaultDarkTheme: false`)
+
+When bridging runtime CSS custom properties (`var(--vscode-*)`, Fluent UI, Material tokens, or a multi-palette engine), declare each semantic token once without duplicating `@theme dark`:
+
+```css
+@theme bridge {
+  $color.bg: var(--vscode-editor-background);
+  $color.surface: var(--vscode-sideBar-background);
+  $color.fg: var(--vscode-editor-foreground);
+  $color.primary: var(--vscode-button-background);
+}
+```
+
+Alternatively, add `@theme dark: inherit;` in your token module or set `"includeDefaultDarkTheme": false` in `starfall.config.json` (or `--no-default-dark-theme`) to suppress built-in dark overrides globally.
+
+### E. Coexisting with Unlayered Third-Party Stylesheets (Monaco Editor, CodeMirror, Leaflet, Codicons)
+
+Unlayered third-party CSS always beats `@layer sf.*` in the CSS cascade. Use these two complementary defenses:
+
+1. **Layer Vendor CSS Below Starfall (`prependLayers` / `layers`):** Set `"prependLayers": ["vendor"]` in `starfall.config.json` (or `--prepend-layers vendor`) so the preamble emits `@layer vendor, sf.reset, sf.tokens, ...;` and import vendor stylesheets via `@import url("./vendor.css") layer(vendor);`.
+2. **Isolate Unlayered Icon Classes (`forbidClassesOnDataSf`):** Never place an unlayered third-party class (like VS Code's `.codicon`) on the same element as `data-sf="..."`. Instead, wrap the icon inside a child `<span>`:
+   ```html
+   <!-- Good: button keeps @layer sf.templates padding/display; inner span receives unlayered .codicon -->
+   <button data-sf="xl-btn"><span class="codicon codicon-close" aria-hidden="true"></span></button>
+   ```
+   Enforce this in CI via `starfall.config.json`:
+   ```json
+   {
+     "prependLayers": ["vendor"],
+     "lint": {
+       "forbidClassesOnDataSf": ["codicon"],
+       "forbidVarPrefixes": { "prefixes": ["--vscode-"], "allowFiles": ["**/tokens.sf.css"] },
+       "noImportant": true,
+       "noRawColors": { "enabled": true, "allowFiles": ["**/tokens.sf.css", "**/canvas.sf.css"] },
+       "maxFileLines": 1000,
+       "preferLogicalProperties": { "enabled": true, "allowFiles": ["**/code-editor.sf.css"] }
+     }
+   }
+   ```
+3. **Host Widget Mounts (Monaco, CodeMirror, Leaflet):** Keep Starfall layout styling on the outer wrapper (`<div data-sf="relative grow overflow:hidden">`) and mount the third-party widget into a clean inner container (`<div class="monaco-host"></div>`) without `data-sf` attributes on widget-owned DOM nodes.
+
+### F. Container Child & Slot Contracts (`@contains`, `@slot required`, and `starfall schema`)
+
+Declare companion child templates and required slots directly inside container `@template` blocks so `starfall schema --json` emits structured parent-to-child `hierarchy` / `children` contracts and `starfall check --strict` validates missing required structural slots (`SF_MISSING_REQUIRED_SLOT`) and unknown `@contains` targets (`SF_UNKNOWN_CONTAINS`):
+
+```css
+@template xl-panel {
+  @contains required xl-panel-bar, xl-panel-list;
+}
+
+@template xl-panel-list {
+  @contains xl-panel-empty, @row;
+
+  @slot required header {
+    @apply hstack between px:3 py:2 border-b;
+  }
+
+  @slot row {
+    @apply hstack gap:2 px:3 py:1.5 pointer;
+  }
+
+  @slot empty {
+    @apply col center pad:6 text:muted;
+  }
+}
+```
+
+Enable `"validateSlotContracts": { "enabled": true, "warnUnstyledSiblings": true }` in `starfall.config.json` (or `--warn-unstyled-siblings`) to also flag raw unstyled sibling elements inside slotted containers (`SF_UNSTYLED_SLOT_SIBLING`).
+
+### G. Dead CSS Class Detection (`noDeadClasses` / `--check-dead-classes`)
+
+After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.json` (or pass `--check-dead-classes`) so `starfall check --strict` flags static `class="..."`, `className="..."`, `.className = "..."`, and `.classList.add("...")` literals on elements without `data-sf` that have no matching CSS rule (`SF_DEAD_CLASS`), suggesting the closest Starfall `@template` or `@slot`:
+
+```json
+{
+  "lint": {
+    "noDeadClasses": {
+      "enabled": true,
+      "externalCss": ["src/monaco-bridge.css"],
+      "ignorePrefixes": ["codicon*", "monaco-*"],
+      "ignoreClasses": ["js-hook"],
+      "ignoreDomQueryHooks": true
+    }
+  }
+}
+```
+
+### H. Production Optimization, Strict Type Generation & Editor LSP
+
+- **Minify, Per-Entry Splitting & Source Maps:** Run `npx starfall build --minify --sourcemap --tree-shake`, or configure `"entries"` in `starfall.config.json` (or `--entry picker=src/picker.html:dist/picker.css`) so each webview/route emits only reachable `@theme` tokens, `@template`s, and `@macro`s with deterministic cross-platform LF output and optional `.css.map` Source Map v3 files.
+- **Strict TypeScript Declarations (`starfall types`):** Run `npx starfall types --out src/starfall-types.d.ts` (or `npx starfall schema --ts`) to emit deterministic, zero-`any` `SfTemplateName`, `SfVariantMap`, `SfVariantFor<T>`, `SfSlotMap`, `SfSlotFor<T>`, `SfStateMap`, `SfStateFor<T>`, `SfTokenName`, `SfTemplateUsage<T>`, and typed `sf` helper signatures. Verify freshness in CI with `npx starfall types --out src/starfall-types.d.ts --check`.
+- **LSP & VS Code Extension:** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`), or load the bundled extension from `editors/vscode/`.
+
+### I. Active DRY Auditor, Cascade Shadowing & Flexbox Layout-Safety Lint Pack
+
+1. **Active DRY Auditor (`starfall audit --duplicates` / `lint.noDuplicates`):** Detects hand-written rules that duplicate an existing `@macro` body (`SF_MACRO_MATCH`, suggesting `@include <macro>;`, with safe `--fix` rewriting) and groups repeated declaration blocks across `.sf.css` modules sharing `>= 3` identical declarations (`SF_DUPLICATE_BLOCK`, configurable via `--min-declarations <n>` or `lint.noDuplicates.minDeclarations`). Emit machine-readable groups with `npx starfall audit --duplicates --json`, or enforce inline via `npx starfall check --check-duplicates`.
+2. **Cascade & Modifier-Shadowing Diagnostics (`lint.cascadeShadowing` / `--check-cascade-shadowing`):** Flags same-layer modifier rules (for example `.depgraph-node-focused rect` before `.depgraph-node rect`, or `.depgraph-dimmed` before `.depgraph-edge`) whose properties are shadowed by a later equal-or-higher-specificity base rule, as well as `@layer sf.utilities` rules unconditionally overriding `@template` `@state` or `@variant` properties (`SF_CASCADE_SHADOW`), naming both rule locations and shadowed properties.
+3. **Flexbox & Truncation Layout-Safety Lint Pack (`lint.layoutSafety` / `--layout-safety`):** Opt-in rule pack with three toggleable checks:
+   - `noZeroBasisInAutoFlexColumn` (`SF_FLEX_ZERO_BASIS_COLLAPSE`): warns when a child `@slot` or descendant of an auto-height flex column (`display: flex; flex-direction: column; max-height: ...;` without explicit `height`) uses `flex: 1` or `flex: 1 1 0` (suggesting `flex: 1 1 auto; min-height: 0;`).
+   - `requireMinHeightOnFlexScroll` (`SF_FLEX_SCROLL_MIN_HEIGHT`): warns when a flex-growing scroll container (`overflow-y: auto` / `overflow: auto` with `flex-grow > 0`) omits `min-height: 0`.
+   - `requireMinWidthOnEllipsis` (`SF_ELLIPSIS_MIN_WIDTH`): warns when a rule declares `text-overflow: ellipsis` without `min-width: 0` (unless it includes a truncation `@macro`).
+
+```json
+{
+  "lint": {
+    "noDuplicates": { "enabled": true, "minDeclarations": 3 },
+    "cascadeShadowing": { "enabled": true },
+    "layoutSafety": {
+      "noZeroBasisInAutoFlexColumn": true,
+      "requireMinHeightOnFlexScroll": true,
+      "requireMinWidthOnEllipsis": true
+    }
+  }
+}
+```
+
+---
+
 ## 10. Mandatory Agent Verification Loop & Anti-Patterns
 
 ### Verification Loop
@@ -883,9 +1076,11 @@ npx starfall schema --capabilities --json  # list all built-in layers, breakpoin
 Before completing any task that modifies `.sf.css` templates or `data-sf` markup, run:
 
 ```bash
-npx starfall check --json            # structured JSON diagnostics (file, line, code, token, suggestion)
-npx starfall check --strict --json   # also fail on same-scope property conflicts & WCAG @theme contrast failures
-npx starfall check --fix --json      # auto-repair unambiguous static data-sf typos & list replacements
+npx starfall check --json            # structured JSON diagnostics (file, line, column, ruleId, severity, suggestion)
+npx starfall check --strict --json   # also fail on conflicts, WCAG contrast, and configured starfall.config.json lint rules
+npx starfall check --fix --json      # auto-repair static data-sf typos (and unused @theme tokens when unusedTokens is enabled)
+npx starfall audit --duplicates --json # detect @macro reuse opportunities and repeated declaration blocks (--fix applies @include)
+npx starfall types --out src/starfall-types.d.ts --check # verify strict .d.ts types are up to date
 npx starfall format --check --json   # verify canonical .sf.css / .sf formatting (AST & comment safety checked)
 npx starfall format                  # format all project .sf.css / .sf files in place (--diff for unified diff)
 npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
@@ -897,7 +1092,7 @@ npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command (`build`, `check`, `explain`, `schema`, `migrate`, `contrast`) supports `--json` before or after positional arguments.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, and `SF_UNKNOWN_LAYER`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
 
 ### Anti-Patterns to Avoid
 

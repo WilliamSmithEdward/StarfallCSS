@@ -1,4 +1,10 @@
-import { DEFAULT_THEME_LIGHT, suggestClosest, tokenToCssVar, tokenToCssVarName } from './theme.js';
+import {
+  DEFAULT_THEME_LIGHT,
+  suggestClosest,
+  SYSTEM_COLOR_TOKENS,
+  tokenToCssVar,
+  tokenToCssVarName,
+} from './theme.js';
 import type { StarfallDiagnosticCode } from './types.js';
 
 export type ParamScope = Record<string, string>;
@@ -111,6 +117,100 @@ function parseFilterCall(raw: string): ParsedFilter {
 }
 
 /**
+ * Evaluates a simple bounded compile-time arithmetic expression inside `#{...}`
+ * (supports integer/float `+`, `-`, `*` on literal numbers and bound `$param` values).
+ */
+function tryEvalInterpolationArithmetic(expr: string, params: ParamScope): string | null {
+  const substituted = expr.replace(/\$([a-zA-Z_][a-zA-Z0-9_-]*)/g, (full, name: string) =>
+    Object.hasOwn(params, name) ? params[name] : full
+  );
+  // Check if the expression consists solely of numbers, whitespace, and +, -, *
+  if (!/^[0-9.\s+\-*]+$/.test(substituted)) return null;
+  const tokens = substituted.match(/\d+(?:\.\d+)?|[+\-*]/g);
+  if (!tokens || tokens.length === 0) return null;
+
+  // Handle multiplication first, then addition/subtraction (left-to-right, no eval)
+  const addTerms: Array<{ sign: number; val: number }> = [];
+  let idx = 0;
+  let currentSign = 1;
+  while (idx < tokens.length) {
+    if (tokens[idx] === '+') {
+      currentSign = 1;
+      idx++;
+      continue;
+    }
+    if (tokens[idx] === '-') {
+      currentSign = -1;
+      idx++;
+      continue;
+    }
+    let termVal = Number(tokens[idx]);
+    if (!Number.isFinite(termVal)) return null;
+    idx++;
+    while (idx + 1 < tokens.length && tokens[idx] === '*') {
+      const rhs = Number(tokens[idx + 1]);
+      if (!Number.isFinite(rhs)) return null;
+      termVal *= rhs;
+      idx += 2;
+    }
+    addTerms.push({ sign: currentSign, val: termVal });
+    currentSign = 1;
+  }
+
+  if (addTerms.length === 0) return null;
+  const total = addTerms.reduce((acc, t) => acc + t.sign * t.val, 0);
+  if (!Number.isFinite(total)) return null;
+  return String(Math.round(total * 10000) / 10000);
+}
+
+/**
+ * Expands `#{...}` compile-time interpolations (for `@for`, `@each`, and parameterized `@macro`s)
+ * inside selectors, strings, property names, and CSS values in linear time.
+ */
+export function interpolateParams(
+  input: string,
+  params: ParamScope,
+  onDiagnostic?: ValueDiagnosticHandler,
+  knownTokens?: ReadonlySet<string>
+): string {
+  if (!input.includes('#{')) return input;
+  let out = '';
+  let i = 0;
+
+  while (i < input.length) {
+    if (input[i] === '#' && input[i + 1] === '{') {
+      let depth = 1;
+      let j = i + 2;
+      while (j < input.length && depth > 0) {
+        if (input[j] === '{') depth++;
+        else if (input[j] === '}') depth--;
+        j++;
+      }
+      if (depth === 0) {
+        const inner = input.slice(i + 2, j - 1).trim();
+        const bareKey = inner.replace(/^\$/, '');
+        if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(bareKey) && Object.hasOwn(params, bareKey)) {
+          out += params[bareKey];
+        } else {
+          const arith = tryEvalInterpolationArithmetic(inner, params);
+          if (arith !== null) {
+            out += arith;
+          } else {
+            out += evaluateValueExpression(inner, params, onDiagnostic, new Set(), knownTokens);
+          }
+        }
+        i = j;
+        continue;
+      }
+    }
+    out += input[i];
+    i++;
+  }
+
+  return out;
+}
+
+/**
  * Replaces `$`-prefixed matches outside quoted CSS strings in linear time.
  */
 function replaceOutsideStrings(
@@ -164,7 +264,7 @@ function replaceOutsideStrings(
 }
 
 const DYNAMIC_LOOKUP_RE =
-  /\$(color|space|radius|shadow|font|text|ease)\([ \t]*([a-zA-Z0-9_.-]+)[ \t]*\)/y;
+  /\$(color|space|radius|shadow|font|text|ease)\([ \t]*(\$?[a-zA-Z0-9_.-]+)[ \t]*\)/y;
 const DOTTED_TOKEN_RE = /\$([a-zA-Z_][a-zA-Z0-9_.-]*)/y;
 
 /**
@@ -259,6 +359,9 @@ function resolveTokensInSegment(
     const rawPath = m[1];
     // Clean trailing dot if any
     const path = rawPath.replace(/\.$/, '');
+    if (Object.hasOwn(SYSTEM_COLOR_TOKENS, path)) {
+      return SYSTEM_COLOR_TOKENS[path];
+    }
     if (Object.hasOwn(params, path)) {
       if (!activeParams.has(path)) {
         const paramVal = params[path];

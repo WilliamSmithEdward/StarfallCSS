@@ -2,7 +2,12 @@ import { compileStarfallAst, evaluateTokenColorExpr, resolveThemePalettes } from
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
-import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVarName } from './theme.js';
+import {
+  DEFAULT_BREAKPOINTS,
+  suggestClosest,
+  SYSTEM_COLOR_TOKENS,
+  tokenToCssVarName,
+} from './theme.js';
 import { ensureWcagContrast, parseHexRgb, wcagContrastRatio } from '../helper/sf.js';
 import type {
   StarfallAST,
@@ -21,12 +26,24 @@ import {
   suggestUtilityFix,
 } from './utilities.js';
 
+export interface TemplateChildContract {
+  target: string;
+  kind: 'template' | 'slot';
+  required: boolean;
+  /** Companion child targets when `kind === 'template'` and the child template declares its own slots/children. */
+  children?: string[];
+}
+
 export interface TemplateSchemaEntry {
   name: string;
   extends?: string;
   blocks: string[];
   variants: string[];
+  states?: string[];
   slots: string[];
+  requiredSlots?: string[];
+  contains?: string[];
+  children?: TemplateChildContract[];
   vars: string[];
   params: string[];
   isStdlib?: boolean;
@@ -42,8 +59,14 @@ export interface StarfallProjectSchema {
     default: Record<string, string>;
     dark: Record<string, string>;
     light: Record<string, string>;
+    bridge: Record<string, string>;
+    darkInherit?: boolean;
   };
+  /** Parent -> child slot/template anatomy map for every template declaring `@contains` or `@slot` children. */
+  hierarchy: Record<string, TemplateChildContract[]>;
   layers: StarfallLayerTier[];
+  modifiers: string[];
+  systemColors: Record<string, string>;
 }
 
 export interface StarfallTypegenOptions {
@@ -106,7 +129,13 @@ export function generateTypesFromAst(
 
     const blocks = new Set<string>();
     const variants = new Set<string>();
+    const states = new Set<string>();
     const slots = new Set<string>();
+    const requiredSlots = new Set<string>();
+    const containsMap = new Map<
+      string,
+      { target: string; kind: 'template' | 'slot'; required: boolean }
+    >();
     const vars = new Set<string>();
     const params = new Set<string>();
 
@@ -116,7 +145,19 @@ export function generateTypesFromAst(
       if (!parentEntry) return;
       parentEntry.blocks.forEach((b) => blocks.add(b));
       parentEntry.variants.forEach((v) => variants.add(v));
+      (parentEntry.states ?? []).forEach((st) => states.add(st));
       parentEntry.slots.forEach((s) => slots.add(s));
+      (parentEntry.requiredSlots ?? []).forEach((rs) => requiredSlots.add(rs));
+      for (const ch of parentEntry.children ?? []) {
+        if (parentEntry.contains?.includes(ch.target)) {
+          const prev = containsMap.get(ch.target);
+          containsMap.set(ch.target, {
+            target: ch.target,
+            kind: ch.kind,
+            required: Boolean(prev?.required || ch.required),
+          });
+        }
+      }
       parentEntry.vars.forEach((vr) => vars.add(vr));
       parentEntry.params.forEach((p) => params.add(p));
     };
@@ -130,8 +171,24 @@ export function generateTypesFromAst(
     node.params.forEach((p) => params.add(p.name));
     Object.keys(node.vars).forEach((vk) => vars.add(`$${vk}`));
 
+    for (const contract of node.contains ?? []) {
+      const prev = containsMap.get(contract.target);
+      containsMap.set(contract.target, {
+        target: contract.target,
+        kind: contract.kind,
+        required: Boolean(prev?.required || contract.required),
+      });
+      if (contract.kind === 'slot' && contract.required) {
+        requiredSlots.add(contract.target);
+      }
+    }
+
     for (const sl of node.slots) {
-      normalizeSlotToken(sl.target).forEach((tok) => slots.add(tok));
+      const normalizedSlots = normalizeSlotToken(sl.target);
+      normalizedSlots.forEach((tok) => {
+        slots.add(tok);
+        if (sl.required) requiredSlots.add(tok);
+      });
       const cleanTarget = sl.target.split(',')[0].trim().replace(/^@/, '');
       for (const sb of sl.blockOrder ?? []) {
         blocks.add(`@${cleanTarget}.${sb}`);
@@ -161,6 +218,7 @@ export function generateTypesFromAst(
     }
 
     for (const st of node.states) {
+      states.add(st.name);
       for (const sSlot of st.slots ?? []) {
         normalizeSlotToken(sSlot.target).forEach((tok) => slots.add(tok));
       }
@@ -168,12 +226,33 @@ export function generateTypesFromAst(
 
     visiting.delete(name);
 
+    const childrenList: TemplateChildContract[] = [];
+    const seenChild = new Set<string>();
+    for (const c of containsMap.values()) {
+      seenChild.add(c.target);
+      childrenList.push({ target: c.target, kind: c.kind, required: c.required });
+    }
+    for (const slTok of slots) {
+      if (!seenChild.has(slTok)) {
+        seenChild.add(slTok);
+        childrenList.push({
+          target: slTok,
+          kind: 'slot',
+          required: requiredSlots.has(slTok),
+        });
+      }
+    }
+
     const entry: TemplateSchemaEntry = {
       name,
       extends: node.extends,
       blocks: [...blocks],
       variants: [...variants],
+      states: [...states],
       slots: [...slots],
+      ...(requiredSlots.size > 0 ? { requiredSlots: [...requiredSlots] } : {}),
+      ...(containsMap.size > 0 ? { contains: [...containsMap.keys()] } : {}),
+      ...(childrenList.length > 0 ? { children: childrenList } : {}),
       vars: [...vars],
       params: [...params],
       ...(node.isStdlib ? { isStdlib: true } : {}),
@@ -184,6 +263,19 @@ export function generateTypesFromAst(
 
   for (const name of ast.templateOrder) {
     resolveEntry(name);
+  }
+
+  // Enrich companion template child contracts with one-level nested children preview
+  for (const entry of schemaMap.values()) {
+    if (!entry.children) continue;
+    for (const child of entry.children) {
+      if (child.kind === 'template') {
+        const childEntry = schemaMap.get(child.target);
+        if (childEntry?.children && childEntry.children.length > 0) {
+          child.children = childEntry.children.map((sub) => sub.target);
+        }
+      }
+    }
   }
 
   const schema = [...schemaMap.values()];
@@ -335,6 +427,137 @@ export function generateStarfallTypes(
   return generateTypesFromAst(ast, options);
 }
 
+export interface StrictStarfallTypesOptions {
+  /** Include built-in `starfall:ui` stdlib templates in generated declarations. Defaults to false. */
+  includeStdlib?: boolean;
+  /** Optional virtual file map or resolver for `@import "./other.sf.css";`. */
+  imports?: StarfallImportResolver;
+}
+
+export interface StrictStarfallTypesResult {
+  dts: string;
+  templates: string[];
+  tokens: string[];
+}
+
+function escapeTsString(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function formatSortedUnion(values: Iterable<string>): string {
+  const sorted = [...new Set(values)].sort((a, b) => a.localeCompare(b));
+  if (sorted.length === 0) return 'never';
+  return sorted.map((v) => `'${escapeTsString(v)}'`).join(' | ');
+}
+
+/**
+ * Generates strict, deterministic TypeScript declarations (`.d.ts`, zero `any` types)
+ * for compile-time validation of `data-sf` template names, variants, slots, states, and tokens.
+ */
+export function generateStrictStarfallTypes(
+  sourceOrAst: string | string[] | StarfallAST,
+  options: StrictStarfallTypesOptions = {}
+): StrictStarfallTypesResult {
+  const ast =
+    typeof sourceOrAst === 'string' || Array.isArray(sourceOrAst)
+      ? parseStarfall(sourceOrAst, { imports: options.imports })
+      : sourceOrAst;
+  const typegen = generateTypesFromAst(ast, { augmentJsx: false });
+  const entries = (
+    options.includeStdlib ? typegen.schema : typegen.schema.filter((entry) => !entry.isStdlib)
+  )
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const templateNames = entries.map((e) => e.name);
+  const tokenNameSet = new Set<string>();
+  for (const blk of ast.themes) {
+    for (const k of Object.keys(blk.tokens)) {
+      tokenNameSet.add(k);
+    }
+  }
+  const sortedTokens = [...tokenNameSet].sort((a, b) => a.localeCompare(b));
+
+  const variantMapLines = entries.map(
+    (entry) => `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.variants)};`
+  );
+  const slotMapLines = entries.map(
+    (entry) => `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.slots)};`
+  );
+  const stateMapLines = entries.map(
+    (entry) =>
+      `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.states ?? [])};`
+  );
+
+  const lines: string[] = [
+    '// Auto-generated by `starfall types`. Do not edit manually.',
+    '/* eslint-disable */',
+    '',
+    `export type SfTemplateName = ${formatSortedUnion(templateNames)};`,
+    '',
+    'export interface SfVariantMap {',
+    ...(variantMapLines.length > 0 ? variantMapLines : ['  readonly [template: string]: never;']),
+    '}',
+    '',
+    'export type SfVariantFor<T extends SfTemplateName> = SfVariantMap[T];',
+    '',
+    'export interface SfSlotMap {',
+    ...(slotMapLines.length > 0 ? slotMapLines : ['  readonly [template: string]: never;']),
+    '}',
+    '',
+    'export type SfSlotFor<T extends SfTemplateName> = SfSlotMap[T];',
+    '',
+    'export type SfSlotName = [SfTemplateName] extends [never] ? never : SfSlotMap[SfTemplateName];',
+    '',
+    'export interface SfStateMap {',
+    ...(stateMapLines.length > 0 ? stateMapLines : ['  readonly [template: string]: never;']),
+    '}',
+    '',
+    'export type SfStateFor<T extends SfTemplateName> = SfStateMap[T];',
+    '',
+    `export type SfTokenName = ${formatSortedUnion(sortedTokens)};`,
+    '',
+    '/** Strict template + optional variant string union for type-checked `el.dataset.sf` assignments. */',
+    'export type SfTemplateUsage<T extends SfTemplateName = SfTemplateName> = T extends SfTemplateName',
+    '  ? SfVariantFor<T> extends never',
+    '    ? T',
+    '    : T | `${T} ${SfVariantFor<T>}`',
+    '  : never;',
+    '',
+    '/** Zero-overhead type-checked helper signature compiling down to a plain `data-sf` string. */',
+    'export declare function sf<T extends SfTemplateName>(',
+    '  template: T,',
+    '  variants?: readonly SfVariantFor<T>[]',
+    '): string;',
+    '',
+    '/** Type-checked slot helper returning a verified `@slot` token for template `T`. */',
+    'export declare function sfSlot<T extends SfTemplateName>(',
+    '  template: T,',
+    '  slot: SfSlotFor<T>',
+    '): SfSlotFor<T>;',
+  ];
+
+  return {
+    dts: `${lines.join('\n')}\n`,
+    templates: templateNames,
+    tokens: sortedTokens,
+  };
+}
+
+const STARFALL_AT_MODIFIERS = [
+  '@dark',
+  '@light',
+  '@motion-reduce',
+  '@motion-safe',
+  '@rtl',
+  '@ltr',
+  '@forced-colors',
+  '@contrast-more',
+  '@contrast-less',
+  '@print',
+  '@starting-style',
+];
+
 /**
  * Returns a compact, machine-readable manifest of a StarfallCSS project's templates
  * (including inherited blocks, variants, slots, vars, and params), macros, and custom `@theme` tokens.
@@ -346,18 +569,36 @@ export function inspectStarfallSchema(
   const ast = parseStarfall(starfallSource, { imports: options.imports });
   const typegen = generateTypesFromAst(ast, { augmentJsx: false });
 
-  const themeTokens = {
-    default: {} as Record<string, string>,
-    dark: {} as Record<string, string>,
-    light: {} as Record<string, string>,
+  const themeTokens: StarfallProjectSchema['themeTokens'] = {
+    default: {},
+    dark: {},
+    light: {},
+    bridge: {},
   };
   for (const block of ast.themes) {
-    Object.assign(themeTokens[block.mode], block.tokens);
+    if (block.mode === 'dark-inherit') {
+      themeTokens.darkInherit = true;
+    } else if (block.mode === 'bridge' || block.mode === 'all') {
+      Object.assign(themeTokens.bridge, block.tokens);
+    } else if (block.mode === 'dark') {
+      Object.assign(themeTokens.dark, block.tokens);
+    } else if (block.mode === 'light') {
+      Object.assign(themeTokens.light, block.tokens);
+    } else {
+      Object.assign(themeTokens.default, block.tokens);
+    }
   }
 
   const templates = options.includeStdlib
     ? typegen.schema
     : typegen.schema.filter((entry) => !entry.isStdlib);
+
+  const hierarchy: Record<string, TemplateChildContract[]> = {};
+  for (const tpl of templates) {
+    if (tpl.children && tpl.children.length > 0) {
+      hierarchy[tpl.name] = tpl.children;
+    }
+  }
 
   const macros = Object.values(ast.macros).map((m) => ({
     name: m.name,
@@ -368,6 +609,7 @@ export function inspectStarfallSchema(
     templates,
     macros,
     themeTokens,
+    hierarchy,
     layers: [
       'reset',
       'tokens',
@@ -378,6 +620,8 @@ export function inspectStarfallSchema(
       'states',
       'overrides',
     ],
+    modifiers: [...STARFALL_AT_MODIFIERS],
+    systemColors: { ...SYSTEM_COLOR_TOKENS },
   };
 }
 
@@ -433,6 +677,9 @@ export interface StarfallCapabilities {
   breakpoints: Record<string, string>;
   containers: Record<string, string>;
   states: string[];
+  atModifiers: string[];
+  directives: string[];
+  systemColors: Record<string, string>;
   pipes: string[];
   utilityKeys: string[];
   standaloneUtilities: string[];
@@ -457,6 +704,31 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
     breakpoints: { ...DEFAULT_BREAKPOINTS },
     containers: { ...DEFAULT_CONTAINERS },
     states: Object.keys(STATE_PSEUDO_MAP),
+    atModifiers: [...STARFALL_AT_MODIFIERS],
+    directives: [
+      '@theme',
+      '@theme bridge',
+      '@theme all',
+      '@theme dark: inherit',
+      '@template',
+      '@macro',
+      '@use',
+      '@contains',
+      '@include',
+      '@block',
+      '@slot',
+      '@slot required',
+      '@variant',
+      '@state',
+      '@apply',
+      '@parent',
+      '@default',
+      '@vars',
+      '@for',
+      '@each',
+      '@layer',
+    ],
+    systemColors: { ...SYSTEM_COLOR_TOKENS },
     pipes: [...KNOWN_PIPE_FILTERS],
     utilityKeys: [...KNOWN_UTILITY_KEYS],
     standaloneUtilities: KNOWN_UTILITY_EXAMPLES.filter((u) => !u.includes(':')),
@@ -516,8 +788,11 @@ const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
  * Audits resolved Light & Dark `@theme` palettes from a pre-parsed `StarfallAST`
  * against WCAG 2.1 AA (`>= 4.5:1`) across core foreground/background semantic pairs.
  */
-export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContrastAudit {
-  const palettes = resolveThemePalettes(ast);
+export function auditThemeContrastFromAst(
+  ast: StarfallAST,
+  options: { includeDefaultDarkTheme?: boolean } = {}
+): StarfallThemeContrastAudit {
+  const palettes = resolveThemePalettes(ast, options);
   const checks: StarfallThemeContrastCheck[] = [];
 
   for (const mode of ['light', 'dark'] as const) {
@@ -545,10 +820,12 @@ export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContra
  */
 export function auditThemeContrast(
   starfallSource: string | string[] = '',
-  options: { imports?: StarfallImportResolver } = {}
+  options: { imports?: StarfallImportResolver; includeDefaultDarkTheme?: boolean } = {}
 ): StarfallThemeContrastAudit {
   const ast = parseStarfall(starfallSource, { imports: options.imports });
-  return auditThemeContrastFromAst(ast);
+  return auditThemeContrastFromAst(ast, {
+    includeDefaultDarkTheme: options.includeDefaultDarkTheme,
+  });
 }
 
 /**
@@ -558,7 +835,7 @@ export function auditThemeContrast(
 export function auditInlineAttributeContrast(
   attrValue: string,
   palettes: { light: Record<string, string>; dark: Record<string, string> },
-  location?: { file?: string; line?: number }
+  location?: { file?: string; line?: number; column?: number }
 ): StarfallDiagnostic[] {
   const expanded = tokenizeAttributeValue(attrValue).flatMap((t) => expandGroupedTokens(t));
   let bgRaw: string | undefined;
@@ -630,6 +907,7 @@ export function auditInlineAttributeContrast(
         token: `bg:${bgRaw} text:${fgRaw}`,
         ...(location?.file ? { file: location.file } : {}),
         ...(location?.line !== undefined ? { line: location.line } : {}),
+        ...(location?.column !== undefined ? { column: location.column } : {}),
         message: `Inline contrast failure in @theme ${mode} for "bg:${bgRaw} text:${fgRaw}" (${ratio}:1 < 4.5:1 WCAG AA). Use "bg:brand text:on-brand" for solid brand fills or pair with a contrasting text token.`,
       });
       break;
@@ -1323,7 +1601,7 @@ export function fixStarfallAttribute(
 export function validateStarfallAttribute(
   attrValue: string,
   typegen: StarfallTypegenResult,
-  location?: { file?: string; line?: number }
+  location?: { file?: string; line?: number; column?: number }
 ): StarfallDiagnostic[] {
   return explainStarfall(attrValue, typegen)
     .filter((item) => item.layer === 'unknown')

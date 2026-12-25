@@ -7,7 +7,23 @@ export type RuleStatement =
   | { kind: 'declaration'; property: string; value: string }
   | { kind: 'apply'; tokens: string[] }
   | { kind: 'include'; name: string; args: string[] }
+  | { kind: 'use'; name: string; args?: string[] }
   | { kind: 'parent' }
+  | {
+      kind: 'for';
+      variable: string;
+      from: string;
+      to: string;
+      inclusive: boolean;
+      step?: string;
+      statements: RuleStatement[];
+    }
+  | {
+      kind: 'each';
+      variable: string;
+      values: string[];
+      statements: RuleStatement[];
+    }
   | { kind: 'nested'; selector: string; statements: RuleStatement[] };
 
 export interface BlockNode {
@@ -33,9 +49,18 @@ export interface StateNode {
 export interface SlotNode {
   /** Semantic tag, selector, or @slotName, e.g. 'header', 'footer', 'a', 'th', 'cell' */
   target: string;
+  /** True when declared as `@slot required <target> { ... }`. */
+  required?: boolean;
   statements: RuleStatement[];
   blockOrder?: string[];
   blocks?: Record<string, BlockNode>;
+}
+
+export interface ContainsContract {
+  /** Companion `@template` name (e.g. `'xl-panel-bar'`) or `@slot` token (e.g. `'@row'`). */
+  target: string;
+  kind: 'template' | 'slot';
+  required?: boolean;
 }
 
 export interface TemplateNode {
@@ -44,6 +69,8 @@ export interface TemplateNode {
   params: TemplateParam[];
   vars: Record<string, string>;
   uses: string[];
+  /** Optional declared companion child templates or slots (`@contains xl-panel-bar, @row;`). */
+  contains?: ContainsContract[];
   baseStatements: RuleStatement[];
   blockOrder: string[];
   blocks: Record<string, BlockNode>;
@@ -63,7 +90,7 @@ export interface MacroNode {
 }
 
 export interface ThemeBlock {
-  mode: 'default' | 'dark' | 'light';
+  mode: 'default' | 'dark' | 'light' | 'bridge' | 'all' | 'dark-inherit';
   tokens: Record<string, string>;
 }
 
@@ -73,7 +100,9 @@ export type StarfallLayerTier =
 export type StarfallDiagnosticCode =
   | 'SF_INVALID_TEMPLATE_HEADER'
   | 'SF_INVALID_MACRO_HEADER'
+  | 'SF_INVALID_MACRO_ARGS'
   | 'SF_INVALID_INCLUDE'
+  | 'SF_INVALID_LOOP'
   | 'SF_UNRECOGNIZED_STATEMENT'
   | 'SF_NESTED_SLOT'
   | 'SF_UNKNOWN_LAYER'
@@ -99,7 +128,26 @@ export type StarfallDiagnosticCode =
   | 'SF_TEMPLATE_CONTRAST'
   | 'SF_INHERITED_VARIANT_CLOBBER'
   | 'SF_SLOT_HTML_TAG_COLLISION'
-  | 'SF_INTERACTIVE_A11Y';
+  | 'SF_INTERACTIVE_A11Y'
+  | 'SF_FORBIDDEN_VAR_PREFIX'
+  | 'SF_NO_IMPORTANT'
+  | 'SF_NO_RAW_COLOR'
+  | 'SF_MAX_FILE_LINES'
+  | 'SF_PREFER_LOGICAL_PROPERTY'
+  | 'SF_FORBIDDEN_CLASS_ON_DATA_SF'
+  | 'SF_DEAD_CLASS'
+  | 'SF_UNKNOWN_CONTAINS'
+  | 'SF_MISSING_REQUIRED_SLOT'
+  | 'SF_UNSTYLED_SLOT_SIBLING'
+  | 'SF_MACRO_MATCH'
+  | 'SF_DUPLICATE_BLOCK'
+  | 'SF_CASCADE_SHADOW'
+  | 'SF_FLEX_ZERO_BASIS_COLLAPSE'
+  | 'SF_FLEX_SCROLL_MIN_HEIGHT'
+  | 'SF_ELLIPSIS_MIN_WIDTH'
+  | 'SF_UNUSED_TOKEN'
+  | 'SF_UNUSED_TEMPLATE'
+  | 'SF_UNUSED_MACRO';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;
@@ -124,6 +172,7 @@ export interface StarfallDiagnostic {
   suggestion?: string;
   file?: string;
   line?: number;
+  column?: number;
 }
 
 export type StarfallImportResolver =
@@ -138,6 +187,26 @@ export interface CompileOptions {
   includeReset?: boolean;
   /** Emit @layer sf.tokens CSS custom properties. Defaults to true. */
   includeTheme?: boolean;
+  /** Emit built-in dark theme overrides under `[data-theme="dark"]` and `prefers-color-scheme: dark`. Defaults to true. Set false when bridging runtime CSS variables. */
+  includeDefaultDarkTheme?: boolean;
+  /** Automatically emit `@media (prefers-reduced-motion: reduce)` (`transition: none; animation: none;`) for rules declaring `transition` or `animation` without an explicit `@motion-reduce` block. Defaults to false. */
+  autoMotionReduce?: boolean;
+  /** Selector strategy for `@rtl` / `@ltr` modifiers: `'both'` (`:dir()` + `[dir="..."]` fallback, default), `'dir-pseudo'` (`:dir()`), or `'attr'` (`[dir="..."]`). */
+  rtlSelector?: 'dir-pseudo' | 'attr' | 'both';
+  /** Layer names prepended ahead of `sf.reset` in the `@layer` preamble (e.g. `['vendor', 'monaco']`). */
+  prependLayers?: string[];
+  /** Custom full `@layer` preamble order (any omitted canonical `sf.*` layers are appended in canonical order). */
+  layers?: string[];
+  /** Strip comments and redundant whitespace with deterministic cross-platform LF output. Defaults to false. */
+  minify?: boolean;
+  /** Generate a CSS Source Map v3 (`CompileResult.map`) mapping compiled selectors back to `.sf.css` sources. Defaults to false. */
+  sourceMap?: boolean;
+  /** Output CSS filename recorded in the Source Map v3 `file` field (e.g. `'starfall.css'`). */
+  sourceMapFile?: string;
+  /** Optional base directory used to emit portable relative paths in Source Map v3 `sources`. */
+  sourceMapBaseDir?: string;
+  /** Tree-shake unreachable user templates, macros, and `@theme` tokens when `content` or `tokens` is provided (for per-entry bundle splitting). Defaults to false. */
+  treeShakeTemplates?: boolean;
   /** Explicit tokens found in markup (e.g. ['pad:6', 'hover:lift', '@md:cols:3']). */
   tokens?: Iterable<string>;
   /** Raw markup strings (HTML, JSX, Vue, Svelte, Twig, etc.) to scan for tokens. */
@@ -170,6 +239,8 @@ export interface CompiledLayers {
 
 export interface CompileResult {
   css: string;
+  /** Optional Source Map v3 JSON string when `sourceMap: true`. */
+  map?: string;
   layers: CompiledLayers;
   /** All template names defined in the parsed AST (in source order). */
   templates: string[];
