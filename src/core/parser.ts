@@ -1441,6 +1441,24 @@ export function parseStarfall(
       continue;
     }
 
+    if (
+      extractDirectiveArg(header, '@for') !== null ||
+      extractDirectiveArg(header, '@each') !== null
+    ) {
+      const loopStmt = parseNestedBlockStatement(item, diagnostics, ctx);
+      if (loopStmt) {
+        const layeredNode: LayeredCssBlock = setAstLocation(
+          {
+            layer: 'utilities',
+            statements: [loopStmt],
+          },
+          locFromCtx(ctx, item.line)
+        );
+        ast.layeredCss.push(layeredNode);
+      }
+      continue;
+    }
+
     // Layer-safe raw CSS blocks: `@layer sf.utilities { ... }`, `@layer reset { ... }`, or `@raw(utilities) { ... }`
     const layeredDirective = parseLayeredCssDirective(header);
     if (layeredDirective) {

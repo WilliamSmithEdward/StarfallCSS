@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  auditStarfallDuplicates,
+  lintCascadeShadowing,
+  lintLayoutSafety,
+} from '../core/auditor.js';
 import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import {
   expandGroupedTokens,
@@ -334,7 +339,7 @@ function indexFileSymbols(
         continue;
       }
 
-      const slotMatch = /^@slot\s+(@?[a-zA-Z][a-zA-Z0-9_-]*)/.exec(trimmed);
+      const slotMatch = /^@slot\s+(?:required\s+)?(@?[a-zA-Z][a-zA-Z0-9_-]*)/.exec(trimmed);
       if (slotMatch) {
         const rawSlot = slotMatch[1];
         const normSlot = rawSlot.startsWith('@') ? rawSlot : `@${rawSlot}`;
@@ -502,6 +507,38 @@ export class StarfallLspServer {
       }
 
       const lintCfg: StarfallLintConfig = config.lint ?? {};
+      if (
+        lintCfg.noDuplicates &&
+        (lintCfg.noDuplicates === true || lintCfg.noDuplicates.enabled !== false)
+      ) {
+        const dupOpts = typeof lintCfg.noDuplicates === 'object' ? lintCfg.noDuplicates : {};
+        const dupAudit = auditStarfallDuplicates(index.ast, dupOpts);
+        for (const d of dupAudit.diagnostics) {
+          if (!d.file || path.resolve(d.file) === absTarget) {
+            pushDiag(d);
+          }
+        }
+      }
+      if (
+        lintCfg.cascadeShadowing &&
+        (lintCfg.cascadeShadowing === true || lintCfg.cascadeShadowing.enabled !== false)
+      ) {
+        for (const d of lintCascadeShadowing(index.ast, lintCfg.cascadeShadowing)) {
+          if (!d.file || path.resolve(d.file) === absTarget) {
+            pushDiag(d);
+          }
+        }
+      }
+      if (
+        lintCfg.layoutSafety &&
+        (lintCfg.layoutSafety === true || lintCfg.layoutSafety.enabled !== false)
+      ) {
+        for (const d of lintLayoutSafety(index.ast, lintCfg.layoutSafety)) {
+          if (!d.file || path.resolve(d.file) === absTarget) {
+            pushDiag(d);
+          }
+        }
+      }
       if (lintCfg.unusedTokens || lintCfg.unusedTemplates || lintCfg.unusedMacros) {
         const scannedMarkup = loadScannedMarkup(this.rootDir, config.content).map((m) => m.content);
         for (const openDoc of this.documents.values()) {
@@ -866,6 +903,10 @@ export class StarfallLspServer {
           lines.push(`- Variants: ${tplEntry.variants.map((v) => `\`${v}\``).join(', ')}`);
         if (tplEntry.slots.length > 0)
           lines.push(`- Slots: ${tplEntry.slots.map((s) => `\`${s}\``).join(', ')}`);
+        if (tplEntry.requiredSlots && tplEntry.requiredSlots.length > 0)
+          lines.push(
+            `- Required slots: ${tplEntry.requiredSlots.map((s) => `\`${s}\``).join(', ')}`
+          );
         if (tplEntry.contains && tplEntry.contains.length > 0)
           lines.push(`- Contains: ${tplEntry.contains.map((c) => `\`${c}\``).join(', ')}`);
         if (tplEntry.blocks.length > 0)
@@ -1018,6 +1059,18 @@ export class StarfallLspServer {
   private publishDocumentDiagnostics(uri: string): void {
     const diagnostics = this.computeDiagnostics(uri);
     this.emitNotification('textDocument/publishDiagnostics', { uri, diagnostics });
+    // When a `.sf.css` / `.sf` buffer changes, refresh diagnostics for all other open buffers too
+    const changedDoc = this.documents.get(uri);
+    if (changedDoc && isStarfallTemplateFile(changedDoc.filePath)) {
+      for (const otherUri of this.documents.keys()) {
+        if (otherUri === uri) continue;
+        const otherDiags = this.computeDiagnostics(otherUri);
+        this.emitNotification('textDocument/publishDiagnostics', {
+          uri: otherUri,
+          diagnostics: otherDiags,
+        });
+      }
+    }
   }
 
   /**

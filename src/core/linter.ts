@@ -1,3 +1,8 @@
+import type {
+  StarfallCascadeShadowRule,
+  StarfallDuplicatesRule,
+  StarfallLayoutSafetyRule,
+} from './auditor.js';
 import {
   expandGroupedTokens,
   extractTokensFromContent,
@@ -66,6 +71,12 @@ export interface StarfallLintConfig {
   noDeadClasses?: boolean | StarfallNoDeadClassesRule;
   /** Validate `@slot required` / `@contains required` contracts (and optionally unstyled sibling elements inside slotted containers). */
   validateSlotContracts?: boolean | StarfallSlotContractsRule;
+  /** Report rules duplicating existing `@macro` bodies or sharing `>= minDeclarations` identical declarations (`#109`). */
+  noDuplicates?: boolean | StarfallDuplicatesRule;
+  /** Detect same-layer modifier shadowing and cross-layer `@template` state/variant overrides (`#110`). */
+  cascadeShadowing?: boolean | StarfallCascadeShadowRule;
+  /** Opt-in flexbox & truncation layout-safety lint pack (`noZeroBasisInAutoFlexColumn`, `requireMinHeightOnFlexScroll`, `requireMinWidthOnEllipsis`) (`#111`). */
+  layoutSafety?: boolean | StarfallLayoutSafetyRule;
   /** Report unused `@theme` tokens (and allow safe `--fix` removal). */
   unusedTokens?: boolean | StarfallLintRuleToggle;
   /** Report unused `@template` definitions (accounting for `extends`, top-level `@use`, nested `@use`, and markup usage). */
@@ -433,10 +444,10 @@ export function lintStarfallSource(
           }
         }
         if (
-          (ch === 'r' || ch === 'R' || ch === 'h' || ch === 'H') &&
+          (ch === 'r' || ch === 'R' || ch === 'h' || ch === 'H' || ch === 'o' || ch === 'O') &&
           (i === 0 || !isIdentChar(valStr[i - 1]))
         ) {
-          const slice = valStr.slice(i, i + 5).toLowerCase();
+          const slice = valStr.slice(i, i + 6).toLowerCase();
           const fnName = slice.startsWith('rgba(')
             ? 'rgba('
             : slice.startsWith('rgb(')
@@ -445,7 +456,13 @@ export function lintStarfallSource(
                 ? 'hsla('
                 : slice.startsWith('hsl(')
                   ? 'hsl('
-                  : null;
+                  : slice.startsWith('oklch(')
+                    ? 'oklch('
+                    : slice.startsWith('oklab(')
+                      ? 'oklab('
+                      : slice.startsWith('hwb(')
+                        ? 'hwb('
+                        : null;
           if (fnName) {
             const closeIdx = valStr.indexOf(')', i + fnName.length);
             const colorLit = closeIdx !== -1 ? valStr.slice(i, closeIdx + 1) : fnName;
@@ -466,36 +483,88 @@ export function lintStarfallSource(
     }
 
     // Check preferLogicalProperties (inside @template / @macro, outside @rtl / @ltr blocks)
-    if (checkLogical && inTemplateOrMacro() && !inDirectionalScope() && prop) {
-      const propLower = prop.toLowerCase();
-      if (Object.hasOwn(LOGICAL_PROPERTY_SUGGESTIONS, propLower)) {
-        const replacement = LOGICAL_PROPERTY_SUGGESTIONS[propLower];
-        const pos = getOffsetPos(0);
-        diagnostics.push({
-          level: 'warning',
-          code: 'SF_PREFER_LOGICAL_PROPERTY',
-          token: propLower,
-          suggestion: replacement,
-          file,
-          line: pos.line,
-          column: pos.column,
-          message: `Prefer logical CSS property "${replacement}" over physical "${propLower}" for RTL/LTR support.`,
-        });
-      } else if (propLower === 'text-align') {
-        const alignVal = valuePart.trim().toLowerCase();
-        if (alignVal === 'left' || alignVal === 'right') {
-          const replacement = alignVal === 'left' ? 'start' : 'end';
+    if (checkLogical && inTemplateOrMacro() && !inDirectionalScope()) {
+      if (trimmed.startsWith('@apply ')) {
+        const applyBody = trimmed.slice('@apply '.length);
+        const applyTokens = applyBody.split(/\s+/).filter(Boolean);
+        const physicalUtilMap: Record<string, string> = {
+          'pl:': 'ps:',
+          'pr:': 'pe:',
+          'ml:': 'ms:',
+          'mr:': 'me:',
+          'left:': 'start:',
+          'right:': 'end:',
+          'border-l': 'border-s',
+          'border-r': 'border-e',
+          'radius-l:': 'radius-s:',
+          'radius-r:': 'radius-e:',
+          'text:left': 'text:start',
+          'text:right': 'text:end',
+        };
+        let searchFrom = '@apply '.length;
+        for (const tok of applyTokens) {
+          const tokIdx = trimmed.indexOf(tok, searchFrom);
+          searchFrom = tokIdx >= 0 ? tokIdx + tok.length : searchFrom;
+          for (const [phys, log] of Object.entries(physicalUtilMap)) {
+            if (
+              tok === phys ||
+              (phys.endsWith(':') && tok.startsWith(phys)) ||
+              (phys.startsWith('border-') && (tok === phys || tok.startsWith(`${phys}:`)))
+            ) {
+              const suggestion = tok.startsWith(phys) ? `${log}${tok.slice(phys.length)}` : log;
+              const pos = getOffsetPos(Math.max(0, tokIdx));
+              diagnostics.push({
+                level: 'warning',
+                code: 'SF_PREFER_LOGICAL_PROPERTY',
+                token: tok,
+                suggestion,
+                file,
+                line: pos.line,
+                column: pos.column,
+                message: `Prefer logical utility "${suggestion}" over physical "${tok}" inside @apply for RTL/LTR support.`,
+              });
+              break;
+            }
+          }
+        }
+      } else if (prop) {
+        const propLower = prop.toLowerCase();
+        if (Object.hasOwn(LOGICAL_PROPERTY_SUGGESTIONS, propLower)) {
+          const replacement = LOGICAL_PROPERTY_SUGGESTIONS[propLower];
           const pos = getOffsetPos(0);
           diagnostics.push({
             level: 'warning',
             code: 'SF_PREFER_LOGICAL_PROPERTY',
-            token: `text-align: ${alignVal}`,
-            suggestion: `text-align: ${replacement}`,
+            token: propLower,
+            suggestion: replacement,
             file,
             line: pos.line,
             column: pos.column,
-            message: `Prefer logical "text-align: ${replacement}" over physical "text-align: ${alignVal}" for RTL/LTR support.`,
+            message: `Prefer logical CSS property "${replacement}" over physical "${propLower}" for RTL/LTR support.`,
           });
+        } else if (propLower === 'text-align' || propLower === 'float' || propLower === 'clear') {
+          const alignVal = valuePart.trim().toLowerCase();
+          if (alignVal === 'left' || alignVal === 'right') {
+            const replacement =
+              propLower === 'text-align'
+                ? alignVal === 'left'
+                  ? 'start'
+                  : 'end'
+                : alignVal === 'left'
+                  ? 'inline-start'
+                  : 'inline-end';
+            const pos = getOffsetPos(0);
+            diagnostics.push({
+              level: 'warning',
+              code: 'SF_PREFER_LOGICAL_PROPERTY',
+              token: `${propLower}: ${alignVal}`,
+              suggestion: `${propLower}: ${replacement}`,
+              file,
+              line: pos.line,
+              column: pos.column,
+              message: `Prefer logical "${propLower}: ${replacement}" over physical "${propLower}: ${alignVal}" for RTL/LTR support.`,
+            });
+          }
         }
       }
     }
@@ -781,7 +850,111 @@ export function lintMarkupForbiddenClasses(
     i = j + 1;
   }
 
+  // Also inspect imperative JS/TS DOM code where the same element variable sets both data-sf and a forbidden class
+  const masked = maskCommentsPreservingOffsets(norm);
+  const checkImperativeClassVal = (varName: string, rawVal: string, valOffset: number) => {
+    if (!nearbyWindowSetsDataSf(masked, valOffset, varName, attribute)) return;
+    const classTokens = rawVal.split(/\s+/).filter(Boolean);
+    for (const forbidden of classes) {
+      const matchedClass = forbidden.endsWith('*')
+        ? classTokens.find((t) => t.startsWith(forbidden.slice(0, -1)))
+        : classTokens.find((t) => t === forbidden);
+      if (matchedClass) {
+        const pos = getLineColAtOffset(norm, valOffset);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_FORBIDDEN_CLASS_ON_DATA_SF',
+          token: matchedClass,
+          file,
+          line: pos.line,
+          column: pos.column,
+          message: `Element "${varName}" combines "${attribute}" with unlayered third-party class "${matchedClass}". Render <span class="${matchedClass}"> inside the "${attribute}" element instead.`,
+        });
+      }
+    }
+  };
+
+  const impClassNameRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.className\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let im: RegExpExecArray | null;
+  while ((im = impClassNameRe.exec(masked)) !== null) {
+    const val = im[2] ?? im[3] ?? '';
+    const qChar = im[2] !== undefined ? '"' : "'";
+    checkImperativeClassVal(im[1], val, im.index + im[0].indexOf(qChar) + 1);
+  }
+
+  const impClassListRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.classList\.add\s*\(([^)\n]{1,240})\)/g;
+  while ((im = impClassListRe.exec(masked)) !== null) {
+    const argsStr = im[2];
+    const argsStart = im.index + im[0].indexOf('(') + 1;
+    const strRe = /"([^"]*)"|'([^']*)'/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = strRe.exec(argsStr)) !== null) {
+      checkImperativeClassVal(im[1], sm[1] ?? sm[2] ?? '', argsStart + sm.index + 1);
+    }
+  }
+
   return diagnostics;
+}
+
+/**
+ * Replaces JS `//` comments, block comments, and HTML comments with spaces
+ * while preserving exact newlines and byte offsets so `line:col` calculations stay exact.
+ */
+function maskCommentsPreservingOffsets(norm: string): string {
+  const chars = norm.split('');
+  let i = 0;
+  let quote: '"' | "'" | '`' | null = null;
+
+  const blankRange = (start: number, end: number) => {
+    for (let k = start; k < end && k < chars.length; k++) {
+      if (chars[k] !== '\n') chars[k] = ' ';
+    }
+  };
+
+  while (i < norm.length) {
+    const ch = norm[i];
+    const next = norm[i + 1];
+
+    if (quote) {
+      if (ch === quote && !isEscapedAt(norm, i)) quote = null;
+      i++;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      const end = norm.indexOf('*/', i + 2);
+      const stop = end === -1 ? norm.length : end + 2;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === '/' && next === '/' && norm[i - 1] !== ':' && norm[i - 1] !== '(') {
+      const nl = norm.indexOf('\n', i + 2);
+      const stop = nl === -1 ? norm.length : nl;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === '<' && next === '!' && norm[i + 2] === '-' && norm[i + 3] === '-') {
+      const end = norm.indexOf('-->', i + 4);
+      const stop = end === -1 ? norm.length : end + 3;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
+    i++;
+  }
+
+  return chars.join('');
 }
 
 function collectStatementRefs(
@@ -831,6 +1004,7 @@ function collectStatementRefs(
       }
     } else if (stmt.kind === 'use') {
       usedTemplates.add(stmt.name);
+      usedMacros.add(stmt.name);
       for (const a of stmt.args ?? []) scanExprForTokens(a);
     } else if (stmt.kind === 'include') {
       usedMacros.add(stmt.name);
@@ -1352,6 +1526,7 @@ export function lintDeadClasses(
   const useDomHooks = cfg.ignoreDomQueryHooks !== false;
 
   const norm = content.replace(/\r\n?/g, '\n');
+  const scanSrc = maskCommentsPreservingOffsets(norm);
   const diagnostics: StarfallDiagnostic[] = [];
   const seenKey = new Set<string>();
 
@@ -1398,20 +1573,20 @@ export function lintDeadClasses(
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hasAttrRe = new RegExp(`(?:^|\\s)${escapedAttr}\\s*=`);
   let i = 0;
-  while (i < norm.length) {
-    const openIdx = norm.indexOf('<', i);
+  while (i < scanSrc.length) {
+    const openIdx = scanSrc.indexOf('<', i);
     if (openIdx === -1) break;
-    const nextCh = norm[openIdx + 1];
+    const nextCh = scanSrc[openIdx + 1];
     if (!nextCh || !/[a-zA-Z]/.test(nextCh)) {
       i = openIdx + 1;
       continue;
     }
     let j = openIdx + 2;
     let q: '"' | "'" | null = null;
-    while (j < norm.length) {
-      const ch = norm[j];
+    while (j < scanSrc.length) {
+      const ch = scanSrc[j];
       if (q) {
-        if (ch === q && !isEscapedAt(norm, j)) q = null;
+        if (ch === q && !isEscapedAt(scanSrc, j)) q = null;
       } else if (ch === '"' || ch === "'") {
         q = ch;
       } else if (ch === '>') {
@@ -1419,9 +1594,9 @@ export function lintDeadClasses(
       }
       j++;
     }
-    if (j >= norm.length) break;
+    if (j >= scanSrc.length) break;
 
-    const tagText = norm.slice(openIdx, j + 1);
+    const tagText = scanSrc.slice(openIdx, j + 1);
     if (
       (tagText.includes('class=') || tagText.includes('className=')) &&
       !hasAttrRe.test(tagText)
@@ -1438,13 +1613,13 @@ export function lintDeadClasses(
     i = j + 1;
   }
 
-  // 2. Scan JS/TS `.className = "..."`, `.classList.add(...)`, `.setAttribute("class", "...")`
+  // 2. Scan JS/TS `.className = "..."`, `.classList.add(...)`, `.classList.toggle(...)`, `.setAttribute("class", "...")`
   const classNameAssignRe =
     /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.className\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let jm: RegExpExecArray | null;
-  while ((jm = classNameAssignRe.exec(norm)) !== null) {
+  while ((jm = classNameAssignRe.exec(scanSrc)) !== null) {
     const varName = jm[1];
-    if (nearbyWindowSetsDataSf(norm, jm.index, varName, attribute)) continue;
+    if (nearbyWindowSetsDataSf(scanSrc, jm.index, varName, attribute)) continue;
     const val = jm[2] ?? jm[3] ?? '';
     const quoteChar = jm[2] !== undefined ? '"' : "'";
     const valStart = jm.index + jm[0].indexOf(quoteChar) + 1;
@@ -1452,9 +1627,9 @@ export function lintDeadClasses(
   }
 
   const classListAddRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.classList\.add\s*\(([^)\n]{1,240})\)/g;
-  while ((jm = classListAddRe.exec(norm)) !== null) {
+  while ((jm = classListAddRe.exec(scanSrc)) !== null) {
     const varName = jm[1];
-    if (nearbyWindowSetsDataSf(norm, jm.index, varName, attribute)) continue;
+    if (nearbyWindowSetsDataSf(scanSrc, jm.index, varName, attribute)) continue;
     const argsStr = jm[2];
     const argsStart = jm.index + jm[0].indexOf('(') + 1;
     const strLitRe = /"([^"]*)"|'([^']*)'/g;
@@ -1465,11 +1640,22 @@ export function lintDeadClasses(
     }
   }
 
+  const classListToggleRe =
+    /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.classList\.toggle\s*\(\s*(?:"([^"]*)"|'([^']*)')/g;
+  while ((jm = classListToggleRe.exec(scanSrc)) !== null) {
+    const varName = jm[1];
+    if (nearbyWindowSetsDataSf(scanSrc, jm.index, varName, attribute)) continue;
+    const val = jm[2] ?? jm[3] ?? '';
+    const quoteChar = jm[2] !== undefined ? '"' : "'";
+    const valStart = jm.index + jm[0].indexOf(quoteChar) + 1;
+    checkClassList(val, valStart);
+  }
+
   const setClassAttrRe =
     /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.setAttribute\s*\(\s*['"]class['"]\s*,\s*(?:"([^"]*)"|'([^']*)')\s*\)/g;
-  while ((jm = setClassAttrRe.exec(norm)) !== null) {
+  while ((jm = setClassAttrRe.exec(scanSrc)) !== null) {
     const varName = jm[1];
-    if (nearbyWindowSetsDataSf(norm, jm.index, varName, attribute)) continue;
+    if (nearbyWindowSetsDataSf(scanSrc, jm.index, varName, attribute)) continue;
     const val = jm[2] ?? jm[3] ?? '';
     const commaIdx = jm[0].indexOf(',');
     const quoteChar = jm[2] !== undefined ? '"' : "'";

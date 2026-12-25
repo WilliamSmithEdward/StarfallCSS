@@ -1,4 +1,18 @@
 export {
+  applyMacroMatchFixes,
+  auditStarfallDuplicates,
+  computeSelectorSpecificity,
+  lintCascadeShadowing,
+  lintLayoutSafety,
+  type DuplicateBlockGroup,
+  type DuplicateBlockOccurrence,
+  type MacroMatchFinding,
+  type StarfallCascadeShadowRule,
+  type StarfallDryAuditResult,
+  type StarfallDuplicatesRule,
+  type StarfallLayoutSafetyRule,
+} from './core/auditor.js';
+export {
   collectReachableTemplates,
   compileStarfall,
   compileStarfallAst,

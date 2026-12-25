@@ -227,6 +227,7 @@ export const KNOWN_UTILITY_KEYS = [
   'gap-y',
   'space-y',
   'space-x',
+  'space-inline',
   'items',
   'justify',
   'content',
@@ -1014,6 +1015,15 @@ function buildStaticSingleWordUtilities(): Map<string, CoreUtilityResult> {
       },
     ],
   });
+  add('divide-inline', {
+    declarations: [],
+    extraSelectorRules: [
+      {
+        suffix: ' > :where(* + *)',
+        declarations: [['border-inline-start', '1px solid var(--sf-color-border)']],
+      },
+    ],
+  });
   add('stagger', {
     declarations: [['--sf-stagger', '65ms']],
     extraSelectorRules: STAGGER_RULES,
@@ -1366,6 +1376,19 @@ function resolveKeyValueUtility(key: string, val: string): CoreUtilityResult | n
           {
             suffix: ' > :where(* + *)',
             declarations: [['margin-left', sp]],
+          },
+        ],
+      };
+    }
+    case 'space-inline': {
+      const sp = tryResolveSpaceValue(val, true);
+      if (!sp) return null;
+      return {
+        declarations: [],
+        extraSelectorRules: [
+          {
+            suffix: ' > :where(* + *)',
+            declarations: [['margin-inline-start', sp]],
           },
         ],
       };
@@ -2050,6 +2073,13 @@ function resolveBracketedUtilityKey(
       return {
         declarations: [],
         extraSelectorRules: [{ suffix: ' > :where(* + *)', declarations: [['margin-left', arb]] }],
+      };
+    case 'space-inline':
+      return {
+        declarations: [],
+        extraSelectorRules: [
+          { suffix: ' > :where(* + *)', declarations: [['margin-inline-start', arb]] },
+        ],
       };
     case 'text':
       return { declarations: [[isColorLikeValue(arb) ? 'color' : 'font-size', arb]] };

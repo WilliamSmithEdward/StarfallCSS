@@ -1032,8 +1032,31 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
 ### H. Production Optimization, Strict Type Generation & Editor LSP
 
 - **Minify, Per-Entry Splitting & Source Maps:** Run `npx starfall build --minify --sourcemap --tree-shake`, or configure `"entries"` in `starfall.config.json` (or `--entry picker=src/picker.html:dist/picker.css`) so each webview/route emits only reachable `@theme` tokens, `@template`s, and `@macro`s with deterministic cross-platform LF output and optional `.css.map` Source Map v3 files.
-- **Strict TypeScript Declarations (`starfall types`):** Run `npx starfall types --out src/starfall-types.d.ts` (or `npx starfall schema --ts`) to emit deterministic, zero-`any` `SfTemplateName`, `SfVariantMap`, `SfVariantFor<T>`, `SfSlotMap`, `SfSlotFor<T>`, `SfStateMap`, `SfStateFor<T>`, `SfTokenName`, and typed `sf` helper signatures. Verify freshness in CI with `npx starfall types --out src/starfall-types.d.ts --check`.
+- **Strict TypeScript Declarations (`starfall types`):** Run `npx starfall types --out src/starfall-types.d.ts` (or `npx starfall schema --ts`) to emit deterministic, zero-`any` `SfTemplateName`, `SfVariantMap`, `SfVariantFor<T>`, `SfSlotMap`, `SfSlotFor<T>`, `SfStateMap`, `SfStateFor<T>`, `SfTokenName`, `SfTemplateUsage<T>`, and typed `sf` helper signatures. Verify freshness in CI with `npx starfall types --out src/starfall-types.d.ts --check`.
 - **LSP & VS Code Extension:** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`), or load the bundled extension from `editors/vscode/`.
+
+### I. Active DRY Auditor, Cascade Shadowing & Flexbox Layout-Safety Lint Pack
+
+1. **Active DRY Auditor (`starfall audit --duplicates` / `lint.noDuplicates`):** Detects hand-written rules that duplicate an existing `@macro` body (`SF_MACRO_MATCH`, suggesting `@include <macro>;`, with safe `--fix` rewriting) and groups repeated declaration blocks across `.sf.css` modules sharing `>= 3` identical declarations (`SF_DUPLICATE_BLOCK`, configurable via `--min-declarations <n>` or `lint.noDuplicates.minDeclarations`). Emit machine-readable groups with `npx starfall audit --duplicates --json`, or enforce inline via `npx starfall check --check-duplicates`.
+2. **Cascade & Modifier-Shadowing Diagnostics (`lint.cascadeShadowing` / `--check-cascade-shadowing`):** Flags same-layer modifier rules (for example `.depgraph-node-focused rect` before `.depgraph-node rect`, or `.depgraph-dimmed` before `.depgraph-edge`) whose properties are shadowed by a later equal-or-higher-specificity base rule, as well as `@layer sf.utilities` rules unconditionally overriding `@template` `@state` or `@variant` properties (`SF_CASCADE_SHADOW`), naming both rule locations and shadowed properties.
+3. **Flexbox & Truncation Layout-Safety Lint Pack (`lint.layoutSafety` / `--layout-safety`):** Opt-in rule pack with three toggleable checks:
+   - `noZeroBasisInAutoFlexColumn` (`SF_FLEX_ZERO_BASIS_COLLAPSE`): warns when a child `@slot` or descendant of an auto-height flex column (`display: flex; flex-direction: column; max-height: ...;` without explicit `height`) uses `flex: 1` or `flex: 1 1 0` (suggesting `flex: 1 1 auto; min-height: 0;`).
+   - `requireMinHeightOnFlexScroll` (`SF_FLEX_SCROLL_MIN_HEIGHT`): warns when a flex-growing scroll container (`overflow-y: auto` / `overflow: auto` with `flex-grow > 0`) omits `min-height: 0`.
+   - `requireMinWidthOnEllipsis` (`SF_ELLIPSIS_MIN_WIDTH`): warns when a rule declares `text-overflow: ellipsis` without `min-width: 0` (unless it includes a truncation `@macro`).
+
+```json
+{
+  "lint": {
+    "noDuplicates": { "enabled": true, "minDeclarations": 3 },
+    "cascadeShadowing": { "enabled": true },
+    "layoutSafety": {
+      "noZeroBasisInAutoFlexColumn": true,
+      "requireMinHeightOnFlexScroll": true,
+      "requireMinWidthOnEllipsis": true
+    }
+  }
+}
+```
 
 ---
 
@@ -1056,6 +1079,7 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 npx starfall check --json            # structured JSON diagnostics (file, line, column, ruleId, severity, suggestion)
 npx starfall check --strict --json   # also fail on conflicts, WCAG contrast, and configured starfall.config.json lint rules
 npx starfall check --fix --json      # auto-repair static data-sf typos (and unused @theme tokens when unusedTokens is enabled)
+npx starfall audit --duplicates --json # detect @macro reuse opportunities and repeated declaration blocks (--fix applies @include)
 npx starfall types --out src/starfall-types.d.ts --check # verify strict .d.ts types are up to date
 npx starfall format --check --json   # verify canonical .sf.css / .sf formatting (AST & comment safety checked)
 npx starfall format                  # format all project .sf.css / .sf files in place (--diff for unified diff)
@@ -1068,7 +1092,7 @@ npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command (`build`, `check`, `explain`, `schema`, `migrate`, `contrast`) supports `--json` before or after positional arguments.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
 
 ### Anti-Patterns to Avoid
 

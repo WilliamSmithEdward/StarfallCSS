@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  applyMacroMatchFixes,
+  auditStarfallDuplicates,
+  lintCascadeShadowing,
+  lintLayoutSafety,
+} from '../core/auditor.js';
 import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import {
@@ -85,6 +91,7 @@ function printHelp(): void {
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch] [--minify] [--sourcemap] [--json] Compile .sf.css templates & markup tokens',
       '  starfall check [--fix] [--strict] [--json] Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall audit [--duplicates] [--fix] [--json] Audit .sf.css modules for macro reuse & duplicate blocks',
       '  starfall types [--out <path>.d.ts] [--check] [--json] Generate or verify strict TypeScript declarations',
       '  starfall format [paths...] [--check] [--diff] [--json] Format (or check formatting of) .sf.css / .sf files',
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
@@ -123,6 +130,11 @@ function printHelp(): void {
       '      --ignore-class <name> Class name or glob to ignore in --check-dead-classes (repeatable)',
       '      --validate-slot-contracts Validate required @slot / @contains contracts in markup',
       '      --warn-unstyled-siblings Warn on raw unstyled siblings inside slotted containers',
+      '      --duplicates         Audit .sf.css files for @macro matches and duplicate declaration blocks (`starfall audit`)',
+      '      --min-declarations <n> Minimum declarations per duplicate block group (default: 3)',
+      '      --check-duplicates   Enable DRY macro-match and duplicate-block diagnostics in `starfall check`',
+      '      --check-cascade-shadowing Detect same-layer modifier shadowing and cross-layer @template overrides',
+      '      --layout-safety      Enable flexbox & truncation layout-safety lint pack (0px collapse, min-height/width: 0)',
       '      --unused             Report unused @theme tokens, @templates, and @macros',
       '      --allow-file <glob>  Allowlist file path/glob for CLI lint flags (repeatable)',
       '      --check              Check formatting (`starfall format`) or type freshness (`starfall types`)',
@@ -178,6 +190,11 @@ interface ParsedCliFlags {
   ignoreClasses: string[];
   validateSlotContracts: boolean;
   warnUnstyledSiblings: boolean;
+  duplicates: boolean;
+  minDeclarations?: number;
+  checkDuplicates: boolean;
+  checkCascadeShadowing: boolean;
+  layoutSafety: boolean;
   unused: boolean;
   allowFiles: string[];
   positionals: string[];
@@ -256,6 +273,11 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let checkDeadClasses = false;
   let validateSlotContracts = false;
   let warnUnstyledSiblings = false;
+  let duplicates = false;
+  let minDeclarations: number | undefined;
+  let checkDuplicates = false;
+  let checkCascadeShadowing = false;
+  let layoutSafety = false;
   let unused = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -370,6 +392,18 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '--warn-unstyled-siblings') {
       validateSlotContracts = true;
       warnUnstyledSiblings = true;
+    } else if (arg === '--duplicates') {
+      duplicates = true;
+    } else if (arg === '--min-declarations' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 2) minDeclarations = parsed;
+      i++;
+    } else if (arg === '--check-duplicates') {
+      checkDuplicates = true;
+    } else if (arg === '--check-cascade-shadowing') {
+      checkCascadeShadowing = true;
+    } else if (arg === '--layout-safety') {
+      layoutSafety = true;
     } else if (arg === '--unused') {
       unused = true;
     } else if (arg === '--allow-file' && next !== undefined) {
@@ -418,6 +452,11 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     ignoreClasses,
     validateSlotContracts,
     warnUnstyledSiblings,
+    duplicates,
+    minDeclarations,
+    checkDuplicates,
+    checkCascadeShadowing,
+    layoutSafety,
     unused,
     allowFiles,
     positionals,
@@ -493,6 +532,36 @@ function mergeLintConfig(
       allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
     };
   }
+  if (flags.checkDuplicates || flags.minDeclarations !== undefined) {
+    const existing =
+      typeof merged.noDuplicates === 'object' && merged.noDuplicates ? merged.noDuplicates : {};
+    merged.noDuplicates = {
+      ...existing,
+      enabled: true,
+      ...(flags.minDeclarations !== undefined ? { minDeclarations: flags.minDeclarations } : {}),
+      allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
+    };
+  }
+  if (flags.checkCascadeShadowing) {
+    const existing =
+      typeof merged.cascadeShadowing === 'object' && merged.cascadeShadowing
+        ? merged.cascadeShadowing
+        : {};
+    merged.cascadeShadowing = {
+      ...existing,
+      enabled: true,
+      allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
+    };
+  }
+  if (flags.layoutSafety) {
+    const existing =
+      typeof merged.layoutSafety === 'object' && merged.layoutSafety ? merged.layoutSafety : {};
+    merged.layoutSafety = {
+      ...existing,
+      enabled: true,
+      allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
+    };
+  }
   if (flags.unused) {
     merged.unusedTokens = merged.unusedTokens ?? true;
     merged.unusedTemplates = merged.unusedTemplates ?? true;
@@ -522,10 +591,11 @@ function resolveCompileOptionsFromConfig(
   };
 }
 
-function createLineCounter(source: string): (index: number) => number {
+function createLineColCounter(source: string): (index: number) => { line: number; column: number } {
   let cursor = 0;
   let line = 1;
-  return (index: number): number => {
+  let column = 1;
+  return (index: number): { line: number; column: number } => {
     let start = index;
     while (start < source.length && /\s/.test(source[start])) {
       start++;
@@ -533,12 +603,18 @@ function createLineCounter(source: string): (index: number) => number {
     if (start < cursor) {
       cursor = 0;
       line = 1;
+      column = 1;
     }
     while (cursor < start && cursor < source.length) {
-      if (source.charCodeAt(cursor) === 10) line++;
+      if (source.charCodeAt(cursor) === 10) {
+        line++;
+        column = 1;
+      } else {
+        column++;
+      }
       cursor++;
     }
-    return line;
+    return { line, column };
   };
 }
 
@@ -964,6 +1040,88 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     }
   }
 
+  // Optional AST-level audits: DRY duplicates (#109), cascade shadowing (#110), and flexbox layout safety (#111)
+  if (
+    lintConfig.noDuplicates &&
+    (lintConfig.noDuplicates === true || lintConfig.noDuplicates.enabled !== false)
+  ) {
+    const dupOpts = typeof lintConfig.noDuplicates === 'object' ? lintConfig.noDuplicates : {};
+    let dupAudit = auditStarfallDuplicates(templateAst, dupOpts);
+
+    if (flags.fix && dupAudit.macroMatches.length > 0) {
+      const byFile = new Map<string, typeof dupAudit.macroMatches>();
+      for (const m of dupAudit.macroMatches) {
+        if (!m.file) continue;
+        const absFile = path.resolve(rootDir, m.file);
+        const list = byFile.get(absFile) ?? [];
+        list.push(m);
+        byFile.set(absFile, list);
+      }
+      let anyMacroFixed = false;
+      for (const [absFile, matches] of byFile) {
+        try {
+          const orig = fs.readFileSync(absFile, 'utf8');
+          const res = applyMacroMatchFixes(orig, matches);
+          if (res.replacedCount > 0) {
+            fs.writeFileSync(absFile, res.output, 'utf8');
+            fixedFiles++;
+            fixedCount += res.replacedCount;
+            anyMacroFixed = true;
+          }
+        } catch {
+          // Skip unreadable file
+        }
+      }
+      if (anyMacroFixed) {
+        const reloaded = loadStarfallTemplates(rootDir, templatePaths);
+        dupAudit = auditStarfallDuplicates(parseStarfall(reloaded.source), dupOpts);
+      }
+    }
+
+    for (const d of dupAudit.diagnostics) {
+      const normalized: StarfallDiagnostic = {
+        ...d,
+        file: normalizeDiagnosticFile(d.file, rootDir),
+      };
+      collectedDiagnostics.push(normalized);
+      if (!flags.json) {
+        console.warn(formatDiagnostic(d, rootDir));
+      }
+    }
+  }
+
+  if (
+    lintConfig.cascadeShadowing &&
+    (lintConfig.cascadeShadowing === true || lintConfig.cascadeShadowing.enabled !== false)
+  ) {
+    for (const d of lintCascadeShadowing(templateAst, lintConfig.cascadeShadowing)) {
+      const normalized: StarfallDiagnostic = {
+        ...d,
+        file: normalizeDiagnosticFile(d.file, rootDir),
+      };
+      collectedDiagnostics.push(normalized);
+      if (!flags.json) {
+        console.warn(formatDiagnostic(d, rootDir));
+      }
+    }
+  }
+
+  if (
+    lintConfig.layoutSafety &&
+    (lintConfig.layoutSafety === true || lintConfig.layoutSafety.enabled !== false)
+  ) {
+    for (const d of lintLayoutSafety(templateAst, lintConfig.layoutSafety)) {
+      const normalized: StarfallDiagnostic = {
+        ...d,
+        file: normalizeDiagnosticFile(d.file, rootDir),
+      };
+      collectedDiagnostics.push(normalized);
+      if (!flags.json) {
+        console.warn(formatDiagnostic(d, rootDir));
+      }
+    }
+  }
+
   const escapedAttr = effectiveAttr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const staticAttrRe = new RegExp(`((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`, 'g');
 
@@ -1059,7 +1217,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
 
     if (flags.fix && !isScriptOnly) {
       let fileChanged = false;
-      const getFixLine = createLineCounter(activeContent);
+      const getFixPos = createLineColCounter(activeContent);
       const updatedContent = activeContent.replace(
         staticAttrRe,
         (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
@@ -1071,7 +1229,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           if (repaired.replacements.length > 0) {
             fileChanged = true;
             fixedCount += repaired.replacements.length;
-            const ln = getFixLine(typeof offset === 'number' ? offset : 0);
+            const { line: ln } = getFixPos(typeof offset === 'number' ? offset : 0);
             for (const r of repaired.replacements) {
               appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
             }
@@ -1089,13 +1247,14 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     }
 
     const seenFileLineToken = new Set<string>();
-    const getSpanLine = createLineCounter(activeContent);
+    const getSpanPos = createLineColCounter(activeContent);
     const spans = extractCheckableSpans(activeContent, effectiveAttr);
     for (const span of spans) {
-      const ln = getSpanLine(span.offset);
+      const { line: ln, column: col } = getSpanPos(span.offset);
       const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
         file: relFile,
         line: ln,
+        column: col,
       });
       for (const d of attrDiags) {
         const dedupeKey = `${ln}:${d.token ?? d.message}`;
@@ -1103,7 +1262,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         seenFileLineToken.add(dedupeKey);
         collectedDiagnostics.push(d);
         if (!flags.json) {
-          console.warn(`[${relFile}:${ln}] ${d.message}`);
+          console.warn(formatDiagnostic(d, rootDir));
         }
       }
       if (span.isStaticAttribute) {
@@ -1111,7 +1270,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           collectedConflicts.push({ file: relFile, line: ln, ...conflict });
           if (flags.strict && !flags.json) {
             console.warn(
-              `[${relFile}:${ln}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
+              `[${relFile}:${ln}:${col}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
             );
           }
         }
@@ -1120,9 +1279,10 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           for (const d of auditInlineAttributeContrast(span.attrValue, palettes, {
             file: relFile,
             line: ln,
+            column: col,
           })) {
             collectedDiagnostics.push(d);
-            if (!flags.json) console.warn(`[${relFile}:${ln}] ${d.message}`);
+            if (!flags.json) console.warn(formatDiagnostic(d, rootDir));
           }
 
           if (span.hostTag) {
@@ -1152,11 +1312,12 @@ function runCheckCommand(flags: ParsedCliFlags): number {
                 token: 'pointer',
                 file: relFile,
                 line: ln,
+                column: col,
                 suggestion: 'pointer',
-                message: `<button> at ${relFile}:${ln} has no pointer cursor utility or button template. Add "pointer" or extend "ui-btn".`,
+                message: `<button> at ${relFile}:${ln}:${col} has no pointer cursor utility or button template. Add "pointer" or extend "ui-btn".`,
               };
               collectedDiagnostics.push(diag);
-              if (!flags.json) console.warn(`[${relFile}:${ln}] ${diag.message}`);
+              if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
             }
 
             if ((span.hostTag === 'div' || span.hostTag === 'section') && !hasPointerToken) {
@@ -1321,7 +1482,9 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   }
 
   if (flags.strict) {
-    const contrastAudit = auditThemeContrastFromAst(templateAst);
+    const contrastAudit = auditThemeContrastFromAst(templateAst, {
+      includeDefaultDarkTheme: compileOpts.includeDefaultDarkTheme,
+    });
     for (const check of contrastAudit.checks) {
       if (!check.aaNormal) {
         const diag: StarfallDiagnostic = {
@@ -1458,6 +1621,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           minify: entry.minify ?? baseCompileOpts.minify,
           sourceMap: entrySourceMap,
           sourceMapFile: path.basename(absEntryOut),
+          sourceMapBaseDir: path.dirname(absEntryOut),
           treeShakeTemplates:
             entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
           content: scanned.map((m) => m.content),
@@ -1516,6 +1680,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       ...baseCompileOpts,
       attribute: effectiveAttr,
       sourceMapFile: path.basename(resolvedOut),
+      sourceMapBaseDir: path.dirname(resolvedOut),
       content: scannedMarkup.map((m) => m.content),
     });
 
@@ -1623,8 +1788,11 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
 
   if (flagArgs.includes('--theme')) {
     const flags = parseFlags(flagArgs, rootDir);
-    const { source } = loadStarfallTemplates(rootDir, flags.templates);
-    const audit = auditThemeContrast(source);
+    const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+    const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+    const { source } = loadStarfallTemplates(rootDir, templatePaths);
+    const includeDefaultDarkTheme = flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme;
+    const audit = auditThemeContrast(source, { includeDefaultDarkTheme });
     if (jsonOutput) {
       console.log(JSON.stringify(audit, null, 2));
     } else {
@@ -1832,6 +2000,147 @@ function runFormatCommand(flagArgs: string[], rootDir: string): number {
   return 0;
 }
 
+function runAuditCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const templatePaths =
+    flags.templates.length > 0
+      ? flags.templates
+      : flags.positionals.length > 0
+        ? flags.positionals
+        : config.templates;
+
+  const cfgRule =
+    typeof config.lint?.noDuplicates === 'object' && config.lint.noDuplicates
+      ? config.lint.noDuplicates
+      : {};
+  const minDeclarations = Math.max(2, flags.minDeclarations ?? cfgRule.minDeclarations ?? 3);
+  const allowFiles = [...(cfgRule.allowFiles ?? []), ...flags.allowFiles];
+  const auditOpts = {
+    minDeclarations,
+    checkMacroMatches: cfgRule.checkMacroMatches !== false,
+    allowFiles,
+  };
+
+  const { files: templateFiles, source: initialSource } = loadStarfallTemplates(
+    rootDir,
+    templatePaths
+  );
+  let result = auditStarfallDuplicates(parseStarfall(initialSource), auditOpts);
+  let fixedCount = 0;
+  let fixedFiles = 0;
+
+  if (flags.fix && result.macroMatches.length > 0) {
+    const byFile = new Map<string, typeof result.macroMatches>();
+    for (const m of result.macroMatches) {
+      if (!m.file) continue;
+      const absFile = path.resolve(rootDir, m.file);
+      const list = byFile.get(absFile) ?? [];
+      list.push(m);
+      byFile.set(absFile, list);
+    }
+
+    for (const [absFile, matches] of byFile) {
+      try {
+        const orig = fs.readFileSync(absFile, 'utf8');
+        const fixed = applyMacroMatchFixes(orig, matches);
+        if (fixed.replacedCount > 0) {
+          fs.writeFileSync(absFile, fixed.output, 'utf8');
+          fixedFiles++;
+          fixedCount += fixed.replacedCount;
+        }
+      } catch {
+        // Skip unreadable file
+      }
+    }
+
+    if (fixedCount > 0) {
+      const reloaded = loadStarfallTemplates(rootDir, templatePaths);
+      result = auditStarfallDuplicates(parseStarfall(reloaded.source), auditOpts);
+    }
+  }
+
+  const normalizedMatches = result.macroMatches.map((m) => ({
+    ...m,
+    file: normalizeDiagnosticFile(m.file, rootDir),
+  }));
+  const normalizedGroups = result.duplicateBlocks.map((g) => ({
+    declarations: g.declarations,
+    occurrences: g.occurrences.map((o) => ({
+      ...o,
+      file: normalizeDiagnosticFile(o.file, rootDir),
+    })),
+  }));
+  const normalizedDiags = result.diagnostics.map((d) => ({
+    ...d,
+    file: normalizeDiagnosticFile(d.file, rootDir),
+    ruleId: d.code,
+    severity: d.level,
+  }));
+
+  const ok = normalizedMatches.length === 0 && normalizedGroups.length === 0;
+
+  if (flags.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ok,
+          templateFiles: templateFiles.length,
+          minDeclarations,
+          fixedCount,
+          fixedFiles,
+          macroMatches: normalizedMatches,
+          duplicateBlocks: normalizedGroups,
+          diagnostics: normalizedDiags,
+        },
+        null,
+        2
+      )
+    );
+    return ok ? 0 : 1;
+  }
+
+  if (flags.fix && fixedCount > 0) {
+    console.log(
+      `Replaced ${fixedCount} macro match(es) with @include across ${fixedFiles} file(s).`
+    );
+  }
+
+  if (normalizedMatches.length > 0) {
+    console.log(`Macro reuse opportunities (${normalizedMatches.length}):`);
+    for (const m of normalizedMatches) {
+      const loc = m.file ? `${m.file}${m.line ? `:${m.line}` : ''}` : m.selector;
+      console.log(
+        `  [${loc}] "${m.selector}" matches @macro "${m.macroName}" (${m.matchedDeclarations.length} declarations) -> ${m.suggestion}`
+      );
+    }
+  }
+
+  if (normalizedGroups.length > 0) {
+    console.log(
+      `Duplicate declaration blocks (${normalizedGroups.length} group(s), >= ${minDeclarations} declarations):`
+    );
+    for (const g of normalizedGroups) {
+      const locs = g.occurrences
+        .map((o) =>
+          o.file ? `${o.file}${o.line ? `:${o.line}` : ''} (${o.selector})` : o.selector
+        )
+        .join(', ');
+      console.log(
+        `  - ${g.declarations.length} declarations shared by ${g.occurrences.length} rules: ${locs}`
+      );
+    }
+  }
+
+  if (ok) {
+    console.log(
+      `Starfall audit passed: 0 macro duplicates and 0 repeated declaration blocks across ${templateFiles.length} file(s).`
+    );
+  }
+
+  return ok ? 0 : 1;
+}
+
 function runLspCommand(flagArgs: string[], rootDir: string): number {
   let targetRoot = rootDir;
   let attribute: string | undefined;
@@ -1883,13 +2192,15 @@ export function runCli(
       return runContrastCommand(flagArgs, rootDir);
     case 'lsp':
       return runLspCommand(flagArgs, rootDir);
+    case 'audit':
+      return runAuditCommand(parseFlags(flagArgs, rootDir));
     case 'check':
       return runCheckCommand(parseFlags(flagArgs, rootDir));
     case 'build':
       return runBuildCommand(parseFlags(flagArgs, rootDir));
     default:
       console.error(
-        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "types", "format", "explain", "schema", "migrate", "contrast", or "lsp".`
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "audit", "types", "format", "explain", "schema", "migrate", "contrast", or "lsp".`
       );
       printHelp();
       return 1;

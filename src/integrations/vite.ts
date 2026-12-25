@@ -2,6 +2,7 @@ import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
+import { loadStarfallConfig } from './config.js';
 import {
   formatDiagnostic,
   isStarfallTemplateFile,
@@ -52,11 +53,34 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
   const loadedSfModules = new Set<string>();
 
   const compileAndEmit = (source: string): string => {
-    const ast = parseStarfall(source, { imports: options.imports, file: options.file });
-    writeStarfallTypesIfChanged(projectRoot, options.dts, ast, options.attribute);
-    const content = loadScannedMarkup(projectRoot, options.scanDirs).map((m) => m.content);
-    const compiled = compileStarfallAst(ast, { ...options, content });
-    if (!options.onDiagnostic) {
+    const { config: fileConfig } = loadStarfallConfig(projectRoot);
+    const mergedOptions: CompileOptions = {
+      attribute: options.attribute ?? fileConfig.attribute,
+      includeReset: options.includeReset ?? fileConfig.includeReset,
+      includeTheme: options.includeTheme ?? fileConfig.includeTheme,
+      includeDefaultDarkTheme:
+        options.includeDefaultDarkTheme ?? fileConfig.includeDefaultDarkTheme,
+      autoMotionReduce: options.autoMotionReduce ?? fileConfig.autoMotionReduce,
+      rtlSelector: options.rtlSelector ?? fileConfig.rtlSelector,
+      prependLayers: options.prependLayers ?? fileConfig.prependLayers,
+      layers: options.layers ?? fileConfig.layers,
+      minify: options.minify ?? fileConfig.minify,
+      sourceMap: options.sourceMap ?? fileConfig.sourceMap,
+      treeShakeStdlib: options.treeShakeStdlib ?? fileConfig.treeShakeStdlib,
+      treeShakeTemplates: options.treeShakeTemplates ?? fileConfig.treeShakeTemplates,
+      ...options,
+    };
+    const ast = parseStarfall(source, { imports: mergedOptions.imports, file: mergedOptions.file });
+    writeStarfallTypesIfChanged(
+      projectRoot,
+      options.dts ?? fileConfig.types,
+      ast,
+      mergedOptions.attribute
+    );
+    const scanDirs = options.scanDirs ?? fileConfig.content;
+    const content = loadScannedMarkup(projectRoot, scanDirs).map((m) => m.content);
+    const compiled = compileStarfallAst(ast, { ...mergedOptions, content });
+    if (!mergedOptions.onDiagnostic) {
       for (const diag of compiled.diagnostics) {
         console.warn(`[starfall] ${formatDiagnostic(diag, projectRoot)}`);
       }
@@ -83,7 +107,11 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     },
     load(id) {
       if (id === RESOLVED_VIRTUAL_ID) {
-        const { source } = loadStarfallTemplates(projectRoot, options.templates);
+        const { config: fileConfig } = loadStarfallConfig(projectRoot);
+        const { source } = loadStarfallTemplates(
+          projectRoot,
+          options.templates ?? fileConfig.templates
+        );
         return compileAndEmit(source);
       }
 

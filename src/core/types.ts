@@ -139,6 +139,12 @@ export type StarfallDiagnosticCode =
   | 'SF_UNKNOWN_CONTAINS'
   | 'SF_MISSING_REQUIRED_SLOT'
   | 'SF_UNSTYLED_SLOT_SIBLING'
+  | 'SF_MACRO_MATCH'
+  | 'SF_DUPLICATE_BLOCK'
+  | 'SF_CASCADE_SHADOW'
+  | 'SF_FLEX_ZERO_BASIS_COLLAPSE'
+  | 'SF_FLEX_SCROLL_MIN_HEIGHT'
+  | 'SF_ELLIPSIS_MIN_WIDTH'
   | 'SF_UNUSED_TOKEN'
   | 'SF_UNUSED_TEMPLATE'
   | 'SF_UNUSED_MACRO';
@@ -197,6 +203,8 @@ export interface CompileOptions {
   sourceMap?: boolean;
   /** Output CSS filename recorded in the Source Map v3 `file` field (e.g. `'starfall.css'`). */
   sourceMapFile?: string;
+  /** Optional base directory used to emit portable relative paths in Source Map v3 `sources`. */
+  sourceMapBaseDir?: string;
   /** Tree-shake unreachable user templates, macros, and `@theme` tokens when `content` or `tokens` is provided (for per-entry bundle splitting). Defaults to false. */
   treeShakeTemplates?: boolean;
   /** Explicit tokens found in markup (e.g. ['pad:6', 'hover:lift', '@md:cols:3']). */

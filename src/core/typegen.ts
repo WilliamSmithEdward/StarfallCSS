@@ -517,6 +517,13 @@ export function generateStrictStarfallTypes(
     '',
     `export type SfTokenName = ${formatSortedUnion(sortedTokens)};`,
     '',
+    '/** Strict template + optional variant string union for type-checked `el.dataset.sf` assignments. */',
+    'export type SfTemplateUsage<T extends SfTemplateName = SfTemplateName> = T extends SfTemplateName',
+    '  ? SfVariantFor<T> extends never',
+    '    ? T',
+    '    : T | `${T} ${SfVariantFor<T>}`',
+    '  : never;',
+    '',
     '/** Zero-overhead type-checked helper signature compiling down to a plain `data-sf` string. */',
     'export declare function sf<T extends SfTemplateName>(',
     '  template: T,',
@@ -781,8 +788,11 @@ const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
  * Audits resolved Light & Dark `@theme` palettes from a pre-parsed `StarfallAST`
  * against WCAG 2.1 AA (`>= 4.5:1`) across core foreground/background semantic pairs.
  */
-export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContrastAudit {
-  const palettes = resolveThemePalettes(ast);
+export function auditThemeContrastFromAst(
+  ast: StarfallAST,
+  options: { includeDefaultDarkTheme?: boolean } = {}
+): StarfallThemeContrastAudit {
+  const palettes = resolveThemePalettes(ast, options);
   const checks: StarfallThemeContrastCheck[] = [];
 
   for (const mode of ['light', 'dark'] as const) {
@@ -810,10 +820,12 @@ export function auditThemeContrastFromAst(ast: StarfallAST): StarfallThemeContra
  */
 export function auditThemeContrast(
   starfallSource: string | string[] = '',
-  options: { imports?: StarfallImportResolver } = {}
+  options: { imports?: StarfallImportResolver; includeDefaultDarkTheme?: boolean } = {}
 ): StarfallThemeContrastAudit {
   const ast = parseStarfall(starfallSource, { imports: options.imports });
-  return auditThemeContrastFromAst(ast);
+  return auditThemeContrastFromAst(ast, {
+    includeDefaultDarkTheme: options.includeDefaultDarkTheme,
+  });
 }
 
 /**
@@ -823,7 +835,7 @@ export function auditThemeContrast(
 export function auditInlineAttributeContrast(
   attrValue: string,
   palettes: { light: Record<string, string>; dark: Record<string, string> },
-  location?: { file?: string; line?: number }
+  location?: { file?: string; line?: number; column?: number }
 ): StarfallDiagnostic[] {
   const expanded = tokenizeAttributeValue(attrValue).flatMap((t) => expandGroupedTokens(t));
   let bgRaw: string | undefined;
@@ -895,6 +907,7 @@ export function auditInlineAttributeContrast(
         token: `bg:${bgRaw} text:${fgRaw}`,
         ...(location?.file ? { file: location.file } : {}),
         ...(location?.line !== undefined ? { line: location.line } : {}),
+        ...(location?.column !== undefined ? { column: location.column } : {}),
         message: `Inline contrast failure in @theme ${mode} for "bg:${bgRaw} text:${fgRaw}" (${ratio}:1 < 4.5:1 WCAG AA). Use "bg:brand text:on-brand" for solid brand fills or pair with a contrasting text token.`,
       });
       break;
@@ -1588,7 +1601,7 @@ export function fixStarfallAttribute(
 export function validateStarfallAttribute(
   attrValue: string,
   typegen: StarfallTypegenResult,
-  location?: { file?: string; line?: number }
+  location?: { file?: string; line?: number; column?: number }
 ): StarfallDiagnostic[] {
   return explainStarfall(attrValue, typegen)
     .filter((item) => item.layer === 'unknown')

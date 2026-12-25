@@ -933,7 +933,7 @@ describe('Starfall Compiler & Inheritance Engine', () => {
       } finally {
         warnSpy.mockRestore();
       }
-      expect(warnings.some((w) => w.includes('[index.html:3]') && w.includes('padd:4'))).toBe(true);
+      expect(warnings.some((w) => w.includes('[index.html:3:') && w.includes('padd:4'))).toBe(true);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
+import { loadStarfallConfig } from './config.js';
 import {
   formatDiagnostic,
   loadScannedMarkup,
@@ -64,13 +65,42 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
       if (targetRules.length === 0) return;
 
       const rootDir = options.rootDir ?? process.cwd();
-      const { files: templateFiles, source } = loadStarfallTemplates(rootDir, options.templates);
-      const ast = parseStarfall(source, { imports: options.imports, file: options.file });
-      writeStarfallTypesIfChanged(rootDir, options.dts, ast, options.attribute);
+      const { config: fileConfig } = loadStarfallConfig(rootDir);
+      const mergedOptions: CompileOptions = {
+        attribute: options.attribute ?? fileConfig.attribute,
+        includeReset: options.includeReset ?? fileConfig.includeReset,
+        includeTheme: options.includeTheme ?? fileConfig.includeTheme,
+        includeDefaultDarkTheme:
+          options.includeDefaultDarkTheme ?? fileConfig.includeDefaultDarkTheme,
+        autoMotionReduce: options.autoMotionReduce ?? fileConfig.autoMotionReduce,
+        rtlSelector: options.rtlSelector ?? fileConfig.rtlSelector,
+        prependLayers: options.prependLayers ?? fileConfig.prependLayers,
+        layers: options.layers ?? fileConfig.layers,
+        minify: options.minify ?? fileConfig.minify,
+        sourceMap: options.sourceMap ?? fileConfig.sourceMap,
+        treeShakeStdlib: options.treeShakeStdlib ?? fileConfig.treeShakeStdlib,
+        treeShakeTemplates: options.treeShakeTemplates ?? fileConfig.treeShakeTemplates,
+        ...options,
+      };
+      const { files: templateFiles, source } = loadStarfallTemplates(
+        rootDir,
+        options.templates ?? fileConfig.templates
+      );
+      const ast = parseStarfall(source, {
+        imports: mergedOptions.imports,
+        file: mergedOptions.file,
+      });
+      writeStarfallTypesIfChanged(
+        rootDir,
+        options.dts ?? fileConfig.types,
+        ast,
+        mergedOptions.attribute
+      );
 
-      const scanned = options.content ? [] : loadScannedMarkup(rootDir, options.scanDirs);
+      const scanDirs = options.scanDirs ?? fileConfig.content;
+      const scanned = options.content ? [] : loadScannedMarkup(rootDir, scanDirs);
       const content = options.content ?? scanned.map((m) => m.content);
-      const compiled = compileStarfallAst(ast, { ...options, content });
+      const compiled = compileStarfallAst(ast, { ...mergedOptions, content });
 
       const messages = helpers?.result?.messages;
       if (!options.onDiagnostic) {

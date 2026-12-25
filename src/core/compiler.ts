@@ -1429,7 +1429,49 @@ function expandStatementsInto(
         ? ast.templates[targetName]
         : undefined;
       if (!targetNode) {
-        const hint = suggestClosest(targetName, ast.templateOrder);
+        // Unified @use fallback: allow `@use <macro>;` / `@use <macro>(args);` to expand a declared @macro
+        const macroFallback = Object.hasOwn(ast.macros, targetName)
+          ? ast.macros[targetName]
+          : undefined;
+        if (macroFallback) {
+          if (activeMacros.has(targetName)) {
+            diagnostics.push({
+              level: 'error',
+              code: 'SF_CIRCULAR_MACRO',
+              token: targetName,
+              ...(stmtLoc ?? {}),
+              message: `Circular @use / @macro inclusion detected involving "${targetName}".`,
+            });
+            continue;
+          }
+          const macroScope = bindMacroParams(
+            macroFallback,
+            stmt.args ?? [],
+            params,
+            diagnostics,
+            stmtLoc,
+            knownTokens,
+            diagHandler
+          );
+          const macroKnown = knownTokens
+            ? new Set([...knownTokens, ...Object.keys(macroScope)])
+            : undefined;
+          activeMacros.add(targetName);
+          expandStatementsInto(
+            selector,
+            macroFallback.statements,
+            macroScope,
+            emitOpts,
+            indent,
+            decls,
+            subRules,
+            macroKnown,
+            hasExplicitMotionReduceRef
+          );
+          activeMacros.delete(targetName);
+          continue;
+        }
+        const hint = suggestClosest(targetName, [...ast.templateOrder, ...Object.keys(ast.macros)]);
         diagnostics.push({
           level: 'error',
           code: 'SF_UNKNOWN_TEMPLATE',
@@ -1512,6 +1554,24 @@ function expandStatementsInto(
         targetKnownTokens,
         hasExplicitMotionReduceRef
       );
+      for (const st of resolvedTarget.states) {
+        const stateSel = appendSelectorSuffix(
+          selector || ':root',
+          resolveStateSelector(st.name) ?? `:${st.name}`
+        );
+        subRules.push(
+          ...emitStatementsForSelector(
+            stateSel,
+            st.statements,
+            effectiveParams,
+            emitOpts,
+            indent,
+            [],
+            targetKnownTokens,
+            stmtLoc
+          )
+        );
+      }
       activeTemplates.delete(targetName);
       continue;
     }
@@ -3747,13 +3807,31 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const genPos = { line: 0, col: 0 };
   const outputPieces: string[] = [];
 
+  const normalizeMapSourceFile = (rawFile: string): string => {
+    const norm = rawFile.replace(/\\/g, '/');
+    if (!options.sourceMapBaseDir) return norm;
+    const baseParts = options.sourceMapBaseDir.replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+    const fileParts = norm.split('/');
+    let common = 0;
+    while (
+      common < baseParts.length &&
+      common < fileParts.length &&
+      baseParts[common].toLowerCase() === fileParts[common].toLowerCase()
+    ) {
+      common++;
+    }
+    if (common === 0) return norm;
+    const up = new Array<string>(baseParts.length - common).fill('..');
+    return [...up, ...fileParts.slice(common)].join('/') || norm;
+  };
+
   const appendOutput = (text: string, loc?: AstLocation) => {
     if (!text) return;
     if (shouldSourceMap && loc && loc.line > 0) {
       mappingPoints.push({
         generatedLine: genPos.line,
         generatedColumn: genPos.col,
-        sourceFile: loc.file ?? options.file ?? 'input.sf.css',
+        sourceFile: normalizeMapSourceFile(loc.file ?? options.file ?? 'input.sf.css'),
         sourceLine: loc.line - 1,
         sourceColumn: 0,
       });

@@ -227,7 +227,7 @@ export default defineConfig({
 
 Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
-### Standalone CLI (`init`, `build`, `check`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `lsp`)
+### Standalone CLI (`init`, `build`, `check`, `audit`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `lsp`)
 
 ```bash
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
@@ -248,6 +248,9 @@ npx starfall format --check --json
 npx starfall format --diff
 npx starfall check --strict --json
 npx starfall check --fix --json
+npx starfall check --check-cascade-shadowing --layout-safety --json
+npx starfall audit --duplicates --json
+npx starfall audit --duplicates --fix
 npx starfall schema --json
 npx starfall schema --ts
 npx starfall schema ui-card --json
