@@ -1,0 +1,137 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "StarfallCSS",
+  "scopeName": "source.css.starfall",
+  "fileTypes": ["sf.css", "sf"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#starfall-directives" },
+    { "include": "#interpolation" },
+    { "include": "#tokens" },
+    { "include": "#pipe-filters" },
+    { "include": "#keywords" },
+    { "include": "#colors" },
+    { "include": "#properties" },
+    { "include": "#numbers" },
+    { "include": "#selectors" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.starfall",
+          "match": "(?<!:|\\()//.*$"
+        },
+        {
+          "name": "comment.block.starfall",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.starfall",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.starfall", "match": "\\\\." },
+            { "include": "#interpolation" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.starfall",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.starfall", "match": "\\\\." },
+            { "include": "#interpolation" }
+          ]
+        }
+      ]
+    },
+    "starfall-directives": {
+      "patterns": [
+        {
+          "name": "keyword.control.directive.starfall",
+          "match": "@(?:template|blueprint|macro|theme|block|slot|variant|state|use|contains|include|apply|parent|defaults?|vars|for|each|layer|raw|import|dark|light|motion-reduce|motion-safe|rtl|ltr|forced-colors|contrast-more|contrast-less|print|starting-style|starting|media|container|supports|keyframes|sm|md|lg|xl|2xl|cq-(?:xs|sm|md|lg|xl))\\b"
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.interpolation.starfall",
+      "begin": "#\\{",
+      "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.starfall" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.starfall" } },
+      "patterns": [{ "include": "#tokens" }, { "include": "#numbers" }]
+    },
+    "tokens": {
+      "patterns": [
+        {
+          "name": "variable.other.token.starfall",
+          "match": "\\$[a-zA-Z_][a-zA-Z0-9_.-]*"
+        },
+        {
+          "name": "variable.other.custom-property.starfall",
+          "match": "--[a-zA-Z0-9_-]+"
+        }
+      ]
+    },
+    "pipe-filters": {
+      "patterns": [
+        {
+          "match": "(\\|)\\s*([a-zA-Z_-][a-zA-Z0-9_-]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.pipe.starfall" },
+            "2": { "name": "support.function.filter.starfall" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.other.starfall",
+          "match": "\\b(?:extends|from|to|through|until|step|in|bridge|all|inherit|required)\\b"
+        }
+      ]
+    },
+    "colors": {
+      "patterns": [
+        {
+          "name": "constant.other.color.hex.starfall",
+          "match": "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\\b"
+        }
+      ]
+    },
+    "properties": {
+      "patterns": [
+        {
+          "match": "(?:^|\\s)([a-zA-Z-]+)(?=\\s*:(?!:))",
+          "captures": {
+            "1": { "name": "support.type.property-name.css.starfall" }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.starfall",
+          "match": "-?\\d+(?:\\.\\d+)?(?:px|rem|em|%|vh|vw|dvh|dvw|ch|deg|ms|s|fr)?"
+        }
+      ]
+    },
+    "selectors": {
+      "patterns": [
+        {
+          "name": "entity.name.tag.nesting.starfall",
+          "match": "&"
+        }
+      ]
+    }
+  }
+}

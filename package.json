@@ -49,6 +49,10 @@
     "./postcss": {
       "types": "./dist-lib/integrations/postcss.d.ts",
       "import": "./dist-lib/integrations/postcss.js"
+    },
+    "./lsp": {
+      "types": "./dist-lib/lsp/server.d.ts",
+      "import": "./dist-lib/lsp/server.js"
     }
   },
   "bin": {

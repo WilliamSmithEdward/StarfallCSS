@@ -1,5 +1,11 @@
 import { buildFluidClamp, decodeArbitraryCssValue } from './filters.js';
-import { DEFAULT_BREAKPOINTS, suggestClosest, tokenToCssVar, tokenToCssVarName } from './theme.js';
+import {
+  DEFAULT_BREAKPOINTS,
+  suggestClosest,
+  SYSTEM_COLOR_TOKENS,
+  tokenToCssVar,
+  tokenToCssVarName,
+} from './theme.js';
 
 export interface ResolvedUtility {
   rawToken: string;
@@ -12,6 +18,7 @@ export interface ResolvedUtility {
   mediaQuery?: string;
   containerQuery?: string;
   themeScope?: 'dark' | 'light';
+  dirScope?: 'rtl' | 'ltr';
   groupState?: string;
   peerState?: string;
   keyframeName?: string;
@@ -49,8 +56,16 @@ export const KNOWN_UTILITY_EXAMPLES: string[] = [
   'pad:4',
   'px:4',
   'py:2',
+  'ps:4',
+  'pe:4',
   'm:0',
   'mx:auto',
+  'ms:4',
+  'me:4',
+  'start:0',
+  'end:0',
+  'inset-inline:0',
+  'inset-block:0',
   'w:full',
   'h:full',
   'max-w:md',
@@ -58,10 +73,16 @@ export const KNOWN_UTILITY_EXAMPLES: string[] = [
   'bg:primary/15',
   'text:sm',
   'text:muted',
+  'text:start',
+  'text:end',
   'font:bold',
   'font:mono',
   'border',
+  'border-s',
+  'border-e',
   'radius:xl',
+  'rounded-s:lg',
+  'rounded-e:lg',
   'pill',
   'glass',
   'glow',
@@ -128,6 +149,15 @@ const NAMED_COLORS = new Set([
   'white',
   'black',
 ]);
+
+const SYSTEM_COLOR_NAME_MAP = new Map<string, string>();
+for (const [key, cssKeyword] of Object.entries(SYSTEM_COLOR_TOKENS)) {
+  const shortName = key.replace(/^sys\./, '');
+  SYSTEM_COLOR_NAME_MAP.set(shortName, cssKeyword);
+  SYSTEM_COLOR_NAME_MAP.set(cssKeyword, cssKeyword);
+  SYSTEM_COLOR_NAME_MAP.set(cssKeyword.toLowerCase(), cssKeyword);
+}
+const SYSTEM_COLOR_NAMES = Object.keys(SYSTEM_COLOR_TOKENS).map((k) => k.replace(/^sys\./, ''));
 
 const TEXT_SIZES: Record<string, [string, string]> = {
   xs: ['var(--sf-text-xs)', '1rem'],
@@ -213,6 +243,10 @@ export const KNOWN_UTILITY_KEYS = [
   'pr',
   'pb',
   'pl',
+  'ps',
+  'pe',
+  'pbs',
+  'pbe',
   'm',
   'mx',
   'my',
@@ -220,6 +254,10 @@ export const KNOWN_UTILITY_KEYS = [
   'mr',
   'mb',
   'ml',
+  'ms',
+  'me',
+  'mbs',
+  'mbe',
   'w',
   'h',
   'size',
@@ -239,6 +277,12 @@ export const KNOWN_UTILITY_KEYS = [
   'border-b',
   'border-l',
   'border-r',
+  'border-s',
+  'border-e',
+  'border-bs',
+  'border-be',
+  'border-inline',
+  'border-block',
   'border-x',
   'border-y',
   'border-w',
@@ -247,7 +291,11 @@ export const KNOWN_UTILITY_KEYS = [
   'radius-b',
   'radius-l',
   'radius-r',
+  'radius-s',
+  'radius-e',
   'rounded',
+  'rounded-s',
+  'rounded-e',
   'shadow',
   'ring',
   'font',
@@ -293,6 +341,14 @@ export const KNOWN_UTILITY_KEYS = [
   'overflow-x',
   'overflow-y',
   'inset',
+  'inset-x',
+  'inset-y',
+  'inset-inline',
+  'inset-block',
+  'inset-s',
+  'inset-e',
+  'start',
+  'end',
   'top',
   'right',
   'bottom',
@@ -606,10 +662,17 @@ export function resolveColorValue(raw: string): string | null {
 
   if (raw === 'transparent' || raw === 'currentColor') return raw;
   if (raw === 'current') return 'currentColor';
+  if (SYSTEM_COLOR_NAME_MAP.has(raw)) {
+    return SYSTEM_COLOR_NAME_MAP.get(raw)!;
+  }
   if (NAMED_COLORS.has(raw)) {
     return tokenToCssVar(`color.${raw}`);
   }
   if (raw.startsWith('$')) {
+    const cleanSys = raw.slice(1);
+    if (Object.hasOwn(SYSTEM_COLOR_TOKENS, cleanSys)) {
+      return SYSTEM_COLOR_TOKENS[cleanSys];
+    }
     return tokenToCssVar(raw);
   }
   if (HEX_COLOR_RE.test(raw)) {
@@ -688,6 +751,14 @@ const SPACE_UTILITY_PROPS = new Map<string, { prop: string; allowAuto: boolean }
   ['pad-b', { prop: 'padding-bottom', allowAuto: false }],
   ['pl', { prop: 'padding-left', allowAuto: false }],
   ['pad-l', { prop: 'padding-left', allowAuto: false }],
+  ['ps', { prop: 'padding-inline-start', allowAuto: false }],
+  ['pad-s', { prop: 'padding-inline-start', allowAuto: false }],
+  ['pis', { prop: 'padding-inline-start', allowAuto: false }],
+  ['pe', { prop: 'padding-inline-end', allowAuto: false }],
+  ['pad-e', { prop: 'padding-inline-end', allowAuto: false }],
+  ['pie', { prop: 'padding-inline-end', allowAuto: false }],
+  ['pbs', { prop: 'padding-block-start', allowAuto: false }],
+  ['pbe', { prop: 'padding-block-end', allowAuto: false }],
   ['m', { prop: 'margin', allowAuto: true }],
   ['mx', { prop: 'margin-inline', allowAuto: true }],
   ['my', { prop: 'margin-block', allowAuto: true }],
@@ -695,7 +766,23 @@ const SPACE_UTILITY_PROPS = new Map<string, { prop: string; allowAuto: boolean }
   ['mr', { prop: 'margin-right', allowAuto: true }],
   ['mb', { prop: 'margin-bottom', allowAuto: true }],
   ['ml', { prop: 'margin-left', allowAuto: true }],
+  ['ms', { prop: 'margin-inline-start', allowAuto: true }],
+  ['mis', { prop: 'margin-inline-start', allowAuto: true }],
+  ['me', { prop: 'margin-inline-end', allowAuto: true }],
+  ['mie', { prop: 'margin-inline-end', allowAuto: true }],
+  ['mbs', { prop: 'margin-block-start', allowAuto: true }],
+  ['mbe', { prop: 'margin-block-end', allowAuto: true }],
   ['inset', { prop: 'inset', allowAuto: true }],
+  ['inset-x', { prop: 'inset-inline', allowAuto: true }],
+  ['inset-inline', { prop: 'inset-inline', allowAuto: true }],
+  ['inset-y', { prop: 'inset-block', allowAuto: true }],
+  ['inset-block', { prop: 'inset-block', allowAuto: true }],
+  ['inset-s', { prop: 'inset-inline-start', allowAuto: true }],
+  ['inset-e', { prop: 'inset-inline-end', allowAuto: true }],
+  ['inset-bs', { prop: 'inset-block-start', allowAuto: true }],
+  ['inset-be', { prop: 'inset-block-end', allowAuto: true }],
+  ['start', { prop: 'inset-inline-start', allowAuto: true }],
+  ['end', { prop: 'inset-inline-end', allowAuto: true }],
   ['top', { prop: 'top', allowAuto: true }],
   ['right', { prop: 'right', allowAuto: true }],
   ['bottom', { prop: 'bottom', allowAuto: true }],
@@ -710,6 +797,18 @@ const RADIUS_SIDE_PROPS = new Map<string, string[]>([
   ['radius-b', ['border-bottom-left-radius', 'border-bottom-right-radius']],
   ['radius-l', ['border-top-left-radius', 'border-bottom-left-radius']],
   ['radius-r', ['border-top-right-radius', 'border-bottom-right-radius']],
+  ['radius-s', ['border-start-start-radius', 'border-end-start-radius']],
+  ['rounded-s', ['border-start-start-radius', 'border-end-start-radius']],
+  ['radius-e', ['border-start-end-radius', 'border-end-end-radius']],
+  ['rounded-e', ['border-start-end-radius', 'border-end-end-radius']],
+  ['radius-ss', ['border-start-start-radius']],
+  ['rounded-ss', ['border-start-start-radius']],
+  ['radius-se', ['border-start-end-radius']],
+  ['rounded-se', ['border-start-end-radius']],
+  ['radius-es', ['border-end-start-radius']],
+  ['rounded-es', ['border-end-start-radius']],
+  ['radius-ee', ['border-end-end-radius']],
+  ['rounded-ee', ['border-end-end-radius']],
 ]);
 
 function resolveBlurValue(val: string): string | null {
@@ -753,6 +852,14 @@ const BORDER_SIDE_PROPS = new Map<string, string[]>([
   ['border-b', ['border-bottom']],
   ['border-l', ['border-left']],
   ['border-r', ['border-right']],
+  ['border-s', ['border-inline-start']],
+  ['border-is', ['border-inline-start']],
+  ['border-e', ['border-inline-end']],
+  ['border-ie', ['border-inline-end']],
+  ['border-bs', ['border-block-start']],
+  ['border-be', ['border-block-end']],
+  ['border-inline', ['border-inline']],
+  ['border-block', ['border-block']],
   ['border-x', ['border-left', 'border-right']],
   ['border-y', ['border-top', 'border-bottom']],
 ]);
@@ -1055,9 +1162,9 @@ function buildStaticSingleWordUtilities(): Map<string, CoreUtilityResult> {
 
 const STATIC_SINGLE_WORD_UTILITIES = buildStaticSingleWordUtilities();
 const NEGATIVE_CORE_UTILITY_RE =
-  /^-(m|mx|my|mt|mr|mb|ml|top|right|bottom|left|inset|x|y|translate-x|translate-y|rotate|z)(?::|-)(.+)$/;
+  /^-(m|mx|my|mt|mr|mb|ml|ms|me|mbs|mbe|top|right|bottom|left|start|end|inset|inset-x|inset-y|inset-inline|inset-block|inset-s|inset-e|x|y|translate-x|translate-y|rotate|z)(?::|-)(.+)$/;
 const HYPHEN_KEY_VALUE_RE =
-  /^(p|pad|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|w|h|radius|rounded|shadow|cols|span|z|opacity)-(.+)$/;
+  /^(p|pad|px|py|pt|pr|pb|pl|ps|pe|pbs|pbe|m|mx|my|mt|mr|mb|ml|ms|me|mbs|mbe|gap|w|h|radius|rounded|shadow|cols|span|z|opacity)-(.+)$/;
 const VIEW_TRANSITION_IDENT_RE = /^(?:none|-?[a-zA-Z_][a-zA-Z0-9_-]*)$/;
 
 /**
@@ -1352,7 +1459,14 @@ function resolveKeyValueUtility(key: string, val: string): CoreUtilityResult | n
       return c ? { declarations: [['color', c]] } : null;
     }
     case 'text': {
-      if (val === 'left' || val === 'center' || val === 'right' || val === 'justify') {
+      if (
+        val === 'left' ||
+        val === 'center' ||
+        val === 'right' ||
+        val === 'justify' ||
+        val === 'start' ||
+        val === 'end'
+      ) {
         return { declarations: [['text-align', val]] };
       }
       if (val === 'balance' || val === 'pretty' || val === 'nowrap') {
@@ -1822,6 +1936,14 @@ const BRACKET_SINGLE_PROP_MAP = new Map<string, string>([
   ['pad-b', 'padding-bottom'],
   ['pl', 'padding-left'],
   ['pad-l', 'padding-left'],
+  ['ps', 'padding-inline-start'],
+  ['pad-s', 'padding-inline-start'],
+  ['pis', 'padding-inline-start'],
+  ['pe', 'padding-inline-end'],
+  ['pad-e', 'padding-inline-end'],
+  ['pie', 'padding-inline-end'],
+  ['pbs', 'padding-block-start'],
+  ['pbe', 'padding-block-end'],
   ['m', 'margin'],
   ['mx', 'margin-inline'],
   ['my', 'margin-block'],
@@ -1829,6 +1951,12 @@ const BRACKET_SINGLE_PROP_MAP = new Map<string, string>([
   ['mr', 'margin-right'],
   ['mb', 'margin-bottom'],
   ['ml', 'margin-left'],
+  ['ms', 'margin-inline-start'],
+  ['mis', 'margin-inline-start'],
+  ['me', 'margin-inline-end'],
+  ['mie', 'margin-inline-end'],
+  ['mbs', 'margin-block-start'],
+  ['mbe', 'margin-block-end'],
   ['gap', 'gap'],
   ['gap-x', 'column-gap'],
   ['gap-y', 'row-gap'],
@@ -1854,6 +1982,16 @@ const BRACKET_SINGLE_PROP_MAP = new Map<string, string>([
   ['accent', 'accent-color'],
   ['caret', 'caret-color'],
   ['inset', 'inset'],
+  ['inset-x', 'inset-inline'],
+  ['inset-inline', 'inset-inline'],
+  ['inset-y', 'inset-block'],
+  ['inset-block', 'inset-block'],
+  ['inset-s', 'inset-inline-start'],
+  ['inset-e', 'inset-inline-end'],
+  ['inset-bs', 'inset-block-start'],
+  ['inset-be', 'inset-block-end'],
+  ['start', 'inset-inline-start'],
+  ['end', 'inset-inline-end'],
   ['top', 'top'],
   ['right', 'right'],
   ['bottom', 'bottom'],
@@ -1922,6 +2060,14 @@ function resolveBracketedUtilityKey(
     case 'border-b':
     case 'border-l':
     case 'border-r':
+    case 'border-s':
+    case 'border-is':
+    case 'border-e':
+    case 'border-ie':
+    case 'border-bs':
+    case 'border-be':
+    case 'border-inline':
+    case 'border-block':
     case 'border-x':
     case 'border-y': {
       const props = BORDER_SIDE_PROPS.get(key) ?? ['border'];
@@ -1984,6 +2130,9 @@ const AT_MEDIA_MODIFIERS = new Map<string, string>([
   ['print', 'print'],
   ['motion-safe', '(prefers-reduced-motion: no-preference)'],
   ['motion-reduce', '(prefers-reduced-motion: reduce)'],
+  ['forced-colors', '(forced-colors: active)'],
+  ['contrast-more', '(prefers-contrast: more)'],
+  ['contrast-less', '(prefers-contrast: less)'],
 ]);
 
 /**
@@ -2033,6 +2182,7 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
   let mediaQuery: string | undefined;
   let containerQuery: string | undefined;
   let themeScope: 'dark' | 'light' | undefined;
+  let dirScope: 'rtl' | 'ltr' | undefined;
   let groupState: string | undefined;
   let peerState: string | undefined;
 
@@ -2095,6 +2245,12 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
           changed = true;
           continue;
         }
+        if (mod === 'rtl' || mod === 'ltr') {
+          dirScope = mod;
+          token = token.slice(colonIdx + 1);
+          changed = true;
+          continue;
+        }
         const staticMedia = AT_MEDIA_MODIFIERS.get(mod);
         if (staticMedia) {
           mediaQuery = appendQuery(mediaQuery, staticMedia);
@@ -2120,6 +2276,19 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
     const stateColon = token.indexOf(':');
     if (stateColon > 0) {
       const candidateState = token.slice(0, stateColon);
+      if (candidateState === 'rtl' || candidateState === 'ltr') {
+        dirScope = candidateState;
+        token = token.slice(stateColon + 1);
+        changed = true;
+        continue;
+      }
+      const bareMedia = AT_MEDIA_MODIFIERS.get(candidateState);
+      if (bareMedia) {
+        mediaQuery = appendQuery(mediaQuery, bareMedia);
+        token = token.slice(stateColon + 1);
+        changed = true;
+        continue;
+      }
       const resolvedState = resolveStateSelector(candidateState);
       if (resolvedState) {
         pseudos.push(resolvedState);
@@ -2136,7 +2305,13 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
   }
 
   const hasConditional = Boolean(
-    pseudos.length > 0 || mediaQuery || containerQuery || themeScope || groupState || peerState
+    pseudos.length > 0 ||
+    mediaQuery ||
+    containerQuery ||
+    themeScope ||
+    dirScope ||
+    groupState ||
+    peerState
   );
   const layer: ResolvedUtility['layer'] = isOverride
     ? 'overrides'
@@ -2179,6 +2354,7 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
     mediaQuery,
     containerQuery,
     themeScope,
+    dirScope,
     groupState,
     peerState,
     keyframeName: core.keyframeName,
@@ -2191,9 +2367,21 @@ const KNOWN_MODIFIERS = [
   ...Object.keys(DEFAULT_CONTAINERS).map((c) => `@${c}`),
   '@dark',
   '@light',
+  '@rtl',
+  '@ltr',
+  'rtl',
+  'ltr',
   '@print',
   '@motion-safe',
   '@motion-reduce',
+  'motion-safe',
+  'motion-reduce',
+  '@forced-colors',
+  '@contrast-more',
+  '@contrast-less',
+  'forced-colors',
+  'contrast-more',
+  'contrast-less',
   'group-hover',
   'group-focus',
   'group-open',
@@ -2212,27 +2400,36 @@ const KNOWN_VALUE_POOLS: Record<string, string[]> = {
   order: ['first', 'last', 'none'],
   'max-w': Object.keys(MAX_WIDTHS),
   aspect: ['square', 'video', 'auto'],
-  bg: [...NAMED_COLORS, 'transparent', 'current'],
+  bg: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'transparent', 'current'],
   text: [
     ...NAMED_COLORS,
+    ...SYSTEM_COLOR_NAMES,
     ...Object.keys(TEXT_SIZES),
     'left',
     'center',
     'right',
     'justify',
+    'start',
+    'end',
     'balance',
     'pretty',
   ],
-  fg: [...NAMED_COLORS],
-  color: [...NAMED_COLORS],
-  border: [...NAMED_COLORS, 'none', '0'],
-  ring: [...NAMED_COLORS, 'none', '0'],
-  outline: [...NAMED_COLORS, 'none', '0'],
-  accent: [...NAMED_COLORS, 'auto'],
-  caret: [...NAMED_COLORS, 'transparent'],
+  fg: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES],
+  color: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES],
+  border: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'none', '0'],
+  'border-s': [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'none', '0'],
+  'border-e': [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'none', '0'],
+  ring: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'none', '0'],
+  outline: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'none', '0'],
+  accent: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'auto'],
+  caret: [...NAMED_COLORS, ...SYSTEM_COLOR_NAMES, 'transparent'],
   resize: Object.keys(RESIZE_MAP),
   radius: [...KNOWN_RADIUS_SCALES],
   rounded: [...KNOWN_RADIUS_SCALES],
+  'radius-s': [...KNOWN_RADIUS_SCALES],
+  'radius-e': [...KNOWN_RADIUS_SCALES],
+  'rounded-s': [...KNOWN_RADIUS_SCALES],
+  'rounded-e': [...KNOWN_RADIUS_SCALES],
   shadow: ['none', ...ALLOWED_SHADOWS],
   glow: [...NAMED_COLORS],
   blur: Object.keys(BLUR_SIZES),

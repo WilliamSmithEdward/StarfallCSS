@@ -7,6 +7,26 @@ export function isUnsafeKey(key: string): boolean {
   return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 
+export const SYSTEM_COLOR_TOKENS: Record<string, string> = {
+  'sys.canvas': 'Canvas',
+  'sys.canvas-text': 'CanvasText',
+  'sys.button-face': 'ButtonFace',
+  'sys.button-text': 'ButtonText',
+  'sys.button-border': 'ButtonBorder',
+  'sys.highlight': 'Highlight',
+  'sys.highlight-text': 'HighlightText',
+  'sys.selected-item': 'SelectedItem',
+  'sys.selected-item-text': 'SelectedItemText',
+  'sys.link-text': 'LinkText',
+  'sys.visited-text': 'VisitedText',
+  'sys.active-text': 'ActiveText',
+  'sys.gray-text': 'GrayText',
+  'sys.field': 'Field',
+  'sys.field-text': 'FieldText',
+  'sys.mark': 'Mark',
+  'sys.mark-text': 'MarkText',
+};
+
 export const DEFAULT_BREAKPOINTS: Record<string, string> = {
   sm: '640px',
   md: '768px',

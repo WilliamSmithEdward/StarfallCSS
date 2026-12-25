@@ -1,4 +1,10 @@
-export { compileStarfall, compileStarfallAst, emitUtilityRule } from './core/compiler.js';
+export {
+  collectReachableTemplates,
+  compileStarfall,
+  compileStarfallAst,
+  emitUtilityRule,
+  resolveThemePalettes,
+} from './core/compiler.js';
 export {
   convertTailwindMarkup,
   fromTailwind,
@@ -18,6 +24,7 @@ export {
   buildFluidClamp,
   decodeArbitraryCssValue,
   evaluateValueExpression,
+  interpolateParams,
   splitTopLevel,
   type ParamScope,
   type ValueDiagnostic,
@@ -30,7 +37,40 @@ export {
   type StarfallFormatOptions,
   type StarfallFormatResult,
 } from './core/formatter.js';
-export { getAstLocation, parseStarfall, stripComments, type AstLocation } from './core/parser.js';
+export {
+  collectDefinedCssClasses,
+  collectDomQueryClasses,
+  findUnusedStarfallSymbols,
+  lintDeadClasses,
+  lintMarkupForbiddenClasses,
+  lintStarfallSource,
+  lintTemplateSlotContracts,
+  matchesAllowFilePattern,
+  removeUnusedThemeTokens,
+  type StarfallForbidClassesRule,
+  type StarfallForbidVarPrefixesRule,
+  type StarfallLintConfig,
+  type StarfallLintRuleToggle,
+  type StarfallMaxFileLinesRule,
+  type StarfallNoDeadClassesRule,
+  type StarfallSlotContractsRule,
+  type UnusedSymbolsReport,
+} from './core/linter.js';
+export { minifyCss } from './core/minify.js';
+export {
+  evaluateForLoopBounds,
+  getAstLocation,
+  MAX_LOOP_ITERATIONS,
+  parseStarfall,
+  stripComments,
+  type AstLocation,
+} from './core/parser.js';
+export {
+  buildSourceMapV3,
+  decodeSourceMapV3,
+  type SourceMappingPoint,
+  type SourceMapV3,
+} from './core/sourcemap.js';
 export { STARFALL_UI_STDLIB } from './core/stdlib.js';
 export {
   analyzeStarfallAttribute,
@@ -42,6 +82,7 @@ export {
   findAttributeConflicts,
   fixStarfallAttribute,
   generateStarfallTypes,
+  generateStrictStarfallTypes,
   generateTypesFromAst,
   inspectStarfallCapabilities,
   inspectStarfallSchema,
@@ -59,6 +100,9 @@ export {
   type StarfallThemeContrastCheck,
   type StarfallTypegenOptions,
   type StarfallTypegenResult,
+  type StrictStarfallTypesOptions,
+  type StrictStarfallTypesResult,
+  type TemplateChildContract,
   type TemplateSchemaEntry,
 } from './core/typegen.js';
 export {
@@ -68,6 +112,7 @@ export {
   deriveAccessibleBrandTokens,
   levenshtein,
   suggestClosest,
+  SYSTEM_COLOR_TOKENS,
   tokenToCssVar,
   tokenToCssVarName,
 } from './core/theme.js';
@@ -76,6 +121,7 @@ export type {
   CompiledLayers,
   CompileOptions,
   CompileResult,
+  ContainsContract,
   LayeredCssBlock,
   MacroNode,
   RuleStatement,

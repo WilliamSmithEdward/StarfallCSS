@@ -396,6 +396,10 @@ function formatSingleDeclaration(code: string, lowercaseHex: boolean): string {
     return `@apply ${rest}${suffix}`;
   }
 
+  if (/^@theme\s+dark\s*:\s*inherit$/i.test(body)) {
+    return `@theme dark: inherit${suffix}`;
+  }
+
   if (/^@include\b/.test(body)) {
     const rest = body.slice('@include'.length).trim();
     const openParen = rest.indexOf('(');
@@ -407,7 +411,18 @@ function formatSingleDeclaration(code: string, lowercaseHex: boolean): string {
     return `@include ${normalizeValueText(rest, lowercaseHex)}${suffix}`;
   }
 
-  if (/^@default\b/.test(body) || /^@use\b/.test(body)) {
+  if (/^@use\b/.test(body)) {
+    const rest = body.slice('@use'.length).trim();
+    const openParen = rest.indexOf('(');
+    if (openParen !== -1 && rest.endsWith(')')) {
+      const name = rest.slice(0, openParen).trim();
+      const args = normalizeParamList(rest.slice(openParen + 1, -1), lowercaseHex);
+      return `@use ${name}(${args})${suffix}`;
+    }
+    return `@use ${normalizeValueText(rest, lowercaseHex)}${suffix}`;
+  }
+
+  if (/^@default\b/.test(body) || /^@contains\b/.test(body)) {
     return `${normalizeValueText(body, lowercaseHex)}${suffix}`;
   }
 
@@ -477,6 +492,22 @@ function scanDelimiters(code: string): {
     if (ch === '/' && next === '*') {
       inBlockComment = true;
       i++;
+      continue;
+    }
+
+    // Skip compile-time interpolation `#{...}` so its braces do not affect block nesting
+    if (ch === '#' && next === '{') {
+      seenNonCloseBrace = true;
+      seenNonCloseParen = true;
+      let interpDepth = 1;
+      i += 2;
+      while (i < code.length && interpDepth > 0) {
+        if (code[i] === '{') interpDepth++;
+        else if (code[i] === '}') interpDepth--;
+        i++;
+      }
+      i--;
+      lastSignificant = '}';
       continue;
     }
 
@@ -680,6 +711,20 @@ function splitCompactStatementLine(code: string): string[] {
       inBlockComment = true;
       cur += '/*';
       i++;
+      continue;
+    }
+    if (ch === '#' && next === '{') {
+      let interpDepth = 1;
+      cur += '#{';
+      i += 2;
+      while (i < code.length && interpDepth > 0) {
+        const ic = code[i];
+        if (ic === '{') interpDepth++;
+        else if (ic === '}') interpDepth--;
+        cur += ic;
+        i++;
+      }
+      i--;
       continue;
     }
     if (ch === '(' || ch === '[') {

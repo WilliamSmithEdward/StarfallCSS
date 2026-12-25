@@ -9,9 +9,25 @@ import {
   tokenizeAttributeValue,
 } from '../core/extractor.js';
 import { formatStarfall, formatUnifiedDiff, StarfallFormatSafetyError } from '../core/formatter.js';
+import {
+  collectDefinedCssClasses,
+  collectDomQueryClasses,
+  findUnusedStarfallSymbols,
+  lintDeadClasses,
+  lintMarkupForbiddenClasses,
+  lintStarfallSource,
+  lintTemplateSlotContracts,
+  removeUnusedThemeTokens,
+  type StarfallLintConfig,
+} from '../core/linter.js';
 import { parseStarfall } from '../core/parser.js';
 import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
-import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../core/types.js';
+import type {
+  CompileOptions,
+  RuleStatement,
+  StarfallAST,
+  StarfallDiagnostic,
+} from '../core/types.js';
 import {
   analyzeStarfallAttribute,
   auditInlineAttributeContrast,
@@ -20,6 +36,7 @@ import {
   evaluateContrastPair,
   findAttributeConflicts,
   fixStarfallAttribute,
+  generateStrictStarfallTypes,
   generateTypesFromAst,
   inspectStarfallCapabilities,
   inspectStarfallSchema,
@@ -28,6 +45,8 @@ import {
   type StarfallAttributeConflict,
 } from '../core/typegen.js';
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
+import { startStarfallLspServer } from '../lsp/server.js';
+import { loadStarfallConfig, type StarfallConfig, type StarfallEntryConfig } from './config.js';
 import {
   collectProjectFiles,
   formatDiagnostic,
@@ -64,29 +83,55 @@ function printHelp(): void {
       '',
       'Commands:',
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
-      '  starfall build [--watch] [--json]    Compile .sf.css templates & markup tokens (zero-config ready)',
+      '  starfall build [--watch] [--minify] [--sourcemap] [--json] Compile .sf.css templates & markup tokens',
       '  starfall check [--fix] [--strict] [--json] Validate (and optionally auto-fix) templates & data-sf typos',
+      '  starfall types [--out <path>.d.ts] [--check] [--json] Generate or verify strict TypeScript declarations',
       '  starfall format [paths...] [--check] [--diff] [--json] Format (or check formatting of) .sf.css / .sf files',
       '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
-      '  starfall schema [name] [--json] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
+      '  starfall schema [name] [--json] [--ts] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
       '  starfall contrast <fg> <bg> | --brand <hex> | --theme [--json] Check WCAG 2.1 contrast or audit @theme tokens',
+      '  starfall lsp [--root <dir>]          Start the StarfallCSS Language Server over stdio (JSON-RPC 2.0)',
       '',
       'Options:',
       '  -t, --templates <path>   Path to .sf or .sf.css template file (auto-discovered when omitted)',
       '  -c, --content <path>     Directory or file to scan for markup tokens (default: .)',
-      '  -o, --out <path>         Output CSS file path (default: starfall.css)',
+      '  -o, --out <path>         Output CSS or .d.ts file path (default: starfall.css / starfall-types.d.ts)',
       '  -d, --types <path>       Optional output .d.ts file path for TypeScript autocomplete',
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
+      '      --config <path>      Path to starfall.config.json (auto-discovered in cwd when omitted)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
-      '      --fix                Auto-repair unambiguous typo tokens in markup files (starfall check)',
-      '      --strict             Fail `starfall check` on same-scope conflicts and WCAG @theme contrast failures',
-      '      --check              Check .sf.css / .sf formatting without writing; exit 1 if changes needed (`starfall format`)',
+      '      --minify             Minify compiled CSS with deterministic cross-platform LF output',
+      '      --sourcemap          Emit CSS Source Map v3 (<out>.map) alongside compiled CSS',
+      '      --tree-shake         Tree-shake unreachable templates and @theme tokens for scanned content',
+      '      --entry <spec>       Per-entry split build (`name=contentPath:outPath` or `contentPath:outPath`)',
+      '      --auto-motion-reduce Auto-emit prefers-reduced-motion fallbacks for transitions/animations',
+      '      --no-default-dark-theme Suppress built-in dark theme overrides (runtime CSS variable bridge)',
+      '      --rtl-selector <mode> Selector mode for @rtl/@ltr: both, dir-pseudo, or attr',
+      '      --prepend-layers <list> Comma-separated @layer names prepended ahead of sf.reset',
+      '      --fix                Auto-repair markup typos and (with unusedTokens) unused @theme tokens',
+      '      --strict             Fail `starfall check` on conflicts, WCAG contrast, and configured lint rules',
+      '      --forbid-var-prefix <p> Disallow raw var(<prefix>*) outside allowlisted files (repeatable)',
+      '      --no-important       Flag !important and | important declarations in .sf.css files',
+      '      --no-raw-colors      Flag hardcoded hex/rgb/hsl colors outside @theme blocks',
+      '      --max-file-lines <n> Flag .sf.css files exceeding <n> lines',
+      '      --prefer-logical-properties Flag physical directional CSS properties in @template/@macro',
+      '      --forbid-class-on-data-sf <c> Flag unlayered class <c> placed on the same element as data-sf',
+      '      --check-dead-classes Flag static CSS classes with no matching CSS rule on elements without data-sf',
+      '      --external-css <path> External CSS file whose class selectors count as defined (repeatable)',
+      '      --ignore-class-prefix <p> Class prefix to ignore in --check-dead-classes (repeatable)',
+      '      --ignore-class <name> Class name or glob to ignore in --check-dead-classes (repeatable)',
+      '      --validate-slot-contracts Validate required @slot / @contains contracts in markup',
+      '      --warn-unstyled-siblings Warn on raw unstyled siblings inside slotted containers',
+      '      --unused             Report unused @theme tokens, @templates, and @macros',
+      '      --allow-file <glob>  Allowlist file path/glob for CLI lint flags (repeatable)',
+      '      --check              Check formatting (`starfall format`) or type freshness (`starfall types`)',
       '      --diff               Print unified diff of formatting changes without writing (`starfall format`)',
       '      --indent <n>         Spaces per indentation level for `starfall format` (default: 2)',
       '      --crlf               Emit CRLF line endings in `starfall format` (default: LF)',
-      '      --json               Emit machine-readable JSON output (build / check / format / explain / schema / migrate / contrast)',
-      '      --stdlib             Include built-in starfall:ui stdlib templates in `starfall schema`',
+      '      --ts                 Emit strict TypeScript declarations from `starfall schema --ts`',
+      '      --json               Emit machine-readable JSON output',
+      '      --stdlib             Include built-in starfall:ui stdlib templates in schema / types',
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
       '      --template <name>    Refactor a Tailwind class string into a Twig-style `@template` (`starfall migrate`)',
       '      --css                Print compiled CSS output in `starfall explain`',
@@ -99,33 +144,119 @@ interface ParsedCliFlags {
   templates: string[];
   content: string[];
   out: string;
+  outSpecified: boolean;
   types: string;
   attribute: string;
+  attributeSpecified: boolean;
+  configPath: string;
   watch: boolean;
   fix: boolean;
   strict: boolean;
+  check: boolean;
+  ts: boolean;
   json: boolean;
   stdlib: boolean;
   css: boolean;
   capabilities: boolean;
+  minify?: boolean;
+  sourceMap?: boolean;
+  treeShakeTemplates?: boolean;
+  autoMotionReduce?: boolean;
+  includeDefaultDarkTheme?: boolean;
+  rtlSelector?: 'dir-pseudo' | 'attr' | 'both';
+  prependLayers: string[];
+  entries: StarfallEntryConfig[];
+  forbidVarPrefixes: string[];
+  noImportant: boolean;
+  noRawColors: boolean;
+  maxFileLines?: number;
+  preferLogicalProperties: boolean;
+  forbidClassesOnDataSf: string[];
+  checkDeadClasses: boolean;
+  externalCss: string[];
+  ignoreClassPrefixes: string[];
+  ignoreClasses: string[];
+  validateSlotContracts: boolean;
+  warnUnstyledSiblings: boolean;
+  unused: boolean;
+  allowFiles: string[];
   positionals: string[];
   rootDir: string;
+}
+
+function parseEntryFlagSpec(spec: string): StarfallEntryConfig | null {
+  const eqIdx = spec.indexOf('=');
+  const name = eqIdx > 0 ? spec.slice(0, eqIdx).trim() : undefined;
+  const rest = eqIdx > 0 ? spec.slice(eqIdx + 1) : spec;
+  // Split on the LAST `:` that is not a Windows drive letter (`C:\...`)
+  let splitIdx = -1;
+  for (let i = rest.length - 1; i >= 0; i--) {
+    if (rest[i] === ':') {
+      // Skip Windows drive letter like `C:\` or `f:/`
+      if (i === 1 && /^[a-zA-Z]$/.test(rest[0])) continue;
+      if (i > 1 && (rest[i - 2] === ':' || rest[i - 2] === ',') && /^[a-zA-Z]$/.test(rest[i - 1])) {
+        continue;
+      }
+      splitIdx = i;
+      break;
+    }
+  }
+  if (splitIdx <= 0 || splitIdx >= rest.length - 1) return null;
+  const contentPart = rest.slice(0, splitIdx).trim();
+  const outPart = rest.slice(splitIdx + 1).trim();
+  if (!contentPart || !outPart) return null;
+  return {
+    name,
+    content: contentPart
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    out: outPart,
+    treeShakeTemplates: true,
+  };
 }
 
 function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   const templates: string[] = [];
   const content: string[] = [];
   const positionals: string[] = [];
+  const prependLayers: string[] = [];
+  const entries: StarfallEntryConfig[] = [];
+  const forbidVarPrefixes: string[] = [];
+  const forbidClassesOnDataSf: string[] = [];
+  const externalCss: string[] = [];
+  const ignoreClassPrefixes: string[] = [];
+  const ignoreClasses: string[] = [];
+  const allowFiles: string[] = [];
   let out = 'starfall.css';
+  let outSpecified = false;
   let types = '';
   let attribute = 'data-sf';
+  let attributeSpecified = false;
+  let configPath = '';
   let watch = false;
   let fix = false;
   let strict = false;
+  let check = false;
+  let ts = false;
   let json = false;
   let stdlib = false;
   let css = false;
   let capabilities = false;
+  let minify: boolean | undefined;
+  let sourceMap: boolean | undefined;
+  let treeShakeTemplates: boolean | undefined;
+  let autoMotionReduce: boolean | undefined;
+  let includeDefaultDarkTheme: boolean | undefined;
+  let rtlSelector: 'dir-pseudo' | 'attr' | 'both' | undefined;
+  let noImportant = false;
+  let noRawColors = false;
+  let maxFileLines: number | undefined;
+  let preferLogicalProperties = false;
+  let checkDeadClasses = false;
+  let validateSlotContracts = false;
+  let warnUnstyledSiblings = false;
+  let unused = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -143,6 +274,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '-o' || arg === '--out') {
       if (next !== undefined) {
         out = next;
+        outSpecified = true;
         i++;
       }
     } else if (arg === '-d' || arg === '--types') {
@@ -153,6 +285,12 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '-a' || arg === '--attr') {
       if (next !== undefined) {
         attribute = next;
+        attributeSpecified = true;
+        i++;
+      }
+    } else if (arg === '--config') {
+      if (next !== undefined) {
+        configPath = next;
         i++;
       }
     } else if (arg === '-w' || arg === '--watch') {
@@ -161,6 +299,10 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       fix = true;
     } else if (arg === '--strict') {
       strict = true;
+    } else if (arg === '--check') {
+      check = true;
+    } else if (arg === '--ts') {
+      ts = true;
     } else if (arg === '--json') {
       json = true;
     } else if (arg === '--stdlib') {
@@ -169,6 +311,70 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       css = true;
     } else if (arg === '--capabilities') {
       capabilities = true;
+    } else if (arg === '--minify') {
+      minify = true;
+    } else if (arg === '--sourcemap' || arg === '--source-map') {
+      sourceMap = true;
+    } else if (arg === '--tree-shake') {
+      treeShakeTemplates = true;
+    } else if (arg === '--auto-motion-reduce') {
+      autoMotionReduce = true;
+    } else if (arg === '--no-default-dark-theme') {
+      includeDefaultDarkTheme = false;
+    } else if (arg === '--rtl-selector' && next !== undefined) {
+      if (next === 'both' || next === 'dir-pseudo' || next === 'attr') {
+        rtlSelector = next;
+      }
+      i++;
+    } else if (arg === '--prepend-layers' && next !== undefined) {
+      prependLayers.push(
+        ...next
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      i++;
+    } else if (arg === '--entry' && next !== undefined) {
+      const parsedEntry = parseEntryFlagSpec(next);
+      if (parsedEntry) entries.push(parsedEntry);
+      i++;
+    } else if (arg === '--forbid-var-prefix' && next !== undefined) {
+      forbidVarPrefixes.push(next);
+      i++;
+    } else if (arg === '--no-important') {
+      noImportant = true;
+    } else if (arg === '--no-raw-colors') {
+      noRawColors = true;
+    } else if (arg === '--max-file-lines' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed > 0) maxFileLines = parsed;
+      i++;
+    } else if (arg === '--prefer-logical-properties') {
+      preferLogicalProperties = true;
+    } else if (arg === '--forbid-class-on-data-sf' && next !== undefined) {
+      forbidClassesOnDataSf.push(next);
+      i++;
+    } else if (arg === '--check-dead-classes') {
+      checkDeadClasses = true;
+    } else if (arg === '--external-css' && next !== undefined) {
+      externalCss.push(next);
+      i++;
+    } else if (arg === '--ignore-class-prefix' && next !== undefined) {
+      ignoreClassPrefixes.push(next);
+      i++;
+    } else if (arg === '--ignore-class' && next !== undefined) {
+      ignoreClasses.push(next);
+      i++;
+    } else if (arg === '--validate-slot-contracts') {
+      validateSlotContracts = true;
+    } else if (arg === '--warn-unstyled-siblings') {
+      validateSlotContracts = true;
+      warnUnstyledSiblings = true;
+    } else if (arg === '--unused') {
+      unused = true;
+    } else if (arg === '--allow-file' && next !== undefined) {
+      allowFiles.push(next);
+      i++;
     } else {
       positionals.push(arg);
     }
@@ -178,17 +384,141 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     templates,
     content,
     out,
+    outSpecified,
     types,
     attribute,
+    attributeSpecified,
+    configPath,
     watch,
     fix,
     strict,
+    check,
+    ts,
     json,
     stdlib,
     css,
     capabilities,
+    minify,
+    sourceMap,
+    treeShakeTemplates,
+    autoMotionReduce,
+    includeDefaultDarkTheme,
+    rtlSelector,
+    prependLayers,
+    entries,
+    forbidVarPrefixes,
+    noImportant,
+    noRawColors,
+    maxFileLines,
+    preferLogicalProperties,
+    forbidClassesOnDataSf,
+    checkDeadClasses,
+    externalCss,
+    ignoreClassPrefixes,
+    ignoreClasses,
+    validateSlotContracts,
+    warnUnstyledSiblings,
+    unused,
+    allowFiles,
     positionals,
     rootDir,
+  };
+}
+
+function mergeLintConfig(
+  base: StarfallLintConfig | undefined,
+  flags: ParsedCliFlags
+): StarfallLintConfig {
+  const merged: StarfallLintConfig = { ...(base ?? {}) };
+  const allow = flags.allowFiles.length > 0 ? flags.allowFiles : undefined;
+
+  if (flags.forbidVarPrefixes.length > 0) {
+    const existing = merged.forbidVarPrefixes;
+    const prevPrefixes = existing ? (Array.isArray(existing) ? existing : existing.prefixes) : [];
+    const prevAllow = existing && !Array.isArray(existing) ? (existing.allowFiles ?? []) : [];
+    merged.forbidVarPrefixes = {
+      prefixes: [...new Set([...prevPrefixes, ...flags.forbidVarPrefixes])],
+      allowFiles: [...prevAllow, ...(allow ?? [])],
+    };
+  }
+  if (flags.noImportant) {
+    merged.noImportant = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.noRawColors) {
+    merged.noRawColors = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.maxFileLines !== undefined) {
+    merged.maxFileLines = allow
+      ? { max: flags.maxFileLines, allowFiles: allow }
+      : flags.maxFileLines;
+  }
+  if (flags.preferLogicalProperties) {
+    merged.preferLogicalProperties = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.forbidClassesOnDataSf.length > 0) {
+    const existing = merged.forbidClassesOnDataSf;
+    const prevClasses = existing ? (Array.isArray(existing) ? existing : existing.classes) : [];
+    const prevAllow = existing && !Array.isArray(existing) ? (existing.allowFiles ?? []) : [];
+    merged.forbidClassesOnDataSf = {
+      classes: [...new Set([...prevClasses, ...flags.forbidClassesOnDataSf])],
+      allowFiles: [...prevAllow, ...(allow ?? [])],
+    };
+  }
+  if (
+    flags.checkDeadClasses ||
+    flags.externalCss.length > 0 ||
+    flags.ignoreClassPrefixes.length > 0 ||
+    flags.ignoreClasses.length > 0
+  ) {
+    const existing =
+      typeof merged.noDeadClasses === 'object' && merged.noDeadClasses ? merged.noDeadClasses : {};
+    merged.noDeadClasses = {
+      ...existing,
+      enabled: true,
+      externalCss: [...(existing.externalCss ?? []), ...flags.externalCss],
+      ignorePrefixes: [...(existing.ignorePrefixes ?? []), ...flags.ignoreClassPrefixes],
+      ignoreClasses: [...(existing.ignoreClasses ?? []), ...flags.ignoreClasses],
+      allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
+    };
+  }
+  if (flags.validateSlotContracts || flags.warnUnstyledSiblings) {
+    const existing =
+      typeof merged.validateSlotContracts === 'object' && merged.validateSlotContracts
+        ? merged.validateSlotContracts
+        : {};
+    merged.validateSlotContracts = {
+      ...existing,
+      enabled: true,
+      warnUnstyledSiblings: flags.warnUnstyledSiblings || existing.warnUnstyledSiblings,
+      allowFiles: [...(existing.allowFiles ?? []), ...(allow ?? [])],
+    };
+  }
+  if (flags.unused) {
+    merged.unusedTokens = merged.unusedTokens ?? true;
+    merged.unusedTemplates = merged.unusedTemplates ?? true;
+    merged.unusedMacros = merged.unusedMacros ?? true;
+  }
+
+  return merged;
+}
+
+function resolveCompileOptionsFromConfig(
+  config: StarfallConfig,
+  flags: ParsedCliFlags
+): CompileOptions {
+  return {
+    attribute: flags.attributeSpecified ? flags.attribute : (config.attribute ?? flags.attribute),
+    includeReset: config.includeReset,
+    includeTheme: config.includeTheme,
+    includeDefaultDarkTheme: flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme,
+    autoMotionReduce: flags.autoMotionReduce ?? config.autoMotionReduce,
+    rtlSelector: flags.rtlSelector ?? config.rtlSelector,
+    prependLayers: flags.prependLayers.length > 0 ? flags.prependLayers : config.prependLayers,
+    layers: config.layers,
+    minify: flags.minify ?? config.minify,
+    sourceMap: flags.sourceMap ?? config.sourceMap,
+    treeShakeStdlib: config.treeShakeStdlib,
+    treeShakeTemplates: flags.treeShakeTemplates ?? config.treeShakeTemplates,
   };
 }
 
@@ -258,9 +588,114 @@ function runExplainCommand(flagArgs: string[], rootDir: string): number {
   return analysis.ok ? 0 : 1;
 }
 
+function runTypesCommand(flagArgs: string[], rootDir: string): number {
+  const flags = parseFlags(flagArgs, rootDir);
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const ast = parseStarfall(source);
+  const generated = generateStrictStarfallTypes(ast, { includeStdlib: flags.stdlib });
+
+  const relOut = flags.outSpecified
+    ? flags.out
+    : flags.types || config.types || flags.positionals[0] || 'starfall-types.d.ts';
+  const absOut = path.resolve(rootDir, relOut);
+
+  if (flags.check) {
+    let existing = '';
+    let exists = true;
+    try {
+      existing = fs.readFileSync(absOut, 'utf8');
+    } catch {
+      exists = false;
+    }
+    const upToDate = exists && existing === generated.dts;
+    if (flags.json) {
+      console.log(
+        JSON.stringify(
+          {
+            ok: upToDate,
+            out: relOut,
+            exists,
+            stale: !upToDate,
+            templates: generated.templates,
+            tokens: generated.tokens,
+          },
+          null,
+          2
+        )
+      );
+    } else if (upToDate) {
+      console.log(
+        `Starfall types check passed: ${relOut} is up to date (${generated.templates.length} template(s), ${generated.tokens.length} token(s)).`
+      );
+    } else {
+      console.error(
+        exists
+          ? `Starfall types check failed: ${relOut} is stale. Run "npx starfall types --out ${relOut}" to regenerate.`
+          : `Starfall types check failed: ${relOut} does not exist. Run "npx starfall types --out ${relOut}" to generate.`
+      );
+    }
+    return upToDate ? 0 : 1;
+  }
+
+  fs.mkdirSync(path.dirname(absOut), { recursive: true });
+  fs.writeFileSync(absOut, generated.dts, 'utf8');
+  if (flags.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          out: relOut,
+          templates: generated.templates,
+          tokens: generated.tokens,
+        },
+        null,
+        2
+      )
+    );
+  } else {
+    console.log(
+      `Generated strict Starfall TypeScript types (${generated.templates.length} template(s), ${generated.tokens.length} token(s)) -> ${relOut}`
+    );
+  }
+  return 0;
+}
+
 function runSchemaCommand(flagArgs: string[], rootDir: string): number {
   const schemaFlags = parseFlags(flagArgs, rootDir);
+  const { config } = loadStarfallConfig(rootDir, schemaFlags.configPath || undefined);
+  const templatePaths = schemaFlags.templates.length > 0 ? schemaFlags.templates : config.templates;
   const targetName = schemaFlags.positionals[0] ?? '';
+
+  if (schemaFlags.ts) {
+    const { source } = loadStarfallTemplates(rootDir, templatePaths);
+    const generated = generateStrictStarfallTypes(source, { includeStdlib: schemaFlags.stdlib });
+    if (schemaFlags.outSpecified) {
+      const absOut = path.resolve(rootDir, schemaFlags.out);
+      fs.mkdirSync(path.dirname(absOut), { recursive: true });
+      fs.writeFileSync(absOut, generated.dts, 'utf8');
+      if (schemaFlags.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ok: true,
+              out: schemaFlags.out,
+              templates: generated.templates,
+              tokens: generated.tokens,
+            },
+            null,
+            2
+          )
+        );
+      } else {
+        console.log(`Generated strict Starfall TypeScript types -> ${schemaFlags.out}`);
+      }
+    } else {
+      process.stdout.write(generated.dts);
+    }
+    return 0;
+  }
 
   if (schemaFlags.capabilities && !targetName) {
     const caps = inspectStarfallCapabilities();
@@ -279,13 +714,14 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
           .join(', ')}`
       );
       console.log(`States (${caps.states.length}): ${caps.states.join(', ')}`);
+      console.log(`At-modifiers (${caps.atModifiers.length}): ${caps.atModifiers.join(', ')}`);
       console.log(`Pipe filters (${caps.pipes.length}): ${caps.pipes.join(', ')}`);
       console.log(`Utility keys (${caps.utilityKeys.length}): ${caps.utilityKeys.join(', ')}`);
     }
     return 0;
   }
 
-  const { source } = loadStarfallTemplates(rootDir, schemaFlags.templates);
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
   if (targetName) {
     const inspected = inspectStarfallTemplate(targetName, source, {
       attribute: schemaFlags.attribute,
@@ -303,6 +739,12 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
       if (tpl.variants.length > 0) console.log(`  variants: ${tpl.variants.join(', ')}`);
       if (tpl.blocks.length > 0) console.log(`  blocks: ${tpl.blocks.join(', ')}`);
       if (tpl.slots.length > 0) console.log(`  slots: ${tpl.slots.join(', ')}`);
+      if (tpl.requiredSlots && tpl.requiredSlots.length > 0) {
+        console.log(`  required slots: ${tpl.requiredSlots.join(', ')}`);
+      }
+      if (tpl.contains && tpl.contains.length > 0) {
+        console.log(`  contains: ${tpl.contains.join(', ')}`);
+      }
       if (tpl.vars.length > 0) console.log(`  vars: ${tpl.vars.join(', ')}`);
       if (inspected.css) console.log(`\n${inspected.css}`);
     }
@@ -323,6 +765,9 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
       if (tpl.variants.length > 0) parts.push(`variants: ${tpl.variants.join(', ')}`);
       if (tpl.blocks.length > 0) parts.push(`blocks: ${tpl.blocks.join(', ')}`);
       if (tpl.slots.length > 0) parts.push(`slots: ${tpl.slots.join(', ')}`);
+      if (tpl.contains && tpl.contains.length > 0) {
+        parts.push(`contains: ${tpl.contains.join(', ')}`);
+      }
       console.log(`  - ${tpl.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
     }
     if (schema.macros.length > 0) {
@@ -457,24 +902,35 @@ function runMigrateCommand(flagArgs: string[], rootDir: string): number {
 
 function runCheckCommand(flags: ParsedCliFlags): number {
   const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+  const lintConfig = mergeLintConfig(config.lint, flags);
+  const compileOpts = resolveCompileOptionsFromConfig(config, flags);
+
   const { files: templateFiles, source: templateSource } = loadStarfallTemplates(
     rootDir,
-    flags.templates
+    templatePaths
   );
-  const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
+  const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
   const templateAst = parseStarfall(templateSource);
   const compiled = compileStarfallAst(templateAst, {
-    attribute: flags.attribute,
+    ...compileOpts,
+    attribute: effectiveAttr,
     content: scannedMarkup.map((m) => m.content),
   });
   const typegen = generateTypesFromAst(templateAst, {
-    attribute: flags.attribute,
+    attribute: effectiveAttr,
     augmentJsx: false,
   });
 
   const collectedDiagnostics: StarfallDiagnostic[] = [];
   const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
   const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
+  const removedUnusedTokens: Array<{ file: string; token: string }> = [];
   let fixedCount = 0;
   let fixedFiles = 0;
 
@@ -489,10 +945,60 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  const escapedAttr = flags.attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Run configurable `.sf.css` lint rules (forbidVarPrefixes, noImportant, noRawColors, maxFileLines, preferLogicalProperties)
+  const templateFileSources: Array<{ absPath: string; file: string; content: string }> = [];
+  for (const absPath of templateFiles) {
+    const relFile = path.relative(rootDir, absPath).replace(/\\/g, '/');
+    let rawContent: string;
+    try {
+      rawContent = fs.readFileSync(absPath, 'utf8');
+    } catch {
+      continue;
+    }
+    templateFileSources.push({ absPath, file: relFile, content: rawContent });
+    for (const lintDiag of lintStarfallSource(rawContent, relFile, lintConfig)) {
+      collectedDiagnostics.push(lintDiag);
+      if (!flags.json) {
+        console.warn(formatDiagnostic(lintDiag, rootDir));
+      }
+    }
+  }
+
+  const escapedAttr = effectiveAttr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const staticAttrRe = new RegExp(`((?:^|\\s)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`, 'g');
 
-  const palettes = flags.strict ? resolveThemePalettes(templateAst) : null;
+  const palettes = flags.strict ? resolveThemePalettes(templateAst, compileOpts) : null;
+
+  // Prepare dead-class lookup tables once when `noDeadClasses` is enabled
+  let deadClassDefined: Set<string> | null = null;
+  let deadClassDomHooks: Set<string> | null = null;
+  let deadClassCandidates: { templates: string[]; slots: string[] } | null = null;
+  if (
+    lintConfig.noDeadClasses &&
+    (lintConfig.noDeadClasses === true || lintConfig.noDeadClasses.enabled !== false)
+  ) {
+    const cssTexts: string[] = [compiled.css];
+    const extPaths =
+      typeof lintConfig.noDeadClasses === 'object'
+        ? (lintConfig.noDeadClasses.externalCss ?? [])
+        : [];
+    for (const extPath of extPaths) {
+      const absExt = path.resolve(rootDir, extPath);
+      if (fs.existsSync(absExt)) {
+        try {
+          cssTexts.push(fs.readFileSync(absExt, 'utf8'));
+        } catch {
+          // Ignore unreadable external CSS path
+        }
+      }
+    }
+    deadClassDefined = collectDefinedCssClasses(cssTexts);
+    deadClassDomHooks = collectDomQueryClasses(scannedMarkup.map((m) => m.content));
+    deadClassCandidates = {
+      templates: typegen.schema.filter((s) => !s.isStdlib).map((s) => s.name),
+      slots: [...new Set(typegen.schema.flatMap((s) => s.slots))],
+    };
+  }
 
   const templateHasHoverLift = (
     ast: StarfallAST,
@@ -584,7 +1090,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
 
     const seenFileLineToken = new Set<string>();
     const getSpanLine = createLineCounter(activeContent);
-    const spans = extractCheckableSpans(activeContent, flags.attribute);
+    const spans = extractCheckableSpans(activeContent, effectiveAttr);
     for (const span of spans) {
       const ln = getSpanLine(span.offset);
       const attrDiags = validateStarfallAttribute(span.attrValue, typegen, {
@@ -677,6 +1183,141 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         }
       }
     }
+
+    if (lintConfig.forbidClassesOnDataSf) {
+      for (const clsDiag of lintMarkupForbiddenClasses(
+        activeContent,
+        relFile.replace(/\\/g, '/'),
+        effectiveAttr,
+        lintConfig.forbidClassesOnDataSf
+      )) {
+        collectedDiagnostics.push(clsDiag);
+        if (!flags.json) {
+          console.warn(formatDiagnostic(clsDiag, rootDir));
+        }
+      }
+    }
+
+    if (deadClassDefined && deadClassDomHooks && deadClassCandidates && lintConfig.noDeadClasses) {
+      for (const deadDiag of lintDeadClasses(
+        activeContent,
+        relFile.replace(/\\/g, '/'),
+        effectiveAttr,
+        deadClassDefined,
+        deadClassDomHooks,
+        deadClassCandidates,
+        lintConfig.noDeadClasses
+      )) {
+        collectedDiagnostics.push(deadDiag);
+        if (!flags.json) {
+          console.warn(formatDiagnostic(deadDiag, rootDir));
+        }
+      }
+    }
+
+    if (!isScriptOnly) {
+      for (const slotDiag of lintTemplateSlotContracts(
+        activeContent,
+        relFile.replace(/\\/g, '/'),
+        effectiveAttr,
+        typegen.schema,
+        lintConfig.validateSlotContracts
+      )) {
+        collectedDiagnostics.push(slotDiag);
+        if (!flags.json) {
+          console.warn(formatDiagnostic(slotDiag, rootDir));
+        }
+      }
+    }
+  }
+
+  // Optional unused tokens / templates / macros lint rules (plus safe `--fix` removal of unused @theme tokens)
+  const checkUnusedTokens = Boolean(
+    lintConfig.unusedTokens &&
+    (lintConfig.unusedTokens === true || lintConfig.unusedTokens.enabled !== false)
+  );
+  const checkUnusedTemplates = Boolean(
+    lintConfig.unusedTemplates &&
+    (lintConfig.unusedTemplates === true || lintConfig.unusedTemplates.enabled !== false)
+  );
+  const checkUnusedMacros = Boolean(
+    lintConfig.unusedMacros &&
+    (lintConfig.unusedMacros === true || lintConfig.unusedMacros.enabled !== false)
+  );
+
+  if (checkUnusedTokens || checkUnusedTemplates || checkUnusedMacros) {
+    const unusedReport = findUnusedStarfallSymbols(
+      templateAst,
+      templateFileSources.map((f) => ({ file: f.file, content: f.content })),
+      scannedMarkup.map((m) => m.content),
+      effectiveAttr
+    );
+
+    if (checkUnusedTokens) {
+      const removedNames = new Set<string>();
+      if (flags.fix && unusedReport.unusedTokens.length > 0) {
+        const targetNames = new Set(unusedReport.unusedTokens.map((t) => t.name));
+        for (const srcEntry of templateFileSources) {
+          const cleaned = removeUnusedThemeTokens(srcEntry.content, targetNames);
+          if (cleaned.removed.length > 0) {
+            fs.writeFileSync(srcEntry.absPath, cleaned.output, 'utf8');
+            fixedFiles++;
+            fixedCount += cleaned.removed.length;
+            for (const tokName of cleaned.removed) {
+              removedNames.add(tokName);
+              removedUnusedTokens.push({ file: srcEntry.file, token: `$${tokName}` });
+            }
+          }
+        }
+      }
+
+      for (const ut of unusedReport.unusedTokens) {
+        if (removedNames.has(ut.name)) continue;
+        const diag: StarfallDiagnostic = {
+          level: 'warning',
+          code: 'SF_UNUSED_TOKEN',
+          token: `$${ut.name}`,
+          file: ut.file,
+          line: ut.line,
+          column: ut.column,
+          message: `Unused @theme token "$${ut.name}".`,
+        };
+        collectedDiagnostics.push(diag);
+        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+      }
+    }
+
+    if (checkUnusedTemplates) {
+      for (const ut of unusedReport.unusedTemplates) {
+        const diag: StarfallDiagnostic = {
+          level: 'warning',
+          code: 'SF_UNUSED_TEMPLATE',
+          token: ut.name,
+          file: normalizeDiagnosticFile(ut.file, rootDir),
+          line: ut.line,
+          column: ut.column,
+          message: `Unused @template "${ut.name}".`,
+        };
+        collectedDiagnostics.push(diag);
+        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+      }
+    }
+
+    if (checkUnusedMacros) {
+      for (const um of unusedReport.unusedMacros) {
+        const diag: StarfallDiagnostic = {
+          level: 'warning',
+          code: 'SF_UNUSED_MACRO',
+          token: um.name,
+          file: normalizeDiagnosticFile(um.file, rootDir),
+          line: um.line,
+          column: um.column,
+          message: `Unused @macro "${um.name}".`,
+        };
+        collectedDiagnostics.push(diag);
+        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+      }
+    }
   }
 
   if (flags.strict) {
@@ -712,8 +1353,13 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           fixedCount,
           fixedFiles,
           replacements: appliedReplacements,
+          removedUnusedTokens,
           conflicts: collectedConflicts,
-          diagnostics: collectedDiagnostics,
+          diagnostics: collectedDiagnostics.map((d) => ({
+            ...d,
+            ruleId: d.code,
+            severity: d.level,
+          })),
         },
         null,
         2
@@ -723,7 +1369,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   }
 
   if (flags.fix && fixedCount > 0) {
-    console.log(`Auto-fixed ${fixedCount} typo(s) across ${fixedFiles} file(s).`);
+    console.log(`Auto-fixed ${fixedCount} issue(s) across ${fixedFiles} file(s).`);
   }
 
   if (ok) {
@@ -735,18 +1381,141 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   return 1;
 }
 
+function writeCompiledOutputWithOptionalSourceMap(
+  absOutPath: string,
+  css: string,
+  map: string | undefined
+): string | undefined {
+  fs.mkdirSync(path.dirname(absOutPath), { recursive: true });
+  if (map) {
+    const mapPath = `${absOutPath}.map`;
+    const mapBase = path.basename(mapPath);
+    fs.writeFileSync(mapPath, map, 'utf8');
+    fs.writeFileSync(absOutPath, `${css}\n/*# sourceMappingURL=${mapBase} */\n`, 'utf8');
+    return mapPath;
+  }
+  fs.writeFileSync(absOutPath, css, 'utf8');
+  return undefined;
+}
+
 function runBuildCommand(flags: ParsedCliFlags): number {
   const { rootDir } = flags;
-  const resolvedOut = path.resolve(rootDir, flags.out);
-  const resolvedDts = flags.types ? path.resolve(rootDir, flags.types) : '';
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const baseCompileOpts = resolveCompileOptionsFromConfig(config, flags);
+  const effectiveAttr = baseCompileOpts.attribute ?? 'data-sf';
+  const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
+
+  const defaultOutRel = flags.outSpecified ? flags.out : (config.out ?? flags.out);
+  const defaultTypesRel = flags.types || config.types || '';
+  const resolvedOut = path.resolve(rootDir, defaultOutRel);
+  const resolvedDts = defaultTypesRel ? path.resolve(rootDir, defaultTypesRel) : '';
+  const watchedOutPaths = new Set<string>([
+    resolvedOut,
+    `${resolvedOut}.map`,
+    ...(resolvedDts ? [resolvedDts] : []),
+    ...configuredEntries.flatMap((e) => {
+      const abs = path.resolve(rootDir, e.out);
+      return [abs, `${abs}.map`, ...(e.types ? [path.resolve(rootDir, e.types)] : [])];
+    }),
+  ]);
 
   const runSingleBuild = (isRebuild: boolean = false) => {
     const t0 = performance.now();
-    const { source: templateSource } = loadStarfallTemplates(rootDir, flags.templates);
-    const scannedMarkup = loadScannedMarkup(rootDir, flags.content);
+
+    if (configuredEntries.length > 0) {
+      const entryReports: Array<{
+        name?: string;
+        out: string;
+        mapOut?: string;
+        emittedTemplates: string[];
+        matchedUtilities: string[];
+        diagnostics: StarfallDiagnostic[];
+      }> = [];
+      let allOk = true;
+
+      for (const entry of configuredEntries) {
+        const tplPaths =
+          entry.templates && entry.templates.length > 0
+            ? entry.templates
+            : flags.templates.length > 0
+              ? flags.templates
+              : config.templates;
+        const contentPaths =
+          entry.content && entry.content.length > 0
+            ? entry.content
+            : flags.content.length > 0
+              ? flags.content
+              : config.content;
+
+        const { source: tplSource } = loadStarfallTemplates(rootDir, tplPaths);
+        const scanned = loadScannedMarkup(rootDir, contentPaths);
+        const ast = parseStarfall(tplSource);
+        const absEntryOut = path.resolve(rootDir, entry.out);
+        const entrySourceMap = entry.sourceMap ?? baseCompileOpts.sourceMap ?? false;
+        const compiled = compileStarfallAst(ast, {
+          ...baseCompileOpts,
+          attribute: effectiveAttr,
+          minify: entry.minify ?? baseCompileOpts.minify,
+          sourceMap: entrySourceMap,
+          sourceMapFile: path.basename(absEntryOut),
+          treeShakeTemplates:
+            entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
+          content: scanned.map((m) => m.content),
+        });
+
+        if (compiled.diagnostics.length > 0) allOk = false;
+        if (!flags.json) {
+          for (const diag of compiled.diagnostics) {
+            console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
+          }
+        }
+
+        const mapOut = writeCompiledOutputWithOptionalSourceMap(
+          absEntryOut,
+          compiled.css,
+          compiled.map
+        );
+
+        if (entry.types) {
+          writeStarfallTypesIfChanged(rootDir, entry.types, ast, effectiveAttr);
+        }
+
+        entryReports.push({
+          name: entry.name,
+          out: entry.out,
+          ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
+          emittedTemplates: compiled.emittedTemplates,
+          matchedUtilities: compiled.matchedUtilities,
+          diagnostics: compiled.diagnostics.map((d) => ({
+            ...d,
+            file: normalizeDiagnosticFile(d.file, rootDir),
+          })),
+        });
+      }
+
+      const ms = Math.round(performance.now() - t0);
+      if (flags.json && !isRebuild) {
+        console.log(JSON.stringify({ ok: allOk, entries: entryReports, durationMs: ms }, null, 2));
+        return;
+      }
+
+      for (const rep of entryReports) {
+        console.log(
+          `${isRebuild ? '[watch] Recompiled' : 'Compiled'} ${rep.emittedTemplates.length} template(s) and ${rep.matchedUtilities.length} utility token(s) -> ${rep.out}${isRebuild ? ` (${ms}ms)` : ''}`
+        );
+      }
+      return;
+    }
+
+    const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+    const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+    const { source: templateSource } = loadStarfallTemplates(rootDir, templatePaths);
+    const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
     const templateAst = parseStarfall(templateSource);
     const compiled = compileStarfallAst(templateAst, {
-      attribute: flags.attribute,
+      ...baseCompileOpts,
+      attribute: effectiveAttr,
+      sourceMapFile: path.basename(resolvedOut),
       content: scannedMarkup.map((m) => m.content),
     });
 
@@ -756,22 +1525,25 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       }
     }
 
-    fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
-    fs.writeFileSync(resolvedOut, compiled.css, 'utf8');
+    const mapOut = writeCompiledOutputWithOptionalSourceMap(
+      resolvedOut,
+      compiled.css,
+      compiled.map
+    );
 
     let typegenCount = 0;
-    if (flags.types) {
+    if (defaultTypesRel) {
       const typegen = writeStarfallTypesIfChanged(
         rootDir,
-        flags.types,
+        defaultTypesRel,
         templateAst,
-        flags.attribute
+        effectiveAttr
       );
       if (typegen) {
         typegenCount = typegen.schema.length;
         if (!isRebuild && !flags.json) {
           console.log(
-            `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${flags.types}`
+            `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${defaultTypesRel}`
           );
         }
       }
@@ -783,9 +1555,10 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         JSON.stringify(
           {
             ok: compiled.diagnostics.length === 0,
-            out: flags.out,
-            types: flags.types || undefined,
-            typegenTemplates: flags.types ? typegenCount : undefined,
+            out: defaultOutRel,
+            ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
+            types: defaultTypesRel || undefined,
+            typegenTemplates: defaultTypesRel ? typegenCount : undefined,
             emittedTemplates: compiled.emittedTemplates,
             matchedUtilities: compiled.matchedUtilities,
             durationMs: ms,
@@ -803,11 +1576,11 @@ function runBuildCommand(flags: ParsedCliFlags): number {
 
     if (isRebuild) {
       console.log(
-        `[watch] Recompiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${flags.out} (${ms}ms)`
+        `[watch] Recompiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${defaultOutRel} (${ms}ms)`
       );
     } else {
       console.log(
-        `Compiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${flags.out}`
+        `Compiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${defaultOutRel}`
       );
     }
   };
@@ -820,7 +1593,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     fs.watch(rootDir, { recursive: true }, (_event, filename) => {
       if (!filename) return;
       const absChanged = path.resolve(rootDir, filename);
-      if (absChanged === resolvedOut || (resolvedDts && absChanged === resolvedDts)) return;
+      if (watchedOutPaths.has(absChanged)) return;
       const pathParts = filename.split(/[\\/]/);
       if (
         pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))
@@ -1059,9 +1832,26 @@ function runFormatCommand(flagArgs: string[], rootDir: string): number {
   return 0;
 }
 
+function runLspCommand(flagArgs: string[], rootDir: string): number {
+  let targetRoot = rootDir;
+  let attribute: string | undefined;
+  for (let i = 0; i < flagArgs.length; i++) {
+    const arg = flagArgs[i];
+    if ((arg === '--root' || arg === '-r') && flagArgs[i + 1]) {
+      targetRoot = path.resolve(rootDir, flagArgs[i + 1]);
+      i++;
+    } else if ((arg === '-a' || arg === '--attr') && flagArgs[i + 1]) {
+      attribute = flagArgs[i + 1];
+      i++;
+    }
+  }
+  startStarfallLspServer(targetRoot, { attribute });
+  return 0;
+}
+
 /**
- * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `format`,
- * `explain`, `schema`, `migrate`, and `contrast`), returning the process exit code (`0` on success).
+ * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `types`, `format`,
+ * `explain`, `schema`, `migrate`, `contrast`, and `lsp`), returning the process exit code (`0` on success).
  */
 export function runCli(
   argv: string[] = process.argv.slice(2),
@@ -1078,6 +1868,8 @@ export function runCli(
   switch (subcommand) {
     case 'init':
       return runInitCommand(flagArgs, rootDir);
+    case 'types':
+      return runTypesCommand(flagArgs, rootDir);
     case 'format':
     case 'fmt':
       return runFormatCommand(flagArgs, rootDir);
@@ -1089,13 +1881,15 @@ export function runCli(
       return runMigrateCommand(flagArgs, rootDir);
     case 'contrast':
       return runContrastCommand(flagArgs, rootDir);
+    case 'lsp':
+      return runLspCommand(flagArgs, rootDir);
     case 'check':
       return runCheckCommand(parseFlags(flagArgs, rootDir));
     case 'build':
       return runBuildCommand(parseFlags(flagArgs, rootDir));
     default:
       console.error(
-        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "format", "explain", "schema", "migrate", or "contrast".`
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "types", "format", "explain", "schema", "migrate", "contrast", or "lsp".`
       );
       printHelp();
       return 1;
