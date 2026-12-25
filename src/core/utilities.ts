@@ -1,6 +1,7 @@
 import { buildFluidClamp, decodeArbitraryCssValue } from './filters.js';
 import {
   DEFAULT_BREAKPOINTS,
+  SEMANTIC_Z_TOKENS,
   suggestClosest,
   SYSTEM_COLOR_TOKENS,
   tokenToCssVar,
@@ -341,6 +342,7 @@ export const KNOWN_UTILITY_KEYS = [
   'overflow',
   'overflow-x',
   'overflow-y',
+  'container',
   'inset',
   'inset-x',
   'inset-y',
@@ -1876,7 +1878,41 @@ function resolveKeyValueUtility(key: string, val: string): CoreUtilityResult | n
     case 'overflow-x':
     case 'overflow-y':
       return ALLOWED_OVERFLOWS.has(val) ? { declarations: [[key, val]] } : null;
+    case 'container': {
+      if (val === 'size' || val === 'inline-size' || val === 'normal') {
+        return { declarations: [['container-type', val]] };
+      }
+      const slashIdx = val.indexOf('/');
+      if (slashIdx > 0) {
+        const cName = val.slice(0, slashIdx).trim();
+        const cType = val.slice(slashIdx + 1).trim();
+        if (
+          /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(cName) &&
+          (cType === 'size' || cType === 'inline-size' || cType === 'normal')
+        ) {
+          return {
+            declarations: [
+              ['container-type', cType],
+              ['container-name', cName],
+            ],
+          };
+        }
+        return null;
+      }
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(val)) {
+        return {
+          declarations: [
+            ['container-type', 'inline-size'],
+            ['container-name', val],
+          ],
+        };
+      }
+      return null;
+    }
     case 'z':
+      if (Object.hasOwn(SEMANTIC_Z_TOKENS, `z.${val}`)) {
+        return { declarations: [['z-index', tokenToCssVar(`z.${val}`)]] };
+      }
       return /^(?:auto|-?\d+)$/.test(val) ? { declarations: [['z-index', val]] } : null;
     default:
       return null;
@@ -2300,12 +2336,45 @@ function resolveUtilityTokenUncached(rawToken: string): ResolvedUtility | null {
           changed = true;
           continue;
         }
+        // Named container modifier: `@sidebar/sm:...`, `@panel/md:...`, `@sidebar/<420px:...`, `@sidebar/>=600px:...`
+        const slashIdx = mod.indexOf('/');
+        if (slashIdx > 0 && slashIdx < mod.length - 1) {
+          const cName = mod.slice(0, slashIdx);
+          const cCond = mod.slice(slashIdx + 1);
+          if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(cName)) {
+            const thresholdKey = cCond.startsWith('cq-') ? cCond : `cq-${cCond}`;
+            let resolvedCond: string | null = null;
+            if (Object.hasOwn(DEFAULT_CONTAINERS, thresholdKey)) {
+              resolvedCond = `(min-width: ${DEFAULT_CONTAINERS[thresholdKey]})`;
+            } else {
+              const cmpMatch = /^(<=|>=|<|>)(\d+(?:\.\d+)?(?:px|rem|em|ch|%))$/.exec(cCond);
+              if (cmpMatch) {
+                resolvedCond = `(width ${cmpMatch[1]} ${cmpMatch[2]})`;
+              }
+            }
+            if (resolvedCond) {
+              containerQuery = `${cName} ${resolvedCond}`;
+              token = token.slice(colonIdx + 1);
+              changed = true;
+              continue;
+            }
+          }
+        }
       }
     }
 
     const stateColon = token.indexOf(':');
     if (stateColon > 0) {
       const candidateState = token.slice(0, stateColon);
+      if (Object.hasOwn(DEFAULT_CONTAINERS, candidateState)) {
+        containerQuery = appendQuery(
+          containerQuery,
+          `(min-width: ${DEFAULT_CONTAINERS[candidateState]})`
+        );
+        token = token.slice(stateColon + 1);
+        changed = true;
+        continue;
+      }
       if (candidateState === 'rtl' || candidateState === 'ltr') {
         dirScope = candidateState;
         token = token.slice(stateColon + 1);

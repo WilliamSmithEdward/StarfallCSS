@@ -89,6 +89,20 @@ export interface MacroNode {
   statements: RuleStatement[];
 }
 
+export interface KeyframeNode {
+  name: string;
+  body: string;
+  isStdlib?: boolean;
+}
+
+export interface PropertyRuleNode {
+  name: string;
+  syntax?: string;
+  inherits?: string;
+  initialValue?: string;
+  rawBody: string;
+}
+
 export interface ThemeBlock {
   mode: 'default' | 'dark' | 'light' | 'bridge' | 'all' | 'dark-inherit';
   tokens: Record<string, string>;
@@ -145,6 +159,12 @@ export type StarfallDiagnosticCode =
   | 'SF_FLEX_ZERO_BASIS_COLLAPSE'
   | 'SF_FLEX_SCROLL_MIN_HEIGHT'
   | 'SF_ELLIPSIS_MIN_WIDTH'
+  | 'SF_NO_RAW_Z_INDEX'
+  | 'SF_DYNAMIC_SF_UNTRACKED'
+  | 'SF_PREFER_ALPHA_PIPE'
+  | 'SF_UNUSED_KEYFRAME'
+  | 'SF_UNKNOWN_KEYFRAME'
+  | 'SF_NO_INLINE_STYLE'
   | 'SF_UNUSED_TOKEN'
   | 'SF_UNUSED_TEMPLATE'
   | 'SF_UNUSED_MACRO';
@@ -160,6 +180,8 @@ export interface StarfallAST {
   templates: Record<string, TemplateNode>;
   templateOrder: string[];
   layeredCss: LayeredCssBlock[];
+  keyframes?: KeyframeNode[];
+  properties?: PropertyRuleNode[];
   rawCss: string[];
   diagnostics: StarfallDiagnostic[];
 }
@@ -185,6 +207,10 @@ export interface CompileOptions {
   file?: string;
   /** Emit @layer sf.reset baseline box-sizing rules. Defaults to true. */
   includeReset?: boolean;
+  /** Emit `[hidden] { display: none !important; }` in `sf.reset` so templates setting `display: flex|grid` never override HTML `hidden`. Defaults to true. */
+  includeHiddenReset?: boolean;
+  /** Emit built-in multi-script `:lang(...)` line-height guards (Urdu, Devanagari, Bengali, Telugu, Arabic, Vietnamese) inside `sf.reset`. Defaults to false. */
+  includeScriptLineHeight?: boolean;
   /** Emit @layer sf.tokens CSS custom properties. Defaults to true. */
   includeTheme?: boolean;
   /** Emit built-in dark theme overrides under `[data-theme="dark"]` and `prefers-color-scheme: dark`. Defaults to true. Set false when bridging runtime CSS variables. */
@@ -199,14 +225,26 @@ export interface CompileOptions {
   layers?: string[];
   /** Strip comments and redundant whitespace with deterministic cross-platform LF output. Defaults to false. */
   minify?: boolean;
-  /** Generate a CSS Source Map v3 (`CompileResult.map`) mapping compiled selectors back to `.sf.css` sources. Defaults to false. */
-  sourceMap?: boolean;
+  /** Generate a CSS Source Map v3 (`CompileResult.map`, or append inline data URI when `'inline'`). Defaults to false. */
+  sourceMap?: boolean | 'inline';
   /** Output CSS filename recorded in the Source Map v3 `file` field (e.g. `'starfall.css'`). */
   sourceMapFile?: string;
   /** Optional base directory used to emit portable relative paths in Source Map v3 `sources`. */
   sourceMapBaseDir?: string;
-  /** Tree-shake unreachable user templates, macros, and `@theme` tokens when `content` or `tokens` is provided (for per-entry bundle splitting). Defaults to false. */
+  /** Embed original `.sf.css` source texts into Source Map v3 `sourcesContent`. Defaults to true when source maps are enabled. */
+  sourceMapIncludeContent?: boolean;
+  /** Optional map of source file paths to raw source text for `sourcesContent` embedding. */
+  sourceMapSources?: Record<string, string>;
+  /** Optional first-occurrence markup locations for scanned utility tokens (`token -> { file, line, column }`). */
+  utilityLocations?: Record<string, { file?: string; line: number; column?: number }>;
+  /** Tree-shake unreachable user templates, macros, keyframes, and `@theme` tokens when `content` or `tokens` is provided (for per-entry bundle splitting). Defaults to false. */
   treeShakeTemplates?: boolean;
+  /** Explicit template/variant/utility safelist (exact names or `*` globs) pinned when tree-shaking. */
+  safelist?: string[];
+  /** Optional named host theme variable palettes (e.g. Dark+, Light+, High Contrast) for WCAG contrast auditing of bridged `var(--host-*)` tokens. */
+  contrastThemes?: Record<string, Record<string, string>>;
+  /** Emit `SF_DYNAMIC_SF_UNTRACKED` warnings when dynamic `dataset.sf` / `setAttribute("data-sf", ...)` expressions cannot be statically resolved. */
+  warnDynamicSf?: boolean;
   /** Explicit tokens found in markup (e.g. ['pad:6', 'hover:lift', '@md:cols:3']). */
   tokens?: Iterable<string>;
   /** Raw markup strings (HTML, JSX, Vue, Svelte, Twig, etc.) to scan for tokens. */

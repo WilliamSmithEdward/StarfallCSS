@@ -10,6 +10,7 @@ import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import {
   expandGroupedTokens,
   extractCheckableSpans,
+  extractDynamicSfWarnings,
   tokenizeAttributeValue,
 } from '../core/extractor.js';
 import { formatStarfall } from '../core/formatter.js';
@@ -19,6 +20,7 @@ import {
   findUnusedStarfallSymbols,
   lintDeadClasses,
   lintMarkupForbiddenClasses,
+  lintNoInlineStyles,
   lintStarfallSource,
   lintTemplateSlotContracts,
   type StarfallLintConfig,
@@ -162,6 +164,11 @@ const LSP_DIRECTIVES: Array<{ label: string; detail: string }> = [
   { label: '@contrast-more', detail: '@media (prefers-contrast: more) contrast rule' },
   { label: '@dark', detail: 'Dark theme scoped nested rule' },
   { label: '@light', detail: 'Light theme scoped nested rule' },
+  { label: '@cq', detail: 'First-class container query (@cq(name < 420px) / @cq(>= 640px))' },
+  { label: '@container', detail: 'CSS container query block with $container.* token support' },
+  { label: '@lang', detail: 'Script-aware language modifier (@lang(ur) / @lang(hi, mr, ar))' },
+  { label: '@keyframes', detail: 'First-class tree-shakeable animation @keyframes block' },
+  { label: '@property', detail: 'First-class typed CSS Houdini @property rule' },
   { label: '@layer', detail: 'Place raw CSS inside an explicit sf.* cascade layer' },
 ];
 
@@ -539,7 +546,12 @@ export class StarfallLspServer {
           }
         }
       }
-      if (lintCfg.unusedTokens || lintCfg.unusedTemplates || lintCfg.unusedMacros) {
+      if (
+        lintCfg.unusedTokens ||
+        lintCfg.unusedTemplates ||
+        lintCfg.unusedMacros ||
+        lintCfg.unusedKeyframes
+      ) {
         const scannedMarkup = loadScannedMarkup(this.rootDir, config.content).map((m) => m.content);
         for (const openDoc of this.documents.values()) {
           if (!isStarfallTemplateFile(openDoc.filePath)) scannedMarkup.push(openDoc.text);
@@ -588,6 +600,20 @@ export class StarfallLspServer {
                 line: mac.line,
                 column: mac.column,
                 message: `Unused @macro "${mac.name}".`,
+              });
+            }
+          }
+        }
+        if (lintCfg.unusedKeyframes) {
+          for (const kf of unused.unusedKeyframes) {
+            if (!kf.file || path.resolve(kf.file) === absTarget) {
+              pushDiag({
+                level: 'warning',
+                code: 'SF_UNUSED_KEYFRAME',
+                token: kf.name,
+                line: kf.line,
+                column: kf.column,
+                message: `Unused @keyframes "${kf.name}".`,
               });
             }
           }
@@ -680,6 +706,21 @@ export class StarfallLspServer {
         candidates,
         config.lint.noDeadClasses
       )) {
+        pushDiag(d);
+      }
+    }
+
+    if (config.lint?.noInlineStyles) {
+      for (const d of lintNoInlineStyles(doc.text, relFile, config.lint.noInlineStyles)) {
+        pushDiag(d);
+      }
+    }
+
+    if (
+      config.lint?.warnDynamicSf &&
+      (config.lint.warnDynamicSf === true || config.lint.warnDynamicSf.enabled !== false)
+    ) {
+      for (const d of extractDynamicSfWarnings(doc.text, relFile, attribute)) {
         pushDiag(d);
       }
     }

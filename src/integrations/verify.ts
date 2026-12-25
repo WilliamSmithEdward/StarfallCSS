@@ -1,0 +1,338 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { TemplateSchemaEntry } from '../core/typegen.js';
+
+export interface VerifyViewport {
+  name: string;
+  width: number;
+  height: number;
+}
+
+export interface VerifyScenarioResult {
+  theme: string;
+  dir: 'ltr' | 'rtl';
+  viewport: VerifyViewport;
+  ok: boolean;
+  horizontalOverflowPx: number;
+  bodyBackground: string;
+  transparentSurface: boolean;
+  zeroSizeTemplates: string[];
+  checkedTemplates: number;
+  error?: string;
+}
+
+export interface StarfallVerifyResult {
+  ok: boolean;
+  browserPath: string | null;
+  scenarios: VerifyScenarioResult[];
+  skippedReason?: string;
+}
+
+export const DEFAULT_VERIFY_VIEWPORTS: VerifyViewport[] = [
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'desktop', width: 1280, height: 800 },
+];
+
+/**
+ * Auto-detects a locally installed Chromium/Chrome/Edge executable across Windows, macOS,
+ * and Linux without requiring Playwright or Puppeteer as a package dependency (`#118.8`).
+ */
+export function detectLocalBrowserPath(explicitPath?: string): string | null {
+  if (explicitPath && fs.existsSync(explicitPath)) {
+    return explicitPath;
+  }
+
+  const envOverride = process.env.STARFALL_BROWSER || process.env.CHROME_PATH;
+  if (envOverride && fs.existsSync(envOverride)) {
+    return envOverride;
+  }
+
+  const candidates: string[] = [];
+  if (process.platform === 'win32') {
+    const pf = process.env['ProgramFiles'] ?? 'C:\\Program Files';
+    const pf86 = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)';
+    const local = process.env['LOCALAPPDATA'] ?? '';
+    candidates.push(
+      path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ...(local ? [path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : [])
+    );
+  } else if (process.platform === 'darwin') {
+    candidates.push(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium'
+    );
+  } else {
+    candidates.push(
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/microsoft-edge'
+    );
+  }
+
+  for (const cand of candidates) {
+    if (fs.existsSync(cand)) return cand;
+  }
+  return null;
+}
+
+function escapeHtmlAttr(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Generates a self-contained HTML fixture rendering every project `@template` (and its declared
+ * `@slot`s) under a specific `theme` and `dir`, with an inline layout/surface probe script.
+ */
+export function buildVerifyFixtureHtml(
+  compiledCss: string,
+  templates: ReadonlyArray<TemplateSchemaEntry>,
+  options: { theme: string; dir: 'ltr' | 'rtl'; attribute?: string }
+): string {
+  const attr = options.attribute ?? 'data-sf';
+  const safeCss = compiledCss.split('</').join('<\\/');
+
+  const templateHtmlBlocks = templates.map((tpl) => {
+    const slotChildren = tpl.slots
+      .slice(0, 6)
+      .map((slot) => {
+        const cleanSlot = slot.startsWith('@') ? slot : `@${slot}`;
+        return `<div ${attr}="${escapeHtmlAttr(cleanSlot)}">${escapeHtmlAttr(cleanSlot)}</div>`;
+      })
+      .join('');
+    const body = slotChildren || `<span>${escapeHtmlAttr(tpl.name)} sample content</span>`;
+    return `<section data-sf-probe-template="${escapeHtmlAttr(tpl.name)}" ${attr}="${escapeHtmlAttr(tpl.name)}">${body}</section>`;
+  });
+
+  const probeScript = `
+(function() {
+  var docEl = document.documentElement;
+  var overflow = Math.max(0, Math.round(docEl.scrollWidth - window.innerWidth));
+  var bodyStyle = getComputedStyle(document.body);
+  var htmlStyle = getComputedStyle(docEl);
+  var bg = bodyStyle.backgroundColor && bodyStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    ? bodyStyle.backgroundColor
+    : htmlStyle.backgroundColor;
+  var transparentSurface = !bg || bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+  var nodes = document.querySelectorAll('[data-sf-probe-template]');
+  var zeroSize = [];
+  for (var i = 0; i < nodes.length; i++) {
+    var rect = nodes[i].getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      zeroSize.push(nodes[i].getAttribute('data-sf-probe-template') || ('index-' + i));
+    }
+  }
+  var out = document.getElementById('sf-verify-probe-json');
+  if (out) {
+    out.textContent = JSON.stringify({
+      horizontalOverflowPx: overflow,
+      bodyBackground: bg || 'transparent',
+      transparentSurface: transparentSurface,
+      zeroSizeTemplates: zeroSize,
+      checkedTemplates: nodes.length
+    });
+  }
+})();
+`;
+
+  return [
+    '<!doctype html>',
+    `<html lang="en" dir="${options.dir}" data-theme="${escapeHtmlAttr(options.theme)}">`,
+    '<head>',
+    '  <meta charset="utf-8">',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+    `  <style>${safeCss}</style>`,
+    '</head>',
+    '<body>',
+    '  <main style="display:flex;flex-direction:column;gap:12px;padding:12px;max-width:100%;">',
+    ...templateHtmlBlocks,
+    '  </main>',
+    '  <pre id="sf-verify-probe-json"></pre>',
+    `  <script>${probeScript}</script>`,
+    '</body>',
+    '</html>',
+  ].join('\n');
+}
+
+/**
+ * Extracts structured probe metrics written by `buildVerifyFixtureHtml` from `--dump-dom` HTML output.
+ */
+export function parseVerifyProbeDom(domHtml: string): {
+  horizontalOverflowPx: number;
+  bodyBackground: string;
+  transparentSurface: boolean;
+  zeroSizeTemplates: string[];
+  checkedTemplates: number;
+} | null {
+  const openMarker = '<pre id="sf-verify-probe-json">';
+  const startIdx = domHtml.indexOf(openMarker);
+  if (startIdx < 0) return null;
+  const contentStart = startIdx + openMarker.length;
+  const endIdx = domHtml.indexOf('</pre>', contentStart);
+  if (endIdx < 0) return null;
+  const ENTITY_UNESCAPE: Record<string, string> = {
+    quot: '"',
+    amp: '&',
+    lt: '<',
+    gt: '>',
+  };
+  const raw = domHtml
+    .slice(contentStart, endIdx)
+    .replace(/&(quot|amp|lt|gt);/g, (full, ent: string) => ENTITY_UNESCAPE[ent] ?? full)
+    .trim();
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as {
+      horizontalOverflowPx: number;
+      bodyBackground: string;
+      transparentSurface: boolean;
+      zeroSizeTemplates: string[];
+      checkedTemplates: number;
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs a zero-dependency headless Chromium/Edge verification probe (`starfall verify`, `#118.8`)
+ * across themes, viewports, and `ltr`/`rtl` directions, asserting zero horizontal overflow,
+ * non-transparent computed theme surfaces, and non-zero template layout boxes.
+ */
+export function runHeadlessVerifyProbe(
+  compiledCss: string,
+  templates: ReadonlyArray<TemplateSchemaEntry>,
+  options: {
+    themes?: string[];
+    dirs?: Array<'ltr' | 'rtl'>;
+    viewports?: VerifyViewport[];
+    attribute?: string;
+    browserPath?: string;
+    timeoutMs?: number;
+  } = {}
+): StarfallVerifyResult {
+  const browserPath = detectLocalBrowserPath(options.browserPath);
+  if (!browserPath) {
+    return {
+      ok: false,
+      browserPath: null,
+      scenarios: [],
+      skippedReason:
+        'No local Chrome, Edge, or Chromium binary detected. Pass --browser <path> or set STARFALL_BROWSER.',
+    };
+  }
+
+  const themes = options.themes && options.themes.length > 0 ? options.themes : ['light', 'dark'];
+  const dirs: Array<'ltr' | 'rtl'> =
+    options.dirs && options.dirs.length > 0 ? options.dirs : ['ltr', 'rtl'];
+  const viewports =
+    options.viewports && options.viewports.length > 0
+      ? options.viewports
+      : DEFAULT_VERIFY_VIEWPORTS;
+  const timeoutMs = options.timeoutMs ?? 15000;
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-verify-'));
+  const scenarios: VerifyScenarioResult[] = [];
+
+  try {
+    for (const theme of themes) {
+      for (const dir of dirs) {
+        const htmlPath = path.join(tmpDir, `fixture-${theme}-${dir}.html`);
+        const html = buildVerifyFixtureHtml(compiledCss, templates, {
+          theme,
+          dir,
+          attribute: options.attribute,
+        });
+        fs.writeFileSync(htmlPath, html, 'utf8');
+        const fileUrl = pathToFileURL(htmlPath).href;
+
+        for (const viewport of viewports) {
+          const proc = spawnSync(
+            browserPath,
+            [
+              '--headless=new',
+              '--disable-gpu',
+              '--no-sandbox',
+              '--disable-dev-shm-usage',
+              `--window-size=${viewport.width},${viewport.height}`,
+              '--virtual-time-budget=1500',
+              '--dump-dom',
+              fileUrl,
+            ],
+            {
+              encoding: 'utf8',
+              timeout: timeoutMs,
+              maxBuffer: 8 * 1024 * 1024,
+            }
+          );
+
+          if (proc.error) {
+            scenarios.push({
+              theme,
+              dir,
+              viewport,
+              ok: false,
+              horizontalOverflowPx: 0,
+              bodyBackground: 'unknown',
+              transparentSurface: true,
+              zeroSizeTemplates: [],
+              checkedTemplates: 0,
+              error: proc.error.message,
+            });
+            continue;
+          }
+
+          const parsed = parseVerifyProbeDom(proc.stdout ?? '');
+          if (!parsed) {
+            scenarios.push({
+              theme,
+              dir,
+              viewport,
+              ok: false,
+              horizontalOverflowPx: 0,
+              bodyBackground: 'unknown',
+              transparentSurface: true,
+              zeroSizeTemplates: [],
+              checkedTemplates: 0,
+              error: 'Headless browser did not emit probe results.',
+            });
+            continue;
+          }
+
+          const ok =
+            parsed.horizontalOverflowPx <= 1 &&
+            !parsed.transparentSurface &&
+            parsed.zeroSizeTemplates.length === 0;
+
+          scenarios.push({
+            theme,
+            dir,
+            viewport,
+            ok,
+            ...parsed,
+          });
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  return {
+    ok: scenarios.length > 0 && scenarios.every((s) => s.ok),
+    browserPath,
+    scenarios,
+  };
+}

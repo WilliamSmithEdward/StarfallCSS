@@ -1,0 +1,296 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/WilliamSmithEdward/StarfallCSS/main/starfall.config.schema.json",
+  "title": "StarfallCSS Configuration",
+  "description": "Project configuration schema for StarfallCSS compiler, CLI, bundler plugins, and strict linter (starfall.config.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema URI for IDE autocomplete and validation."
+    },
+    "attribute": {
+      "type": "string",
+      "default": "data-sf",
+      "description": "HTML attribute name targeted by StarfallCSS."
+    },
+    "templates": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Explicit paths to .sf or .sf.css template files (auto-discovered when omitted)."
+    },
+    "content": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Files or directories scanned for data-sf markup tokens."
+    },
+    "out": {
+      "type": "string",
+      "default": "starfall.css",
+      "description": "Output CSS file path for starfall build."
+    },
+    "types": {
+      "type": "string",
+      "description": "Optional output .d.ts file path for TypeScript definitions."
+    },
+    "minify": {
+      "type": "boolean",
+      "default": false,
+      "description": "Strip comments and redundant whitespace with deterministic LF output."
+    },
+    "sourceMap": {
+      "oneOf": [{ "type": "boolean" }, { "type": "string", "enum": ["inline"] }],
+      "default": false,
+      "description": "Emit external CSS Source Map v3 (.css.map) when true, or embed inline data URI when 'inline'."
+    },
+    "sourceMapIncludeContent": {
+      "type": "boolean",
+      "default": true,
+      "description": "Embed original .sf.css texts inside Source Map v3 sourcesContent."
+    },
+    "includeReset": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit @layer sf.reset baseline box-sizing and scrollbar reset."
+    },
+    "includeHiddenReset": {
+      "type": "boolean",
+      "default": true,
+      "description": "Include [hidden] { display: none !important; } in @layer sf.reset."
+    },
+    "includeScriptLineHeight": {
+      "type": "boolean",
+      "default": false,
+      "description": "Emit built-in multi-script :lang(...) line-height guards (Urdu, Devanagari, Bengali, Telugu, Arabic, Vietnamese)."
+    },
+    "includeTheme": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit @layer sf.tokens CSS custom properties."
+    },
+    "includeDefaultDarkTheme": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit built-in dark theme overrides. Set false when bridging runtime CSS custom properties."
+    },
+    "autoMotionReduce": {
+      "type": "boolean",
+      "default": false,
+      "description": "Automatically emit @media (prefers-reduced-motion: reduce) fallbacks for rules declaring transition or animation."
+    },
+    "rtlSelector": {
+      "type": "string",
+      "enum": ["both", "dir-pseudo", "attr"],
+      "default": "both",
+      "description": "Selector compilation mode for @rtl and @ltr modifiers."
+    },
+    "prependLayers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Layer names prepended ahead of sf.reset in the @layer preamble."
+    },
+    "layers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Custom full @layer preamble order."
+    },
+    "treeShakeStdlib": {
+      "type": "boolean",
+      "default": true,
+      "description": "Tree-shake unused starfall:ui templates when content or tokens are provided."
+    },
+    "treeShakeTemplates": {
+      "type": "boolean",
+      "default": false,
+      "description": "Tree-shake unreachable user templates, keyframes, and @theme tokens for scanned content."
+    },
+    "safelist": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Template, keyframe, or utility names (exact or * globs) pinned under --tree-shake."
+    },
+    "contrastThemes": {
+      "type": "object",
+      "description": "Named host CSS custom property maps (e.g. Dark+, Light+, High Contrast) audited for WCAG 2.1 AA contrast when using @theme bridge.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "string" }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "description": "Per-entry bundle splitting configuration for multi-webview or multi-route outputs.",
+      "items": {
+        "type": "object",
+        "required": ["out"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "templates": { "type": "array", "items": { "type": "string" } },
+          "content": { "type": "array", "items": { "type": "string" } },
+          "out": { "type": "string" },
+          "types": { "type": "string" },
+          "minify": { "type": "boolean" },
+          "sourceMap": {
+            "oneOf": [{ "type": "boolean" }, { "type": "string", "enum": ["inline"] }]
+          },
+          "sourceMapIncludeContent": { "type": "boolean" },
+          "treeShakeTemplates": { "type": "boolean" },
+          "safelist": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "lint": {
+      "type": "object",
+      "description": "Opt-in strict lint rules enforced by starfall check.",
+      "additionalProperties": false,
+      "properties": {
+        "forbidVarPrefixes": {
+          "oneOf": [
+            { "type": "array", "items": { "type": "string" } },
+            {
+              "type": "object",
+              "required": ["prefixes"],
+              "additionalProperties": false,
+              "properties": {
+                "prefixes": { "type": "array", "items": { "type": "string" } },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "noImportant": { "$ref": "#/definitions/ruleToggle" },
+        "noRawColors": { "$ref": "#/definitions/ruleToggle" },
+        "noRawZIndex": { "$ref": "#/definitions/ruleToggle" },
+        "preferAlphaPipe": { "$ref": "#/definitions/ruleToggle" },
+        "noInlineStyles": { "$ref": "#/definitions/ruleToggle" },
+        "warnDynamicSf": { "$ref": "#/definitions/ruleToggle" },
+        "maxFileLines": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            {
+              "type": "object",
+              "required": ["max"],
+              "additionalProperties": false,
+              "properties": {
+                "max": { "type": "integer", "minimum": 1 },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "preferLogicalProperties": { "$ref": "#/definitions/ruleToggle" },
+        "forbidClassesOnDataSf": {
+          "oneOf": [
+            { "type": "array", "items": { "type": "string" } },
+            {
+              "type": "object",
+              "required": ["classes"],
+              "additionalProperties": false,
+              "properties": {
+                "classes": { "type": "array", "items": { "type": "string" } },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "noDeadClasses": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "externalCss": { "type": "array", "items": { "type": "string" } },
+                "ignorePrefixes": { "type": "array", "items": { "type": "string" } },
+                "ignoreClasses": { "type": "array", "items": { "type": "string" } },
+                "ignoreDomQueryHooks": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "validateSlotContracts": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "warnUnstyledSiblings": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "noDuplicates": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "minDeclarations": { "type": "integer", "minimum": 2 },
+                "checkMacroMatches": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "cascadeShadowing": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "modifierSuffixes": { "type": "array", "items": { "type": "string" } },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "layoutSafety": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "noZeroBasisInAutoFlexColumn": { "type": "boolean" },
+                "requireMinHeightOnFlexScroll": { "type": "boolean" },
+                "requireMinWidthOnEllipsis": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "unusedTokens": { "$ref": "#/definitions/ruleToggle" },
+        "unusedTemplates": { "$ref": "#/definitions/ruleToggle" },
+        "unusedMacros": { "$ref": "#/definitions/ruleToggle" },
+        "unusedKeyframes": { "$ref": "#/definitions/ruleToggle" }
+      }
+    }
+  },
+  "definitions": {
+    "ruleToggle": {
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "allowFiles": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      ]
+    }
+  }
+}

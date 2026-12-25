@@ -1,6 +1,7 @@
 import { parseHexRgb, wcagContrastRatio, type SfRgbTuple } from '../helper/sf.js';
 import {
   expandGroupedTokens,
+  extractDynamicSfWarnings,
   extractTokensFromContent,
   isGroupedModifierToken,
 } from './extractor.js';
@@ -15,13 +16,20 @@ import { minifyCss } from './minify.js';
 import {
   evaluateForLoopBounds,
   getAstLocation,
+  getAstSourceContents,
+  getRawCssLocations,
+  getThemeTokenLocations,
   MAX_LOOP_ITERATIONS,
   parseNamedAssignment,
   parseStarfall,
   splitBlockItems,
   type AstLocation,
 } from './parser.js';
-import { buildSourceMapV3, type SourceMappingPoint } from './sourcemap.js';
+import {
+  buildSourceMapV3,
+  encodeInlineSourceMapComment,
+  type SourceMappingPoint,
+} from './sourcemap.js';
 import {
   DEFAULT_THEME_DARK,
   DEFAULT_THEME_LIGHT,
@@ -46,6 +54,7 @@ import type {
   VariantNode,
 } from './types.js';
 import {
+  DEFAULT_CONTAINERS,
   KEYFRAME_DEFINITIONS,
   KNOWN_UTILITY_EXAMPLES,
   resolveStateSelector,
@@ -246,6 +255,20 @@ const RESET_CSS = [
   '}',
 ].join('\n');
 
+const HIDDEN_RESET_CSS = '[hidden] {\n  display: none !important;\n}';
+
+const SCRIPT_LINE_HEIGHT_CSS = [
+  ':lang(ur) {',
+  '  line-height: 1.78;',
+  '}',
+  ':where(:lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(ar), :lang(arz)) {',
+  '  line-height: 1.6;',
+  '}',
+  ':lang(vi) {',
+  '  line-height: 1.55;',
+  '}',
+].join('\n');
+
 const SURFACE_ONLY_TOKENS = new Set([
   'color.bg',
   'color.surface',
@@ -272,8 +295,30 @@ function applyDirScopeSelector(
   return combineNestedSelector(selector, `&:dir(${dir}), [dir="${dir}"] &`);
 }
 
-function hasMotionDeclaration(decls: string[]): boolean {
-  for (const decl of decls) {
+interface EmittedDecl {
+  css: string;
+  loc?: AstLocation;
+  name?: string;
+}
+
+interface EmittedCssSegment {
+  text: string;
+  minText?: string;
+  loc?: AstLocation;
+  name?: string;
+  boundary?: boolean;
+}
+
+interface EmittedRuleChunk {
+  css: string;
+  loc?: AstLocation;
+  name?: string;
+  segments?: EmittedCssSegment[];
+}
+
+function hasMotionDeclaration(decls: ReadonlyArray<string | EmittedDecl>): boolean {
+  for (const raw of decls) {
+    const decl = typeof raw === 'string' ? raw : raw.css;
     const colonIdx = decl.indexOf(':');
     if (colonIdx <= 0) continue;
     const prop = decl.slice(0, colonIdx).trim().toLowerCase();
@@ -303,9 +348,78 @@ function statementsHaveExplicitMotionReduce(statements: RuleStatement[]): boolea
   );
 }
 
-interface EmittedRuleChunk {
-  css: string;
-  loc?: AstLocation;
+function buildRuleChunkFromDecls(
+  selector: string,
+  decls: EmittedDecl[],
+  indent: string,
+  ownerLoc?: AstLocation,
+  ownerName?: string
+): EmittedRuleChunk {
+  const body = decls.map((d) => `${indent}  ${d.css}`).join('\n');
+  const css = `${indent}${selector} {\n${body}\n${indent}}`;
+  const minSel = minifyCss(selector);
+  const segments: EmittedCssSegment[] = [
+    {
+      text: `${indent}${selector} {\n`,
+      minText: `${minSel}{`,
+      loc: ownerLoc,
+      name: ownerName,
+    },
+  ];
+  decls.forEach((d, idx) => {
+    const minDecl = minifyCss(d.css);
+    const trimmedMin =
+      idx === decls.length - 1 && minDecl.endsWith(';') ? minDecl.slice(0, -1) : minDecl;
+    segments.push({
+      text: `${indent}  ${d.css}\n`,
+      minText: trimmedMin,
+      loc: d.loc ?? ownerLoc,
+      name: d.name,
+    });
+  });
+  segments.push({
+    text: `${indent}}`,
+    minText: '}',
+    boundary: true,
+  });
+  return { css, loc: ownerLoc, name: ownerName, segments };
+}
+
+function wrapChunksInAtRule(
+  atHeader: string,
+  inner: EmittedRuleChunk[],
+  indent: string,
+  loc?: AstLocation
+): EmittedRuleChunk {
+  const css = `${indent}${atHeader} {\n${inner.map((c) => c.css).join('\n')}\n${indent}}`;
+  const segments: EmittedCssSegment[] = [
+    {
+      text: `${indent}${atHeader} {\n`,
+      minText: `${minifyCss(atHeader)}{`,
+      loc,
+    },
+  ];
+  inner.forEach((chunk, idx) => {
+    if (idx > 0) {
+      segments.push({ text: '\n', minText: '', boundary: true });
+    }
+    if (chunk.segments && chunk.segments.length > 0) {
+      segments.push(...chunk.segments);
+    } else {
+      segments.push({
+        text: chunk.css,
+        minText: minifyCss(chunk.css),
+        loc: chunk.loc ?? loc,
+        name: chunk.name,
+      });
+    }
+  });
+  segments.push({
+    text: `\n${indent}}`,
+    minText: '}',
+    boundary: true,
+  });
+  return { css, loc, segments };
 }
 
 const CANONICAL_LAYER_NAMES = [
@@ -460,11 +574,11 @@ export function resolveThemePalettes(
   return { light, dark };
 }
 
-function buildThemeTokensCss(
+function buildThemeTokensChunk(
   ast: StarfallAST,
   options: CompileOptions,
   allowedCssVars?: ReadonlySet<string>
-): string {
+): EmittedRuleChunk | null {
   const {
     light: lightTokens,
     dark: darkTokens,
@@ -472,6 +586,24 @@ function buildThemeTokensCss(
     explicitDarkKeys,
     darkInherit,
   } = resolveThemePalettesInternal(ast, options);
+
+  // Collect per-token source locations from user `@theme` blocks for source map v3 accuracy
+  const lightTokenLocs: Record<string, AstLocation> = {};
+  const darkTokenLocs: Record<string, AstLocation> = {};
+  for (const themeBlk of ast.themes) {
+    const blkTokenLocs = getThemeTokenLocations(themeBlk);
+    for (const [k, loc] of Object.entries(blkTokenLocs)) {
+      if (themeBlk.mode === 'dark') {
+        darkTokenLocs[k] = loc;
+      } else if (themeBlk.mode === 'light') {
+        lightTokenLocs[k] = loc;
+      } else {
+        lightTokenLocs[k] = loc;
+        if (!darkTokenLocs[k]) darkTokenLocs[k] = loc;
+      }
+    }
+  }
+  const themeFallbackLoc = ast.themes.length > 0 ? getAstLocation(ast.themes[0]) : undefined;
 
   const filterMap = (
     map: Record<string, string>,
@@ -490,66 +622,87 @@ function buildThemeTokensCss(
     return out;
   };
 
-  const formatVars = (entries: Array<[string, string]>, indent: string): string => {
-    return entries
-      .map(([k, v]) => {
-        const varName = tokenToCssVarName(k);
-        const evaluated = evaluateValueExpression(v, {});
-        return `${indent}${varName}: ${evaluated};`;
-      })
-      .join('\n');
-  };
-
   const lightEntries = filterMap(lightTokens, false);
   const darkEntries = filterMap(darkTokens, true);
 
   if (allowedCssVars && lightEntries.length === 0 && darkEntries.length === 0) {
-    return '';
+    return null;
   }
 
-  const lightVars = formatVars(lightEntries, '  ');
-  const sections: string[] = [];
+  const buildVarDecls = (
+    entries: Array<[string, string]>,
+    locMap: Record<string, AstLocation>
+  ): EmittedDecl[] =>
+    entries.map(([k, v]) => {
+      const varName = tokenToCssVarName(k);
+      const evaluated = evaluateValueExpression(v, {});
+      return {
+        css: `${varName}: ${evaluated};`,
+        loc: locMap[k],
+        name: `$${k}`,
+      };
+    });
+
+  const sections: EmittedRuleChunk[] = [];
+  const lightDecls = buildVarDecls(lightEntries, lightTokenLocs);
 
   if (darkInherit && darkEntries.length === 0) {
+    const lightSel = ':root, [data-theme="light"], :host([data-theme="light"]), .light';
+    if (lightDecls.length > 0) {
+      sections.push(buildRuleChunkFromDecls(lightSel, lightDecls, '', themeFallbackLoc));
+    } else {
+      sections.push({ css: `${lightSel} {\n}`, loc: themeFallbackLoc });
+    }
+  } else {
+    const lightSel = ':root, [data-theme="light"], :host([data-theme="light"]), .light';
     sections.push(
-      [
-        ':root, [data-theme="light"], :host([data-theme="light"]), .light {',
-        ...(lightVars ? [lightVars] : []),
-        '}',
-      ].join('\n')
+      buildRuleChunkFromDecls(
+        lightSel,
+        [{ css: 'color-scheme: light;' }, ...lightDecls],
+        '',
+        themeFallbackLoc
+      )
     );
-    return sections.join('\n');
+
+    if (darkEntries.length > 0) {
+      const darkDecls = buildVarDecls(darkEntries, darkTokenLocs);
+      sections.push(
+        buildRuleChunkFromDecls(
+          '[data-theme="dark"], :host([data-theme="dark"]), .dark',
+          [{ css: 'color-scheme: dark;' }, ...darkDecls],
+          '',
+          themeFallbackLoc
+        )
+      );
+      const mediaInner = buildRuleChunkFromDecls(
+        ':root:not([data-theme="light"]):not(.light)',
+        [{ css: 'color-scheme: dark;' }, ...darkDecls],
+        '  ',
+        themeFallbackLoc
+      );
+      sections.push(
+        wrapChunksInAtRule(
+          '@media (prefers-color-scheme: dark)',
+          [mediaInner],
+          '',
+          themeFallbackLoc
+        )
+      );
+    }
   }
 
-  sections.push(
-    [
-      ':root, [data-theme="light"], :host([data-theme="light"]), .light {',
-      '  color-scheme: light;',
-      ...(lightVars ? [lightVars] : []),
-      '}',
-    ].join('\n')
-  );
+  const combinedCss = sections.map((s) => s.css).join('\n');
+  const combinedSegments: EmittedCssSegment[] = [];
+  sections.forEach((sec, idx) => {
+    if (idx > 0) combinedSegments.push({ text: '\n', minText: '', boundary: true });
+    if (sec.segments) {
+      combinedSegments.push(...sec.segments);
+    } else {
+      combinedSegments.push({ text: sec.css, minText: minifyCss(sec.css), loc: sec.loc });
+    }
+  });
 
-  if (darkEntries.length > 0) {
-    const darkVars = formatVars(darkEntries, '  ');
-    const darkVarsNested = darkVars.replace(/^/gm, '  ');
-    sections.push(
-      [
-        '[data-theme="dark"], :host([data-theme="dark"]), .dark {',
-        '  color-scheme: dark;',
-        darkVars,
-        '}',
-        '@media (prefers-color-scheme: dark) {',
-        '  :root:not([data-theme="light"]):not(.light) {',
-        '    color-scheme: dark;',
-        darkVarsNested,
-        '  }',
-        '}',
-      ].join('\n')
-    );
-  }
-
-  return sections.join('\n');
+  return { css: combinedCss, loc: themeFallbackLoc, segments: combinedSegments };
 }
 
 function spliceParentStatements(
@@ -1296,10 +1449,86 @@ function makeValueDiagHandler(
   };
 }
 
+const CSS_ANIMATION_KEYWORDS = new Set([
+  'none',
+  'initial',
+  'inherit',
+  'unset',
+  'revert',
+  'revert-layer',
+  'normal',
+  'reverse',
+  'alternate',
+  'alternate-reverse',
+  'forwards',
+  'backwards',
+  'both',
+  'running',
+  'paused',
+  'infinite',
+  'ease',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'linear',
+  'step-start',
+  'step-end',
+]);
+
+function extractAnimationNamesFromValue(rawVal: string): string[] {
+  const names: string[] = [];
+  for (const part of splitTopLevel(rawVal, ',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    // Split on whitespace outside parentheses
+    const tokens: string[] = [];
+    let cur = '';
+    let depth = 0;
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      if (depth === 0 && /\s/.test(ch)) {
+        if (cur) tokens.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) tokens.push(cur);
+
+    for (const tok of tokens) {
+      const lower = tok.toLowerCase();
+      if (CSS_ANIMATION_KEYWORDS.has(lower)) continue;
+      if (tok.includes('(') || tok.startsWith('$') || tok.startsWith('var(')) continue;
+      if (/^-?\d+(?:\.\d+)?(?:ms|s)?$/i.test(tok)) continue;
+      if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(tok)) {
+        names.push(tok);
+      }
+    }
+  }
+  return names;
+}
+
+function resolveContainerThemeTokens(header: string, palette: Record<string, string>): string {
+  if (!header.includes('$')) return header;
+  return header.replace(/\$([a-zA-Z_][a-zA-Z0-9_.-]*)/g, (full, key: string) => {
+    if (Object.hasOwn(palette, key)) return palette[key];
+    const withPrefix = `container.${key}`;
+    if (Object.hasOwn(palette, withPrefix)) return palette[withPrefix];
+    const shortKey = key.startsWith('container.') ? key.slice('container.'.length) : key;
+    const builtInKey = shortKey.startsWith('cq-') ? shortKey : `cq-${shortKey}`;
+    if (Object.hasOwn(DEFAULT_CONTAINERS, builtInKey)) return DEFAULT_CONTAINERS[builtInKey];
+    return full;
+  });
+}
+
 interface StatementEmitOptions {
   ast: StarfallAST;
   diagnostics: StarfallDiagnostic[];
   usedKeyframes: Set<string>;
+  referencedAnimationNames?: Map<string, AstLocation | undefined>;
+  palettes?: { light: Record<string, string>; dark: Record<string, string> };
   resolvedCache: Map<string, ResolvedTemplate>;
   attribute: string;
   autoMotionReduce: boolean;
@@ -1316,7 +1545,7 @@ function expandStatementsInto(
   params: ParamScope,
   emitOpts: StatementEmitOptions,
   indent: string,
-  decls: string[],
+  decls: EmittedDecl[],
   subRules: EmittedRuleChunk[],
   knownTokens?: ReadonlySet<string>,
   hasExplicitMotionReduceRef: { value: boolean } = { value: false }
@@ -1325,6 +1554,8 @@ function expandStatementsInto(
     ast,
     diagnostics,
     usedKeyframes,
+    referencedAnimationNames,
+    palettes,
     resolvedCache,
     attribute,
     autoMotionReduce,
@@ -1354,7 +1585,16 @@ function expandStatementsInto(
         new Set(),
         knownTokens
       );
-      decls.push(`${prop}: ${evaluated};`);
+      const lowerProp = prop.trim().toLowerCase();
+      if (lowerProp === 'animation' || lowerProp === 'animation-name') {
+        for (const animName of extractAnimationNamesFromValue(evaluated)) {
+          usedKeyframes.add(animName);
+          if (referencedAnimationNames && !referencedAnimationNames.has(animName)) {
+            referencedAnimationNames.set(animName, stmtLoc);
+          }
+        }
+      }
+      decls.push({ css: `${prop}: ${evaluated};`, loc: stmtLoc, name: prop });
       continue;
     }
 
@@ -1390,22 +1630,22 @@ function expandStatementsInto(
           !util.groupState &&
           !util.peerState
         ) {
-          if (tok === 'middle' && !decls.some((d) => d.startsWith('display:'))) {
-            decls.push('display: flex;');
+          if (tok === 'middle' && !decls.some((d) => d.css.startsWith('display:'))) {
+            decls.push({ css: 'display: flex;', loc: stmtLoc, name: tok });
           }
           for (const [p, v] of util.declarations) {
             // Preserve inline-flex / inline-grid when combining `@apply inline-row middle`
             if (
               p === 'display' &&
               v === 'flex' &&
-              decls.some((d) => d.startsWith('display: inline-'))
+              decls.some((d) => d.css.startsWith('display: inline-'))
             ) {
               continue;
             }
-            decls.push(`${p}: ${v};`);
+            decls.push({ css: `${p}: ${v};`, loc: stmtLoc, name: tok });
           }
           for (const extraCss of formatExtraUtilityRules(effectiveSel, util, indent)) {
-            subRules.push({ css: extraCss, loc: stmtLoc });
+            subRules.push({ css: extraCss, loc: stmtLoc, name: tok });
           }
         } else {
           const formatted = formatSingleResolvedUtility(
@@ -1417,7 +1657,7 @@ function expandStatementsInto(
             rtlSelector,
             autoMotionReduce && !inMotionReduce
           );
-          if (formatted) subRules.push({ css: formatted, loc: stmtLoc });
+          if (formatted) subRules.push({ css: formatted, loc: stmtLoc, name: tok });
         }
       }
       continue;
@@ -1522,15 +1762,17 @@ function expandStatementsInto(
 
       for (const [vk, vv] of Object.entries(effectiveVars)) {
         if (vv.trim().length > 0) {
-          decls.push(
-            `${tokenToCssVarName(vk)}: ${evaluateValueExpression(
+          decls.push({
+            css: `${tokenToCssVarName(vk)}: ${evaluateValueExpression(
               vv,
               effectiveParams,
               diagHandler,
               new Set(),
               targetKnownTokens
-            )};`
-          );
+            )};`,
+            loc: stmtLoc,
+            name: `$${vk}`,
+          });
         }
       }
 
@@ -1617,18 +1859,19 @@ function expandStatementsInto(
       if (statementsHaveExplicitMotionReduce(macro.statements)) {
         hasExplicitMotionReduceRef.value = true;
       }
-      const expanded = emitStatementsForSelector(
+      // Expand base declarations inline into caller's rule and nested `&:hover`/`@state` into `subRules` (#117)
+      expandStatementsInto(
         selector,
         macro.statements,
         macroScope,
         emitOpts,
         indent,
-        [],
+        decls,
+        subRules,
         macroKnownTokens,
-        stmtLoc
+        hasExplicitMotionReduceRef
       );
       activeMacros.delete(macroName);
-      subRules.push(...expanded);
       continue;
     }
 
@@ -1727,8 +1970,26 @@ function expandStatementsInto(
     }
 
     if (stmt.kind === 'nested') {
-      const nestedSel = interpolateParams(stmt.selector, params, diagHandler, knownTokens).trim();
-      if (nestedSel === '@rtl' || nestedSel === '@ltr') {
+      let nestedSel = interpolateParams(stmt.selector, params, diagHandler, knownTokens).trim();
+      if (nestedSel.startsWith('@container') && palettes) {
+        nestedSel = resolveContainerThemeTokens(nestedSel, palettes.light);
+      }
+      if (nestedSel.startsWith('@state ')) {
+        const stateName = nestedSel.slice('@state '.length).trim();
+        const stateSuffix = resolveStateSelector(stateName) ?? `:${stateName}`;
+        const stateSel = appendSelectorSuffix(selector || ':root', stateSuffix);
+        const inner = emitStatementsForSelector(
+          stateSel,
+          stmt.statements,
+          params,
+          emitOpts,
+          indent,
+          [],
+          knownTokens,
+          stmtLoc
+        );
+        subRules.push(...inner);
+      } else if (nestedSel === '@rtl' || nestedSel === '@ltr') {
         const dir = nestedSel.slice(1) as 'rtl' | 'ltr';
         const dirSelector = applyDirScopeSelector(selector || ':root', dir, rtlSelector);
         const inner = emitStatementsForSelector(
@@ -1762,10 +2023,7 @@ function expandStatementsInto(
           stmtLoc
         );
         if (inner.length > 0) {
-          subRules.push({
-            css: `${indent}${nestedSel} {\n${inner.map((c) => c.css).join('\n')}\n${indent}}`,
-            loc: stmtLoc,
-          });
+          subRules.push(wrapChunksInAtRule(nestedSel, inner, indent, stmtLoc));
         }
       } else {
         const combinedSelector = combineNestedSelector(selector, nestedSel);
@@ -1791,11 +2049,12 @@ function emitStatementsForSelector(
   params: ParamScope,
   emitOpts: StatementEmitOptions,
   indent: string = '',
-  initialDecls: string[] = [],
+  initialDecls: EmittedDecl[] = [],
   knownTokens?: ReadonlySet<string>,
-  ownerLoc?: AstLocation
+  ownerLoc?: AstLocation,
+  ownerName?: string
 ): EmittedRuleChunk[] {
-  const decls: string[] = [...initialDecls];
+  const decls: EmittedDecl[] = [...initialDecls];
   const subRules: EmittedRuleChunk[] = [];
   const hasExplicitMotionReduceRef = { value: false };
 
@@ -1814,8 +2073,7 @@ function emitStatementsForSelector(
   const output: EmittedRuleChunk[] = [];
   if (decls.length > 0) {
     const targetSel = selector || ':root';
-    const body = decls.map((d) => `${indent}  ${d}`).join('\n');
-    output.push({ css: `${indent}${targetSel} {\n${body}\n${indent}}`, loc: ownerLoc });
+    output.push(buildRuleChunkFromDecls(targetSel, decls, indent, ownerLoc, ownerName));
 
     if (
       emitOpts.autoMotionReduce &&
@@ -1823,17 +2081,23 @@ function emitStatementsForSelector(
       !hasExplicitMotionReduceRef.value &&
       hasMotionDeclaration(decls)
     ) {
-      output.push({
-        css: [
-          `${indent}@media (prefers-reduced-motion: reduce) {`,
-          `${indent}  ${targetSel} {`,
-          `${indent}    transition: none;`,
-          `${indent}    animation: none;`,
-          `${indent}  }`,
-          `${indent}}`,
-        ].join('\n'),
-        loc: ownerLoc,
-      });
+      const innerMotion = buildRuleChunkFromDecls(
+        targetSel,
+        [
+          { css: 'transition: none;', loc: ownerLoc },
+          { css: 'animation: none;', loc: ownerLoc },
+        ],
+        `${indent}  `,
+        ownerLoc
+      );
+      output.push(
+        wrapChunksInAtRule(
+          '@media (prefers-reduced-motion: reduce)',
+          [innerMotion],
+          indent,
+          ownerLoc
+        )
+      );
     }
   }
   output.push(...subRules);
@@ -2419,6 +2683,8 @@ interface TemplateEmissionContext {
   rtlSelector: 'dir-pseudo' | 'attr' | 'both';
   diagnostics: StarfallDiagnostic[];
   usedKeyframes: Set<string>;
+  referencedAnimationNames: Map<string, AstLocation | undefined>;
+  contrastThemes?: Record<string, Record<string, string>>;
   templateChunks: EmittedRuleChunk[];
   slotChunks: EmittedRuleChunk[];
   variantChunks: EmittedRuleChunk[];
@@ -2865,13 +3131,93 @@ function stripOuterParens(raw: string): string {
 }
 
 /**
- * Resolves a Starfall color expression (literal hex/rgb/rgba OR `$color.*` token with
- * `alpha()`, `lighten()`, `darken()`, `mix()` pipe filters) against a resolved `@theme` palette.
+ * Evaluates a CSS `color-mix(in srgb|oklab, <c1> [<p1>%], <c2> [<p2>%])` expression recursively.
+ */
+function evaluateCssColorMix(
+  expr: string,
+  resolveColor: (raw: string) => ParsedRgbaColor | null
+): ParsedRgbaColor | null {
+  const lower = expr.toLowerCase();
+  if (!lower.startsWith('color-mix(') || !expr.endsWith(')')) return null;
+  const inner = expr.slice('color-mix('.length, -1).trim();
+  const args = splitTopLevel(inner, ',');
+  if (args.length !== 3) return null;
+
+  const parseMixArg = (rawArg: string): { color: ParsedRgbaColor; pct: number | null } | null => {
+    const trimmed = rawArg.trim();
+    if (!trimmed) return null;
+    // Check trailing percentage like `var(--sf-color-accent) 16%` or `#fff 30%`
+    const pctMatch = /^([\s\S]+?)\s+(\d+(?:\.\d+)?)%$/.exec(trimmed);
+    if (pctMatch) {
+      const color = resolveColor(pctMatch[1].trim());
+      const pct = Number(pctMatch[2]) / 100;
+      return color && Number.isFinite(pct) ? { color, pct: Math.max(0, Math.min(1, pct)) } : null;
+    }
+    const leadPctMatch = /^(\d+(?:\.\d+)?)%\s+([\s\S]+)$/.exec(trimmed);
+    if (leadPctMatch) {
+      const color = resolveColor(leadPctMatch[2].trim());
+      const pct = Number(leadPctMatch[1]) / 100;
+      return color && Number.isFinite(pct) ? { color, pct: Math.max(0, Math.min(1, pct)) } : null;
+    }
+    const color = resolveColor(trimmed);
+    return color ? { color, pct: null } : null;
+  };
+
+  const a = parseMixArg(args[1]);
+  const b = parseMixArg(args[2]);
+  if (!a || !b) return null;
+
+  let p1 = a.pct;
+  let p2 = b.pct;
+  if (p1 === null && p2 === null) {
+    p1 = 0.5;
+    p2 = 0.5;
+  } else if (p1 !== null && p2 === null) {
+    p2 = Math.max(0, 1 - p1);
+  } else if (p1 === null && p2 !== null) {
+    p1 = Math.max(0, 1 - p2);
+  }
+  const sum = (p1 ?? 0) + (p2 ?? 0);
+  if (sum <= 0) return { rgb: [0, 0, 0], alpha: 0 };
+
+  const alphaScale = sum < 1 ? sum : 1;
+  const w1 = (p1 ?? 0) / sum;
+  const w2 = (p2 ?? 0) / sum;
+
+  // Mixing with `transparent` scales the non-transparent color's alpha cleanly
+  if (b.color.alpha === 0 && a.color.alpha > 0) {
+    return { rgb: a.color.rgb, alpha: Math.round(a.color.alpha * w1 * alphaScale * 1000) / 1000 };
+  }
+  if (a.color.alpha === 0 && b.color.alpha > 0) {
+    return { rgb: b.color.rgb, alpha: Math.round(b.color.alpha * w2 * alphaScale * 1000) / 1000 };
+  }
+
+  const outAlpha = (a.color.alpha * w1 + b.color.alpha * w2) * alphaScale;
+  if (outAlpha <= 0) return { rgb: [0, 0, 0], alpha: 0 };
+  const premul1 = a.color.alpha * w1;
+  const premul2 = b.color.alpha * w2;
+  const denom = premul1 + premul2 || 1;
+  const rgb: SfRgbTuple = [
+    Math.round((a.color.rgb[0] * premul1 + b.color.rgb[0] * premul2) / denom),
+    Math.round((a.color.rgb[1] * premul1 + b.color.rgb[1] * premul2) / denom),
+    Math.round((a.color.rgb[2] * premul1 + b.color.rgb[2] * premul2) / denom),
+  ];
+  return { rgb, alpha: Math.round(outAlpha * 1000) / 1000 };
+}
+
+/**
+ * Resolves a Starfall color expression (literal hex/rgb/rgba, `$color.*` tokens,
+ * `var(--sf-...)`, bridged `var(--host-*, #fallback)`, `color-mix(in srgb|oklab, ...)`,
+ * and `alpha()`/`lighten()`/`darken()`/`mix()` pipe filters) against a resolved `@theme`
+ * palette and optional host CSS custom property map.
  */
 export function evaluateTokenColorExpr(
   raw: string,
-  palette: Record<string, string>
+  palette: Record<string, string>,
+  hostVars?: Record<string, string>,
+  depth: number = 0
 ): ParsedRgbaColor | null {
+  if (depth > 8) return null;
   const cleaned = stripOuterParens(raw);
   if (!cleaned) return null;
 
@@ -2883,8 +3229,17 @@ export function evaluateTokenColorExpr(
   if (lower === 'black') return { rgb: [0, 0, 0], alpha: 1 };
   if (lower === 'transparent') return { rgb: [0, 0, 0], alpha: 0 };
 
-  const stages = splitTopLevel(cleaned, '|');
-  if (stages.length === 0) return null;
+  const resolveCssVarToPalette = (varName: string): string | undefined => {
+    if (hostVars && Object.hasOwn(hostVars, varName)) {
+      return hostVars[varName];
+    }
+    if (varName.startsWith('--sf-')) {
+      for (const [k, v] of Object.entries(palette)) {
+        if (tokenToCssVarName(k) === varName) return v;
+      }
+    }
+    return undefined;
+  };
 
   const resolveAtom = (expr: string): ParsedRgbaColor | null => {
     const t = stripOuterParens(expr);
@@ -2894,13 +3249,41 @@ export function evaluateTokenColorExpr(
     const tl = t.toLowerCase();
     if (tl === 'white') return { rgb: [255, 255, 255], alpha: 1 };
     if (tl === 'black') return { rgb: [0, 0, 0], alpha: 1 };
+    if (tl === 'transparent') return { rgb: [0, 0, 0], alpha: 0 };
+    if (tl.startsWith('color-mix(') && t.endsWith(')')) {
+      return evaluateCssColorMix(t, (sub) =>
+        evaluateTokenColorExpr(sub, palette, hostVars, depth + 1)
+      );
+    }
+    if (tl.startsWith('var(') && t.endsWith(')')) {
+      const varInner = t.slice(4, -1).trim();
+      const commaIdx = varInner.indexOf(',');
+      const varName = (commaIdx >= 0 ? varInner.slice(0, commaIdx) : varInner).trim();
+      const fallback = commaIdx >= 0 ? varInner.slice(commaIdx + 1).trim() : undefined;
+      const mapped = resolveCssVarToPalette(varName);
+      if (mapped) {
+        const resolved = evaluateTokenColorExpr(mapped, palette, hostVars, depth + 1);
+        if (resolved) return resolved;
+      }
+      if (fallback) {
+        return evaluateTokenColorExpr(fallback, palette, hostVars, depth + 1);
+      }
+      return null;
+    }
     if (t.startsWith('$')) {
       const key = t.slice(1).trim();
       const val = Object.hasOwn(palette, key) ? palette[key] : undefined;
-      return val ? parseCssColorRgba(val) : null;
+      return val ? evaluateTokenColorExpr(val, palette, hostVars, depth + 1) : null;
     }
     return null;
   };
+
+  if (lower.startsWith('color-mix(') && cleaned.endsWith(')')) {
+    return resolveAtom(cleaned);
+  }
+
+  const stages = splitTopLevel(cleaned, '|');
+  if (stages.length === 0) return null;
 
   let current = resolveAtom(stages[0]);
   if (!current) return null;
@@ -2945,29 +3328,42 @@ function evaluateTokenizedBlockContrast(
   ownerLabel: string,
   token: string,
   loc: AstLocation | undefined,
-  diagnostics: StarfallDiagnostic[]
+  diagnostics: StarfallDiagnostic[],
+  contrastThemes?: Record<string, Record<string, string>>
 ): void {
   if (!fgRaw || !bgRaw) return;
-  if (!fgRaw.includes('$') && !bgRaw.includes('$')) return;
+  const hasExpr =
+    fgRaw.includes('$') ||
+    bgRaw.includes('$') ||
+    fgRaw.includes('var(') ||
+    bgRaw.includes('var(') ||
+    fgRaw.toLowerCase().includes('color-mix(') ||
+    bgRaw.toLowerCase().includes('color-mix(');
+  if (!hasExpr) return;
 
   const layers = splitTopLevel(bgRaw, ',');
   const baseLayer = layers[layers.length - 1]?.trim() ?? '';
   if (!baseLayer || baseLayer.toLowerCase().includes('gradient(')) return;
 
-  for (const mode of modes) {
-    const pal = palettes[mode];
-    const fg = evaluateTokenColorExpr(fgRaw, pal);
-    const bg = evaluateTokenColorExpr(baseLayer, pal);
-    if (!fg || !bg || fg.alpha < 0.85 || bg.alpha <= 0) continue;
+  const checkPairAgainst = (
+    themeLabel: string,
+    pal: Record<string, string>,
+    hostVars: Record<string, string> | undefined,
+    isDarkHint: boolean
+  ): boolean => {
+    const fg = evaluateTokenColorExpr(fgRaw, pal, hostVars);
+    const bg = evaluateTokenColorExpr(baseLayer, pal, hostVars);
+    if (!fg || !bg || fg.alpha < 0.85 || bg.alpha <= 0) return false;
 
     let ratio: number;
     if (bg.alpha >= 0.99) {
       ratio = Math.round(wcagContrastRatio(fg.rgb, bg.rgb) * 100) / 100;
     } else {
-      const surfaceRgb =
-        parseHexRgb(pal['color.surface'] ?? '') ??
-        (mode === 'dark' ? [13, 20, 38] : [255, 255, 255]);
-      const bgRgb = parseHexRgb(pal['color.bg'] ?? '') ?? surfaceRgb;
+      const surfaceEval = evaluateTokenColorExpr('$color.surface', pal, hostVars);
+      const bgEval = evaluateTokenColorExpr('$color.bg', pal, hostVars);
+      const surfaceRgb: SfRgbTuple =
+        surfaceEval?.rgb ?? (isDarkHint ? [13, 20, 38] : [255, 255, 255]);
+      const bgRgb: SfRgbTuple = bgEval?.rgb ?? surfaceRgb;
       const onSurface = compositeRgbOver(bg.rgb, bg.alpha, surfaceRgb);
       const onBg = compositeRgbOver(bg.rgb, bg.alpha, bgRgb);
       ratio =
@@ -2982,9 +3378,26 @@ function evaluateTokenizedBlockContrast(
         code: 'SF_TEMPLATE_CONTRAST',
         token,
         ...(loc ?? {}),
-        message: `${ownerLabel} fails WCAG AA contrast in @theme ${mode} ("${fgRaw}" on "${baseLayer}": ${ratio}:1 < 4.5:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or increase fill opacity.`,
+        message: `${ownerLabel} fails WCAG AA contrast in ${themeLabel} ("${fgRaw}" on "${baseLayer}": ${ratio}:1 < 4.5:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or increase fill opacity.`,
       });
+      return true;
+    }
+    return false;
+  };
+
+  for (const mode of modes) {
+    if (checkPairAgainst(`@theme ${mode}`, palettes[mode], undefined, mode === 'dark')) {
       return;
+    }
+  }
+
+  if (contrastThemes) {
+    for (const [themeName, hostVars] of Object.entries(contrastThemes)) {
+      const isDark = themeName.toLowerCase().includes('dark');
+      const pal = isDark ? palettes.dark : palettes.light;
+      if (checkPairAgainst(`contrastTheme "${themeName}"`, pal, hostVars, isDark)) {
+        return;
+      }
     }
   }
 }
@@ -3105,7 +3518,8 @@ function detectTemplateContrastIssues(
   tpl: TemplateNode,
   resolved: ResolvedTemplate,
   palettes: { light: Record<string, string>; dark: Record<string, string> },
-  diagnostics: StarfallDiagnostic[]
+  diagnostics: StarfallDiagnostic[],
+  contrastThemes?: Record<string, Record<string, string>>
 ): void {
   if (tpl.isStdlib) return;
   const tplLoc = getAstLocation(tpl);
@@ -3147,7 +3561,8 @@ function detectTemplateContrastIssues(
       ownerLabel,
       token,
       loc,
-      diagnostics
+      diagnostics,
+      contrastThemes
     );
     evaluateTokenizedBlockContrast(
       darkFg,
@@ -3157,7 +3572,8 @@ function detectTemplateContrastIssues(
       ownerLabel,
       token,
       loc,
-      diagnostics
+      diagnostics,
+      contrastThemes
     );
   };
 
@@ -3348,7 +3764,7 @@ function emitTemplateRules(
     detectGradientBackgroundTransition(tplNode, resolved, diagnostics);
     detectInheritedVariantClobber(tplNode, resolved, diagnostics);
     detectSlotHtmlTagCollision(tplNode, diagnostics);
-    detectTemplateContrastIssues(tplNode, resolved, ctx.palettes, diagnostics);
+    detectTemplateContrastIssues(tplNode, resolved, ctx.palettes, diagnostics, ctx.contrastThemes);
   }
   const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
   const templateKnownTokens = new Set<string>([
@@ -3361,6 +3777,8 @@ function emitTemplateRules(
     ast,
     diagnostics,
     usedKeyframes,
+    referencedAnimationNames: ctx.referencedAnimationNames,
+    palettes: ctx.palettes,
     resolvedCache,
     attribute,
     autoMotionReduce,
@@ -3371,17 +3789,21 @@ function emitTemplateRules(
     loopBudget: { remaining: MAX_LOOP_ITERATIONS * 8 },
   });
 
-  const varDecls = Object.entries(effectiveVars)
+  const varDecls: EmittedDecl[] = Object.entries(effectiveVars)
     .filter(([, v]) => v.trim().length > 0)
     .map(([k, v]) => {
       const cssVar = tokenToCssVarName(k);
-      return `${cssVar}: ${evaluateValueExpression(
-        v,
-        effectiveParams,
-        makeValueDiagHandler(diagnostics, tplLoc),
-        new Set(),
-        templateKnownTokens
-      )};`;
+      return {
+        css: `${cssVar}: ${evaluateValueExpression(
+          v,
+          effectiveParams,
+          makeValueDiagHandler(diagnostics, tplLoc),
+          new Set(),
+          templateKnownTokens
+        )};`,
+        loc: tplLoc,
+        name: `$${k}`,
+      };
     });
 
   // Splice zero-JS `@default` variant rules into sf.templates / sf.slots so explicit `@variant` tokens in sf.variants override them cleanly
@@ -3410,7 +3832,8 @@ function emitTemplateRules(
       '',
       varDecls,
       templateKnownTokens,
-      tplLoc
+      tplLoc,
+      resolved.name
     )
   );
 
@@ -3433,15 +3856,18 @@ function emitTemplateRules(
           '  ',
           [],
           templateKnownTokens,
-          slotLoc
+          slotLoc,
+          `@slot ${slot.target}`
         )
       );
     }
     return blocks.length > 0
-      ? {
-          css: `@scope (${scopeRootSelector}) to (${baseSelector}) {\n${blocks.map((b) => b.css).join('\n')}\n}`,
-          loc: blocks[0].loc ?? ownerLoc,
-        }
+      ? wrapChunksInAtRule(
+          `@scope (${scopeRootSelector}) to (${baseSelector})`,
+          blocks,
+          '',
+          blocks[0].loc ?? ownerLoc
+        )
       : null;
   };
 
@@ -3518,17 +3944,47 @@ function advanceGenPos(text: string, state: { line: number; col: number }): void
   }
 }
 
+function matchSafelistPattern(name: string, pattern: string): boolean {
+  if (pattern === name) return true;
+  if (!pattern.includes('*')) return false;
+  let ni = 0;
+  let pi = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+  while (ni < name.length) {
+    if (pi < pattern.length && (pattern[pi] === '?' || pattern[pi] === name[ni])) {
+      ni++;
+      pi++;
+    } else if (pi < pattern.length && pattern[pi] === '*') {
+      starIdx = pi;
+      matchIdx = ni;
+      pi++;
+    } else if (starIdx !== -1) {
+      pi = starIdx + 1;
+      matchIdx++;
+      ni = matchIdx;
+    } else {
+      return false;
+    }
+  }
+  while (pi < pattern.length && pattern[pi] === '*') pi++;
+  return pi === pattern.length;
+}
+
 /**
  * Compiles a pre-parsed Starfall AST and optional markup content/tokens into `@layer`-structured CSS.
  */
 export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {}): CompileResult {
   const attribute = options.attribute ?? 'data-sf';
   const includeReset = options.includeReset ?? true;
+  const includeHiddenReset = options.includeHiddenReset ?? true;
+  const includeScriptLineHeight = options.includeScriptLineHeight ?? false;
   const includeTheme = options.includeTheme ?? true;
   const autoMotionReduce = options.autoMotionReduce ?? false;
   const rtlSelector = options.rtlSelector ?? 'both';
   const shouldMinify = options.minify ?? false;
-  const shouldSourceMap = options.sourceMap ?? false;
+  const shouldSourceMap = Boolean(options.sourceMap);
+  const inlineSourceMap = options.sourceMap === 'inline';
 
   const diagnostics: StarfallDiagnostic[] = [...ast.diagnostics];
 
@@ -3540,10 +3996,22 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     }
   }
   if (options.content) {
-    for (const markup of options.content) {
+    for (let idx = 0; idx < options.content.length; idx++) {
+      const markup = options.content[idx];
       const extracted = extractTokensFromContent(markup, attribute);
       for (const tok of extracted) {
         candidateTokens.add(tok);
+      }
+      if (options.warnDynamicSf) {
+        diagnostics.push(...extractDynamicSfWarnings(markup, `content[${idx}]`, attribute));
+      }
+    }
+  }
+  if (options.safelist) {
+    for (const entry of options.safelist) {
+      const trimmed = entry.trim();
+      if (trimmed && !trimmed.includes('*')) {
+        candidateTokens.add(trimmed);
       }
     }
   }
@@ -3553,6 +4021,8 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   // Resolve templates, variants, states, and donut-scoped slots
   const resolvedCache = new Map<string, ResolvedTemplate>();
   const usedKeyframes = new Set<string>();
+  const referencedAnimationNames = new Map<string, AstLocation | undefined>();
+  const palettes = resolveThemePalettes(ast, options);
   const templateChunks: EmittedRuleChunk[] = [];
   const slotChunks: EmittedRuleChunk[] = [];
   const variantChunks: EmittedRuleChunk[] = [];
@@ -3560,12 +4030,14 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     ast,
     attribute,
     baseKnownTokens,
-    palettes: resolveThemePalettes(ast, options),
+    palettes,
     resolvedCache,
     autoMotionReduce,
     rtlSelector,
     diagnostics,
     usedKeyframes,
+    referencedAnimationNames,
+    contrastThemes: options.contrastThemes,
     templateChunks,
     slotChunks,
     variantChunks,
@@ -3576,6 +4048,9 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const hasStdlibFilter = hasContentTokens && options.treeShakeStdlib !== false;
   const shouldTreeShakeTemplates =
     Boolean(options.treeShakeTemplates) && hasContentTokens && !onlyTemplateSet;
+  const safelistPatterns = (options.safelist ?? []).map((s) => s.trim()).filter(Boolean);
+  const isSafelisted = (name: string): boolean =>
+    safelistPatterns.some((pat) => matchSafelistPattern(name, pat));
 
   // Compute reachable template set when per-entry tree-shaking is enabled (or for nested @use into stdlib)
   let reachableTemplates: Set<string> | null = null;
@@ -3591,13 +4066,17 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
         }
       }
     }
+    if (safelistPatterns.length > 0) {
+      for (const tplName of ast.templateOrder) {
+        if (isSafelisted(tplName)) seeds.add(tplName);
+      }
+    }
     reachableTemplates = collectReachableTemplates(ast, seeds);
   } else if (hasStdlibFilter) {
-    // Also keep stdlib templates reachable from non-stdlib user templates via extends / @use / nested @use
     const userSeeds = new Set<string>();
     for (const tplName of ast.templateOrder) {
       const tpl = ast.templates[tplName];
-      if ((tpl && !tpl.isStdlib) || candidateTokens.has(tplName)) {
+      if ((tpl && !tpl.isStdlib) || candidateTokens.has(tplName) || isSafelisted(tplName)) {
         userSeeds.add(tplName);
       }
     }
@@ -3618,7 +4097,8 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
       !shouldTreeShakeTemplates &&
       hasStdlibFilter &&
       tplNode?.isStdlib &&
-      !candidateTokens.has(tplName)
+      !candidateTokens.has(tplName) &&
+      !isSafelisted(tplName)
     ) {
       continue;
     }
@@ -3631,13 +4111,17 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   }
 
   // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
-  const utilityEntries: Array<{ css: string; cascadeOrder: number }> = [];
+  const utilityEntries: Array<{
+    css: string;
+    cascadeOrder: number;
+    loc?: AstLocation;
+    name?: string;
+  }> = [];
   const stateChunks: EmittedRuleChunk[] = [];
   const overrideChunks: EmittedRuleChunk[] = [];
   const matchedUtilities: string[] = [];
 
   for (const tok of candidateTokens) {
-    // Check for inline parameterized template call: `card(8)` or `card(pad: 8, radius: 2xl)`
     const callMatch = PARAM_TEMPLATE_CALL_RE.exec(tok);
     if (callMatch && Object.hasOwn(ast.templates, callMatch[1])) {
       if (onlyTemplateSet && !onlyTemplateSet.has(callMatch[1])) {
@@ -3668,19 +4152,30 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     for (const kf of emitted.keyframeNames ?? []) {
       usedKeyframes.add(kf);
     }
+    const utilLoc =
+      options.utilityLocations && Object.hasOwn(options.utilityLocations, tok)
+        ? options.utilityLocations[tok]
+        : undefined;
     if (emitted.layer === 'utilities') {
-      utilityEntries.push({ css: emitted.css, cascadeOrder: emitted.cascadeOrder });
+      utilityEntries.push({
+        css: emitted.css,
+        cascadeOrder: emitted.cascadeOrder,
+        loc: utilLoc,
+        name: tok,
+      });
     } else if (emitted.layer === 'states') {
-      stateChunks.push({ css: emitted.css });
+      stateChunks.push({ css: emitted.css, loc: utilLoc, name: tok });
     } else {
-      overrideChunks.push({ css: emitted.css });
+      overrideChunks.push({ css: emitted.css, loc: utilLoc, name: tok });
     }
   }
 
-  // Emit multi-declaration & shorthand utilities before specific refinements (and base rules before responsive/themed)
-  // so `text:sm leading:relaxed` and `border border:primary` are 100% deterministic regardless of HTML scan order.
   utilityEntries.sort((a, b) => a.cascadeOrder - b.cascadeOrder);
-  const utilityChunks: EmittedRuleChunk[] = utilityEntries.map((entry) => ({ css: entry.css }));
+  const utilityChunks: EmittedRuleChunk[] = utilityEntries.map((entry) => ({
+    css: entry.css,
+    loc: entry.loc,
+    name: entry.name,
+  }));
 
   // Emit explicit layer-safe raw CSS blocks (`@layer sf.<tier> { ... }` / `@raw(<tier>) { ... }`)
   const extraLayerChunks: Record<StarfallLayerTier, EmittedRuleChunk[]> = {
@@ -3703,6 +4198,8 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
         ast,
         diagnostics,
         usedKeyframes,
+        referencedAnimationNames,
+        palettes,
         resolvedCache,
         attribute,
         autoMotionReduce,
@@ -3720,25 +4217,90 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     extraLayerChunks[layeredBlk.layer].push(...emittedLayered);
   }
 
-  const keyframeChunks: string[] = [];
-  for (const kf of usedKeyframes) {
-    if (Object.hasOwn(KEYFRAME_DEFINITIONS, kf)) {
-      keyframeChunks.push(KEYFRAME_DEFINITIONS[kf]);
+  // First-class `@property` and `@keyframes` compilation & tree-shaking (#118.2)
+  const propertyChunks: EmittedRuleChunk[] = [];
+  for (const propNode of ast.properties ?? []) {
+    const propLoc = getAstLocation(propNode);
+    const evaluatedBody = evaluateRawCssChunk(propNode.rawBody, baseKnownTokens, diagnostics);
+    const bodyLines = evaluatedBody
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => `  ${l}`)
+      .join('\n');
+    propertyChunks.push({
+      css: `@property ${propNode.name} {\n${bodyLines}\n}`,
+      loc: propLoc,
+      name: propNode.name,
+    });
+  }
+
+  const definedCustomKeyframes = new Set<string>();
+  for (const kfNode of ast.keyframes ?? []) {
+    definedCustomKeyframes.add(kfNode.name);
+  }
+
+  // Warn when an animation references an unknown keyframe name (when custom keyframes exist or typo matches a known keyframe)
+  const allKnownKeyframes = [...Object.keys(KEYFRAME_DEFINITIONS), ...definedCustomKeyframes];
+  for (const [animName, animLoc] of referencedAnimationNames) {
+    if (Object.hasOwn(KEYFRAME_DEFINITIONS, animName) || definedCustomKeyframes.has(animName)) {
+      continue;
+    }
+    const hint = suggestClosest(animName, allKnownKeyframes);
+    if (hint || definedCustomKeyframes.size > 0) {
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_UNKNOWN_KEYFRAME',
+        token: animName,
+        suggestion: hint ?? undefined,
+        ...(animLoc ?? {}),
+        message: `Animation references unknown @keyframes "${animName}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+      });
     }
   }
 
-  const rawImports: string[] = [];
-  const trailingRawCss: string[] = [];
-  for (const chunk of ast.rawCss) {
-    if (/^\s*@import\b/i.test(chunk)) {
-      rawImports.push(chunk);
-    } else {
-      trailingRawCss.push(evaluateRawCssChunk(chunk, baseKnownTokens, diagnostics));
+  const keyframeChunks: EmittedRuleChunk[] = [];
+  const emittedKeyframeNames = new Set<string>();
+  for (const kf of usedKeyframes) {
+    if (Object.hasOwn(KEYFRAME_DEFINITIONS, kf) && !definedCustomKeyframes.has(kf)) {
+      keyframeChunks.push({ css: KEYFRAME_DEFINITIONS[kf], name: kf });
+      emittedKeyframeNames.add(kf);
     }
   }
+  for (const kfNode of ast.keyframes ?? []) {
+    if (shouldTreeShakeTemplates && !usedKeyframes.has(kfNode.name) && !isSafelisted(kfNode.name)) {
+      continue;
+    }
+    if (emittedKeyframeNames.has(kfNode.name)) continue;
+    emittedKeyframeNames.add(kfNode.name);
+    const kfLoc = getAstLocation(kfNode);
+    const evalBody = evaluateRawCssChunk(kfNode.body, baseKnownTokens, diagnostics);
+    keyframeChunks.push({
+      css: `@keyframes ${kfNode.name} {\n${evalBody}\n}`,
+      loc: kfLoc,
+      name: `@keyframes ${kfNode.name}`,
+    });
+  }
+
+  const rawCssLocs = getRawCssLocations(ast);
+  const rawImports: EmittedRuleChunk[] = [];
+  const trailingRawCss: EmittedRuleChunk[] = [];
+  ast.rawCss.forEach((chunk, idx) => {
+    const rawLoc = rawCssLocs[idx];
+    if (/^\s*@import\b/i.test(chunk)) {
+      rawImports.push({ css: chunk, loc: rawLoc });
+    } else {
+      trailingRawCss.push({
+        css: evaluateRawCssChunk(chunk, baseKnownTokens, diagnostics),
+        loc: rawLoc,
+      });
+    }
+  });
 
   const resetChunks: EmittedRuleChunk[] = [
     ...(includeReset ? [{ css: RESET_CSS }] : []),
+    ...(includeReset && includeHiddenReset ? [{ css: HIDDEN_RESET_CSS }] : []),
+    ...(includeScriptLineHeight ? [{ css: SCRIPT_LINE_HEIGHT_CSS }] : []),
     ...extraLayerChunks.reset,
   ];
   const allTemplateChunks = [...templateChunks, ...extraLayerChunks.templates];
@@ -3760,8 +4322,9 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
       ...allStateChunks.map((c) => c.css),
       ...allOverrideChunks.map((c) => c.css),
       ...extraLayerChunks.tokens.map((c) => c.css),
-      ...keyframeChunks,
-      ...trailingRawCss,
+      ...propertyChunks.map((c) => c.css),
+      ...keyframeChunks.map((c) => c.css),
+      ...trailingRawCss.map((c) => c.css),
     ];
     allowedThemeVars = collectReachableThemeVars(
       ast,
@@ -3771,10 +4334,9 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     );
   }
 
-  const themeCss = includeTheme ? buildThemeTokensCss(ast, options, allowedThemeVars) : '';
-  const themeLoc = ast.themes.length > 0 ? getAstLocation(ast.themes[0]) : undefined;
+  const themeChunk = includeTheme ? buildThemeTokensChunk(ast, options, allowedThemeVars) : null;
   const tokenChunks: EmittedRuleChunk[] = [
-    ...(themeCss ? [{ css: themeCss, loc: themeLoc }] : []),
+    ...(themeChunk ? [themeChunk] : []),
     ...extraLayerChunks.tokens,
   ];
 
@@ -3829,21 +4391,73 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     return [...up, ...fileParts.slice(common)].join('/') || norm;
   };
 
-  const appendOutput = (text: string, loc?: AstLocation) => {
+  const appendOutput = (text: string, loc?: AstLocation, name?: string, boundary?: boolean) => {
     if (!text) return;
-    if (shouldSourceMap && loc && loc.line > 0) {
-      mappingPoints.push({
-        generatedLine: genPos.line,
-        generatedColumn: genPos.col,
-        sourceFile: normalizeMapSourceFile(loc.file ?? options.file ?? 'input.sf.css'),
-        sourceLine: loc.line - 1,
-        sourceColumn: 0,
-      });
+    if (shouldSourceMap) {
+      if (boundary) {
+        mappingPoints.push({
+          generatedLine: genPos.line,
+          generatedColumn: genPos.col,
+          unmapped: true,
+        });
+      } else if (loc && loc.line > 0) {
+        mappingPoints.push({
+          generatedLine: genPos.line,
+          generatedColumn: genPos.col,
+          sourceFile: normalizeMapSourceFile(loc.file ?? options.file ?? 'input.sf.css'),
+          sourceLine: loc.line - 1,
+          sourceColumn: Math.max(0, (loc.column ?? 1) - 1),
+          ...(name ? { name } : {}),
+        });
+      }
     }
     outputPieces.push(text);
     if (shouldSourceMap) {
       advanceGenPos(text, genPos);
     }
+  };
+
+  const emitChunk = (chunk: EmittedRuleChunk, layerIndent: string = '') => {
+    if (chunk.segments && chunk.segments.length > 0) {
+      if (shouldMinify) {
+        for (const seg of chunk.segments) {
+          const piece = seg.minText ?? minifyCss(seg.text);
+          if (!piece) continue;
+          appendOutput(piece, seg.loc, seg.name, seg.boundary);
+        }
+        return;
+      }
+
+      for (const seg of chunk.segments) {
+        const indented = layerIndent ? seg.text.replace(/^(?=.)/gm, layerIndent) : seg.text;
+        if (shouldSourceMap && !seg.boundary && seg.loc && seg.loc.line > 0) {
+          const leadWs = indented.length - indented.trimStart().length;
+          if (leadWs > 0 && leadWs < indented.length) {
+            appendOutput(indented.slice(0, leadWs));
+            appendOutput(indented.slice(leadWs), seg.loc, seg.name, false);
+            continue;
+          }
+        }
+        appendOutput(indented, seg.loc, seg.name, seg.boundary);
+      }
+      return;
+    }
+
+    if (shouldMinify) {
+      appendOutput(minifyCss(chunk.css), chunk.loc, chunk.name);
+      return;
+    }
+
+    const indented = layerIndent ? chunk.css.trim().replace(/^(?=.)/gm, layerIndent) : chunk.css;
+    if (shouldSourceMap && chunk.loc && chunk.loc.line > 0) {
+      const leadWs = indented.length - indented.trimStart().length;
+      if (leadWs > 0 && leadWs < indented.length) {
+        appendOutput(indented.slice(0, leadWs));
+        appendOutput(indented.slice(leadWs), chunk.loc, chunk.name);
+        return;
+      }
+    }
+    appendOutput(indented, chunk.loc, chunk.name);
   };
 
   let hasEmittedSection = false;
@@ -3859,7 +4473,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
 
   for (const imp of rawImports) {
     appendSectionSeparator();
-    appendOutput(shouldMinify ? minifyCss(imp) : imp);
+    emitChunk(imp);
   }
 
   appendSectionSeparator();
@@ -3873,23 +4487,16 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     if (shouldMinify) {
       appendOutput(`@layer ${layerName}{`);
       for (const chunk of nonEmpty) {
-        appendOutput(minifyCss(chunk.css), chunk.loc);
+        emitChunk(chunk);
       }
-      appendOutput('}');
+      appendOutput('}', undefined, undefined, true);
     } else {
       appendOutput(`@layer ${layerName} {\n`);
       nonEmpty.forEach((chunk, idx) => {
         if (idx > 0) appendOutput('\n\n');
-        const indented = chunk.css.trim().replace(/^(?=.)/gm, '  ');
-        // Record mapping right after the 2-space indentation so it points to the selector token
-        if (shouldSourceMap && chunk.loc && chunk.loc.line > 0 && indented.startsWith('  ')) {
-          appendOutput('  ');
-          appendOutput(indented.slice(2), chunk.loc);
-        } else {
-          appendOutput(indented, chunk.loc);
-        }
+        emitChunk(chunk, '  ');
       });
-      appendOutput('\n}');
+      appendOutput('\n}', undefined, undefined, true);
     }
   };
 
@@ -3902,19 +4509,37 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   emitLayerSection('sf.states', allStateChunks);
   emitLayerSection('sf.overrides', allOverrideChunks);
 
-  for (const kf of keyframeChunks) {
+  for (const propChunk of propertyChunks) {
     appendSectionSeparator();
-    appendOutput(shouldMinify ? minifyCss(kf) : kf);
+    emitChunk(propChunk);
   }
-  for (const raw of trailingRawCss) {
+  for (const kfChunk of keyframeChunks) {
     appendSectionSeparator();
-    appendOutput(shouldMinify ? minifyCss(raw) : raw);
+    emitChunk(kfChunk);
+  }
+  for (const rawChunk of trailingRawCss) {
+    appendSectionSeparator();
+    emitChunk(rawChunk);
   }
 
-  const finalCss = outputPieces.join('');
-  const map = shouldSourceMap
-    ? buildSourceMapV3(mappingPoints, { file: options.sourceMapFile })
-    : undefined;
+  let map: string | undefined;
+  if (shouldSourceMap) {
+    const rawContents = { ...getAstSourceContents(ast), ...(options.sourceMapSources ?? {}) };
+    const normalizedContents: Record<string, string> = {};
+    for (const [rawKey, content] of Object.entries(rawContents)) {
+      normalizedContents[normalizeMapSourceFile(rawKey)] = content;
+    }
+    map = buildSourceMapV3(mappingPoints, {
+      file: options.sourceMapFile,
+      sourcesContent: normalizedContents,
+      includeContent: options.sourceMapIncludeContent !== false,
+    });
+  }
+
+  let finalCss = outputPieces.join('');
+  if (inlineSourceMap && map) {
+    finalCss = `${finalCss}\n${encodeInlineSourceMapComment(map)}\n`;
+  }
 
   return {
     css: finalCss,

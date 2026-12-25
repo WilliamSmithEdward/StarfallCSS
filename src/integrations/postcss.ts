@@ -69,6 +69,9 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
       const mergedOptions: CompileOptions = {
         attribute: options.attribute ?? fileConfig.attribute,
         includeReset: options.includeReset ?? fileConfig.includeReset,
+        includeHiddenReset: options.includeHiddenReset ?? fileConfig.includeHiddenReset,
+        includeScriptLineHeight:
+          options.includeScriptLineHeight ?? fileConfig.includeScriptLineHeight,
         includeTheme: options.includeTheme ?? fileConfig.includeTheme,
         includeDefaultDarkTheme:
           options.includeDefaultDarkTheme ?? fileConfig.includeDefaultDarkTheme,
@@ -78,8 +81,12 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         layers: options.layers ?? fileConfig.layers,
         minify: options.minify ?? fileConfig.minify,
         sourceMap: options.sourceMap ?? fileConfig.sourceMap,
+        sourceMapIncludeContent:
+          options.sourceMapIncludeContent ?? fileConfig.sourceMapIncludeContent,
         treeShakeStdlib: options.treeShakeStdlib ?? fileConfig.treeShakeStdlib,
         treeShakeTemplates: options.treeShakeTemplates ?? fileConfig.treeShakeTemplates,
+        safelist: options.safelist ?? fileConfig.safelist,
+        contrastThemes: options.contrastThemes ?? fileConfig.contrastThemes,
         ...options,
       };
       const { files: templateFiles, source } = loadStarfallTemplates(

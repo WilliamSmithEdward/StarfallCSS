@@ -4,6 +4,7 @@ import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
 import {
   DEFAULT_BREAKPOINTS,
+  SEMANTIC_Z_TOKENS,
   suggestClosest,
   SYSTEM_COLOR_TOKENS,
   tokenToCssVarName,
@@ -64,6 +65,12 @@ export interface StarfallProjectSchema {
   };
   /** Parent -> child slot/template anatomy map for every template declaring `@contains` or `@slot` children. */
   hierarchy: Record<string, TemplateChildContract[]>;
+  /** Custom `@keyframes` names declared in the project. */
+  keyframes?: string[];
+  /** Custom `@property` names declared in the project. */
+  properties?: string[];
+  /** Built-in plus custom `@theme` `$container.*` query thresholds. */
+  containers?: Record<string, string>;
   layers: StarfallLayerTier[];
   modifiers: string[];
   systemColors: Record<string, string>;
@@ -554,6 +561,9 @@ const STARFALL_AT_MODIFIERS = [
   '@forced-colors',
   '@contrast-more',
   '@contrast-less',
+  '@cq',
+  '@container',
+  '@lang',
   '@print',
   '@starting-style',
 ];
@@ -605,11 +615,25 @@ export function inspectStarfallSchema(
     params: m.params.map((p) => ({ name: p.name, defaultValue: p.defaultValue })),
   }));
 
+  const containers: Record<string, string> = { ...DEFAULT_CONTAINERS };
+  for (const block of ast.themes) {
+    for (const [k, v] of Object.entries(block.tokens)) {
+      if (k.startsWith('container.')) {
+        containers[k.slice('container.'.length)] = v;
+      }
+    }
+  }
+  const keyframes = (ast.keyframes ?? []).filter((k) => !k.isStdlib).map((k) => k.name);
+  const properties = (ast.properties ?? []).map((p) => p.name);
+
   return {
     templates,
     macros,
     themeTokens,
     hierarchy,
+    ...(keyframes.length > 0 ? { keyframes } : {}),
+    ...(properties.length > 0 ? { properties } : {}),
+    containers,
     layers: [
       'reset',
       'tokens',
@@ -676,6 +700,7 @@ export interface StarfallCapabilities {
   layers: StarfallLayerTier[];
   breakpoints: Record<string, string>;
   containers: Record<string, string>;
+  zIndexScale: Record<string, string>;
   states: string[];
   atModifiers: string[];
   directives: string[];
@@ -687,7 +712,7 @@ export interface StarfallCapabilities {
 
 /**
  * Returns the complete built-in vocabulary of the installed StarfallCSS compiler
- * (cascade layers, breakpoints, container queries, states, pipe filters, and utilities).
+ * (cascade layers, breakpoints, container queries, z-index scale, states, pipe filters, and utilities).
  */
 export function inspectStarfallCapabilities(): StarfallCapabilities {
   return {
@@ -703,6 +728,7 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
     ],
     breakpoints: { ...DEFAULT_BREAKPOINTS },
     containers: { ...DEFAULT_CONTAINERS },
+    zIndexScale: { ...SEMANTIC_Z_TOKENS },
     states: Object.keys(STATE_PSEUDO_MAP),
     atModifiers: [...STARFALL_AT_MODIFIERS],
     directives: [
@@ -726,6 +752,11 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
       '@vars',
       '@for',
       '@each',
+      '@cq',
+      '@container',
+      '@lang',
+      '@keyframes',
+      '@property',
       '@layer',
     ],
     systemColors: { ...SYSTEM_COLOR_TOKENS },
@@ -766,7 +797,7 @@ export function evaluateContrastPair(fg: string, bg: string): StarfallContrastPa
 }
 
 export interface StarfallThemeContrastCheck extends StarfallContrastPairResult {
-  mode: 'light' | 'dark';
+  mode: string;
   pair: string;
 }
 
@@ -784,27 +815,66 @@ const THEME_AUDIT_PAIRS: Array<[string, string, string]> = [
   ['on-brand on brand', 'color.on-brand', 'color.brand'],
 ];
 
+function rgbTupleToHex(rgb: [number, number, number]): string {
+  return `#${rgb
+    .map((c) =>
+      Math.max(0, Math.min(255, Math.round(c)))
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
+}
+
 /**
- * Audits resolved Light & Dark `@theme` palettes from a pre-parsed `StarfallAST`
- * against WCAG 2.1 AA (`>= 4.5:1`) across core foreground/background semantic pairs.
+ * Audits resolved Light & Dark `@theme` palettes (plus optional bridged host `contrastThemes`)
+ * from a pre-parsed `StarfallAST` against WCAG 2.1 AA (`>= 4.5:1`) across core foreground/background
+ * semantic pairs, resolving `var(--host-*, #fallback)`, `var(--sf-...)`, and `color-mix(...)`.
  */
 export function auditThemeContrastFromAst(
   ast: StarfallAST,
-  options: { includeDefaultDarkTheme?: boolean } = {}
+  options: {
+    includeDefaultDarkTheme?: boolean;
+    contrastThemes?: Record<string, Record<string, string>>;
+  } = {}
 ): StarfallThemeContrastAudit {
   const palettes = resolveThemePalettes(ast, options);
   const checks: StarfallThemeContrastCheck[] = [];
 
-  for (const mode of ['light', 'dark'] as const) {
-    const pal = palettes[mode];
+  const auditMode = (
+    modeLabel: string,
+    pal: Record<string, string>,
+    hostVars?: Record<string, string>
+  ) => {
     for (const [label, fgKey, bgKey] of THEME_AUDIT_PAIRS) {
-      const fg = pal[fgKey];
-      const bg = pal[bgKey];
-      if (!fg || !bg) continue;
-      const evaluated = evaluateContrastPair(fg, bg);
-      if (evaluated) {
-        checks.push({ mode, pair: label, ...evaluated });
+      const fgRaw = pal[fgKey];
+      const bgRaw = pal[bgKey];
+      if (!fgRaw || !bgRaw) continue;
+      const direct = evaluateContrastPair(fgRaw, bgRaw);
+      if (direct) {
+        checks.push({ mode: modeLabel, pair: label, ...direct });
+        continue;
       }
+      const fgEval = evaluateTokenColorExpr(fgRaw, pal, hostVars);
+      const bgEval = evaluateTokenColorExpr(bgRaw, pal, hostVars);
+      if (fgEval && bgEval && fgEval.alpha >= 0.85 && bgEval.alpha >= 0.85) {
+        const evaluated = evaluateContrastPair(
+          rgbTupleToHex(fgEval.rgb),
+          rgbTupleToHex(bgEval.rgb)
+        );
+        if (evaluated) {
+          checks.push({ mode: modeLabel, pair: label, ...evaluated });
+        }
+      }
+    }
+  };
+
+  auditMode('light', palettes.light);
+  auditMode('dark', palettes.dark);
+
+  if (options.contrastThemes) {
+    for (const [themeName, hostVars] of Object.entries(options.contrastThemes)) {
+      const isDark = themeName.toLowerCase().includes('dark');
+      auditMode(themeName, isDark ? palettes.dark : palettes.light, hostVars);
     }
   }
 
@@ -815,16 +885,21 @@ export function auditThemeContrastFromAst(
 }
 
 /**
- * Audits resolved Light & Dark `@theme` palettes against WCAG 2.1 AA (`>= 4.5:1`)
- * across all core foreground/background semantic pairs.
+ * Audits resolved Light & Dark `@theme` palettes (and optional host `contrastThemes`)
+ * against WCAG 2.1 AA (`>= 4.5:1`) across all core foreground/background semantic pairs.
  */
 export function auditThemeContrast(
   starfallSource: string | string[] = '',
-  options: { imports?: StarfallImportResolver; includeDefaultDarkTheme?: boolean } = {}
+  options: {
+    imports?: StarfallImportResolver;
+    includeDefaultDarkTheme?: boolean;
+    contrastThemes?: Record<string, Record<string, string>>;
+  } = {}
 ): StarfallThemeContrastAudit {
   const ast = parseStarfall(starfallSource, { imports: options.imports });
   return auditThemeContrastFromAst(ast, {
     includeDefaultDarkTheme: options.includeDefaultDarkTheme,
+    contrastThemes: options.contrastThemes,
   });
 }
 

@@ -225,39 +225,45 @@ export default defineConfig({
 });
 ```
 
-Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
+Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. For esbuild pipelines, Electron apps, or webviews, use `starfallEsbuild()` from `starfallcss/esbuild` (supporting both `.css` outputs and `?raw` / `?inline` CSS string imports with zero extra dependencies). Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
-### Standalone CLI (`init`, `build`, `check`, `audit`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `lsp`)
+### Standalone CLI (`init`, `build`, `check`, `audit`, `find`, `refactor`, `impact`, `context`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `verify`, `lsp`)
 
 ```bash
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
 npx starfall init
 
-# 2. Zero-flag build, watch, minification, source maps, and per-entry tree-shaking
+# 2. Zero-flag build, watch, CI freshness check, minification, precision source maps, and tree-shaking
 npx starfall build --types src/starfall-env.d.ts
 npx starfall build --minify --sourcemap --tree-shake
+npx starfall build --sourcemap=inline
+npx starfall build --check
 npx starfall build --watch
 
 # 3. Generate and CI-check strict TypeScript types (zero `any`)
 npx starfall types --out src/starfall-types.d.ts
 npx starfall types --out src/starfall-types.d.ts --check
 
-# 4. Format, validate (with starfall.config.json lint rules), inspect schema, migrate, contrast, or launch LSP
+# 4. Format, validate (JSON or SARIF v2.1.0), DRY-audit, search, refactor, inspect, migrate, or verify
 npx starfall format
 npx starfall format --check --json
 npx starfall format --diff
 npx starfall check --strict --json
+npx starfall check --strict --sarif
 npx starfall check --fix --json
-npx starfall check --check-cascade-shadowing --layout-safety --json
-npx starfall audit --duplicates --json
-npx starfall audit --duplicates --fix
+npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --json
+npx starfall audit --tokens --fix
+npx starfall find "hstack gap:2 middle" --json
+npx starfall refactor rename template old-card new-card --write
+npx starfall impact ui-card --json
+npx starfall context --files src/Card.tsx
 npx starfall schema --json
-npx starfall schema --ts
-npx starfall schema ui-card --json
-npx starfall schema --capabilities --json
-npx starfall explain "ui-btn primary | px:8 hover:lift" --json
+npx starfall explain "ui-btn primary | px:8 hover:lift" --computed --json
+npx starfall explain --at src/Card.tsx:42 --computed --json
 npx starfall migrate src --json
+npx starfall migrate --css legacy.css --write
 npx starfall contrast --theme --json
+npx starfall verify --themes light,dark --dirs ltr,rtl --json
 npx starfall lsp
 ```
 

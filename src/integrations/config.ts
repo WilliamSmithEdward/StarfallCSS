@@ -9,19 +9,25 @@ export interface StarfallEntryConfig {
   out: string;
   types?: string;
   minify?: boolean;
-  sourceMap?: boolean;
+  sourceMap?: boolean | 'inline';
+  sourceMapIncludeContent?: boolean;
   treeShakeTemplates?: boolean;
+  safelist?: string[];
 }
 
 export interface StarfallConfig {
+  $schema?: string;
   attribute?: string;
   templates?: string[];
   content?: string[];
   out?: string;
   types?: string;
   minify?: boolean;
-  sourceMap?: boolean;
+  sourceMap?: boolean | 'inline';
+  sourceMapIncludeContent?: boolean;
   includeReset?: boolean;
+  includeHiddenReset?: boolean;
+  includeScriptLineHeight?: boolean;
   includeTheme?: boolean;
   includeDefaultDarkTheme?: boolean;
   autoMotionReduce?: boolean;
@@ -30,6 +36,8 @@ export interface StarfallConfig {
   layers?: string[];
   treeShakeStdlib?: boolean;
   treeShakeTemplates?: boolean;
+  safelist?: string[];
+  contrastThemes?: Record<string, Record<string, string>>;
   entries?: StarfallEntryConfig[];
   lint?: StarfallLintConfig;
 }
