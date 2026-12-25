@@ -113,6 +113,20 @@ export const KNOWN_UTILITY_EXAMPLES: string[] = [
   'subgrid',
   'cover',
   'contain',
+  'allow-discrete',
+  'transition-discrete',
+  'transition-normal',
+  'interpolate-size',
+  'interpolate-keywords',
+  'interpolate-numeric',
+  'anchor-name:menu',
+  'anchor:menu',
+  'anchor-area:bottom-start',
+  'anchor-try:flip-both',
+  'scroll-timeline:page/y',
+  'view-timeline:reveal',
+  'anim-timeline:view',
+  'anim-range:entry',
 ];
 
 function buildStaggerRules(): Array<{ suffix: string; declarations: Array<[string, string]> }> {
@@ -357,6 +371,18 @@ export const KNOWN_UTILITY_KEYS = [
   'bottom',
   'left',
   'z',
+  'anchor-name',
+  'anchor',
+  'position-anchor',
+  'anchor-area',
+  'position-area',
+  'anchor-try',
+  'position-try',
+  'anchor-visible',
+  'scroll-timeline',
+  'view-timeline',
+  'anim-timeline',
+  'anim-range',
 ];
 
 const BLUR_SIZES: Record<string, string> = {
@@ -1168,6 +1194,12 @@ function buildStaticSingleWordUtilities(): Map<string, CoreUtilityResult> {
   add('scroll-smooth', { declarations: [['scroll-behavior', 'smooth']] });
   add('isolate', { declarations: [['isolation', 'isolate']] });
   add('outline-none', { declarations: [['outline', 'none']] });
+  add('allow-discrete', { declarations: [['transition-behavior', 'allow-discrete']] });
+  add('transition-discrete', { declarations: [['transition-behavior', 'allow-discrete']] });
+  add('transition-normal', { declarations: [['transition-behavior', 'normal']] });
+  add('interpolate-size', { declarations: [['interpolate-size', 'allow-keywords']] });
+  add('interpolate-keywords', { declarations: [['interpolate-size', 'allow-keywords']] });
+  add('interpolate-numeric', { declarations: [['interpolate-size', 'numeric-only']] });
 
   return map;
 }
@@ -1914,6 +1946,144 @@ function resolveKeyValueUtility(key: string, val: string): CoreUtilityResult | n
         return { declarations: [['z-index', tokenToCssVar(`z.${val}`)]] };
       }
       return /^(?:auto|-?\d+)$/.test(val) ? { declarations: [['z-index', val]] } : null;
+
+    // CSS Anchor Positioning (`anchor-name:*`, `anchor:*`, `anchor-area:*`, `anchor-try:*`, `anchor-visible:*`)
+    case 'anchor-name': {
+      if (val === 'none') return { declarations: [['anchor-name', 'none']] };
+      const clean = val.startsWith('--') ? val.slice(2) : val;
+      if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(clean)) return null;
+      return { declarations: [['anchor-name', `--${clean}`]] };
+    }
+    case 'anchor':
+    case 'position-anchor': {
+      if (val === 'auto' || val === 'none') return { declarations: [['position-anchor', val]] };
+      const clean = val.startsWith('--') ? val.slice(2) : val;
+      if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(clean)) return null;
+      return { declarations: [['position-anchor', `--${clean}`]] };
+    }
+    case 'anchor-area':
+    case 'position-area': {
+      const ANCHOR_AREA_MAP: Record<string, string> = {
+        top: 'top',
+        bottom: 'bottom',
+        left: 'left',
+        right: 'right',
+        center: 'center',
+        'top-start': 'top span-inline-end',
+        'top-end': 'top span-inline-start',
+        'top-left': 'top left',
+        'top-right': 'top right',
+        'bottom-start': 'bottom span-inline-end',
+        'bottom-end': 'bottom span-inline-start',
+        'bottom-left': 'bottom left',
+        'bottom-right': 'bottom right',
+        'left-start': 'left span-block-end',
+        'left-end': 'left span-block-start',
+        'right-start': 'right span-block-end',
+        'right-end': 'right span-block-start',
+        'block-start': 'block-start',
+        'block-end': 'block-end',
+        'inline-start': 'inline-start',
+        'inline-end': 'inline-end',
+        'span-all': 'span-all',
+      };
+      if (Object.hasOwn(ANCHOR_AREA_MAP, val)) {
+        return { declarations: [['position-area', ANCHOR_AREA_MAP[val]]] };
+      }
+      if (val.startsWith('[') && val.endsWith(']')) {
+        const arb = decodeArbitraryCssValue(val.slice(1, -1));
+        return arb ? { declarations: [['position-area', arb]] } : null;
+      }
+      return null;
+    }
+    case 'anchor-try':
+    case 'position-try': {
+      const ANCHOR_TRY_MAP: Record<string, string> = {
+        none: 'none',
+        'flip-block': 'flip-block',
+        'flip-inline': 'flip-inline',
+        'flip-start': 'flip-start',
+        'flip-both': 'flip-block, flip-inline',
+        all: 'flip-block, flip-inline, flip-block flip-inline',
+      };
+      if (Object.hasOwn(ANCHOR_TRY_MAP, val)) {
+        return { declarations: [['position-try-fallbacks', ANCHOR_TRY_MAP[val]]] };
+      }
+      if (val.startsWith('[') && val.endsWith(']')) {
+        const arb = decodeArbitraryCssValue(val.slice(1, -1));
+        return arb ? { declarations: [['position-try-fallbacks', arb]] } : null;
+      }
+      return null;
+    }
+    case 'anchor-visible': {
+      const ALLOWED_VIS = new Set(['always', 'anchors-valid', 'anchors-visible', 'no-overflow']);
+      return ALLOWED_VIS.has(val) ? { declarations: [['position-visibility', val]] } : null;
+    }
+
+    // Scroll-Driven Animations (`scroll-timeline:*`, `view-timeline:*`, `anim-timeline:*`, `anim-range:*`)
+    case 'scroll-timeline':
+    case 'view-timeline': {
+      const slashIdx = val.indexOf('/');
+      const rawName = slashIdx > 0 ? val.slice(0, slashIdx) : val;
+      const axis = slashIdx > 0 ? val.slice(slashIdx + 1) : 'block';
+      const clean = rawName.startsWith('--') ? rawName.slice(2) : rawName;
+      const ALLOWED_AXES = new Set(['block', 'inline', 'x', 'y']);
+      if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(clean) || !ALLOWED_AXES.has(axis)) return null;
+      return {
+        declarations: [
+          [`${key}-name`, `--${clean}`],
+          [`${key}-axis`, axis],
+        ],
+      };
+    }
+    case 'anim-timeline': {
+      const TIMELINE_MAP: Record<string, string> = {
+        auto: 'auto',
+        none: 'none',
+        scroll: 'scroll()',
+        'scroll-x': 'scroll(x)',
+        'scroll-y': 'scroll(y)',
+        'scroll-block': 'scroll(block)',
+        'scroll-inline': 'scroll(inline)',
+        'scroll-root': 'scroll(root)',
+        view: 'view()',
+        'view-x': 'view(x)',
+        'view-y': 'view(y)',
+        'view-block': 'view(block)',
+        'view-inline': 'view(inline)',
+      };
+      if (Object.hasOwn(TIMELINE_MAP, val)) {
+        return { declarations: [['animation-timeline', TIMELINE_MAP[val]]] };
+      }
+      if (val.startsWith('[') && val.endsWith(']')) {
+        const arb = decodeArbitraryCssValue(val.slice(1, -1));
+        return arb ? { declarations: [['animation-timeline', arb]] } : null;
+      }
+      const clean = val.startsWith('--') ? val.slice(2) : val;
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(clean)) {
+        return { declarations: [['animation-timeline', `--${clean}`]] };
+      }
+      return null;
+    }
+    case 'anim-range': {
+      const ALLOWED_RANGES = new Set([
+        'normal',
+        'cover',
+        'contain',
+        'entry',
+        'exit',
+        'entry-crossing',
+        'exit-crossing',
+      ]);
+      if (ALLOWED_RANGES.has(val)) {
+        return { declarations: [['animation-range', val]] };
+      }
+      if (val.startsWith('[') && val.endsWith(']')) {
+        const arb = decodeArbitraryCssValue(val.slice(1, -1));
+        return arb ? { declarations: [['animation-range', arb]] } : null;
+      }
+      return null;
+    }
     default:
       return null;
   }
@@ -2185,6 +2355,16 @@ function resolveBracketedUtilityKey(
           ['transition-delay', arb],
         ],
       };
+    case 'anchor-area':
+    case 'position-area':
+      return { declarations: [['position-area', arb]] };
+    case 'anchor-try':
+    case 'position-try':
+      return { declarations: [['position-try-fallbacks', arb]] };
+    case 'anim-timeline':
+      return { declarations: [['animation-timeline', arb]] };
+    case 'anim-range':
+      return { declarations: [['animation-range', arb]] };
     default:
       return null;
   }

@@ -64,6 +64,11 @@
       "default": false,
       "description": "Emit built-in multi-script :lang(...) line-height guards (Urdu, Devanagari, Bengali, Telugu, Arabic, Vietnamese)."
     },
+    "includeInterpolateSize": {
+      "type": "boolean",
+      "default": false,
+      "description": "Emit :root { interpolate-size: allow-keywords; } in @layer sf.reset for pure-CSS 0 -> auto <details> and height transitions."
+    },
     "includeTheme": {
       "type": "boolean",
       "default": true,
@@ -118,6 +123,17 @@
         "additionalProperties": { "type": "string" }
       }
     },
+    "budget": {
+      "type": "object",
+      "description": "CSS size and selector complexity budget thresholds enforced by starfall build and starfall audit --budget.",
+      "additionalProperties": false,
+      "properties": {
+        "maxKb": { "type": "number", "minimum": 0 },
+        "maxGzipKb": { "type": "number", "minimum": 0 },
+        "maxSelectors": { "type": "integer", "minimum": 1 },
+        "maxRules": { "type": "integer", "minimum": 1 }
+      }
+    },
     "entries": {
       "type": "array",
       "description": "Per-entry bundle splitting configuration for multi-webview or multi-route outputs.",
@@ -137,7 +153,17 @@
           },
           "sourceMapIncludeContent": { "type": "boolean" },
           "treeShakeTemplates": { "type": "boolean" },
-          "safelist": { "type": "array", "items": { "type": "string" } }
+          "safelist": { "type": "array", "items": { "type": "string" } },
+          "budget": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxKb": { "type": "number", "minimum": 0 },
+              "maxGzipKb": { "type": "number", "minimum": 0 },
+              "maxSelectors": { "type": "integer", "minimum": 1 },
+              "maxRules": { "type": "integer", "minimum": 1 }
+            }
+          }
         }
       }
     },

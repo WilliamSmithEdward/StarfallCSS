@@ -148,6 +148,7 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           includeHiddenReset: options.includeHiddenReset ?? config.includeHiddenReset,
           includeScriptLineHeight:
             options.includeScriptLineHeight ?? config.includeScriptLineHeight,
+          includeInterpolateSize: options.includeInterpolateSize ?? config.includeInterpolateSize,
           includeTheme: options.includeTheme ?? config.includeTheme,
           includeDefaultDarkTheme:
             options.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme,

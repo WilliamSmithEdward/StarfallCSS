@@ -60,6 +60,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       includeHiddenReset: options.includeHiddenReset ?? fileConfig.includeHiddenReset,
       includeScriptLineHeight:
         options.includeScriptLineHeight ?? fileConfig.includeScriptLineHeight,
+      includeInterpolateSize: options.includeInterpolateSize ?? fileConfig.includeInterpolateSize,
       includeTheme: options.includeTheme ?? fileConfig.includeTheme,
       includeDefaultDarkTheme:
         options.includeDefaultDarkTheme ?? fileConfig.includeDefaultDarkTheme,

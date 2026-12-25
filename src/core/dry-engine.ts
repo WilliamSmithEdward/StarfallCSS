@@ -955,9 +955,9 @@ export function auditTokenization(
       }
       if (!rawValPart || rawValPart.includes('$') || rawValPart.includes('var(')) continue;
 
-      // 1. Color literals (hex / rgb / rgba / hsl / hsla)
+      // 1. Color literals (hex / rgb / rgba / hsl / hsla / oklch / oklab)
       const colorRe =
-        /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b|(?:rgba?|hsla?)\([^)]+\)/g;
+        /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b|(?:rgba?|hsla?|oklch|oklab)\([^)]+\)/g;
       let cm: RegExpExecArray | null;
       while ((cm = colorRe.exec(rawValPart)) !== null) {
         const hit = findColorMatch(cm[0]);

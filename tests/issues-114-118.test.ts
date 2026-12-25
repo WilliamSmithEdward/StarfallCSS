@@ -9,6 +9,7 @@ import {
   generateCompactAgentContext,
   planRenameSymbol,
 } from '../src/core/agent-tools.js';
+import { analyzeCssBudget } from '../src/core/budget.js';
 import { compileStarfall, compileStarfallAst } from '../src/core/compiler.js';
 import { migrateVanillaCssToStarfall } from '../src/core/css-migrate.js';
 import {
@@ -34,7 +35,7 @@ import {
 import { parseStarfall } from '../src/core/parser.js';
 import { formatDiagnosticsAsSarif } from '../src/core/sarif.js';
 import { decodeSourceMapV3, type SourceMapV3 } from '../src/core/sourcemap.js';
-import { auditThemeContrast } from '../src/core/typegen.js';
+import { auditThemeContrast, inspectStarfallSchema } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
 import { starfallEsbuild } from '../src/integrations/esbuild.js';
 import {
@@ -1008,5 +1009,243 @@ export function Bad() {
       typeof detectLocalBrowserPath('/nonexistent/browser/path') === 'string' ||
         detectLocalBrowserPath('/nonexistent/browser/path') === null
     ).toBe(true);
+  });
+});
+
+/* ============================================================================
+ * Next-Wave Framework Scope & Polish: Multi-Theme/Density, Anchor Positioning,
+ * Scroll-Driven Animations, Discrete/Intrinsic Transitions, Budgets & OKLCH
+ * ============================================================================ */
+
+describe('Polish & Modern Native CSS Primitives + Budgets', () => {
+  it('supports named multi-theme and density blocks with automatic WCAG contrast auditing and schema output', () => {
+    const sfCss = `@theme sepia {
+  $color.bg: #f5efe0;
+  $color.surface: #fbf6ea;
+  $color.surface-2: #efe6d1;
+  $color.fg: #2c2219;
+  $color.muted: #5c4b37;
+  $color.primary: #6b3f19;
+  $color.brand: #6b3f19;
+  $color.on-brand: #ffffff;
+  $color.accent: #0f5c5c;
+}
+
+@theme low-contrast-custom {
+  $color.bg: #eeeeee;
+  $color.surface: #eeeeee;
+  $color.fg: #cccccc;
+}
+
+@theme density:compact {
+  $space.4: 0.75rem;
+  $space.6: 1rem;
+}
+
+@template card {
+  padding: $space.4;
+  background: $color.surface;
+  color: $color.fg;
+}
+`;
+    const compiled = compileStarfall(sfCss, { content: ['<div data-sf="card">Hi</div>'] });
+    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.css).toContain(
+      '[data-theme="sepia"], :host([data-theme="sepia"]), .theme-sepia'
+    );
+    expect(compiled.css).toContain(
+      '[data-density="compact"], :host([data-density="compact"]), .density-compact'
+    );
+    expect(compiled.css).toContain('--sf-space-4: 0.75rem;');
+
+    const schema = inspectStarfallSchema(sfCss);
+    expect(schema.themeTokens.custom?.sepia?.['color.bg']).toBe('#f5efe0');
+    expect(schema.themeTokens.custom?.['density:compact']?.['space.4']).toBe('0.75rem');
+
+    const formatted = formatStarfall(sfCss, { verifySafety: true });
+    expect(formatted.verified).toBe(true);
+
+    const contrast = auditThemeContrast(sfCss);
+    const sepiaChecks = contrast.checks.filter((c) => c.mode === 'sepia');
+    expect(sepiaChecks.length).toBeGreaterThan(0);
+    expect(sepiaChecks.every((c) => c.aaNormal)).toBe(true);
+    expect(contrast.checks.some((c) => c.mode === 'low-contrast-custom' && !c.aaNormal)).toBe(true);
+    expect(contrast.checks.some((c) => c.mode === 'density:compact')).toBe(false);
+  });
+
+  it('compiles CSS Anchor Positioning, Scroll-Driven Animations, and Discrete/Intrinsic Size Transitions', () => {
+    const sfCss = `@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@template scroll-card {
+  animation: reveal-up linear both;
+  animation-timeline: view();
+  animation-range: entry 0% cover 40%;
+}
+`;
+    const html = `
+      <button data-sf="anchor-name:menu-trigger">Open</button>
+      <div data-sf="anchor:menu-trigger anchor-area:bottom-start anchor-try:flip-both anchor-visible:anchors-visible allow-discrete interpolate-size">Menu</div>
+      <section data-sf="scroll-timeline:page/y view-timeline:reveal/inline">
+        <article data-sf="scroll-card | anim-timeline:view anim-range:entry anim-range:[entry_0%_cover_50%]"></article>
+      </section>
+    `;
+    const compiled = compileStarfall(sfCss, {
+      content: [html],
+      autoMotionReduce: true,
+      includeInterpolateSize: true,
+    });
+    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.css).toContain('anchor-name: --menu-trigger;');
+    expect(compiled.css).toContain('position-anchor: --menu-trigger;');
+    expect(compiled.css).toContain('position-area: bottom span-inline-end;');
+    expect(compiled.css).toContain('position-try-fallbacks: flip-block, flip-inline;');
+    expect(compiled.css).toContain('position-visibility: anchors-visible;');
+    expect(compiled.css).toContain('transition-behavior: allow-discrete;');
+    expect(compiled.css).toContain('interpolate-size: allow-keywords;');
+    expect(compiled.css).toContain('scroll-timeline-name: --page;');
+    expect(compiled.css).toContain('scroll-timeline-axis: y;');
+    expect(compiled.css).toContain('view-timeline-name: --reveal;');
+    expect(compiled.css).toContain('view-timeline-axis: inline;');
+    expect(compiled.css).toContain('animation-timeline: view();');
+    expect(compiled.css).toContain('animation-range: entry;');
+    expect(compiled.css).toContain('animation-range: entry 0% cover 50%;');
+    expect(compiled.css).toContain('animation-timeline: auto;');
+  });
+
+  it('reverse-matches oklch() and oklab() literals and accepts --extract-name and --compact CLI aliases', () => {
+    const dir = makeTempDir('sf-polish-');
+    try {
+      // `#6366f1` in OKLCH is approx `oklch(0.585 0.233 277.1)`
+      const sfSource = `@theme {
+  $color.brand: #6366f1;
+}
+
+@template badge {
+  color: oklch(0.585 0.233 277.1);
+  background: oklch(0.585 0.233 277.1 / 25%);
+}
+`;
+      fs.writeFileSync(path.join(dir, 'styles.sf.css'), sfSource, 'utf8');
+      fs.writeFileSync(
+        path.join(dir, 'page.html'),
+        [
+          '<div data-sf="hstack between middle gap:3 px:4">1</div>',
+          '<div data-sf="hstack between middle gap:3 px:4">2</div>',
+          '<div data-sf="hstack between middle gap:3 px:4">3</div>',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const ast = parseStarfall(sfSource);
+      const tokenAudit = auditTokenization(ast, [{ file: 'styles.sf.css', content: sfSource }]);
+      expect(tokenAudit.findings.some((f) => f.rawValue.startsWith('oklch('))).toBe(true);
+      expect(
+        tokenAudit.findings.some((f) => f.suggestedToken.includes('$color.brand | alpha(25%)'))
+      ).toBe(true);
+
+      // Contrast auditing also understands oklch() tokens directly
+      const oklchContrast = auditThemeContrast(`@theme {
+  $color.bg: oklch(0.98 0.01 250);
+  $color.surface: oklch(0.99 0.005 250);
+  $color.surface-2: oklch(0.95 0.01 250);
+  $color.fg: oklch(0.2 0.02 250);
+  $color.muted: oklch(0.4 0.02 250);
+  $color.brand: oklch(0.45 0.2 265);
+  $color.on-brand: oklch(0.99 0 0);
+  $color.primary: oklch(0.45 0.2 265);
+  $color.accent: oklch(0.45 0.12 200);
+}`);
+      expect(oklchContrast.ok).toBe(true);
+
+      // CLI `--extract-name` alias on markup duplicates
+      const { result: dupCode, stdout: dupOut } = captureConsoleLog(() =>
+        runCli(['audit', '--markup-duplicates', '--extract-name', 'toolbar-row', '--json'], dir)
+      );
+      expect(dupCode).toBe(1);
+      const dupJson = JSON.parse(dupOut) as {
+        markupDuplicates: Array<{ suggestedTemplateName: string }>;
+      };
+      expect(dupJson.markupDuplicates[0].suggestedTemplateName).toBe('toolbar-row');
+
+      // CLI `--compact` alias on `starfall context`
+      const { result: ctxCode, stdout: ctxOut } = captureConsoleLog(() =>
+        runCli(['context', '--compact', '--json'], dir)
+      );
+      expect(ctxCode).toBe(0);
+      expect(JSON.parse(ctxOut).markdown).toContain('badge');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces CSS bundle size and selector complexity budgets via analyzeCssBudget, audit --budget, and build --max-gzip-kb', () => {
+    const sampleCss = `@layer sf.reset { *, *::before { box-sizing: border-box; } }
+@layer sf.templates { [data-sf~="card"], [data-sf~="panel"] { padding: 1rem; color: #111; } }`;
+    const budget = analyzeCssBudget(sampleCss, {
+      gzipBytes: 120,
+      limits: { maxKb: 10, maxGzipKb: 5, maxSelectors: 10, maxRules: 5 },
+    });
+    expect(budget.ok).toBe(true);
+    expect(budget.ruleCount).toBe(2);
+    expect(budget.selectorCount).toBe(4);
+    expect(budget.declarationCount).toBe(3);
+    expect(budget.layerBreakdown['sf.templates']?.rules).toBe(1);
+
+    const exceeded = analyzeCssBudget(sampleCss, {
+      gzipBytes: 2048,
+      limits: { maxGzipKb: 1, maxSelectors: 2 },
+      file: 'out.css',
+    });
+    expect(exceeded.ok).toBe(false);
+    expect(exceeded.diagnostics.every((d) => d.code === 'SF_BUDGET_EXCEEDED')).toBe(true);
+    expect(exceeded.violations.length).toBe(2);
+
+    const dir = makeTempDir('sf-budget-cli-');
+    try {
+      fs.writeFileSync(
+        path.join(dir, 'app.sf.css'),
+        '@template box { padding: $space.4; color: $color.fg; }\n',
+        'utf8'
+      );
+      fs.writeFileSync(path.join(dir, 'index.html'), '<div data-sf="box | pad:4">Hi</div>\n');
+
+      // `starfall audit --budget` passes with generous cap and fails with tiny cap
+      const { result: passCode, stdout: passOut } = captureConsoleLog(() =>
+        runCli(['audit', '--budget', '--max-gzip-kb', '50', '--json'], dir)
+      );
+      expect(passCode).toBe(0);
+      const passJson = JSON.parse(passOut) as { ok: boolean; budget: { gzipKb: number } };
+      expect(passJson.ok).toBe(true);
+      expect(passJson.budget.gzipKb).toBeGreaterThan(0);
+
+      const { result: failCode, stdout: failOut } = captureConsoleLog(() =>
+        runCli(['audit', '--budget', '--max-gzip-kb', '0.1', '--json'], dir)
+      );
+      expect(failCode).toBe(1);
+      const failJson = JSON.parse(failOut) as {
+        ok: boolean;
+        diagnostics: Array<{ code: string }>;
+      };
+      expect(failJson.ok).toBe(false);
+      expect(failJson.diagnostics.some((d) => d.code === 'SF_BUDGET_EXCEEDED')).toBe(true);
+
+      // `starfall build --max-gzip-kb` fails when exceeded
+      const { result: buildFail } = captureConsoleLog(() =>
+        runCli(['build', '--max-gzip-kb', '0.1', '-o', 'dist/app.css'], dir)
+      );
+      expect(buildFail).toBe(1);
+
+      // Schema exposes `budget` and `includeInterpolateSize`
+      const schemaObj = JSON.parse(
+        fs.readFileSync(path.resolve(process.cwd(), 'starfall.config.schema.json'), 'utf8')
+      ) as { properties: Record<string, unknown> };
+      expect(schemaObj.properties.budget).toBeDefined();
+      expect(schemaObj.properties.includeInterpolateSize).toBeDefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -4,6 +4,7 @@ import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
 import {
   DEFAULT_BREAKPOINTS,
+  isUnsafeKey,
   SEMANTIC_Z_TOKENS,
   suggestClosest,
   SYSTEM_COLOR_TOKENS,
@@ -61,6 +62,7 @@ export interface StarfallProjectSchema {
     dark: Record<string, string>;
     light: Record<string, string>;
     bridge: Record<string, string>;
+    custom?: Record<string, Record<string, string>>;
     darkInherit?: boolean;
   };
   /** Parent -> child slot/template anatomy map for every template declaring `@contains` or `@slot` children. */
@@ -585,6 +587,7 @@ export function inspectStarfallSchema(
     light: {},
     bridge: {},
   };
+  const customThemesMap = new Map<string, Record<string, string>>();
   for (const block of ast.themes) {
     if (block.mode === 'dark-inherit') {
       themeTokens.darkInherit = true;
@@ -594,9 +597,18 @@ export function inspectStarfallSchema(
       Object.assign(themeTokens.dark, block.tokens);
     } else if (block.mode === 'light') {
       Object.assign(themeTokens.light, block.tokens);
-    } else {
+    } else if (block.mode === 'default') {
       Object.assign(themeTokens.default, block.tokens);
+    } else if (!isUnsafeKey(block.mode)) {
+      const merged = new Map<string, string>(Object.entries(customThemesMap.get(block.mode) ?? {}));
+      for (const [k, v] of Object.entries(block.tokens)) {
+        if (!isUnsafeKey(k)) merged.set(k, v);
+      }
+      customThemesMap.set(block.mode, Object.fromEntries(merged));
     }
+  }
+  if (customThemesMap.size > 0) {
+    themeTokens.custom = Object.fromEntries(customThemesMap);
   }
 
   const templates = options.includeStdlib
@@ -733,6 +745,8 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
     atModifiers: [...STARFALL_AT_MODIFIERS],
     directives: [
       '@theme',
+      '@theme <name>',
+      '@theme density:<name>',
       '@theme bridge',
       '@theme all',
       '@theme dark: inherit',
@@ -870,6 +884,13 @@ export function auditThemeContrastFromAst(
 
   auditMode('light', palettes.light);
   auditMode('dark', palettes.dark);
+
+  if (palettes.custom) {
+    for (const [customName, customTokens] of Object.entries(palettes.custom)) {
+      if (customName.startsWith('density:')) continue;
+      auditMode(customName, { ...palettes.light, ...customTokens });
+    }
+  }
 
   if (options.contrastThemes) {
     for (const [themeName, hostVars] of Object.entries(options.contrastThemes)) {

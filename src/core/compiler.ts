@@ -269,6 +269,8 @@ const SCRIPT_LINE_HEIGHT_CSS = [
   '}',
 ].join('\n');
 
+const INTERPOLATE_SIZE_RESET_CSS = ':root {\n  interpolate-size: allow-keywords;\n}';
+
 const SURFACE_ONLY_TOKENS = new Set([
   'color.bg',
   'color.surface',
@@ -499,9 +501,21 @@ function applyThemeTokensToPalette(
 interface ResolvedThemePalettesInternal {
   light: Record<string, string>;
   dark: Record<string, string>;
+  custom: Record<string, Record<string, string>>;
   bridgedKeys: Set<string>;
   explicitDarkKeys: Set<string>;
   darkInherit: boolean;
+}
+
+function isBuiltinThemeMode(mode: string): boolean {
+  return (
+    mode === 'default' ||
+    mode === 'light' ||
+    mode === 'dark' ||
+    mode === 'bridge' ||
+    mode === 'all' ||
+    mode === 'dark-inherit'
+  );
 }
 
 function resolveThemePalettesInternal(
@@ -512,11 +526,23 @@ function resolveThemePalettesInternal(
     options.includeDefaultDarkTheme === false || ast.themes.some((b) => b.mode === 'dark-inherit');
   const light: Record<string, string> = { ...DEFAULT_THEME_LIGHT };
   const dark: Record<string, string> = darkInherit ? {} : { ...DEFAULT_THEME_DARK };
+  const customMap = new Map<string, Record<string, string>>();
   const bridgedKeys = new Set<string>();
   const explicitDarkKeys = new Set<string>();
 
   for (const block of ast.themes) {
     if (block.mode === 'dark-inherit') {
+      continue;
+    }
+    if (!isBuiltinThemeMode(block.mode)) {
+      if (!isUnsafeKey(block.mode)) {
+        const existing = customMap.get(block.mode) ?? {};
+        const nextMap = new Map<string, string>(Object.entries(existing));
+        for (const [k, v] of Object.entries(block.tokens)) {
+          if (!isUnsafeKey(k)) nextMap.set(k, v);
+        }
+        customMap.set(block.mode, Object.fromEntries(nextMap));
+      }
       continue;
     }
     if (block.mode === 'bridge' || block.mode === 'all') {
@@ -556,22 +582,34 @@ function resolveThemePalettesInternal(
     }
   }
 
-  return { light, dark, bridgedKeys, explicitDarkKeys, darkInherit };
+  return {
+    light,
+    dark,
+    custom: Object.fromEntries(customMap),
+    bridgedKeys,
+    explicitDarkKeys,
+    darkInherit,
+  };
 }
 
 /**
- * Resolves the final Light and Dark `@theme` token maps from a parsed `StarfallAST`
- * and optional runtime overrides, including WCAG AA brand-token derivation.
+ * Resolves the final Light, Dark, and named custom/density `@theme` token maps from a parsed
+ * `StarfallAST` and optional runtime overrides, including WCAG AA brand-token derivation.
  */
 export function resolveThemePalettes(
   ast: StarfallAST,
   options: Pick<CompileOptions, 'themeOverrides' | 'includeDefaultDarkTheme'> = {}
-): { light: Record<string, string>; dark: Record<string, string> } {
-  const { light, dark, darkInherit } = resolveThemePalettesInternal(ast, options);
+): {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  custom?: Record<string, Record<string, string>>;
+} {
+  const { light, dark, custom, darkInherit } = resolveThemePalettesInternal(ast, options);
+  const hasCustom = Object.keys(custom).length > 0;
   if (darkInherit) {
-    return { light, dark: { ...light, ...dark } };
+    return { light, dark: { ...light, ...dark }, ...(hasCustom ? { custom } : {}) };
   }
-  return { light, dark };
+  return { light, dark, ...(hasCustom ? { custom } : {}) };
 }
 
 function buildThemeTokensChunk(
@@ -582,27 +620,43 @@ function buildThemeTokensChunk(
   const {
     light: lightTokens,
     dark: darkTokens,
+    custom: customThemes,
     bridgedKeys,
     explicitDarkKeys,
     darkInherit,
   } = resolveThemePalettesInternal(ast, options);
 
   // Collect per-token source locations from user `@theme` blocks for source map v3 accuracy
-  const lightTokenLocs: Record<string, AstLocation> = {};
-  const darkTokenLocs: Record<string, AstLocation> = {};
+  const lightTokenLocsMap = new Map<string, AstLocation>();
+  const darkTokenLocsMap = new Map<string, AstLocation>();
+  const customTokenLocsMap = new Map<string, Map<string, AstLocation>>();
   for (const themeBlk of ast.themes) {
     const blkTokenLocs = getThemeTokenLocations(themeBlk);
+    if (!isBuiltinThemeMode(themeBlk.mode)) {
+      let cMap = customTokenLocsMap.get(themeBlk.mode);
+      if (!cMap) {
+        cMap = new Map<string, AstLocation>();
+        customTokenLocsMap.set(themeBlk.mode, cMap);
+      }
+      for (const [k, loc] of Object.entries(blkTokenLocs)) {
+        if (!isUnsafeKey(k)) cMap.set(k, loc);
+      }
+      continue;
+    }
     for (const [k, loc] of Object.entries(blkTokenLocs)) {
+      if (isUnsafeKey(k)) continue;
       if (themeBlk.mode === 'dark') {
-        darkTokenLocs[k] = loc;
+        darkTokenLocsMap.set(k, loc);
       } else if (themeBlk.mode === 'light') {
-        lightTokenLocs[k] = loc;
+        lightTokenLocsMap.set(k, loc);
       } else {
-        lightTokenLocs[k] = loc;
-        if (!darkTokenLocs[k]) darkTokenLocs[k] = loc;
+        lightTokenLocsMap.set(k, loc);
+        if (!darkTokenLocsMap.has(k)) darkTokenLocsMap.set(k, loc);
       }
     }
   }
+  const lightTokenLocs: Record<string, AstLocation> = Object.fromEntries(lightTokenLocsMap);
+  const darkTokenLocs: Record<string, AstLocation> = Object.fromEntries(darkTokenLocsMap);
   const themeFallbackLoc = ast.themes.length > 0 ? getAstLocation(ast.themes[0]) : undefined;
 
   const filterMap = (
@@ -624,8 +678,14 @@ function buildThemeTokensChunk(
 
   const lightEntries = filterMap(lightTokens, false);
   const darkEntries = filterMap(darkTokens, true);
+  const customThemeNames = Object.keys(customThemes);
 
-  if (allowedCssVars && lightEntries.length === 0 && darkEntries.length === 0) {
+  if (
+    allowedCssVars &&
+    lightEntries.length === 0 &&
+    darkEntries.length === 0 &&
+    customThemeNames.length === 0
+  ) {
     return null;
   }
 
@@ -638,7 +698,7 @@ function buildThemeTokensChunk(
       const evaluated = evaluateValueExpression(v, {});
       return {
         css: `${varName}: ${evaluated};`,
-        loc: locMap[k],
+        loc: Object.hasOwn(locMap, k) ? locMap[k] : undefined,
         name: `$${k}`,
       };
     });
@@ -689,6 +749,23 @@ function buildThemeTokensChunk(
         )
       );
     }
+  }
+
+  // Emit named custom themes (`@theme sepia`, `@theme high-contrast`) and density scales (`@theme density:compact`)
+  for (const modeName of customThemeNames) {
+    const entries = filterMap(customThemes[modeName], false);
+    if (entries.length === 0) continue;
+    const cLocMap = customTokenLocsMap.get(modeName);
+    const cLocs: Record<string, AstLocation> = cLocMap ? Object.fromEntries(cLocMap) : {};
+    const cDecls = buildVarDecls(entries, cLocs);
+    let sel: string;
+    if (modeName.startsWith('density:')) {
+      const densityName = modeName.slice('density:'.length);
+      sel = `[data-density="${densityName}"], :host([data-density="${densityName}"]), .density-${densityName}`;
+    } else {
+      sel = `[data-theme="${modeName}"], :host([data-theme="${modeName}"]), .theme-${modeName}`;
+    }
+    sections.push(buildRuleChunkFromDecls(sel, cDecls, '', themeFallbackLoc));
   }
 
   const combinedCss = sections.map((s) => s.css).join('\n');
@@ -2081,11 +2158,15 @@ function emitStatementsForSelector(
       !hasExplicitMotionReduceRef.value &&
       hasMotionDeclaration(decls)
     ) {
+      const hasAnimTimeline = decls.some((d) =>
+        d.css.trim().toLowerCase().startsWith('animation-timeline:')
+      );
       const innerMotion = buildRuleChunkFromDecls(
         targetSel,
         [
           { css: 'transition: none;', loc: ownerLoc },
           { css: 'animation: none;', loc: ownerLoc },
+          ...(hasAnimTimeline ? [{ css: 'animation-timeline: auto;', loc: ownerLoc }] : []),
         ],
         `${indent}  `,
         ownerLoc
@@ -2929,6 +3010,140 @@ function parseCssColorRgba(raw: string): ParsedRgbaColor | null {
   }
 
   const lower = s.toLowerCase();
+
+  const parseAlphaToken = (alphaRaw: string | undefined): number | null => {
+    if (alphaRaw === undefined) return 1;
+    if (alphaRaw.endsWith('%')) {
+      const pct = Number(alphaRaw.slice(0, -1));
+      return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct / 100 : null;
+    }
+    const aNum = Number(alphaRaw);
+    return Number.isFinite(aNum) && aNum >= 0 && aNum <= 1 ? aNum : null;
+  };
+
+  const linearSrgbToByte = (c: number): number => {
+    const clamped = Math.max(0, Math.min(1, c));
+    const gamma =
+      clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+    return Math.round(Math.max(0, Math.min(1, gamma)) * 255);
+  };
+
+  const oklabToRgb = (L: number, a: number, b: number): SfRgbTuple => {
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s3 = s_ * s_ * s_;
+    const rLin = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s3;
+    const gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s3;
+    const bLin = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s3;
+    return [linearSrgbToByte(rLin), linearSrgbToByte(gLin), linearSrgbToByte(bLin)];
+  };
+
+  const parseAngleDeg = (rawAngle: string): number | null => {
+    const t = rawAngle.trim().toLowerCase();
+    if (t.endsWith('deg')) {
+      const n = Number(t.slice(0, -3));
+      return Number.isFinite(n) ? n : null;
+    }
+    if (t.endsWith('rad')) {
+      const n = Number(t.slice(0, -3));
+      return Number.isFinite(n) ? (n * 180) / Math.PI : null;
+    }
+    if (t.endsWith('turn')) {
+      const n = Number(t.slice(0, -4));
+      return Number.isFinite(n) ? n * 360 : null;
+    }
+    if (t.endsWith('grad')) {
+      const n = Number(t.slice(0, -4));
+      return Number.isFinite(n) ? n * 0.9 : null;
+    }
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  // Support CSS Color 4 `oklch(L C H [/ alpha])` and `oklab(L a b [/ alpha])`
+  if ((lower.startsWith('oklch(') || lower.startsWith('oklab(')) && s.endsWith(')')) {
+    const isOklch = lower.startsWith('oklch(');
+    const inner = s.slice(6, -1).trim();
+    if (!inner || inner.includes('var(') || inner.includes('$')) return null;
+    const slashParts = inner.split('/');
+    if (slashParts.length > 2) return null;
+    const alpha = parseAlphaToken(slashParts[1]?.trim());
+    if (alpha === null) return null;
+    const comps = slashParts[0].trim().split(/\s+/).filter(Boolean);
+    if (comps.length !== 3) return null;
+    const L = comps[0].endsWith('%') ? Number(comps[0].slice(0, -1)) / 100 : Number(comps[0]);
+    if (!Number.isFinite(L) || L < 0 || L > 1) return null;
+    if (isOklch) {
+      const C = comps[1].endsWith('%')
+        ? (Number(comps[1].slice(0, -1)) / 100) * 0.4
+        : Number(comps[1]);
+      const H = parseAngleDeg(comps[2]);
+      if (!Number.isFinite(C) || C < 0 || H === null) return null;
+      const rad = (H * Math.PI) / 180;
+      return { rgb: oklabToRgb(L, C * Math.cos(rad), C * Math.sin(rad)), alpha };
+    }
+    const a = comps[1].endsWith('%')
+      ? (Number(comps[1].slice(0, -1)) / 100) * 0.4
+      : Number(comps[1]);
+    const b = comps[2].endsWith('%')
+      ? (Number(comps[2].slice(0, -1)) / 100) * 0.4
+      : Number(comps[2]);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return { rgb: oklabToRgb(L, a, b), alpha };
+  }
+
+  // Support `hsl(...)` / `hsla(...)`
+  if ((lower.startsWith('hsl(') || lower.startsWith('hsla(')) && s.endsWith(')')) {
+    const isHsla = lower.startsWith('hsla(');
+    const inner = s.slice(isHsla ? 5 : 4, -1).trim();
+    if (!inner || inner.includes('var(') || inner.includes('$')) return null;
+    let chPart = inner;
+    let alphaRaw: string | undefined;
+    if (inner.includes('/')) {
+      const sp = inner.split('/');
+      if (sp.length !== 2) return null;
+      chPart = sp[0].trim();
+      alphaRaw = sp[1].trim();
+    }
+    const toks = chPart.includes(',')
+      ? chPart
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : chPart.split(/\s+/).filter(Boolean);
+    if (!alphaRaw && toks.length === 4) alphaRaw = toks.pop();
+    if (toks.length !== 3) return null;
+    const hDeg = parseAngleDeg(toks[0]);
+    const sPct = toks[1].endsWith('%') ? Number(toks[1].slice(0, -1)) : NaN;
+    const lPct = toks[2].endsWith('%') ? Number(toks[2].slice(0, -1)) : NaN;
+    const alpha = parseAlphaToken(alphaRaw);
+    if (hDeg === null || !Number.isFinite(sPct) || !Number.isFinite(lPct) || alpha === null) {
+      return null;
+    }
+    const h = ((hDeg % 360) + 360) % 360;
+    const sat = Math.max(0, Math.min(1, sPct / 100));
+    const lig = Math.max(0, Math.min(1, lPct / 100));
+    const c = (1 - Math.abs(2 * lig - 1)) * sat;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = lig - c / 2;
+    let r1: number;
+    let g1: number;
+    let b1: number;
+    if (h < 60) [r1, g1, b1] = [c, x, 0];
+    else if (h < 120) [r1, g1, b1] = [x, c, 0];
+    else if (h < 180) [r1, g1, b1] = [0, c, x];
+    else if (h < 240) [r1, g1, b1] = [0, x, c];
+    else if (h < 300) [r1, g1, b1] = [x, 0, c];
+    else [r1, g1, b1] = [c, 0, x];
+    return {
+      rgb: [Math.round((r1 + m) * 255), Math.round((g1 + m) * 255), Math.round((b1 + m) * 255)],
+      alpha,
+    };
+  }
+
   const isRgba = lower.startsWith('rgba(');
   const isRgb = lower.startsWith('rgb(');
   if ((!isRgb && !isRgba) || !s.endsWith(')')) return null;
@@ -3979,6 +4194,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const includeReset = options.includeReset ?? true;
   const includeHiddenReset = options.includeHiddenReset ?? true;
   const includeScriptLineHeight = options.includeScriptLineHeight ?? false;
+  const includeInterpolateSize = options.includeInterpolateSize ?? false;
   const includeTheme = options.includeTheme ?? true;
   const autoMotionReduce = options.autoMotionReduce ?? false;
   const rtlSelector = options.rtlSelector ?? 'both';
@@ -4301,6 +4517,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     ...(includeReset ? [{ css: RESET_CSS }] : []),
     ...(includeReset && includeHiddenReset ? [{ css: HIDDEN_RESET_CSS }] : []),
     ...(includeScriptLineHeight ? [{ css: SCRIPT_LINE_HEIGHT_CSS }] : []),
+    ...(includeInterpolateSize ? [{ css: INTERPOLATE_SIZE_RESET_CSS }] : []),
     ...extraLayerChunks.reset,
   ];
   const allTemplateChunks = [...templateChunks, ...extraLayerChunks.templates];

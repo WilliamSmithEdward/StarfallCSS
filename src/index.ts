@@ -29,6 +29,13 @@ export {
   type StarfallLayoutSafetyRule,
 } from './core/auditor.js';
 export {
+  analyzeCssBudget,
+  type CssLayerBudgetBreakdown,
+  type StarfallBudgetLimits,
+  type StarfallBudgetReport,
+  type StarfallBudgetViolation,
+} from './core/budget.js';
+export {
   collectReachableTemplates,
   compileStarfall,
   compileStarfallAst,

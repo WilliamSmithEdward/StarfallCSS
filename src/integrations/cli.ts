@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import {
   analyzeSymbolImpact,
   computeResolvedStyles,
@@ -15,6 +16,7 @@ import {
   lintCascadeShadowing,
   lintLayoutSafety,
 } from '../core/auditor.js';
+import { analyzeCssBudget, type StarfallBudgetLimits } from '../core/budget.js';
 import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
 import { migrateVanillaCssToStarfall } from '../core/css-migrate.js';
@@ -114,11 +116,11 @@ function printHelp(): void {
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch] [--check] [--minify] [--sourcemap[=inline]] [--json] Compile (or CI-check) CSS',
       '  starfall check [--fix] [--strict] [--json] [--sarif] Validate templates, contrast, CSP & data-sf typos',
-      '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--fix] [--json] [--sarif] DRY & hygiene audits',
+      '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--budget] [--fix] [--json] [--sarif] DRY, hygiene & budget audits',
       '  starfall find "<props or utilities>" [--limit <n>] [--stdlib] [--json] Reverse-search existing @template/@macro/@slot abstractions',
       '  starfall refactor rename <template|variant|slot|macro|token> <old> <new> [--write] [--json] Atomic cross-file symbol rename',
       '  starfall impact <symbol> [--json]    Inspect transitive extends/@use/@include & markup blast radius',
-      '  starfall context [--files <paths...>] [--stdlib] [--json] Emit compact token-budgeted agent context summary',
+      '  starfall context [--files <paths...>] [--compact] [--stdlib] [--json] Emit compact token-budgeted agent context summary',
       '  starfall types [--out <path>.d.ts] [--check] [--json] Generate or verify strict TypeScript declarations',
       '  starfall format [paths...] [--check] [--diff] [--json] Format (or check formatting of) .sf.css / .sf files',
       '  starfall explain "<data-sf>" [--computed] [--at <file>:<line>] [--json] [--css] Explain cascade tiers, computed styles & CSS',
@@ -143,6 +145,12 @@ function printHelp(): void {
       '      --safelist <pattern> Pin matching template/keyframe/utility names under --tree-shake (repeatable)',
       '      --no-hidden-reset    Omit `[hidden] { display: none !important; }` from sf.reset',
       '      --script-line-height Include built-in multi-script `:lang(...)` line-height guards in sf.reset',
+      '      --interpolate-size   Emit `:root { interpolate-size: allow-keywords; }` in sf.reset',
+      '      --budget             Report raw/gzip CSS size, @layer breakdown, and selector complexity (`starfall audit --budget`)',
+      '      --max-kb <n>         Fail build or budget audit when raw CSS exceeds <n> KB',
+      '      --max-gzip-kb <n>    Fail build or budget audit when gzipped CSS exceeds <n> KB',
+      '      --max-selectors <n>  Fail build or budget audit when total CSS selectors exceed <n>',
+      '      --max-rules <n>      Fail build or budget audit when total CSS rules exceed <n>',
       '      --entry <spec>       Per-entry split build (`name=contentPath:outPath` or `contentPath:outPath`)',
       '      --auto-motion-reduce Auto-emit prefers-reduced-motion fallbacks for transitions/animations',
       '      --no-default-dark-theme Suppress built-in dark theme overrides (runtime CSS variable bridge)',
@@ -221,6 +229,7 @@ interface ParsedCliFlags {
   sourceMapIncludeContent?: boolean;
   includeHiddenReset?: boolean;
   includeScriptLineHeight?: boolean;
+  includeInterpolateSize?: boolean;
   treeShakeTemplates?: boolean;
   safelist: string[];
   autoMotionReduce?: boolean;
@@ -249,6 +258,11 @@ interface ParsedCliFlags {
   markupDuplicates: boolean;
   tokensAudit: boolean;
   zIndexAudit: boolean;
+  budgetAudit: boolean;
+  maxKb?: number;
+  maxGzipKb?: number;
+  maxSelectors?: number;
+  maxRules?: number;
   minDeclarations?: number;
   minTokens?: number;
   minOccurrences?: number;
@@ -340,6 +354,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let sourceMapIncludeContent: boolean | undefined;
   let includeHiddenReset: boolean | undefined;
   let includeScriptLineHeight: boolean | undefined;
+  let includeInterpolateSize: boolean | undefined;
   let treeShakeTemplates: boolean | undefined;
   let autoMotionReduce: boolean | undefined;
   let includeDefaultDarkTheme: boolean | undefined;
@@ -360,6 +375,11 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let markupDuplicates = false;
   let tokensAudit = false;
   let zIndexAudit = false;
+  let budgetAudit = false;
+  let maxKb: number | undefined;
+  let maxGzipKb: number | undefined;
+  let maxSelectors: number | undefined;
+  let maxRules: number | undefined;
   let minDeclarations: number | undefined;
   let minTokens: number | undefined;
   let minOccurrences: number | undefined;
@@ -445,6 +465,10 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       includeHiddenReset = false;
     } else if (arg === '--script-line-height') {
       includeScriptLineHeight = true;
+    } else if (arg === '--interpolate-size') {
+      includeInterpolateSize = true;
+    } else if (arg === '--compact') {
+      // Compact output is the default for `starfall context`; accept flag cleanly as alias.
     } else if (arg === '--tree-shake') {
       treeShakeTemplates = true;
     } else if (arg === '--safelist' && next !== undefined) {
@@ -526,6 +550,24 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       tokensAudit = true;
     } else if (arg === '--z-index') {
       zIndexAudit = true;
+    } else if (arg === '--budget') {
+      budgetAudit = true;
+    } else if (arg === '--max-kb' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0) maxKb = parsed;
+      i++;
+    } else if (arg === '--max-gzip-kb' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0) maxGzipKb = parsed;
+      i++;
+    } else if (arg === '--max-selectors' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) maxSelectors = parsed;
+      i++;
+    } else if (arg === '--max-rules' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) maxRules = parsed;
+      i++;
     } else if (arg === '--min-declarations' && next !== undefined) {
       const parsed = Number.parseInt(next, 10);
       if (Number.isFinite(parsed) && parsed >= 2) minDeclarations = parsed;
@@ -538,7 +580,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       const parsed = Number.parseInt(next, 10);
       if (Number.isFinite(parsed) && parsed >= 2) minOccurrences = parsed;
       i++;
-    } else if (arg === '--extract' && next !== undefined) {
+    } else if ((arg === '--extract' || arg === '--extract-name') && next !== undefined) {
       extractName = next;
       i++;
     } else if (arg === '--limit' && next !== undefined) {
@@ -615,6 +657,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     sourceMapIncludeContent,
     includeHiddenReset,
     includeScriptLineHeight,
+    includeInterpolateSize,
     treeShakeTemplates,
     safelist,
     autoMotionReduce,
@@ -643,6 +686,11 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     markupDuplicates,
     tokensAudit,
     zIndexAudit,
+    budgetAudit,
+    maxKb,
+    maxGzipKb,
+    maxSelectors,
+    maxRules,
     minDeclarations,
     minTokens,
     minOccurrences,
@@ -797,6 +845,7 @@ function resolveCompileOptionsFromConfig(
     includeReset: config.includeReset,
     includeHiddenReset: flags.includeHiddenReset ?? config.includeHiddenReset,
     includeScriptLineHeight: flags.includeScriptLineHeight ?? config.includeScriptLineHeight,
+    includeInterpolateSize: flags.includeInterpolateSize ?? config.includeInterpolateSize,
     includeTheme: config.includeTheme,
     includeDefaultDarkTheme: flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme,
     autoMotionReduce: flags.autoMotionReduce ?? config.autoMotionReduce,
@@ -2053,6 +2102,31 @@ function checkCompiledOutputMatchesDisk(
   return stale;
 }
 
+function resolveBudgetLimits(
+  configBudget: StarfallBudgetLimits | undefined,
+  flags: ParsedCliFlags,
+  entryBudget?: StarfallBudgetLimits
+): StarfallBudgetLimits | undefined {
+  const merged: StarfallBudgetLimits = {
+    ...(configBudget ?? {}),
+    ...(entryBudget ?? {}),
+    ...(flags.maxKb !== undefined ? { maxKb: flags.maxKb } : {}),
+    ...(flags.maxGzipKb !== undefined ? { maxGzipKb: flags.maxGzipKb } : {}),
+    ...(flags.maxSelectors !== undefined ? { maxSelectors: flags.maxSelectors } : {}),
+    ...(flags.maxRules !== undefined ? { maxRules: flags.maxRules } : {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+function measureCompiledBudget(
+  css: string,
+  limits: StarfallBudgetLimits | undefined,
+  file: string
+) {
+  const gzipBytes = gzipSync(Buffer.from(css, 'utf8')).length;
+  return analyzeCssBudget(css, { limits, gzipBytes, file });
+}
+
 function runBuildCommand(flags: ParsedCliFlags): number {
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
@@ -2083,11 +2157,13 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         out: string;
         mapOut?: string;
         staleFiles?: string[];
+        budget?: ReturnType<typeof analyzeCssBudget>;
         emittedTemplates: string[];
         matchedUtilities: string[];
         diagnostics: StarfallDiagnostic[];
       }> = [];
       let allOk = true;
+      let anyBudgetFailed = false;
       const allStaleFiles: string[] = [];
 
       for (const entry of configuredEntries) {
@@ -2130,9 +2206,22 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         });
 
         if (compiled.diagnostics.length > 0) allOk = false;
+        const entryLimits = resolveBudgetLimits(config.budget, flags, entry.budget);
+        const entryBudget = entryLimits
+          ? measureCompiledBudget(compiled.css, entryLimits, entry.out)
+          : undefined;
+        if (entryBudget && !entryBudget.ok) {
+          allOk = false;
+          anyBudgetFailed = true;
+        }
         if (!flags.json) {
           for (const diag of compiled.diagnostics) {
             console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
+          }
+          if (entryBudget && !entryBudget.ok) {
+            for (const v of entryBudget.violations) {
+              console.error(`[starfall budget] ${entry.out}: ${v.message}`);
+            }
           }
         }
 
@@ -2175,12 +2264,16 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           out: entry.out,
           ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
           ...(flags.check ? { staleFiles } : {}),
+          ...(entryBudget ? { budget: entryBudget } : {}),
           emittedTemplates: compiled.emittedTemplates,
           matchedUtilities: compiled.matchedUtilities,
-          diagnostics: compiled.diagnostics.map((d) => ({
-            ...d,
-            file: normalizeDiagnosticFile(d.file, rootDir),
-          })),
+          diagnostics: [
+            ...compiled.diagnostics.map((d) => ({
+              ...d,
+              file: normalizeDiagnosticFile(d.file, rootDir),
+            })),
+            ...(entryBudget ? entryBudget.diagnostics : []),
+          ],
         });
       }
 
@@ -2198,19 +2291,21 @@ function runBuildCommand(flags: ParsedCliFlags): number {
             2
           )
         );
-        return flags.check && allStaleFiles.length > 0 ? 1 : 0;
+        return (flags.check && allStaleFiles.length > 0) || anyBudgetFailed ? 1 : 0;
       }
 
       if (flags.check) {
-        if (allStaleFiles.length === 0) {
+        if (allStaleFiles.length === 0 && !anyBudgetFailed) {
           console.log(
             `Starfall build check passed: ${entryReports.length} entry artifact(s) are up to date.`
           );
           return 0;
         }
-        console.error(
-          `Starfall build check failed: stale or missing artifact(s): ${allStaleFiles.join(', ')}. Run "npx starfall build" to update.`
-        );
+        if (allStaleFiles.length > 0) {
+          console.error(
+            `Starfall build check failed: stale or missing artifact(s): ${allStaleFiles.join(', ')}. Run "npx starfall build" to update.`
+          );
+        }
         return 1;
       }
 
@@ -2219,7 +2314,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           `${isRebuild ? '[watch] Recompiled' : 'Compiled'} ${rep.emittedTemplates.length} template(s) and ${rep.matchedUtilities.length} utility token(s) -> ${rep.out}${isRebuild ? ` (${ms}ms)` : ''}`
         );
       }
-      return 0;
+      return anyBudgetFailed ? 1 : 0;
     }
 
     const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
@@ -2243,9 +2338,19 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       content: scannedMarkup.map((m) => m.content),
     });
 
+    const singleBudgetLimits = resolveBudgetLimits(config.budget, flags);
+    const singleBudget = singleBudgetLimits
+      ? measureCompiledBudget(compiled.css, singleBudgetLimits, defaultOutRel)
+      : undefined;
+
     if (!flags.json) {
       for (const diag of compiled.diagnostics) {
         console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
+      }
+      if (singleBudget && !singleBudget.ok) {
+        for (const v of singleBudget.violations) {
+          console.error(`[starfall budget] ${defaultOutRel}: ${v.message}`);
+        }
       }
     }
 
@@ -2265,7 +2370,8 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         }
       }
       const ms = Math.round(performance.now() - t0);
-      const checkOk = staleFiles.length === 0 && compiled.diagnostics.length === 0;
+      const budgetOk = singleBudget ? singleBudget.ok : true;
+      const checkOk = staleFiles.length === 0 && compiled.diagnostics.length === 0 && budgetOk;
       if (flags.json) {
         console.log(
           JSON.stringify(
@@ -2274,24 +2380,28 @@ function runBuildCommand(flags: ParsedCliFlags): number {
               check: true,
               out: defaultOutRel,
               staleFiles,
+              ...(singleBudget ? { budget: singleBudget } : {}),
               durationMs: ms,
-              diagnostics: compiled.diagnostics.map((d) => ({
-                ...d,
-                file: normalizeDiagnosticFile(d.file, rootDir),
-              })),
+              diagnostics: [
+                ...compiled.diagnostics.map((d) => ({
+                  ...d,
+                  file: normalizeDiagnosticFile(d.file, rootDir),
+                })),
+                ...(singleBudget ? singleBudget.diagnostics : []),
+              ],
             },
             null,
             2
           )
         );
-      } else if (staleFiles.length === 0) {
+      } else if (staleFiles.length === 0 && budgetOk) {
         console.log(`Starfall build check passed: ${defaultOutRel} is up to date.`);
-      } else {
+      } else if (staleFiles.length > 0) {
         console.error(
           `Starfall build check failed: stale or missing artifact(s): ${staleFiles.join(', ')}. Run "npx starfall build" to update.`
         );
       }
-      return staleFiles.length === 0 ? 0 : 1;
+      return staleFiles.length === 0 && budgetOk ? 0 : 1;
     }
 
     const mapOut = writeCompiledOutputWithOptionalSourceMap(
@@ -2320,28 +2430,33 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     }
 
     const ms = Math.round(performance.now() - t0);
+    const budgetOk = singleBudget ? singleBudget.ok : true;
     if (flags.json && !isRebuild) {
       console.log(
         JSON.stringify(
           {
-            ok: compiled.diagnostics.length === 0,
+            ok: compiled.diagnostics.length === 0 && budgetOk,
             out: defaultOutRel,
             ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
             types: defaultTypesRel || undefined,
             typegenTemplates: defaultTypesRel ? typegenCount : undefined,
+            ...(singleBudget ? { budget: singleBudget } : {}),
             emittedTemplates: compiled.emittedTemplates,
             matchedUtilities: compiled.matchedUtilities,
             durationMs: ms,
-            diagnostics: compiled.diagnostics.map((d) => ({
-              ...d,
-              file: normalizeDiagnosticFile(d.file, rootDir),
-            })),
+            diagnostics: [
+              ...compiled.diagnostics.map((d) => ({
+                ...d,
+                file: normalizeDiagnosticFile(d.file, rootDir),
+              })),
+              ...(singleBudget ? singleBudget.diagnostics : []),
+            ],
           },
           null,
           2
         )
       );
-      return 0;
+      return budgetOk ? 0 : 1;
     }
 
     if (isRebuild) {
@@ -2353,11 +2468,11 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         `Compiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${defaultOutRel}`
       );
     }
-    return 0;
+    return budgetOk ? 0 : 1;
   };
 
   const exitCode = runSingleBuild(false);
-  if (flags.check) return exitCode;
+  if (flags.check || (!flags.watch && exitCode !== 0)) return exitCode;
 
   if (flags.watch) {
     console.log(`Watching ${rootDir} for Starfall template and markup changes...`);
@@ -2629,12 +2744,14 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     flags.fuzzy ||
     flags.markupDuplicates ||
     flags.tokensAudit ||
-    flags.zIndexAudit;
+    flags.zIndexAudit ||
+    flags.budgetAudit;
   const runDuplicates = flags.duplicates || !anyExplicitMode;
   const runFuzzy = flags.fuzzy;
   const runMarkupDuplicates = flags.markupDuplicates;
   const runTokens = flags.tokensAudit;
   const runZIndex = flags.zIndexAudit;
+  const runBudget = flags.budgetAudit;
 
   const cfgRule =
     typeof config.lint?.noDuplicates === 'object' && config.lint.noDuplicates
@@ -2827,6 +2944,27 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
+  // 6. CSS bundle size & selector complexity budget audit
+  let budgetResult: ReturnType<typeof analyzeCssBudget> | undefined;
+  if (runBudget) {
+    const compileOpts = resolveCompileOptionsFromConfig(config, flags);
+    const scanned = loadScannedMarkup(rootDir, contentPaths);
+    const compiledForBudget = compileStarfallAst(ast, {
+      ...compileOpts,
+      attribute: effectiveAttr,
+      content: scanned.map((m) => m.content),
+    });
+    const budgetLimits = resolveBudgetLimits(config.budget, flags);
+    budgetResult = measureCompiledBudget(
+      compiledForBudget.css,
+      budgetLimits,
+      flags.outSpecified ? flags.out : (config.out ?? 'starfall.css')
+    );
+    for (const d of budgetResult.diagnostics) {
+      allDiagnostics.push(d);
+    }
+  }
+
   const normalizedDiags = allDiagnostics.map((d) => ({
     ...d,
     file: normalizeDiagnosticFile(d.file, rootDir),
@@ -2840,7 +2978,8 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     (fuzzyResult?.clusters.length ?? 0) === 0 &&
     (markupDupResult?.groups.length ?? 0) === 0 &&
     (tokenAuditResult?.findings.length ?? 0) === 0 &&
-    (zIndexResult?.rawCount ?? 0) === 0;
+    (zIndexResult?.rawCount ?? 0) === 0 &&
+    (budgetResult?.ok ?? true);
 
   if (flags.sarif) {
     console.log(JSON.stringify(formatDiagnosticsAsSarif(allDiagnostics), null, 2));
@@ -2863,6 +3002,7 @@ function runAuditCommand(flags: ParsedCliFlags): number {
           ...(markupDupResult ? { markupDuplicates: markupDupResult.groups } : {}),
           ...(tokenAuditResult ? { tokenMatches: tokenAuditResult } : {}),
           ...(zIndexResult ? { zIndex: zIndexResult } : {}),
+          ...(budgetResult ? { budget: budgetResult } : {}),
           diagnostics: normalizedDiags,
         },
         null,
@@ -2944,6 +3084,20 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     }
     for (const col of zIndexResult.collisions) {
       console.warn(`  [collision] z-index ${col.zIndex}: ${col.selectors.join(', ')}`);
+    }
+  }
+
+  if (budgetResult) {
+    console.log(
+      `CSS bundle budget (${budgetResult.rawKb} KB raw${budgetResult.gzipKb !== undefined ? `, ${budgetResult.gzipKb} KB gzip` : ''}; ${budgetResult.ruleCount} rules, ${budgetResult.selectorCount} selectors, ${budgetResult.declarationCount} declarations):`
+    );
+    for (const [layer, stats] of Object.entries(budgetResult.layerBreakdown)) {
+      console.log(
+        `  - ${layer}: ${stats.kb} KB (${stats.rules} rules, ${stats.selectors} selectors)`
+      );
+    }
+    for (const v of budgetResult.violations) {
+      console.error(`  [exceeded] ${v.message}`);
     }
   }
 

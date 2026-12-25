@@ -65,8 +65,9 @@ New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first H
   - **Human-first layout & motion shorthands:** Use `auto-grid:240px` (replaces `repeat(auto-fit, minmax(min(100%, 240px), 1fr))`), `stagger:70ms` (pure-CSS `:nth-child` entrance delays), `hstack`, `vstack`, `divide-y`, `circle:10`, `truncate:2`, `fluid-text:lg:3xl`, `fluid-pad:4:8`, and `fluid-gap:3:6`.
   - **Instant Tailwind Migration (`npx starfall migrate`, `convertTailwindMarkup`, `fromTailwind`):** Batch-convert entire HTML, React JSX/TSX, Vue, Svelte, or Twig files from Tailwind `class`/`className` to piped `data-sf` attributes while preserving custom class hooks.
   - **Headless-UI & ARIA auto-states:** `open:`, `closed:`, `checked:`, `selected:`, `pressed:`, and `current:` match native HTML5, WAI-ARIA (`aria-pressed`, `aria-expanded`, `aria-checked`, `aria-selected`), and Radix/Headless-UI `data-state="..."` attributes automatically.
-  - **Reactive `@vars` & `@dark` blocks:** Declare `@vars { $mx: 50%; $hue: $color.primary; }` and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
-  - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `line-clamp:2`, `gradient-text`, `glow`, `group-hover:`, `container` + `@cq-md:`).
+  - **Reactive `@vars`, named multi-theme/density blocks & `@dark`:** Declare `@vars { $mx: 50%; $hue: $color.primary; }`, `@theme sepia { ... }`, `@theme density:compact { ... }`, and `@dark { ... }` inside templates, pipe variables through filters (`$hue | alpha(20%)`), and update them live at 120fps via `sf.set()`.
+  - **Modern native CSS primitives (`anchor:*`, `anim-timeline:*`, `allow-discrete`, `interpolate-size`):** Zero-JS CSS Anchor Positioning (`anchor-name:menu`, `anchor:menu`, `anchor-area:bottom-start`, `anchor-try:flip-both`), compositor-thread scroll-driven animations (`scroll-timeline:page/y`, `view-timeline:reveal`, `anim-timeline:view`, `anim-range:entry`), discrete `<dialog>` exit transitions (`allow-discrete`), and `0 -> auto` height transitions (`interpolate-size`).
+  - **Inline parameterized calls & telepathic aliases:** Invoke `data-sf="card(pad: 8, radius: 2xl)"` and use natural one-word aliases (`bold`, `mono`, `pointer`, `skeleton`, `line-clamp:2`, `gradient-text`, `glow`, `group-hover:`, `container:sidebar` + `@sidebar/sm:` / `cq-sm:`).
 
 ---
 
@@ -233,9 +234,9 @@ Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` fi
 # 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
 npx starfall init
 
-# 2. Zero-flag build, watch, CI freshness check, minification, precision source maps, and tree-shaking
+# 2. Zero-flag build, watch, CI freshness check, bundle budgets, minification, precision source maps, and tree-shaking
 npx starfall build --types src/starfall-env.d.ts
-npx starfall build --minify --sourcemap --tree-shake
+npx starfall build --minify --sourcemap --tree-shake --max-gzip-kb 15
 npx starfall build --sourcemap=inline
 npx starfall build --check
 npx starfall build --watch
@@ -244,19 +245,19 @@ npx starfall build --watch
 npx starfall types --out src/starfall-types.d.ts
 npx starfall types --out src/starfall-types.d.ts --check
 
-# 4. Format, validate (JSON or SARIF v2.1.0), DRY-audit, search, refactor, inspect, migrate, or verify
+# 4. Format, validate (JSON or SARIF v2.1.0), DRY/budget audit, search, refactor, inspect, migrate, or verify
 npx starfall format
 npx starfall format --check --json
 npx starfall format --diff
 npx starfall check --strict --json
 npx starfall check --strict --sarif
 npx starfall check --fix --json
-npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --json
+npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --budget --json
 npx starfall audit --tokens --fix
 npx starfall find "hstack gap:2 middle" --json
 npx starfall refactor rename template old-card new-card --write
 npx starfall impact ui-card --json
-npx starfall context --files src/Card.tsx
+npx starfall context --files src/Card.tsx --compact
 npx starfall schema --json
 npx starfall explain "ui-btn primary | px:8 hover:lift" --computed --json
 npx starfall explain --at src/Card.tsx:42 --computed --json

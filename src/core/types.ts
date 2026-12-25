@@ -104,7 +104,7 @@ export interface PropertyRuleNode {
 }
 
 export interface ThemeBlock {
-  mode: 'default' | 'dark' | 'light' | 'bridge' | 'all' | 'dark-inherit';
+  mode: 'default' | 'dark' | 'light' | 'bridge' | 'all' | 'dark-inherit' | (string & {});
   tokens: Record<string, string>;
 }
 
@@ -165,6 +165,7 @@ export type StarfallDiagnosticCode =
   | 'SF_UNUSED_KEYFRAME'
   | 'SF_UNKNOWN_KEYFRAME'
   | 'SF_NO_INLINE_STYLE'
+  | 'SF_BUDGET_EXCEEDED'
   | 'SF_UNUSED_TOKEN'
   | 'SF_UNUSED_TEMPLATE'
   | 'SF_UNUSED_MACRO';
@@ -211,6 +212,8 @@ export interface CompileOptions {
   includeHiddenReset?: boolean;
   /** Emit built-in multi-script `:lang(...)` line-height guards (Urdu, Devanagari, Bengali, Telugu, Arabic, Vietnamese) inside `sf.reset`. Defaults to false. */
   includeScriptLineHeight?: boolean;
+  /** Emit `:root { interpolate-size: allow-keywords; }` inside `sf.reset` for pure-CSS `0 -> auto` `<details>` and height transitions. Defaults to false. */
+  includeInterpolateSize?: boolean;
   /** Emit @layer sf.tokens CSS custom properties. Defaults to true. */
   includeTheme?: boolean;
   /** Emit built-in dark theme overrides under `[data-theme="dark"]` and `prefers-color-scheme: dark`. Defaults to true. Set false when bridging runtime CSS variables. */

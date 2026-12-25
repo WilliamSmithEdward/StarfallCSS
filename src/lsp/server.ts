@@ -141,6 +141,10 @@ const LSP_DIRECTIVES: Array<{ label: string; detail: string }> = [
   { label: '@theme bridge', detail: 'Declare single-source runtime bridge tokens (light + dark)' },
   { label: '@theme dark', detail: 'Declare dark-mode theme token overrides' },
   { label: '@theme light', detail: 'Declare light-mode theme token overrides' },
+  {
+    label: '@theme density:compact',
+    detail: 'Declare density-scoped token overrides ([data-density="compact"])',
+  },
   { label: '@template', detail: 'Declare a reusable @template component' },
   { label: '@macro', detail: 'Declare a parameterized @macro mixin' },
   { label: '@use', detail: 'Compose template styles (top-level or nested)' },

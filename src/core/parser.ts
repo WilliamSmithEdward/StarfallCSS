@@ -997,15 +997,19 @@ function parseThemeBlock(
 ): ThemeBlock {
   const rest = header.slice('@theme'.length).trim().toLowerCase();
   const mode: ThemeBlock['mode'] =
-    rest === 'dark'
-      ? 'dark'
-      : rest === 'light'
-        ? 'light'
-        : rest === 'bridge'
-          ? 'bridge'
-          : rest === 'all'
-            ? 'all'
-            : 'default';
+    rest === '' || rest === 'default'
+      ? 'default'
+      : rest === 'dark'
+        ? 'dark'
+        : rest === 'light'
+          ? 'light'
+          : rest === 'bridge'
+            ? 'bridge'
+            : rest === 'all'
+              ? 'all'
+              : /^[a-z][a-z0-9_:-]*$/.test(rest) && !isUnsafeKey(rest)
+                ? rest
+                : 'default';
 
   const tokensMap = new Map<string, string>();
   const tokenLocsMap = new Map<string, AstLocation>();
