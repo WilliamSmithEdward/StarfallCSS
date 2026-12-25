@@ -35,6 +35,18 @@ export const DEFAULT_BREAKPOINTS: Record<string, string> = {
   '2xl': '1536px',
 };
 
+export const SEMANTIC_Z_TOKENS: Record<string, string> = {
+  'z.base': '0',
+  'z.raised': '10',
+  'z.sticky': '20',
+  'z.dropdown': '30',
+  'z.overlay': '40',
+  'z.modal': '50',
+  'z.popover': '60',
+  'z.toast': '70',
+  'z.tooltip': '80',
+};
+
 export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   // Brand & Semantic Palette (WCAG AA >= 4.5:1 across bg, surface, and surface-2)
   'color.primary': '#3f34c2',
@@ -121,6 +133,9 @@ export const DEFAULT_THEME_LIGHT: Record<string, string> = {
   'ease.out': 'cubic-bezier(0.16, 1, 0.3, 1)',
   'ease.in-out': 'cubic-bezier(0.4, 0, 0.2, 1)',
   'ease.spring': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+
+  // Semantic z-index layering scale
+  ...SEMANTIC_Z_TOKENS,
 };
 
 export const DEFAULT_THEME_DARK: Record<string, string> = {

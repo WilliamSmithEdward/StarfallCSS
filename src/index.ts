@@ -1,4 +1,20 @@
 export {
+  analyzeSymbolImpact,
+  computeResolvedStyles,
+  extractElementContextAtLine,
+  generateCompactAgentContext,
+  planRenameSymbol,
+  type ComputedPropertyEntry,
+  type ImpactMarkupReference,
+  type ImpactTemplateConsumer,
+  type RefactorFileChange,
+  type StarfallComputedExplainResult,
+  type StarfallContextResult,
+  type StarfallImpactResult,
+  type StarfallRefactorKind,
+  type StarfallRefactorResult,
+} from './core/agent-tools.js';
+export {
   applyMacroMatchFixes,
   auditStarfallDuplicates,
   computeSelectorSpecificity,
@@ -13,12 +29,40 @@ export {
   type StarfallLayoutSafetyRule,
 } from './core/auditor.js';
 export {
+  analyzeCssBudget,
+  type CssLayerBudgetBreakdown,
+  type StarfallBudgetLimits,
+  type StarfallBudgetReport,
+  type StarfallBudgetViolation,
+} from './core/budget.js';
+export {
   collectReachableTemplates,
   compileStarfall,
   compileStarfallAst,
   emitUtilityRule,
+  evaluateTokenColorExpr,
   resolveThemePalettes,
 } from './core/compiler.js';
+export { migrateVanillaCssToStarfall, type CssMigrationResult } from './core/css-migrate.js';
+export {
+  applyTokenizationFixes,
+  auditFuzzyDuplicates,
+  auditMarkupDuplicates,
+  auditTokenization,
+  auditZIndexStacking,
+  findMatchingAbstractions,
+  type AbstractionMatch,
+  type FuzzyDryAuditResult,
+  type FuzzyDuplicateCluster,
+  type MarkupDryAuditResult,
+  type MarkupDuplicateGroup,
+  type MarkupDuplicateOccurrence,
+  type StarfallFindResult,
+  type TokenAuditResult,
+  type TokenMatchFinding,
+  type ZIndexAuditEntry,
+  type ZIndexAuditResult,
+} from './core/dry-engine.js';
 export {
   convertTailwindMarkup,
   fromTailwind,
@@ -29,7 +73,9 @@ export {
 export {
   expandGroupedTokens,
   extractCheckableSpans,
+  extractDynamicSfWarnings,
   extractTokensFromContent,
+  extractUtilityFirstLocations,
   isGroupedModifierToken,
   tokenizeAttributeValue,
   type ExtractedCheckSpan,
@@ -57,10 +103,12 @@ export {
   findUnusedStarfallSymbols,
   lintDeadClasses,
   lintMarkupForbiddenClasses,
+  lintNoInlineStyles,
   lintStarfallSource,
   lintTemplateSlotContracts,
   matchesAllowFilePattern,
   removeUnusedThemeTokens,
+  rewriteColorMixAlphaToPipe,
   type StarfallForbidClassesRule,
   type StarfallForbidVarPrefixesRule,
   type StarfallLintConfig,
@@ -74,14 +122,19 @@ export { minifyCss } from './core/minify.js';
 export {
   evaluateForLoopBounds,
   getAstLocation,
+  getAstSourceContents,
+  getRawCssLocations,
+  getThemeTokenLocations,
   MAX_LOOP_ITERATIONS,
   parseStarfall,
   stripComments,
   type AstLocation,
 } from './core/parser.js';
+export { formatDiagnosticsAsSarif, type SarifLog, type SarifRunOptions } from './core/sarif.js';
 export {
   buildSourceMapV3,
   decodeSourceMapV3,
+  encodeInlineSourceMapComment,
   type SourceMappingPoint,
   type SourceMapV3,
 } from './core/sourcemap.js';
@@ -125,6 +178,7 @@ export {
   DEFAULT_THEME_LIGHT,
   deriveAccessibleBrandTokens,
   levenshtein,
+  SEMANTIC_Z_TOKENS,
   suggestClosest,
   SYSTEM_COLOR_TOKENS,
   tokenToCssVar,
@@ -136,8 +190,10 @@ export type {
   CompileOptions,
   CompileResult,
   ContainsContract,
+  KeyframeNode,
   LayeredCssBlock,
   MacroNode,
+  PropertyRuleNode,
   RuleStatement,
   SlotNode,
   StarfallAST,

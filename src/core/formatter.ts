@@ -875,6 +875,12 @@ function serializeAstForSafetyCheck(source: string, lowercaseHex: boolean): stri
     templates: stripBlock(ast.templates as unknown as Record<string, unknown>),
     templateOrder: ast.templateOrder,
     layeredCss: ast.layeredCss.map((b) => stripBlock(b as unknown as Record<string, unknown>)),
+    keyframes: (ast.keyframes ?? []).map((k) =>
+      stripBlock(k as unknown as Record<string, unknown>)
+    ),
+    properties: (ast.properties ?? []).map((p) =>
+      stripBlock(p as unknown as Record<string, unknown>)
+    ),
     rawCss: ast.rawCss.map((c) => normalizeAstValueForCompare(c, lowercaseHex)),
   });
 }

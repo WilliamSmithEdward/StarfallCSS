@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { StarfallBudgetLimits } from '../core/budget.js';
 import type { StarfallLintConfig } from '../core/linter.js';
 
 export interface StarfallEntryConfig {
@@ -9,19 +10,27 @@ export interface StarfallEntryConfig {
   out: string;
   types?: string;
   minify?: boolean;
-  sourceMap?: boolean;
+  sourceMap?: boolean | 'inline';
+  sourceMapIncludeContent?: boolean;
   treeShakeTemplates?: boolean;
+  safelist?: string[];
+  budget?: StarfallBudgetLimits;
 }
 
 export interface StarfallConfig {
+  $schema?: string;
   attribute?: string;
   templates?: string[];
   content?: string[];
   out?: string;
   types?: string;
   minify?: boolean;
-  sourceMap?: boolean;
+  sourceMap?: boolean | 'inline';
+  sourceMapIncludeContent?: boolean;
   includeReset?: boolean;
+  includeHiddenReset?: boolean;
+  includeScriptLineHeight?: boolean;
+  includeInterpolateSize?: boolean;
   includeTheme?: boolean;
   includeDefaultDarkTheme?: boolean;
   autoMotionReduce?: boolean;
@@ -30,6 +39,9 @@ export interface StarfallConfig {
   layers?: string[];
   treeShakeStdlib?: boolean;
   treeShakeTemplates?: boolean;
+  safelist?: string[];
+  contrastThemes?: Record<string, Record<string, string>>;
+  budget?: StarfallBudgetLimits;
   entries?: StarfallEntryConfig[];
   lint?: StarfallLintConfig;
 }

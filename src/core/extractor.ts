@@ -1,4 +1,5 @@
 import { isEscapedAt, splitTopLevel } from './filters.js';
+import type { StarfallDiagnostic } from './types.js';
 
 /**
  * Splits a raw `data-sf` attribute string into clean Starfall tokens,
@@ -45,7 +46,7 @@ export function tokenizeAttributeValue(value: string): string[] {
   );
 }
 
-const GROUPED_MODIFIER_PREFIX_RE = /^(!?(?:@?[a-zA-Z0-9_-]+:)+|!)\(/;
+const GROUPED_MODIFIER_PREFIX_RE = /^(!?(?:@?[a-zA-Z0-9_/<>=-]+:)+|!)\(/;
 
 function parseGroupedModifier(rawToken: string): { prefix: string; inner: string } | null {
   const trimmed = rawToken.trim();
@@ -631,19 +632,222 @@ interface AttrRegexBundle {
   boundAttr: RegExp;
   attrBracePrefix: RegExp;
   setAttrPrefix: RegExp;
+  datasetAssign: RegExp | null;
 }
 
 const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
 const MAX_ATTR_REGEX_CACHE = 32;
 const SF_CALL_PREFIX_RE =
-  /\bsf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?\s*\(/g;
+  /\b(?:sfSlot|sf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?)\s*\(/g;
 const DIRECT_SF_RE = /\bsf\s*\(/g;
+const SF_SLOT_RE = /\bsfSlot\s*\(/g;
 const SF_CREATE_RE = /\bsf\.create\s*\(/g;
+
+function attributeToDatasetKey(attribute: string): string | null {
+  if (!attribute.startsWith('data-') || attribute.length <= 5) return null;
+  const rest = attribute.slice(5);
+  return rest.replace(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+}
+
+/**
+ * Reads a JS/TS right-hand assignment expression starting at `startIndex` up to a top-level
+ * `;`, `}`, `,`, `)`, or newline (unless continued by an operator/ternary), balancing quotes,
+ * template literals, parentheses, brackets, and braces.
+ */
+function readJsAssignmentExpr(
+  source: string,
+  startIndex: number
+): { expr: string; endIndex: number } {
+  let i = startIndex;
+  while (i < source.length && (source[i] === ' ' || source[i] === '\t')) i++;
+  const exprStart = i;
+  let depth = 0;
+
+  while (i < source.length) {
+    const ch = source[i];
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '$' && source[i + 1] === '{') {
+          const interp = readBalancedSlice(source, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (source[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) break;
+      depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0 && (ch === ';' || ch === ',')) {
+      break;
+    }
+    if (depth === 0 && ch === '\n') {
+      const prevTrimmed = source.slice(exprStart, i).trimEnd();
+      const nextTrimmed = source.slice(i + 1).trimStart();
+      const continues =
+        prevTrimmed.endsWith('?') ||
+        prevTrimmed.endsWith(':') ||
+        prevTrimmed.endsWith('+') ||
+        prevTrimmed.endsWith('&&') ||
+        prevTrimmed.endsWith('||') ||
+        nextTrimmed.startsWith('?') ||
+        nextTrimmed.startsWith(':') ||
+        nextTrimmed.startsWith('+');
+      if (!continues) break;
+    }
+    i++;
+  }
+
+  return { expr: source.slice(exprStart, i).trim(), endIndex: i };
+}
+
+/**
+ * Checks whether a JS/TS expression assigned to `dataset.sf` or `setAttribute('data-sf', ...)`
+ * contains an opaque runtime expression that cannot be statically resolved for tree-shaking.
+ */
+function hasOpaqueDynamicSfExpr(rawExpr: string): boolean {
+  const expr = rawExpr.trim();
+  if (!expr) return false;
+  if (expr === '""' || expr === "''" || expr === '``' || expr === 'null' || expr === 'undefined') {
+    return false;
+  }
+
+  // Static quoted string literal
+  if (
+    (expr.startsWith('"') && expr.endsWith('"') && !expr.slice(1, -1).includes('"')) ||
+    (expr.startsWith("'") && expr.endsWith("'") && !expr.slice(1, -1).includes("'"))
+  ) {
+    return false;
+  }
+
+  // Known statically scanned helper calls `sf(...)` / `sfSlot(...)`
+  if (/^(?:sf|sfSlot)\s*\(/.test(expr)) {
+    const open = expr.indexOf('(');
+    const slice = readBalancedSlice(expr, open, '(', ')');
+    if (slice && slice.endIndex === expr.length) {
+      return false;
+    }
+  }
+
+  // Unwrap outer parentheses `( ... )`
+  if (expr.startsWith('(') && expr.endsWith(')')) {
+    const slice = readBalancedSlice(expr, 0, '(', ')');
+    if (slice && slice.endIndex === expr.length) {
+      return hasOpaqueDynamicSfExpr(slice.content);
+    }
+  }
+
+  // Ternary `cond ? a : b` -> safe iff both branches are statically resolvable
+  const qIdx = findTopLevelChar(expr, '?');
+  if (qIdx > 0) {
+    const cIdx = findTopLevelChar(expr, ':', qIdx + 1);
+    if (cIdx > qIdx) {
+      return (
+        hasOpaqueDynamicSfExpr(expr.slice(qIdx + 1, cIdx)) ||
+        hasOpaqueDynamicSfExpr(expr.slice(cIdx + 1))
+      );
+    }
+  }
+
+  // Logical `cond && 'token'` -> safe if RHS is statically resolvable
+  const andIdx = expr.indexOf('&&');
+  if (andIdx > 0) {
+    const rhs = expr.slice(andIdx + 2).trim();
+    if (!hasOpaqueDynamicSfExpr(rhs)) return false;
+  }
+
+  // Concatenation `a + b` -> safe if all operands are statically resolvable
+  const plusIdx = findTopLevelChar(expr, '+');
+  if (plusIdx > 0) {
+    return (
+      hasOpaqueDynamicSfExpr(expr.slice(0, plusIdx)) ||
+      hasOpaqueDynamicSfExpr(expr.slice(plusIdx + 1))
+    );
+  }
+
+  // Template literal `` `static ${interp} ...` `` -> check each `${interp}`
+  if (expr.startsWith('`') && expr.endsWith('`')) {
+    let i = 1;
+    while (i < expr.length - 1) {
+      if (expr[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (expr[i] === '$' && expr[i + 1] === '{') {
+        const interp = readBalancedSlice(expr, i + 1, '{', '}');
+        if (interp) {
+          if (hasOpaqueDynamicSfExpr(interp.content)) return true;
+          i = interp.endIndex;
+          continue;
+        }
+      }
+      i++;
+    }
+    return false;
+  }
+
+  // Array join `[...].filter(Boolean).join(' ')`
+  if (expr.startsWith('[')) {
+    const arrSlice = readBalancedSlice(expr, 0, '[', ']');
+    if (arrSlice) {
+      const rest = expr.slice(arrSlice.endIndex).trim();
+      if (/^(?:\.filter\([^)]*\))*\.join\(\s*['"]\s*['"]\s*\)$/.test(rest)) {
+        const items = splitTopLevel(arrSlice.content, ',');
+        return items.some((it) => hasOpaqueDynamicSfExpr(it));
+      }
+    }
+  }
+
+  return true;
+}
 
 function getAttrRegexBundle(attribute: string): AttrRegexBundle {
   const cached = ATTR_REGEX_CACHE.get(attribute);
   if (cached) return cached;
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const dsKey = attributeToDatasetKey(attribute);
+  const escapedDsKey = dsKey ? dsKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
   const bundle: AttrRegexBundle = {
     plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
     boundAttr: new RegExp(
@@ -652,6 +856,9 @@ function getAttrRegexBundle(attribute: string): AttrRegexBundle {
     ),
     attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
     setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
+    datasetAssign: escapedDsKey
+      ? new RegExp(`\\.dataset(?:\\.${escapedDsKey}|\\[['"]${escapedDsKey}['"]\\])\\s*=(?!=)`, 'g')
+      : null,
   };
   if (ATTR_REGEX_CACHE.size >= MAX_ATTR_REGEX_CACHE) {
     ATTR_REGEX_CACHE.clear();
@@ -669,7 +876,8 @@ export function extractTokensFromContent(
   attribute: string = 'data-sf'
 ): Set<string> {
   const tokens = new Set<string>();
-  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix } = getAttrRegexBundle(attribute);
+  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix, datasetAssign } =
+    getAttrRegexBundle(attribute);
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
   //     Handles both static `data-sf="btn primary"` and interpolated
@@ -743,7 +951,138 @@ export function extractTokensFromContent(
     }
   }
 
+  // 5. Imperative DOM `el.dataset.sf = ...` assignments (strings, conditional template literals, ternaries)
+  if (datasetAssign) {
+    datasetAssign.lastIndex = 0;
+    while ((match = datasetAssign.exec(content)) !== null) {
+      const { expr } = readJsAssignmentExpr(content, match.index + match[0].length);
+      if (expr) {
+        extractFromJsExpression(expr, tokens);
+      }
+    }
+  }
+
   return tokens;
+}
+
+/**
+ * Scans JS/TS/markup content for imperative `el.dataset.sf = ...` or `setAttribute('data-sf', ...)`
+ * assignments containing opaque runtime expressions that cannot be statically tracked under `--tree-shake`.
+ */
+export function extractDynamicSfWarnings(
+  content: string,
+  file: string,
+  attribute: string = 'data-sf'
+): StarfallDiagnostic[] {
+  const diagnostics: StarfallDiagnostic[] = [];
+  const { setAttrPrefix, datasetAssign } = getAttrRegexBundle(attribute);
+  const norm = content.replace(/\r\n?/g, '\n');
+
+  const getLineCol = (offset: number): { line: number; column: number } => {
+    let line = 1;
+    let column = 1;
+    for (let i = 0; i < offset && i < norm.length; i++) {
+      if (norm.charCodeAt(i) === 10) {
+        line++;
+        column = 1;
+      } else {
+        column++;
+      }
+    }
+    return { line, column };
+  };
+
+  if (datasetAssign) {
+    datasetAssign.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = datasetAssign.exec(norm)) !== null) {
+      const { expr } = readJsAssignmentExpr(norm, m.index + m[0].length);
+      if (expr && hasOpaqueDynamicSfExpr(expr)) {
+        const pos = getLineCol(m.index);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_DYNAMIC_SF_UNTRACKED',
+          token: expr.length > 60 ? `${expr.slice(0, 57)}...` : expr,
+          file,
+          line: pos.line,
+          column: pos.column,
+          message: `Dynamic "${attribute}" assignment "${expr.length > 60 ? `${expr.slice(0, 57)}...` : expr}" cannot be statically resolved for tree-shaking. Use static conditional branches, sf(...), or add dynamic templates/variants to "safelist" in starfall.config.json.`,
+        });
+      }
+    }
+  }
+
+  setAttrPrefix.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = setAttrPrefix.exec(norm)) !== null) {
+    const openParenIdx = norm.indexOf('(', m.index);
+    if (openParenIdx < 0) continue;
+    const slice = readBalancedSlice(norm, openParenIdx, '(', ')');
+    if (!slice) continue;
+    const commaIdx = findTopLevelChar(slice.content, ',');
+    if (commaIdx < 0) continue;
+    const expr = slice.content.slice(commaIdx + 1).trim();
+    if (expr && hasOpaqueDynamicSfExpr(expr)) {
+      const pos = getLineCol(m.index);
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_DYNAMIC_SF_UNTRACKED',
+        token: expr.length > 60 ? `${expr.slice(0, 57)}...` : expr,
+        file,
+        line: pos.line,
+        column: pos.column,
+        message: `Dynamic setAttribute("${attribute}", ...) expression "${expr.length > 60 ? `${expr.slice(0, 57)}...` : expr}" cannot be statically resolved for tree-shaking. Use static conditional branches or pin dynamic names in "safelist".`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Records the first-occurrence `file:line:column` location of each scanned `data-sf` token
+ * across project markup files (used to map generated `sf.utilities` rules in Source Map v3).
+ */
+export function extractUtilityFirstLocations(
+  files: ReadonlyArray<{ file: string; content: string }>,
+  attribute: string = 'data-sf'
+): Record<string, { file: string; line: number; column: number }> {
+  const map: Record<string, { file: string; line: number; column: number }> = {};
+  for (const { file, content } of files) {
+    const norm = content.replace(/\r\n?/g, '\n');
+    const spans = extractCheckableSpans(norm, attribute);
+    let cursor = 0;
+    let line = 1;
+    let column = 1;
+    const locate = (offset: number): { line: number; column: number } => {
+      if (offset < cursor) {
+        cursor = 0;
+        line = 1;
+        column = 1;
+      }
+      while (cursor < offset && cursor < norm.length) {
+        if (norm.charCodeAt(cursor) === 10) {
+          line++;
+          column = 1;
+        } else {
+          column++;
+        }
+        cursor++;
+      }
+      return { line, column };
+    };
+
+    for (const span of spans) {
+      const pos = locate(span.offset);
+      const tokens = tokenizeAttributeValue(span.attrValue).flatMap((t) => expandGroupedTokens(t));
+      for (const tok of tokens) {
+        if (!Object.hasOwn(map, tok)) {
+          map[tok] = { file, line: pos.line, column: pos.column };
+        }
+      }
+    }
+  }
+  return map;
 }
 
 export interface ExtractedCheckSpan {
@@ -963,7 +1302,8 @@ export function extractCheckableSpans(
   attribute: string = 'data-sf'
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
-  const { plainAttr, boundAttr, attrBracePrefix } = getAttrRegexBundle(attribute);
+  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix, datasetAssign } =
+    getAttrRegexBundle(attribute);
   const scanContent = maskTwigComments(maskHtmlComments(content));
 
   const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
@@ -1041,6 +1381,46 @@ export function extractCheckableSpans(
       extractSfCreateRecipeTokens(slice.content, subTokens);
       pushDynamicSpan(subTokens, match.index);
     }
+  }
+
+  // 6. Typed `sfSlot('template', '@slot')` calls
+  SF_SLOT_RE.lastIndex = 0;
+  while ((match = SF_SLOT_RE.exec(scanContent)) !== null) {
+    if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
+    const openParenIdx = match.index + match[0].length - 1;
+    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
+    if (slice) {
+      const subTokens = new Set<string>();
+      scanJsTokens(slice.content, subTokens, 'strings');
+      pushDynamicSpan(subTokens, match.index);
+    }
+  }
+
+  // 7. Imperative `el.dataset.sf = ...` assignments
+  if (datasetAssign) {
+    datasetAssign.lastIndex = 0;
+    while ((match = datasetAssign.exec(scanContent)) !== null) {
+      const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
+      if (expr) {
+        const subTokens = new Set<string>();
+        scanJsTokens(expr, subTokens, 'strings');
+        pushDynamicSpan(subTokens, match.index);
+      }
+    }
+  }
+
+  // 8. Imperative `el.setAttribute('data-sf', ...)` calls
+  setAttrPrefix.lastIndex = 0;
+  while ((match = setAttrPrefix.exec(scanContent)) !== null) {
+    const openParenIdx = scanContent.indexOf('(', match.index);
+    if (openParenIdx < 0) continue;
+    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
+    if (!slice) continue;
+    const commaIdx = findTopLevelChar(slice.content, ',');
+    if (commaIdx < 0) continue;
+    const subTokens = new Set<string>();
+    scanJsTokens(slice.content.slice(commaIdx + 1), subTokens, 'strings');
+    pushDynamicSpan(subTokens, match.index);
   }
 
   spans.sort((a, b) => a.offset - b.offset);

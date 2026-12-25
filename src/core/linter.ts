@@ -77,12 +77,22 @@ export interface StarfallLintConfig {
   cascadeShadowing?: boolean | StarfallCascadeShadowRule;
   /** Opt-in flexbox & truncation layout-safety lint pack (`noZeroBasisInAutoFlexColumn`, `requireMinHeightOnFlexScroll`, `requireMinWidthOnEllipsis`) (`#111`). */
   layoutSafety?: boolean | StarfallLayoutSafetyRule;
+  /** Flag raw numeric `z-index` declarations outside `@theme` blocks, suggesting `$z.*` semantic tokens (`#117`). */
+  noRawZIndex?: boolean | StarfallLintRuleToggle;
+  /** Flag verbose `color-mix(in srgb|oklab, $color.<token> N%, transparent)` expressions and suggest `$color.<token> | alpha(N%)` (`#117`). */
+  preferAlphaPipe?: boolean | StarfallLintRuleToggle;
+  /** Flag inline `style="..."` HTML/JSX attributes and imperative `.style.*` mutations for strict-CSP compliance (`#118`). */
+  noInlineStyles?: boolean | StarfallLintRuleToggle;
+  /** Warn when imperative `dataset.sf` / `setAttribute("data-sf", ...)` expressions cannot be statically tracked under `--tree-shake` (`#117`). */
+  warnDynamicSf?: boolean | StarfallLintRuleToggle;
   /** Report unused `@theme` tokens (and allow safe `--fix` removal). */
   unusedTokens?: boolean | StarfallLintRuleToggle;
   /** Report unused `@template` definitions (accounting for `extends`, top-level `@use`, nested `@use`, and markup usage). */
   unusedTemplates?: boolean | StarfallLintRuleToggle;
   /** Report unused `@macro` definitions. */
   unusedMacros?: boolean | StarfallLintRuleToggle;
+  /** Report unused custom `@keyframes` definitions (`#118`). */
+  unusedKeyframes?: boolean | StarfallLintRuleToggle;
 }
 
 function normalizePathSlashes(filePath: string): string {
@@ -282,7 +292,22 @@ export function lintStarfallSource(
   const checkLogical =
     logicalToggle.enabled && !matchesAllowFilePattern(file, logicalToggle.allowFiles);
 
-  if (!checkVars && !checkImportant && !checkRawColors && !checkLogical) {
+  const zIndexToggle = normalizeToggle(lint.noRawZIndex);
+  const checkRawZIndex =
+    zIndexToggle.enabled && !matchesAllowFilePattern(file, zIndexToggle.allowFiles);
+
+  const alphaPipeToggle = normalizeToggle(lint.preferAlphaPipe);
+  const checkAlphaPipe =
+    alphaPipeToggle.enabled && !matchesAllowFilePattern(file, alphaPipeToggle.allowFiles);
+
+  if (
+    !checkVars &&
+    !checkImportant &&
+    !checkRawColors &&
+    !checkLogical &&
+    !checkRawZIndex &&
+    !checkAlphaPipe
+  ) {
     return diagnostics;
   }
 
@@ -467,17 +492,99 @@ export function lintStarfallSource(
             const closeIdx = valStr.indexOf(')', i + fnName.length);
             const colorLit = closeIdx !== -1 ? valStr.slice(i, closeIdx + 1) : fnName;
             const pos = getOffsetPos(valueStartOffset + i);
+            const alphaHint =
+              fnName === 'rgba(' || fnName === 'hsla('
+                ? ' Reference a $color.* token with "| alpha(...)" (e.g. "$color.primary | alpha(20%)") instead.'
+                : ' Reference a $color.* theme token instead.';
             diagnostics.push({
               level: 'warning',
               code: 'SF_NO_RAW_COLOR',
               token: colorLit,
+              suggestion:
+                fnName === 'rgba(' || fnName === 'hsla('
+                  ? '$color.<token> | alpha(...)'
+                  : undefined,
               file,
               line: pos.line,
               column: pos.column,
-              message: `Hardcoded color "${colorLit}" outside @theme block. Reference a $color.* theme token instead.`,
+              message: `Hardcoded color "${colorLit}" outside @theme block.${alphaHint}`,
             });
             if (closeIdx !== -1) i = closeIdx;
           }
+        }
+      }
+    }
+
+    // Check noRawZIndex (outside @theme blocks)
+    if (checkRawZIndex && !inThemeBlock() && prop && prop.toLowerCase() === 'z-index') {
+      const valClean = valuePart.trim();
+      if (/^-?\d+$/.test(valClean)) {
+        const num = Number(valClean);
+        const suggestedToken =
+          num <= 0
+            ? '$z.base'
+            : num <= 10
+              ? '$z.raised'
+              : num <= 20
+                ? '$z.sticky'
+                : num <= 35
+                  ? '$z.dropdown'
+                  : num <= 45
+                    ? '$z.overlay'
+                    : num <= 55
+                      ? '$z.modal'
+                      : num <= 65
+                        ? '$z.popover'
+                        : num <= 75
+                          ? '$z.toast'
+                          : '$z.tooltip';
+        const pos = getOffsetPos(
+          valueStartOffset + (valuePart.length - valuePart.trimStart().length)
+        );
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_NO_RAW_Z_INDEX',
+          token: `z-index: ${valClean}`,
+          suggestion: suggestedToken,
+          file,
+          line: pos.line,
+          column: pos.column,
+          message: `Raw numeric "z-index: ${valClean}" outside @theme block. Use a semantic $z.* token such as "${suggestedToken}".`,
+        });
+      }
+    }
+
+    // Check preferAlphaPipe (`color-mix(in srgb|oklab, $color.<token> <N>%, transparent)` -> `$color.<token> | alpha(<N>%)`)
+    if (checkAlphaPipe && prop) {
+      const lowerVal = valuePart.toLowerCase();
+      let cmIdx = lowerVal.indexOf('color-mix(');
+      while (cmIdx !== -1) {
+        let depth = 1;
+        let k = cmIdx + 'color-mix('.length;
+        while (k < valuePart.length && depth > 0) {
+          if (valuePart[k] === '(') depth++;
+          else if (valuePart[k] === ')') depth--;
+          k++;
+        }
+        if (depth === 0) {
+          const fullCall = valuePart.slice(cmIdx, k);
+          const simplified = simplifyColorMixAlphaExpr(fullCall);
+          if (simplified) {
+            const pos = getOffsetPos(valueStartOffset + cmIdx);
+            diagnostics.push({
+              level: 'warning',
+              code: 'SF_PREFER_ALPHA_PIPE',
+              token: fullCall,
+              suggestion: simplified,
+              file,
+              line: pos.line,
+              column: pos.column,
+              message: `Simplify verbose "${fullCall}" to Starfall alpha pipe "${simplified}".`,
+            });
+          }
+          cmIdx = lowerVal.indexOf('color-mix(', k);
+        } else {
+          break;
         }
       }
     }
@@ -1019,6 +1126,7 @@ export interface UnusedSymbolsReport {
   unusedTokens: Array<{ name: string; file?: string; line?: number; column?: number }>;
   unusedTemplates: Array<{ name: string; file?: string; line?: number; column?: number }>;
   unusedMacros: Array<{ name: string; file?: string; line?: number; column?: number }>;
+  unusedKeyframes: Array<{ name: string; file?: string; line?: number; column?: number }>;
 }
 
 /**
@@ -1193,7 +1301,318 @@ export function findUnusedStarfallSymbols(
     }
   }
 
-  return { unusedTokens, unusedTemplates, unusedMacros };
+  // Collect referenced animation / keyframe names across all template sources and AST declarations
+  const usedKeyframeNames = new Set<string>();
+  const scanAnimStmts = (stmts: RuleStatement[]) => {
+    for (const st of stmts) {
+      if (st.kind === 'declaration') {
+        const p = st.property.trim().toLowerCase();
+        if (p === 'animation' || p === 'animation-name') {
+          for (const tok of st.value.split(/[\s,]+/)) {
+            if (tok) usedKeyframeNames.add(tok.trim());
+          }
+        }
+      } else if (st.kind === 'nested' || st.kind === 'for' || st.kind === 'each') {
+        scanAnimStmts(st.statements);
+      }
+    }
+  };
+  for (const tpl of Object.values(ast.templates)) {
+    scanAnimStmts(tpl.baseStatements);
+    for (const b of Object.values(tpl.blocks)) scanAnimStmts(b.statements);
+    for (const v of tpl.variants) scanAnimStmts(v.statements);
+    for (const st of tpl.states) scanAnimStmts(st.statements);
+    for (const sl of tpl.slots) scanAnimStmts(sl.statements);
+  }
+  for (const mac of Object.values(ast.macros)) scanAnimStmts(mac.statements);
+  for (const lyr of ast.layeredCss) scanAnimStmts(lyr.statements);
+  for (const raw of ast.rawCss) {
+    for (const tok of raw.split(/[\s,:;{}()]+/)) {
+      if (tok) usedKeyframeNames.add(tok.trim());
+    }
+  }
+
+  const unusedKeyframes: UnusedSymbolsReport['unusedKeyframes'] = [];
+  for (const kf of ast.keyframes ?? []) {
+    if (kf.isStdlib) continue;
+    if (!usedKeyframeNames.has(kf.name)) {
+      const loc = getAstLocation(kf);
+      unusedKeyframes.push({
+        name: kf.name,
+        file: loc?.file,
+        line: loc?.line,
+        column: loc?.column ?? 1,
+      });
+    }
+  }
+
+  return { unusedTokens, unusedTemplates, unusedMacros, unusedKeyframes };
+}
+
+function simplifyColorMixAlphaExpr(callText: string): string | null {
+  const lower = callText.toLowerCase();
+  if (!lower.startsWith('color-mix(') || !callText.endsWith(')')) return null;
+  const inner = callText.slice('color-mix('.length, -1).trim();
+  // Split top-level 3 comma-separated arguments: `<space>, <arg1>, <arg2>`
+  const parts: string[] = [];
+  let cur = '';
+  let depth = 0;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      parts.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  parts.push(cur.trim());
+  if (parts.length !== 3) return null;
+
+  const space = parts[0].toLowerCase().replace(/\s+/g, ' ');
+  if (space !== 'in srgb' && space !== 'in oklab' && space !== 'in oklch') return null;
+
+  const normalizeColorTokenRef = (rawColor: string): string | null => {
+    if (/^\$[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(rawColor)) return rawColor;
+    const varMatch = /^var\(\s*--sf-color-([a-zA-Z0-9_-]+)\s*\)$/.exec(rawColor);
+    if (varMatch) return `$color.${varMatch[1]}`;
+    return null;
+  };
+
+  const checkPair = (colorPart: string, transPart: string): string | null => {
+    if (transPart.toLowerCase() !== 'transparent') return null;
+    const m =
+      /^(\$[a-zA-Z_][a-zA-Z0-9_.-]*|var\(\s*--sf-color-[a-zA-Z0-9_-]+\s*\))\s+(\d+(?:\.\d+)?)%$/.exec(
+        colorPart
+      );
+    if (m) {
+      const tok = normalizeColorTokenRef(m[1]);
+      if (tok) return `${tok} | alpha(${m[2]}%)`;
+    }
+    const mRev =
+      /^(\d+(?:\.\d+)?)%\s+(\$[a-zA-Z_][a-zA-Z0-9_.-]*|var\(\s*--sf-color-[a-zA-Z0-9_-]+\s*\))$/.exec(
+        colorPart
+      );
+    if (mRev) {
+      const tok = normalizeColorTokenRef(mRev[2]);
+      if (tok) return `${tok} | alpha(${mRev[1]}%)`;
+    }
+    return null;
+  };
+
+  return checkPair(parts[1], parts[2]) ?? checkPair(parts[2], parts[1]);
+}
+
+/**
+ * Safely rewrites verbose `color-mix(in srgb|oklab, $color.<token> <N>%, transparent)`
+ * expressions into `$color.<token> | alpha(<N>%)` outside comments and strings (`#117`).
+ */
+export function rewriteColorMixAlphaToPipe(source: string): {
+  output: string;
+  replacedCount: number;
+} {
+  let out = '';
+  let i = 0;
+  let quote: '"' | "'" | null = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let replacedCount = 0;
+
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (inLineComment) {
+      out += ch;
+      if (ch === '\n') inLineComment = false;
+      i++;
+      continue;
+    }
+    if (inBlockComment) {
+      out += ch;
+      if (ch === '*' && next === '/') {
+        out += '/';
+        inBlockComment = false;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (quote) {
+      out += ch;
+      if (ch === quote && !isEscapedAt(source, i)) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      out += '/*';
+      i += 2;
+      continue;
+    }
+    if (ch === '/' && next === '/' && source[i - 1] !== ':' && source[i - 1] !== '(') {
+      inLineComment = true;
+      out += '//';
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
+    }
+
+    if ((ch === 'c' || ch === 'C') && source.slice(i, i + 10).toLowerCase() === 'color-mix(') {
+      let depth = 1;
+      let k = i + 10;
+      while (k < source.length && depth > 0) {
+        if (source[k] === '(') depth++;
+        else if (source[k] === ')') depth--;
+        k++;
+      }
+      if (depth === 0) {
+        const callText = source.slice(i, k);
+        const simplified = simplifyColorMixAlphaExpr(callText);
+        if (simplified) {
+          out += simplified;
+          replacedCount++;
+          i = k;
+          continue;
+        }
+      }
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return { output: replacedCount > 0 ? out : source, replacedCount };
+}
+
+/**
+ * Strict-CSP lint rule (`lint.noInlineStyles`, `#118`): flags inline `style="..."` HTML/JSX
+ * attributes and imperative `.style.<prop> = ...` / `.setAttribute('style', ...)` mutations
+ * with exact `file:line:col` diagnostics.
+ */
+export function lintNoInlineStyles(
+  content: string,
+  file: string,
+  rule: boolean | StarfallLintRuleToggle
+): StarfallDiagnostic[] {
+  const toggle = normalizeToggle(rule);
+  if (!toggle.enabled || matchesAllowFilePattern(file, toggle.allowFiles)) return [];
+
+  const norm = content.replace(/\r\n?/g, '\n');
+  const masked = maskCommentsPreservingOffsets(norm);
+  const diagnostics: StarfallDiagnostic[] = [];
+
+  // 1. HTML / JSX inline `style="..."`, `style='...'`, or `style={{ ... }}` attributes inside opening tags
+  let i = 0;
+  while (i < masked.length) {
+    const openIdx = masked.indexOf('<', i);
+    if (openIdx === -1) break;
+    const nextCh = masked[openIdx + 1];
+    if (!nextCh || !/[a-zA-Z]/.test(nextCh)) {
+      i = openIdx + 1;
+      continue;
+    }
+    let j = openIdx + 2;
+    let q: '"' | "'" | null = null;
+    let braceDepth = 0;
+    while (j < masked.length) {
+      const ch = masked[j];
+      if (q) {
+        if (ch === q && !isEscapedAt(masked, j)) q = null;
+      } else if (ch === '"' || ch === "'") {
+        q = ch;
+      } else if (ch === '{') {
+        braceDepth++;
+      } else if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+      } else if (ch === '>' && braceDepth === 0) {
+        break;
+      }
+      j++;
+    }
+    if (j >= masked.length) break;
+    const tagText = masked.slice(openIdx, j + 1);
+    const styleMatch = /(?:^|\s)style\s*=\s*(?:"[^"]*"|'[^']*'|\{\{)/.exec(tagText);
+    if (styleMatch) {
+      const attrOffset =
+        openIdx +
+        styleMatch.index +
+        (styleMatch[0].startsWith(' ') ||
+        styleMatch[0].startsWith('\n') ||
+        styleMatch[0].startsWith('\t')
+          ? 1
+          : 0);
+      const pos = getLineColAtOffset(norm, attrOffset);
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_NO_INLINE_STYLE',
+        token: 'style=',
+        file,
+        line: pos.line,
+        column: pos.column,
+        message:
+          'Inline "style=" attribute violates strict CSP (style-src without unsafe-inline). Use Starfall data-sf states, bounded @for data-attribute scales, or @vars tokens instead.',
+      });
+    }
+    i = j + 1;
+  }
+
+  // 2. Imperative DOM `.style.<prop> = ...`, `.style.cssText = ...`, `.style.setProperty(...)`, `.setAttribute('style', ...)`
+  const stylePropAssignRe =
+    /\.style(?:\.[a-zA-Z_$][a-zA-Z0-9_$]*|\['[^']+'\]|\["[^"]+"\])\s*=(?!=)/g;
+  let m: RegExpExecArray | null;
+  while ((m = stylePropAssignRe.exec(masked)) !== null) {
+    const pos = getLineColAtOffset(norm, m.index);
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_NO_INLINE_STYLE',
+      token: m[0].trim(),
+      file,
+      line: pos.line,
+      column: pos.column,
+      message: `Imperative inline style mutation "${m[0].trim()}" violates strict CSP. Toggle data-sf / data-* state attributes or use @for data-attribute scales instead.`,
+    });
+  }
+
+  const styleSetPropRe = /\.style\.setProperty\s*\(/g;
+  while ((m = styleSetPropRe.exec(masked)) !== null) {
+    const pos = getLineColAtOffset(norm, m.index);
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_NO_INLINE_STYLE',
+      token: '.style.setProperty(',
+      file,
+      line: pos.line,
+      column: pos.column,
+      message:
+        'Imperative ".style.setProperty(...)" violates strict CSP (style-src without unsafe-inline). Use static data-* attribute scales via @for or data-sf variants instead.',
+    });
+  }
+
+  const setAttrStyleRe = /\.setAttribute\s*\(\s*['"]style['"]\s*,/g;
+  while ((m = setAttrStyleRe.exec(masked)) !== null) {
+    const pos = getLineColAtOffset(norm, m.index);
+    diagnostics.push({
+      level: 'warning',
+      code: 'SF_NO_INLINE_STYLE',
+      token: "setAttribute('style', ...)",
+      file,
+      line: pos.line,
+      column: pos.column,
+      message:
+        'Imperative setAttribute("style", ...) violates strict CSP. Use data-sf states or @for attribute scales instead.',
+    });
+  }
+
+  return diagnostics;
 }
 
 /**

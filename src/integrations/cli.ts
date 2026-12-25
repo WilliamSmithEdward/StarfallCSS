@@ -1,17 +1,38 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import {
+  analyzeSymbolImpact,
+  computeResolvedStyles,
+  extractElementContextAtLine,
+  generateCompactAgentContext,
+  planRenameSymbol,
+  type StarfallRefactorKind,
+} from '../core/agent-tools.js';
 import {
   applyMacroMatchFixes,
   auditStarfallDuplicates,
   lintCascadeShadowing,
   lintLayoutSafety,
 } from '../core/auditor.js';
+import { analyzeCssBudget, type StarfallBudgetLimits } from '../core/budget.js';
 import { compileStarfallAst, resolveThemePalettes } from '../core/compiler.js';
 import { convertTailwindMarkup, tailwindToTemplate } from '../core/converter.js';
+import { migrateVanillaCssToStarfall } from '../core/css-migrate.js';
+import {
+  applyTokenizationFixes,
+  auditFuzzyDuplicates,
+  auditMarkupDuplicates,
+  auditTokenization,
+  auditZIndexStacking,
+  findMatchingAbstractions,
+} from '../core/dry-engine.js';
 import {
   expandGroupedTokens,
   extractCheckableSpans,
+  extractDynamicSfWarnings,
+  extractUtilityFirstLocations,
   tokenizeAttributeValue,
 } from '../core/extractor.js';
 import { formatStarfall, formatUnifiedDiff, StarfallFormatSafetyError } from '../core/formatter.js';
@@ -21,12 +42,15 @@ import {
   findUnusedStarfallSymbols,
   lintDeadClasses,
   lintMarkupForbiddenClasses,
+  lintNoInlineStyles,
   lintStarfallSource,
   lintTemplateSlotContracts,
   removeUnusedThemeTokens,
+  rewriteColorMixAlphaToPipe,
   type StarfallLintConfig,
 } from '../core/linter.js';
 import { parseStarfall } from '../core/parser.js';
+import { formatDiagnosticsAsSarif } from '../core/sarif.js';
 import { DEFAULT_THEME_DARK, DEFAULT_THEME_LIGHT } from '../core/theme.js';
 import type {
   CompileOptions,
@@ -53,6 +77,7 @@ import {
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
 import { startStarfallLspServer } from '../lsp/server.js';
 import { loadStarfallConfig, type StarfallConfig, type StarfallEntryConfig } from './config.js';
+import { runHeadlessVerifyProbe } from './verify.js';
 import {
   collectProjectFiles,
   formatDiagnostic,
@@ -89,15 +114,20 @@ function printHelp(): void {
       '',
       'Commands:',
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
-      '  starfall build [--watch] [--minify] [--sourcemap] [--json] Compile .sf.css templates & markup tokens',
-      '  starfall check [--fix] [--strict] [--json] Validate (and optionally auto-fix) templates & data-sf typos',
-      '  starfall audit [--duplicates] [--fix] [--json] Audit .sf.css modules for macro reuse & duplicate blocks',
+      '  starfall build [--watch] [--check] [--minify] [--sourcemap[=inline]] [--json] Compile (or CI-check) CSS',
+      '  starfall check [--fix] [--strict] [--json] [--sarif] Validate templates, contrast, CSP & data-sf typos',
+      '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--budget] [--fix] [--json] [--sarif] DRY, hygiene & budget audits',
+      '  starfall find "<props or utilities>" [--limit <n>] [--stdlib] [--json] Reverse-search existing @template/@macro/@slot abstractions',
+      '  starfall refactor rename <template|variant|slot|macro|token> <old> <new> [--write] [--json] Atomic cross-file symbol rename',
+      '  starfall impact <symbol> [--json]    Inspect transitive extends/@use/@include & markup blast radius',
+      '  starfall context [--files <paths...>] [--compact] [--stdlib] [--json] Emit compact token-budgeted agent context summary',
       '  starfall types [--out <path>.d.ts] [--check] [--json] Generate or verify strict TypeScript declarations',
       '  starfall format [paths...] [--check] [--diff] [--json] Format (or check formatting of) .sf.css / .sf files',
-      '  starfall explain "<data-sf>" [--json] [--css] Explain @layer tiers, conflicts, auto-fix & compiled CSS',
+      '  starfall explain "<data-sf>" [--computed] [--at <file>:<line>] [--json] [--css] Explain cascade tiers, computed styles & CSS',
       '  starfall schema [name] [--json] [--ts] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
-      '  starfall migrate [path] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind to data-sf or @template',
+      '  starfall migrate [path] [--css <file.css>] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind or vanilla CSS',
       '  starfall contrast <fg> <bg> | --brand <hex> | --theme [--json] Check WCAG 2.1 contrast or audit @theme tokens',
+      '  starfall verify [--themes <list>] [--dirs <list>] [--browser <path>] [--json] Headless browser layout/overflow probe',
       '  starfall lsp [--root <dir>]          Start the StarfallCSS Language Server over stdio (JSON-RPC 2.0)',
       '',
       'Options:',
@@ -109,8 +139,18 @@ function printHelp(): void {
       '      --config <path>      Path to starfall.config.json (auto-discovered in cwd when omitted)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
       '      --minify             Minify compiled CSS with deterministic cross-platform LF output',
-      '      --sourcemap          Emit CSS Source Map v3 (<out>.map) alongside compiled CSS',
-      '      --tree-shake         Tree-shake unreachable templates and @theme tokens for scanned content',
+      '      --sourcemap          Emit CSS Source Map v3 (<out>.map), or --sourcemap=inline for data URI',
+      '      --no-sourcemap-content Omit sourcesContent embedding from Source Map v3',
+      '      --tree-shake         Tree-shake unreachable templates, keyframes, and @theme tokens',
+      '      --safelist <pattern> Pin matching template/keyframe/utility names under --tree-shake (repeatable)',
+      '      --no-hidden-reset    Omit `[hidden] { display: none !important; }` from sf.reset',
+      '      --script-line-height Include built-in multi-script `:lang(...)` line-height guards in sf.reset',
+      '      --interpolate-size   Emit `:root { interpolate-size: allow-keywords; }` in sf.reset',
+      '      --budget             Report raw/gzip CSS size, @layer breakdown, and selector complexity (`starfall audit --budget`)',
+      '      --max-kb <n>         Fail build or budget audit when raw CSS exceeds <n> KB',
+      '      --max-gzip-kb <n>    Fail build or budget audit when gzipped CSS exceeds <n> KB',
+      '      --max-selectors <n>  Fail build or budget audit when total CSS selectors exceed <n>',
+      '      --max-rules <n>      Fail build or budget audit when total CSS rules exceed <n>',
       '      --entry <spec>       Per-entry split build (`name=contentPath:outPath` or `contentPath:outPath`)',
       '      --auto-motion-reduce Auto-emit prefers-reduced-motion fallbacks for transitions/animations',
       '      --no-default-dark-theme Suppress built-in dark theme overrides (runtime CSS variable bridge)',
@@ -135,7 +175,18 @@ function printHelp(): void {
       '      --check-duplicates   Enable DRY macro-match and duplicate-block diagnostics in `starfall check`',
       '      --check-cascade-shadowing Detect same-layer modifier shadowing and cross-layer @template overrides',
       '      --layout-safety      Enable flexbox & truncation layout-safety lint pack (0px collapse, min-height/width: 0)',
-      '      --unused             Report unused @theme tokens, @templates, and @macros',
+      '      --no-raw-z-index     Flag raw numeric z-index declarations outside @theme blocks',
+      '      --prefer-alpha-pipe  Flag verbose color-mix(..., transparent) and rewrite to $color.* | alpha(...) with --fix',
+      '      --no-inline-styles   Flag inline style="..." attributes and imperative .style.* mutations (strict CSP)',
+      '      --warn-dynamic-sf    Warn when dynamic dataset.sf expressions cannot be statically tree-shaken',
+      '      --fuzzy              Include partial/subset & parameterized DRY clusters (`starfall audit --fuzzy`)',
+      '      --markup-duplicates  Detect repeated multi-token data-sf chains across markup (`starfall audit`)',
+      '      --tokens             Reverse-match raw colors/spacing/radii/text to @theme $tokens (`starfall audit --tokens`)',
+      '      --z-index            Audit resolved z-index stacking hierarchy across .sf.css modules (`starfall audit --z-index`)',
+      '      --sarif              Emit SARIF v2.1.0 JSON for GitHub Code Scanning (`starfall check` / `starfall audit`)',
+      '      --computed           Show resolved winning CSS properties across all @layers (`starfall explain --computed`)',
+      '      --at <file>:<line>   Resolve element data-sf and enclosing @slot context at file:line (`starfall explain`)',
+      '      --unused             Report unused @theme tokens, @templates, @macros, and @keyframes',
       '      --allow-file <glob>  Allowlist file path/glob for CLI lint flags (repeatable)',
       '      --check              Check formatting (`starfall format`) or type freshness (`starfall types`)',
       '      --diff               Print unified diff of formatting changes without writing (`starfall format`)',
@@ -167,12 +218,20 @@ interface ParsedCliFlags {
   check: boolean;
   ts: boolean;
   json: boolean;
+  sarif: boolean;
   stdlib: boolean;
   css: boolean;
+  computed: boolean;
+  atLocation: string;
   capabilities: boolean;
   minify?: boolean;
-  sourceMap?: boolean;
+  sourceMap?: boolean | 'inline';
+  sourceMapIncludeContent?: boolean;
+  includeHiddenReset?: boolean;
+  includeScriptLineHeight?: boolean;
+  includeInterpolateSize?: boolean;
   treeShakeTemplates?: boolean;
+  safelist: string[];
   autoMotionReduce?: boolean;
   includeDefaultDarkTheme?: boolean;
   rtlSelector?: 'dir-pseudo' | 'attr' | 'both';
@@ -181,6 +240,10 @@ interface ParsedCliFlags {
   forbidVarPrefixes: string[];
   noImportant: boolean;
   noRawColors: boolean;
+  noRawZIndex: boolean;
+  preferAlphaPipe: boolean;
+  noInlineStyles: boolean;
+  warnDynamicSf: boolean;
   maxFileLines?: number;
   preferLogicalProperties: boolean;
   forbidClassesOnDataSf: string[];
@@ -191,11 +254,30 @@ interface ParsedCliFlags {
   validateSlotContracts: boolean;
   warnUnstyledSiblings: boolean;
   duplicates: boolean;
+  fuzzy: boolean;
+  markupDuplicates: boolean;
+  tokensAudit: boolean;
+  zIndexAudit: boolean;
+  budgetAudit: boolean;
+  maxKb?: number;
+  maxGzipKb?: number;
+  maxSelectors?: number;
+  maxRules?: number;
   minDeclarations?: number;
+  minTokens?: number;
+  minOccurrences?: number;
+  extractName: string;
+  limit?: number;
+  write: boolean;
+  filesFilter: string[];
+  themesFilter: string[];
+  dirsFilter: Array<'ltr' | 'rtl'>;
+  browserPath: string;
   checkDuplicates: boolean;
   checkCascadeShadowing: boolean;
   layoutSafety: boolean;
   unused: boolean;
+  unusedKeyframes: boolean;
   allowFiles: string[];
   positionals: string[];
   rootDir: string;
@@ -245,6 +327,10 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   const ignoreClassPrefixes: string[] = [];
   const ignoreClasses: string[] = [];
   const allowFiles: string[] = [];
+  const safelist: string[] = [];
+  const filesFilter: string[] = [];
+  const themesFilter: string[] = [];
+  const dirsFilter: Array<'ltr' | 'rtl'> = [];
   let out = 'starfall.css';
   let outSpecified = false;
   let types = '';
@@ -257,28 +343,55 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let check = false;
   let ts = false;
   let json = false;
+  let sarif = false;
   let stdlib = false;
   let css = false;
+  let computed = false;
+  let atLocation = '';
   let capabilities = false;
   let minify: boolean | undefined;
-  let sourceMap: boolean | undefined;
+  let sourceMap: boolean | 'inline' | undefined;
+  let sourceMapIncludeContent: boolean | undefined;
+  let includeHiddenReset: boolean | undefined;
+  let includeScriptLineHeight: boolean | undefined;
+  let includeInterpolateSize: boolean | undefined;
   let treeShakeTemplates: boolean | undefined;
   let autoMotionReduce: boolean | undefined;
   let includeDefaultDarkTheme: boolean | undefined;
   let rtlSelector: 'dir-pseudo' | 'attr' | 'both' | undefined;
   let noImportant = false;
   let noRawColors = false;
+  let noRawZIndex = false;
+  let preferAlphaPipe = false;
+  let noInlineStyles = false;
+  let warnDynamicSf = false;
   let maxFileLines: number | undefined;
   let preferLogicalProperties = false;
   let checkDeadClasses = false;
   let validateSlotContracts = false;
   let warnUnstyledSiblings = false;
   let duplicates = false;
+  let fuzzy = false;
+  let markupDuplicates = false;
+  let tokensAudit = false;
+  let zIndexAudit = false;
+  let budgetAudit = false;
+  let maxKb: number | undefined;
+  let maxGzipKb: number | undefined;
+  let maxSelectors: number | undefined;
+  let maxRules: number | undefined;
   let minDeclarations: number | undefined;
+  let minTokens: number | undefined;
+  let minOccurrences: number | undefined;
+  let extractName = '';
+  let limit: number | undefined;
+  let write = false;
+  let browserPath = '';
   let checkDuplicates = false;
   let checkCascadeShadowing = false;
   let layoutSafety = false;
   let unused = false;
+  let unusedKeyframes = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -327,18 +440,45 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       ts = true;
     } else if (arg === '--json') {
       json = true;
+    } else if (arg === '--sarif') {
+      sarif = true;
     } else if (arg === '--stdlib') {
       stdlib = true;
     } else if (arg === '--css') {
       css = true;
+    } else if (arg === '--computed') {
+      computed = true;
+    } else if (arg === '--at' && next !== undefined) {
+      atLocation = next;
+      i++;
     } else if (arg === '--capabilities') {
       capabilities = true;
     } else if (arg === '--minify') {
       minify = true;
+    } else if (arg === '--sourcemap=inline' || arg === '--source-map=inline') {
+      sourceMap = 'inline';
     } else if (arg === '--sourcemap' || arg === '--source-map') {
       sourceMap = true;
+    } else if (arg === '--no-sourcemap-content') {
+      sourceMapIncludeContent = false;
+    } else if (arg === '--no-hidden-reset') {
+      includeHiddenReset = false;
+    } else if (arg === '--script-line-height') {
+      includeScriptLineHeight = true;
+    } else if (arg === '--interpolate-size') {
+      includeInterpolateSize = true;
+    } else if (arg === '--compact') {
+      // Compact output is the default for `starfall context`; accept flag cleanly as alias.
     } else if (arg === '--tree-shake') {
       treeShakeTemplates = true;
+    } else if (arg === '--safelist' && next !== undefined) {
+      safelist.push(
+        ...next
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      i++;
     } else if (arg === '--auto-motion-reduce') {
       autoMotionReduce = true;
     } else if (arg === '--no-default-dark-theme') {
@@ -367,6 +507,14 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       noImportant = true;
     } else if (arg === '--no-raw-colors') {
       noRawColors = true;
+    } else if (arg === '--no-raw-z-index') {
+      noRawZIndex = true;
+    } else if (arg === '--prefer-alpha-pipe') {
+      preferAlphaPipe = true;
+    } else if (arg === '--no-inline-styles') {
+      noInlineStyles = true;
+    } else if (arg === '--warn-dynamic-sf') {
+      warnDynamicSf = true;
     } else if (arg === '--max-file-lines' && next !== undefined) {
       const parsed = Number.parseInt(next, 10);
       if (Number.isFinite(parsed) && parsed > 0) maxFileLines = parsed;
@@ -394,9 +542,76 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       warnUnstyledSiblings = true;
     } else if (arg === '--duplicates') {
       duplicates = true;
+    } else if (arg === '--fuzzy') {
+      fuzzy = true;
+    } else if (arg === '--markup-duplicates') {
+      markupDuplicates = true;
+    } else if (arg === '--tokens') {
+      tokensAudit = true;
+    } else if (arg === '--z-index') {
+      zIndexAudit = true;
+    } else if (arg === '--budget') {
+      budgetAudit = true;
+    } else if (arg === '--max-kb' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0) maxKb = parsed;
+      i++;
+    } else if (arg === '--max-gzip-kb' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0) maxGzipKb = parsed;
+      i++;
+    } else if (arg === '--max-selectors' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) maxSelectors = parsed;
+      i++;
+    } else if (arg === '--max-rules' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) maxRules = parsed;
+      i++;
     } else if (arg === '--min-declarations' && next !== undefined) {
       const parsed = Number.parseInt(next, 10);
       if (Number.isFinite(parsed) && parsed >= 2) minDeclarations = parsed;
+      i++;
+    } else if (arg === '--min-tokens' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 2) minTokens = parsed;
+      i++;
+    } else if (arg === '--min-occurrences' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 2) minOccurrences = parsed;
+      i++;
+    } else if ((arg === '--extract' || arg === '--extract-name') && next !== undefined) {
+      extractName = next;
+      i++;
+    } else if (arg === '--limit' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) limit = parsed;
+      i++;
+    } else if (arg === '--write') {
+      write = true;
+    } else if (arg === '--files' && next !== undefined) {
+      filesFilter.push(
+        ...next
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      i++;
+    } else if (arg === '--themes' && next !== undefined) {
+      themesFilter.push(
+        ...next
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      i++;
+    } else if (arg === '--dirs' && next !== undefined) {
+      for (const d of next.split(',').map((s) => s.trim())) {
+        if (d === 'ltr' || d === 'rtl') dirsFilter.push(d);
+      }
+      i++;
+    } else if (arg === '--browser' && next !== undefined) {
+      browserPath = next;
       i++;
     } else if (arg === '--check-duplicates') {
       checkDuplicates = true;
@@ -404,6 +619,8 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       checkCascadeShadowing = true;
     } else if (arg === '--layout-safety') {
       layoutSafety = true;
+    } else if (arg === '--unused-keyframes') {
+      unusedKeyframes = true;
     } else if (arg === '--unused') {
       unused = true;
     } else if (arg === '--allow-file' && next !== undefined) {
@@ -429,12 +646,20 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     check,
     ts,
     json,
+    sarif,
     stdlib,
     css,
+    computed,
+    atLocation,
     capabilities,
     minify,
     sourceMap,
+    sourceMapIncludeContent,
+    includeHiddenReset,
+    includeScriptLineHeight,
+    includeInterpolateSize,
     treeShakeTemplates,
+    safelist,
     autoMotionReduce,
     includeDefaultDarkTheme,
     rtlSelector,
@@ -443,6 +668,10 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     forbidVarPrefixes,
     noImportant,
     noRawColors,
+    noRawZIndex,
+    preferAlphaPipe,
+    noInlineStyles,
+    warnDynamicSf,
     maxFileLines,
     preferLogicalProperties,
     forbidClassesOnDataSf,
@@ -453,11 +682,30 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     validateSlotContracts,
     warnUnstyledSiblings,
     duplicates,
+    fuzzy,
+    markupDuplicates,
+    tokensAudit,
+    zIndexAudit,
+    budgetAudit,
+    maxKb,
+    maxGzipKb,
+    maxSelectors,
+    maxRules,
     minDeclarations,
+    minTokens,
+    minOccurrences,
+    extractName,
+    limit,
+    write,
+    filesFilter,
+    themesFilter,
+    dirsFilter,
+    browserPath,
     checkDuplicates,
     checkCascadeShadowing,
     layoutSafety,
     unused,
+    unusedKeyframes,
     allowFiles,
     positionals,
     rootDir,
@@ -485,6 +733,18 @@ function mergeLintConfig(
   }
   if (flags.noRawColors) {
     merged.noRawColors = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.noRawZIndex) {
+    merged.noRawZIndex = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.preferAlphaPipe) {
+    merged.preferAlphaPipe = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.noInlineStyles) {
+    merged.noInlineStyles = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.warnDynamicSf) {
+    merged.warnDynamicSf = allow ? { enabled: true, allowFiles: allow } : true;
   }
   if (flags.maxFileLines !== undefined) {
     merged.maxFileLines = allow
@@ -566,6 +826,10 @@ function mergeLintConfig(
     merged.unusedTokens = merged.unusedTokens ?? true;
     merged.unusedTemplates = merged.unusedTemplates ?? true;
     merged.unusedMacros = merged.unusedMacros ?? true;
+    merged.unusedKeyframes = merged.unusedKeyframes ?? true;
+  }
+  if (flags.unusedKeyframes) {
+    merged.unusedKeyframes = allow ? { enabled: true, allowFiles: allow } : true;
   }
 
   return merged;
@@ -575,9 +839,13 @@ function resolveCompileOptionsFromConfig(
   config: StarfallConfig,
   flags: ParsedCliFlags
 ): CompileOptions {
+  const mergedSafelist = [...new Set([...(config.safelist ?? []), ...flags.safelist])];
   return {
     attribute: flags.attributeSpecified ? flags.attribute : (config.attribute ?? flags.attribute),
     includeReset: config.includeReset,
+    includeHiddenReset: flags.includeHiddenReset ?? config.includeHiddenReset,
+    includeScriptLineHeight: flags.includeScriptLineHeight ?? config.includeScriptLineHeight,
+    includeInterpolateSize: flags.includeInterpolateSize ?? config.includeInterpolateSize,
     includeTheme: config.includeTheme,
     includeDefaultDarkTheme: flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme,
     autoMotionReduce: flags.autoMotionReduce ?? config.autoMotionReduce,
@@ -586,8 +854,11 @@ function resolveCompileOptionsFromConfig(
     layers: config.layers,
     minify: flags.minify ?? config.minify,
     sourceMap: flags.sourceMap ?? config.sourceMap,
+    sourceMapIncludeContent: flags.sourceMapIncludeContent ?? config.sourceMapIncludeContent,
     treeShakeStdlib: config.treeShakeStdlib,
     treeShakeTemplates: flags.treeShakeTemplates ?? config.treeShakeTemplates,
+    safelist: mergedSafelist.length > 0 ? mergedSafelist : undefined,
+    contrastThemes: config.contrastThemes,
   };
 }
 
@@ -636,16 +907,99 @@ function runInitCommand(flagArgs: string[], rootDir: string): number {
   return 0;
 }
 
+function parseAtLocationFlag(raw: string): { file: string; line: number } | null {
+  const trimmed = raw.trim();
+  const lastColon = trimmed.lastIndexOf(':');
+  if (lastColon <= 0 || lastColon === trimmed.length - 1) return null;
+  const linePart = trimmed.slice(lastColon + 1);
+  if (!/^\d+$/.test(linePart)) return null;
+  const lineNum = Number.parseInt(linePart, 10);
+  if (lineNum < 1) return null;
+  return { file: trimmed.slice(0, lastColon), line: lineNum };
+}
+
 function runExplainCommand(flagArgs: string[], rootDir: string): number {
   const restFlags = parseFlags(flagArgs, rootDir);
-  const attrString = restFlags.positionals.join(' ');
-  const { source } = loadStarfallTemplates(rootDir, restFlags.templates);
+  const { config } = loadStarfallConfig(rootDir, restFlags.configPath || undefined);
+  const effectiveAttr = restFlags.attributeSpecified
+    ? restFlags.attribute
+    : (config.attribute ?? restFlags.attribute);
+  const templatePaths = restFlags.templates.length > 0 ? restFlags.templates : config.templates;
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const ast = parseStarfall(source);
+
+  let attrString = restFlags.positionals.join(' ');
+  let parentTemplates: string[] = [];
+  let tagName: string | undefined;
+  let resolvedLocation: { file: string; line: number } | undefined;
+
+  if (restFlags.atLocation) {
+    const parsedAt = parseAtLocationFlag(restFlags.atLocation);
+    if (!parsedAt) {
+      console.error('Usage: starfall explain --at <file>:<line> [--computed] [--json]');
+      return 1;
+    }
+    const absFile = path.resolve(rootDir, parsedAt.file);
+    let fileContent: string;
+    try {
+      fileContent = fs.readFileSync(absFile, 'utf8');
+    } catch {
+      console.error(`File not found: ${parsedAt.file}`);
+      return 1;
+    }
+    const knownTemplates = new Set(Object.keys(ast.templates));
+    const ctx = extractElementContextAtLine(
+      fileContent,
+      parsedAt.line,
+      effectiveAttr,
+      knownTemplates
+    );
+    if (!ctx) {
+      console.error(`No ${effectiveAttr} attribute found at ${parsedAt.file}:${parsedAt.line}.`);
+      return 1;
+    }
+    attrString = ctx.attrValue;
+    parentTemplates = ctx.parentTemplates;
+    tagName = ctx.tagName;
+    resolvedLocation = {
+      file: path.relative(rootDir, absFile).replace(/\\/g, '/'),
+      line: parsedAt.line,
+    };
+  }
+
   const analysis = analyzeStarfallAttribute(attrString, source, {
-    attribute: restFlags.attribute,
+    attribute: effectiveAttr,
   });
+  const includeComputed = restFlags.computed || Boolean(resolvedLocation);
+  const computed = includeComputed
+    ? computeResolvedStyles(attrString, ast, {
+        parentTemplates,
+        tagName,
+        includeDefaultDarkTheme:
+          restFlags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme,
+      })
+    : undefined;
+
   if (restFlags.json) {
-    console.log(JSON.stringify(analysis, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          ...analysis,
+          ...(resolvedLocation ? { location: resolvedLocation, tagName } : {}),
+          ...(computed ? { computed } : {}),
+        },
+        null,
+        2
+      )
+    );
   } else {
+    if (resolvedLocation) {
+      const parentSummary =
+        parentTemplates.length > 0 ? ` (parents: ${parentTemplates.join(' > ')})` : '';
+      console.log(
+        `Element at ${resolvedLocation.file}:${resolvedLocation.line}${tagName ? ` <${tagName}>` : ''}${parentSummary}: ${effectiveAttr}="${attrString}"`
+      );
+    }
     for (const item of analysis.tokens) {
       console.log(`[${item.layer}] ${item.token} -> ${item.detail}`);
     }
@@ -653,6 +1007,22 @@ function runExplainCommand(flagArgs: string[], rootDir: string): number {
       console.warn(
         `[conflict] ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
       );
+    }
+    if (computed) {
+      console.log(`\nComputed styles (${computed.properties.length} properties):`);
+      for (const prop of computed.properties) {
+        const themeNote =
+          prop.lightValue || prop.darkValue
+            ? ` [light: ${prop.lightValue ?? prop.value}${prop.darkValue && prop.darkValue !== prop.lightValue ? `, dark: ${prop.darkValue}` : ''}]`
+            : '';
+        const overrideNote =
+          prop.overridden.length > 0
+            ? ` (overrides ${prop.overridden.map((o) => `${o.value} @ sf.${o.layer}`).join(', ')})`
+            : '';
+        console.log(
+          `  ${prop.property}: ${prop.value}${themeNote}  <- sf.${prop.layer} (${prop.source})${overrideNote}`
+        );
+      }
     }
     if (analysis.fixed) {
       console.log(`Suggested fix: ${analysis.fixed}`);
@@ -867,6 +1237,62 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
 function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
   const jsonOutput = flagArgs.includes('--json');
+
+  // Vanilla CSS -> Starfall `.sf.css` starter codemod (`starfall migrate --css <file.css>`, #118.7)
+  const cssFlagIdx = flagArgs.indexOf('--css');
+  if (cssFlagIdx !== -1) {
+    const cssInput = flagArgs[cssFlagIdx + 1] ?? '';
+    if (!cssInput || cssInput.startsWith('-')) {
+      console.error(
+        'Usage: starfall migrate --css <file.css> [--out <file.sf.css>] [--write] [--json]'
+      );
+      return 1;
+    }
+    const absCss = path.resolve(rootDir, cssInput);
+    let rawCss: string;
+    try {
+      rawCss = fs.readFileSync(absCss, 'utf8');
+    } catch {
+      console.error(`CSS file not found: ${cssInput}`);
+      return 1;
+    }
+    const migrated = migrateVanillaCssToStarfall(rawCss);
+
+    const outFlagIdx = flagArgs.findIndex((a) => a === '-o' || a === '--out');
+    const explicitOut = outFlagIdx !== -1 ? flagArgs[outFlagIdx + 1] : undefined;
+    let writtenOut: string | undefined;
+    if (explicitOut || writeInPlace) {
+      const defaultOut = absCss.endsWith('.css')
+        ? `${absCss.slice(0, -4)}.sf.css`
+        : `${absCss}.sf.css`;
+      const absOut = explicitOut ? path.resolve(rootDir, explicitOut) : defaultOut;
+      fs.mkdirSync(path.dirname(absOut), { recursive: true });
+      fs.writeFileSync(absOut, migrated.sfCss, 'utf8');
+      writtenOut = path.relative(rootDir, absOut).replace(/\\/g, '/');
+    }
+
+    if (jsonOutput) {
+      console.log(
+        JSON.stringify(
+          {
+            input: path.relative(rootDir, absCss).replace(/\\/g, '/'),
+            ...(writtenOut ? { out: writtenOut } : {}),
+            ...migrated,
+          },
+          null,
+          2
+        )
+      );
+    } else if (writtenOut) {
+      console.log(
+        `Migrated ${cssInput} -> ${writtenOut} (${Object.keys(migrated.extractedTokens).length} token(s), ${migrated.extractedMacros.length} macro(s), ${migrated.extractedTemplates.length} template(s), ${migrated.layeredRulesCount} layered rule(s)).`
+      );
+    } else {
+      process.stdout.write(migrated.sfCss);
+    }
+    return 0;
+  }
+
   const tplFlagIdx = flagArgs.indexOf('--template');
   if (tplFlagIdx !== -1) {
     const tplName = flagArgs[tplFlagIdx + 1] ?? '';
@@ -1003,6 +1429,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     augmentJsx: false,
   });
 
+  const silentHuman = flags.json || flags.sarif;
   const collectedDiagnostics: StarfallDiagnostic[] = [];
   const collectedConflicts: Array<StarfallAttributeConflict & { file: string; line: number }> = [];
   const appliedReplacements: Array<{ file: string; line: number; from: string; to: string }> = [];
@@ -1016,12 +1443,16 @@ function runCheckCommand(flags: ParsedCliFlags): number {
       file: normalizeDiagnosticFile(diag.file, rootDir),
     };
     collectedDiagnostics.push(normalized);
-    if (!flags.json) {
+    if (!silentHuman) {
       console.warn(formatDiagnostic(diag, rootDir, 'template'));
     }
   }
 
-  // Run configurable `.sf.css` lint rules (forbidVarPrefixes, noImportant, noRawColors, maxFileLines, preferLogicalProperties)
+  // Run configurable `.sf.css` lint rules (forbidVarPrefixes, noImportant, noRawColors, noRawZIndex, preferAlphaPipe, maxFileLines, preferLogicalProperties)
+  const preferAlphaPipeEnabled = Boolean(
+    lintConfig.preferAlphaPipe &&
+    (lintConfig.preferAlphaPipe === true || lintConfig.preferAlphaPipe.enabled !== false)
+  );
   const templateFileSources: Array<{ absPath: string; file: string; content: string }> = [];
   for (const absPath of templateFiles) {
     const relFile = path.relative(rootDir, absPath).replace(/\\/g, '/');
@@ -1031,10 +1462,19 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     } catch {
       continue;
     }
+    if (flags.fix && preferAlphaPipeEnabled) {
+      const rewritten = rewriteColorMixAlphaToPipe(rawContent);
+      if (rewritten.replacedCount > 0) {
+        fs.writeFileSync(absPath, rewritten.output, 'utf8');
+        rawContent = rewritten.output;
+        fixedFiles++;
+        fixedCount += rewritten.replacedCount;
+      }
+    }
     templateFileSources.push({ absPath, file: relFile, content: rawContent });
     for (const lintDiag of lintStarfallSource(rawContent, relFile, lintConfig)) {
       collectedDiagnostics.push(lintDiag);
-      if (!flags.json) {
+      if (!silentHuman) {
         console.warn(formatDiagnostic(lintDiag, rootDir));
       }
     }
@@ -1084,7 +1524,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         file: normalizeDiagnosticFile(d.file, rootDir),
       };
       collectedDiagnostics.push(normalized);
-      if (!flags.json) {
+      if (!silentHuman) {
         console.warn(formatDiagnostic(d, rootDir));
       }
     }
@@ -1100,7 +1540,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         file: normalizeDiagnosticFile(d.file, rootDir),
       };
       collectedDiagnostics.push(normalized);
-      if (!flags.json) {
+      if (!silentHuman) {
         console.warn(formatDiagnostic(d, rootDir));
       }
     }
@@ -1116,7 +1556,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         file: normalizeDiagnosticFile(d.file, rootDir),
       };
       collectedDiagnostics.push(normalized);
-      if (!flags.json) {
+      if (!silentHuman) {
         console.warn(formatDiagnostic(d, rootDir));
       }
     }
@@ -1261,14 +1701,14 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         if (seenFileLineToken.has(dedupeKey)) continue;
         seenFileLineToken.add(dedupeKey);
         collectedDiagnostics.push(d);
-        if (!flags.json) {
+        if (!silentHuman) {
           console.warn(formatDiagnostic(d, rootDir));
         }
       }
       if (span.isStaticAttribute) {
         for (const conflict of findAttributeConflicts(span.attrValue)) {
           collectedConflicts.push({ file: relFile, line: ln, ...conflict });
-          if (flags.strict && !flags.json) {
+          if (flags.strict && !silentHuman) {
             console.warn(
               `[${relFile}:${ln}:${col}] Conflict on ${conflict.property} (${conflict.scope}): ${conflict.tokens.join(', ')} (winner: ${conflict.winner})`
             );
@@ -1282,7 +1722,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
             column: col,
           })) {
             collectedDiagnostics.push(d);
-            if (!flags.json) console.warn(formatDiagnostic(d, rootDir));
+            if (!silentHuman) console.warn(formatDiagnostic(d, rootDir));
           }
 
           if (span.hostTag) {
@@ -1317,7 +1757,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
                 message: `<button> at ${relFile}:${ln}:${col} has no pointer cursor utility or button template. Add "pointer" or extend "ui-btn".`,
               };
               collectedDiagnostics.push(diag);
-              if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+              if (!silentHuman) console.warn(formatDiagnostic(diag, rootDir));
             }
 
             if ((span.hostTag === 'div' || span.hostTag === 'section') && !hasPointerToken) {
@@ -1336,7 +1776,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
                     message: `Static <${span.hostTag}> uses hover-lift template "${liftTpl}" without being a link/button or declaring role="button"/tabindex. Use a non-lifting card template or convert to <a>/<button>.`,
                   };
                   collectedDiagnostics.push(diag);
-                  if (!flags.json) console.warn(`[${relFile}:${ln}] ${diag.message}`);
+                  if (!silentHuman) console.warn(`[${relFile}:${ln}] ${diag.message}`);
                 }
               }
             }
@@ -1353,7 +1793,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         lintConfig.forbidClassesOnDataSf
       )) {
         collectedDiagnostics.push(clsDiag);
-        if (!flags.json) {
+        if (!silentHuman) {
           console.warn(formatDiagnostic(clsDiag, rootDir));
         }
       }
@@ -1370,8 +1810,37 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         lintConfig.noDeadClasses
       )) {
         collectedDiagnostics.push(deadDiag);
-        if (!flags.json) {
+        if (!silentHuman) {
           console.warn(formatDiagnostic(deadDiag, rootDir));
+        }
+      }
+    }
+
+    if (lintConfig.noInlineStyles) {
+      for (const styleDiag of lintNoInlineStyles(
+        activeContent,
+        relFile.replace(/\\/g, '/'),
+        lintConfig.noInlineStyles
+      )) {
+        collectedDiagnostics.push(styleDiag);
+        if (!silentHuman) {
+          console.warn(formatDiagnostic(styleDiag, rootDir));
+        }
+      }
+    }
+
+    if (
+      lintConfig.warnDynamicSf &&
+      (lintConfig.warnDynamicSf === true || lintConfig.warnDynamicSf.enabled !== false)
+    ) {
+      for (const dynDiag of extractDynamicSfWarnings(
+        activeContent,
+        relFile.replace(/\\/g, '/'),
+        effectiveAttr
+      )) {
+        collectedDiagnostics.push(dynDiag);
+        if (!silentHuman) {
+          console.warn(formatDiagnostic(dynDiag, rootDir));
         }
       }
     }
@@ -1385,14 +1854,14 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         lintConfig.validateSlotContracts
       )) {
         collectedDiagnostics.push(slotDiag);
-        if (!flags.json) {
+        if (!silentHuman) {
           console.warn(formatDiagnostic(slotDiag, rootDir));
         }
       }
     }
   }
 
-  // Optional unused tokens / templates / macros lint rules (plus safe `--fix` removal of unused @theme tokens)
+  // Optional unused tokens / templates / macros / keyframes lint rules (plus safe `--fix` removal of unused @theme tokens)
   const checkUnusedTokens = Boolean(
     lintConfig.unusedTokens &&
     (lintConfig.unusedTokens === true || lintConfig.unusedTokens.enabled !== false)
@@ -1405,8 +1874,12 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     lintConfig.unusedMacros &&
     (lintConfig.unusedMacros === true || lintConfig.unusedMacros.enabled !== false)
   );
+  const checkUnusedKeyframes = Boolean(
+    lintConfig.unusedKeyframes &&
+    (lintConfig.unusedKeyframes === true || lintConfig.unusedKeyframes.enabled !== false)
+  );
 
-  if (checkUnusedTokens || checkUnusedTemplates || checkUnusedMacros) {
+  if (checkUnusedTokens || checkUnusedTemplates || checkUnusedMacros || checkUnusedKeyframes) {
     const unusedReport = findUnusedStarfallSymbols(
       templateAst,
       templateFileSources.map((f) => ({ file: f.file, content: f.content })),
@@ -1444,7 +1917,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           message: `Unused @theme token "$${ut.name}".`,
         };
         collectedDiagnostics.push(diag);
-        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+        if (!silentHuman) console.warn(formatDiagnostic(diag, rootDir));
       }
     }
 
@@ -1460,7 +1933,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           message: `Unused @template "${ut.name}".`,
         };
         collectedDiagnostics.push(diag);
-        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+        if (!silentHuman) console.warn(formatDiagnostic(diag, rootDir));
       }
     }
 
@@ -1476,7 +1949,23 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           message: `Unused @macro "${um.name}".`,
         };
         collectedDiagnostics.push(diag);
-        if (!flags.json) console.warn(formatDiagnostic(diag, rootDir));
+        if (!silentHuman) console.warn(formatDiagnostic(diag, rootDir));
+      }
+    }
+
+    if (checkUnusedKeyframes) {
+      for (const uk of unusedReport.unusedKeyframes) {
+        const diag: StarfallDiagnostic = {
+          level: 'warning',
+          code: 'SF_UNUSED_KEYFRAME',
+          token: uk.name,
+          file: normalizeDiagnosticFile(uk.file, rootDir),
+          line: uk.line,
+          column: uk.column,
+          message: `Unused @keyframes "${uk.name}".`,
+        };
+        collectedDiagnostics.push(diag);
+        if (!silentHuman) console.warn(formatDiagnostic(diag, rootDir));
       }
     }
   }
@@ -1484,6 +1973,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   if (flags.strict) {
     const contrastAudit = auditThemeContrastFromAst(templateAst, {
       includeDefaultDarkTheme: compileOpts.includeDefaultDarkTheme,
+      contrastThemes: compileOpts.contrastThemes,
     });
     for (const check of contrastAudit.checks) {
       if (!check.aaNormal) {
@@ -1495,7 +1985,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
           message: `WCAG AA contrast failure in @theme ${check.mode} for "${check.pair}" (${check.fg} on ${check.bg}: ${check.ratio}:1 < 4.5:1).${check.suggestedFg ? ` Suggested fg: ${check.suggestedFg}.` : ''}`,
         };
         collectedDiagnostics.push(diag);
-        if (!flags.json) {
+        if (!silentHuman) {
           console.warn(`[theme:${check.mode}] ${diag.message}`);
         }
       }
@@ -1505,6 +1995,11 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   const issueCount = collectedDiagnostics.length;
   const failedStrict = flags.strict && collectedConflicts.length > 0;
   const ok = issueCount === 0 && !failedStrict;
+
+  if (flags.sarif) {
+    console.log(JSON.stringify(formatDiagnosticsAsSarif(collectedDiagnostics), null, 2));
+    return ok ? 0 : 1;
+  }
 
   if (flags.json) {
     console.log(
@@ -1544,21 +2039,92 @@ function runCheckCommand(flags: ParsedCliFlags): number {
   return 1;
 }
 
+function formatExpectedCompiledCss(
+  absOutPath: string,
+  css: string,
+  map: string | undefined,
+  isInlineSourceMap: boolean = false
+): { cssText: string; mapPath?: string; mapText?: string } {
+  if (map && !isInlineSourceMap) {
+    const mapPath = `${absOutPath}.map`;
+    const mapBase = path.basename(mapPath);
+    return {
+      cssText: `${css}\n/*# sourceMappingURL=${mapBase} */\n`,
+      mapPath,
+      mapText: map,
+    };
+  }
+  return { cssText: css };
+}
+
 function writeCompiledOutputWithOptionalSourceMap(
   absOutPath: string,
   css: string,
-  map: string | undefined
+  map: string | undefined,
+  isInlineSourceMap: boolean = false
 ): string | undefined {
   fs.mkdirSync(path.dirname(absOutPath), { recursive: true });
-  if (map) {
-    const mapPath = `${absOutPath}.map`;
-    const mapBase = path.basename(mapPath);
-    fs.writeFileSync(mapPath, map, 'utf8');
-    fs.writeFileSync(absOutPath, `${css}\n/*# sourceMappingURL=${mapBase} */\n`, 'utf8');
-    return mapPath;
+  const expected = formatExpectedCompiledCss(absOutPath, css, map, isInlineSourceMap);
+  if (expected.mapPath && expected.mapText !== undefined) {
+    fs.writeFileSync(expected.mapPath, expected.mapText, 'utf8');
   }
-  fs.writeFileSync(absOutPath, css, 'utf8');
-  return undefined;
+  fs.writeFileSync(absOutPath, expected.cssText, 'utf8');
+  return expected.mapPath;
+}
+
+function readFileUtf8OrNull(absPath: string): string | null {
+  try {
+    return fs.readFileSync(absPath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function checkCompiledOutputMatchesDisk(
+  rootDir: string,
+  absOutPath: string,
+  css: string,
+  map: string | undefined,
+  isInlineSourceMap: boolean = false
+): string[] {
+  const stale: string[] = [];
+  const expected = formatExpectedCompiledCss(absOutPath, css, map, isInlineSourceMap);
+  const existingCss = readFileUtf8OrNull(absOutPath);
+  if (existingCss !== expected.cssText) {
+    stale.push(path.relative(rootDir, absOutPath).replace(/\\/g, '/'));
+  }
+  if (expected.mapPath && expected.mapText !== undefined) {
+    const existingMap = readFileUtf8OrNull(expected.mapPath);
+    if (existingMap !== expected.mapText) {
+      stale.push(path.relative(rootDir, expected.mapPath).replace(/\\/g, '/'));
+    }
+  }
+  return stale;
+}
+
+function resolveBudgetLimits(
+  configBudget: StarfallBudgetLimits | undefined,
+  flags: ParsedCliFlags,
+  entryBudget?: StarfallBudgetLimits
+): StarfallBudgetLimits | undefined {
+  const merged: StarfallBudgetLimits = {
+    ...(configBudget ?? {}),
+    ...(entryBudget ?? {}),
+    ...(flags.maxKb !== undefined ? { maxKb: flags.maxKb } : {}),
+    ...(flags.maxGzipKb !== undefined ? { maxGzipKb: flags.maxGzipKb } : {}),
+    ...(flags.maxSelectors !== undefined ? { maxSelectors: flags.maxSelectors } : {}),
+    ...(flags.maxRules !== undefined ? { maxRules: flags.maxRules } : {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+function measureCompiledBudget(
+  css: string,
+  limits: StarfallBudgetLimits | undefined,
+  file: string
+) {
+  const gzipBytes = gzipSync(Buffer.from(css, 'utf8')).length;
+  return analyzeCssBudget(css, { limits, gzipBytes, file });
 }
 
 function runBuildCommand(flags: ParsedCliFlags): number {
@@ -1582,7 +2148,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     }),
   ]);
 
-  const runSingleBuild = (isRebuild: boolean = false) => {
+  const runSingleBuild = (isRebuild: boolean = false): number => {
     const t0 = performance.now();
 
     if (configuredEntries.length > 0) {
@@ -1590,11 +2156,15 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         name?: string;
         out: string;
         mapOut?: string;
+        staleFiles?: string[];
+        budget?: ReturnType<typeof analyzeCssBudget>;
         emittedTemplates: string[];
         matchedUtilities: string[];
         diagnostics: StarfallDiagnostic[];
       }> = [];
       let allOk = true;
+      let anyBudgetFailed = false;
+      const allStaleFiles: string[] = [];
 
       for (const entry of configuredEntries) {
         const tplPaths =
@@ -1615,6 +2185,13 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         const ast = parseStarfall(tplSource);
         const absEntryOut = path.resolve(rootDir, entry.out);
         const entrySourceMap = entry.sourceMap ?? baseCompileOpts.sourceMap ?? false;
+        const isInlineMap = entrySourceMap === 'inline';
+        const utilityLocations = entrySourceMap
+          ? extractUtilityFirstLocations(
+              scanned.map((m) => ({ file: m.filePath, content: m.content })),
+              effectiveAttr
+            )
+          : undefined;
         const compiled = compileStarfallAst(ast, {
           ...baseCompileOpts,
           attribute: effectiveAttr,
@@ -1622,45 +2199,114 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           sourceMap: entrySourceMap,
           sourceMapFile: path.basename(absEntryOut),
           sourceMapBaseDir: path.dirname(absEntryOut),
+          utilityLocations,
           treeShakeTemplates:
             entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
           content: scanned.map((m) => m.content),
         });
 
         if (compiled.diagnostics.length > 0) allOk = false;
+        const entryLimits = resolveBudgetLimits(config.budget, flags, entry.budget);
+        const entryBudget = entryLimits
+          ? measureCompiledBudget(compiled.css, entryLimits, entry.out)
+          : undefined;
+        if (entryBudget && !entryBudget.ok) {
+          allOk = false;
+          anyBudgetFailed = true;
+        }
         if (!flags.json) {
           for (const diag of compiled.diagnostics) {
             console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
           }
+          if (entryBudget && !entryBudget.ok) {
+            for (const v of entryBudget.violations) {
+              console.error(`[starfall budget] ${entry.out}: ${v.message}`);
+            }
+          }
         }
 
-        const mapOut = writeCompiledOutputWithOptionalSourceMap(
-          absEntryOut,
-          compiled.css,
-          compiled.map
-        );
-
-        if (entry.types) {
-          writeStarfallTypesIfChanged(rootDir, entry.types, ast, effectiveAttr);
+        let mapOut: string | undefined;
+        let staleFiles: string[] = [];
+        if (flags.check) {
+          staleFiles = checkCompiledOutputMatchesDisk(
+            rootDir,
+            absEntryOut,
+            compiled.css,
+            compiled.map,
+            isInlineMap
+          );
+          if (entry.types) {
+            const expectedDts = generateTypesFromAst(ast, { attribute: effectiveAttr }).dts;
+            const absTypes = path.resolve(rootDir, entry.types);
+            const existingDts = readFileUtf8OrNull(absTypes);
+            if (existingDts !== expectedDts) {
+              staleFiles.push(path.relative(rootDir, absTypes).replace(/\\/g, '/'));
+            }
+          }
+          if (staleFiles.length > 0) {
+            allOk = false;
+            allStaleFiles.push(...staleFiles);
+          }
+        } else {
+          mapOut = writeCompiledOutputWithOptionalSourceMap(
+            absEntryOut,
+            compiled.css,
+            compiled.map,
+            isInlineMap
+          );
+          if (entry.types) {
+            writeStarfallTypesIfChanged(rootDir, entry.types, ast, effectiveAttr);
+          }
         }
 
         entryReports.push({
           name: entry.name,
           out: entry.out,
           ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
+          ...(flags.check ? { staleFiles } : {}),
+          ...(entryBudget ? { budget: entryBudget } : {}),
           emittedTemplates: compiled.emittedTemplates,
           matchedUtilities: compiled.matchedUtilities,
-          diagnostics: compiled.diagnostics.map((d) => ({
-            ...d,
-            file: normalizeDiagnosticFile(d.file, rootDir),
-          })),
+          diagnostics: [
+            ...compiled.diagnostics.map((d) => ({
+              ...d,
+              file: normalizeDiagnosticFile(d.file, rootDir),
+            })),
+            ...(entryBudget ? entryBudget.diagnostics : []),
+          ],
         });
       }
 
       const ms = Math.round(performance.now() - t0);
       if (flags.json && !isRebuild) {
-        console.log(JSON.stringify({ ok: allOk, entries: entryReports, durationMs: ms }, null, 2));
-        return;
+        console.log(
+          JSON.stringify(
+            {
+              ok: allOk,
+              ...(flags.check ? { check: true, staleFiles: allStaleFiles } : {}),
+              entries: entryReports,
+              durationMs: ms,
+            },
+            null,
+            2
+          )
+        );
+        return (flags.check && allStaleFiles.length > 0) || anyBudgetFailed ? 1 : 0;
+      }
+
+      if (flags.check) {
+        if (allStaleFiles.length === 0 && !anyBudgetFailed) {
+          console.log(
+            `Starfall build check passed: ${entryReports.length} entry artifact(s) are up to date.`
+          );
+          return 0;
+        }
+        if (allStaleFiles.length > 0) {
+          console.error(
+            `Starfall build check failed: stale or missing artifact(s): ${allStaleFiles.join(', ')}. Run "npx starfall build" to update.`
+          );
+        }
+        return 1;
       }
 
       for (const rep of entryReports) {
@@ -1668,7 +2314,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           `${isRebuild ? '[watch] Recompiled' : 'Compiled'} ${rep.emittedTemplates.length} template(s) and ${rep.matchedUtilities.length} utility token(s) -> ${rep.out}${isRebuild ? ` (${ms}ms)` : ''}`
         );
       }
-      return;
+      return anyBudgetFailed ? 1 : 0;
     }
 
     const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
@@ -1676,24 +2322,93 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     const { source: templateSource } = loadStarfallTemplates(rootDir, templatePaths);
     const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
     const templateAst = parseStarfall(templateSource);
+    const isInlineMap = baseCompileOpts.sourceMap === 'inline';
+    const utilityLocations = baseCompileOpts.sourceMap
+      ? extractUtilityFirstLocations(
+          scannedMarkup.map((m) => ({ file: m.filePath, content: m.content })),
+          effectiveAttr
+        )
+      : undefined;
     const compiled = compileStarfallAst(templateAst, {
       ...baseCompileOpts,
       attribute: effectiveAttr,
       sourceMapFile: path.basename(resolvedOut),
       sourceMapBaseDir: path.dirname(resolvedOut),
+      utilityLocations,
       content: scannedMarkup.map((m) => m.content),
     });
+
+    const singleBudgetLimits = resolveBudgetLimits(config.budget, flags);
+    const singleBudget = singleBudgetLimits
+      ? measureCompiledBudget(compiled.css, singleBudgetLimits, defaultOutRel)
+      : undefined;
 
     if (!flags.json) {
       for (const diag of compiled.diagnostics) {
         console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
       }
+      if (singleBudget && !singleBudget.ok) {
+        for (const v of singleBudget.violations) {
+          console.error(`[starfall budget] ${defaultOutRel}: ${v.message}`);
+        }
+      }
+    }
+
+    if (flags.check) {
+      const staleFiles = checkCompiledOutputMatchesDisk(
+        rootDir,
+        resolvedOut,
+        compiled.css,
+        compiled.map,
+        isInlineMap
+      );
+      if (defaultTypesRel) {
+        const expectedDts = generateTypesFromAst(templateAst, { attribute: effectiveAttr }).dts;
+        const existingDts = readFileUtf8OrNull(resolvedDts);
+        if (existingDts !== expectedDts) {
+          staleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
+        }
+      }
+      const ms = Math.round(performance.now() - t0);
+      const budgetOk = singleBudget ? singleBudget.ok : true;
+      const checkOk = staleFiles.length === 0 && compiled.diagnostics.length === 0 && budgetOk;
+      if (flags.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ok: checkOk,
+              check: true,
+              out: defaultOutRel,
+              staleFiles,
+              ...(singleBudget ? { budget: singleBudget } : {}),
+              durationMs: ms,
+              diagnostics: [
+                ...compiled.diagnostics.map((d) => ({
+                  ...d,
+                  file: normalizeDiagnosticFile(d.file, rootDir),
+                })),
+                ...(singleBudget ? singleBudget.diagnostics : []),
+              ],
+            },
+            null,
+            2
+          )
+        );
+      } else if (staleFiles.length === 0 && budgetOk) {
+        console.log(`Starfall build check passed: ${defaultOutRel} is up to date.`);
+      } else if (staleFiles.length > 0) {
+        console.error(
+          `Starfall build check failed: stale or missing artifact(s): ${staleFiles.join(', ')}. Run "npx starfall build" to update.`
+        );
+      }
+      return staleFiles.length === 0 && budgetOk ? 0 : 1;
     }
 
     const mapOut = writeCompiledOutputWithOptionalSourceMap(
       resolvedOut,
       compiled.css,
-      compiled.map
+      compiled.map,
+      isInlineMap
     );
 
     let typegenCount = 0;
@@ -1715,28 +2430,33 @@ function runBuildCommand(flags: ParsedCliFlags): number {
     }
 
     const ms = Math.round(performance.now() - t0);
+    const budgetOk = singleBudget ? singleBudget.ok : true;
     if (flags.json && !isRebuild) {
       console.log(
         JSON.stringify(
           {
-            ok: compiled.diagnostics.length === 0,
+            ok: compiled.diagnostics.length === 0 && budgetOk,
             out: defaultOutRel,
             ...(mapOut ? { mapOut: path.relative(rootDir, mapOut).replace(/\\/g, '/') } : {}),
             types: defaultTypesRel || undefined,
             typegenTemplates: defaultTypesRel ? typegenCount : undefined,
+            ...(singleBudget ? { budget: singleBudget } : {}),
             emittedTemplates: compiled.emittedTemplates,
             matchedUtilities: compiled.matchedUtilities,
             durationMs: ms,
-            diagnostics: compiled.diagnostics.map((d) => ({
-              ...d,
-              file: normalizeDiagnosticFile(d.file, rootDir),
-            })),
+            diagnostics: [
+              ...compiled.diagnostics.map((d) => ({
+                ...d,
+                file: normalizeDiagnosticFile(d.file, rootDir),
+              })),
+              ...(singleBudget ? singleBudget.diagnostics : []),
+            ],
           },
           null,
           2
         )
       );
-      return;
+      return budgetOk ? 0 : 1;
     }
 
     if (isRebuild) {
@@ -1748,9 +2468,11 @@ function runBuildCommand(flags: ParsedCliFlags): number {
         `Compiled ${compiled.emittedTemplates.length} template(s) and ${compiled.matchedUtilities.length} utility token(s) -> ${defaultOutRel}`
       );
     }
+    return budgetOk ? 0 : 1;
   };
 
-  runSingleBuild(false);
+  const exitCode = runSingleBuild(false);
+  if (flags.check || (!flags.watch && exitCode !== 0)) return exitCode;
 
   if (flags.watch) {
     console.log(`Watching ${rootDir} for Starfall template and markup changes...`);
@@ -1792,7 +2514,10 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
     const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
     const { source } = loadStarfallTemplates(rootDir, templatePaths);
     const includeDefaultDarkTheme = flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme;
-    const audit = auditThemeContrast(source, { includeDefaultDarkTheme });
+    const audit = auditThemeContrast(source, {
+      includeDefaultDarkTheme,
+      contrastThemes: config.contrastThemes,
+    });
     if (jsonOutput) {
       console.log(JSON.stringify(audit, null, 2));
     } else {
@@ -2003,12 +2728,30 @@ function runFormatCommand(flagArgs: string[], rootDir: string): number {
 function runAuditCommand(flags: ParsedCliFlags): number {
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
   const templatePaths =
     flags.templates.length > 0
       ? flags.templates
       : flags.positionals.length > 0
         ? flags.positionals
         : config.templates;
+  const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+
+  const anyExplicitMode =
+    flags.duplicates ||
+    flags.fuzzy ||
+    flags.markupDuplicates ||
+    flags.tokensAudit ||
+    flags.zIndexAudit ||
+    flags.budgetAudit;
+  const runDuplicates = flags.duplicates || !anyExplicitMode;
+  const runFuzzy = flags.fuzzy;
+  const runMarkupDuplicates = flags.markupDuplicates;
+  const runTokens = flags.tokensAudit;
+  const runZIndex = flags.zIndexAudit;
+  const runBudget = flags.budgetAudit;
 
   const cfgRule =
     typeof config.lint?.noDuplicates === 'object' && config.lint.noDuplicates
@@ -2026,59 +2769,222 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     rootDir,
     templatePaths
   );
-  let result = auditStarfallDuplicates(parseStarfall(initialSource), auditOpts);
+  let ast = parseStarfall(initialSource);
   let fixedCount = 0;
   let fixedFiles = 0;
 
-  if (flags.fix && result.macroMatches.length > 0) {
-    const byFile = new Map<string, typeof result.macroMatches>();
-    for (const m of result.macroMatches) {
-      if (!m.file) continue;
-      const absFile = path.resolve(rootDir, m.file);
-      const list = byFile.get(absFile) ?? [];
-      list.push(m);
-      byFile.set(absFile, list);
-    }
+  // 1. Exact duplicate blocks & @macro reuse matches
+  let normalizedMatches: Array<ReturnType<typeof auditStarfallDuplicates>['macroMatches'][number]> =
+    [];
+  let normalizedGroups: Array<
+    ReturnType<typeof auditStarfallDuplicates>['duplicateBlocks'][number]
+  > = [];
+  const allDiagnostics: StarfallDiagnostic[] = [];
 
-    for (const [absFile, matches] of byFile) {
-      try {
-        const orig = fs.readFileSync(absFile, 'utf8');
-        const fixed = applyMacroMatchFixes(orig, matches);
-        if (fixed.replacedCount > 0) {
-          fs.writeFileSync(absFile, fixed.output, 'utf8');
-          fixedFiles++;
-          fixedCount += fixed.replacedCount;
+  if (runDuplicates) {
+    let result = auditStarfallDuplicates(ast, auditOpts);
+    if (flags.fix && result.macroMatches.length > 0) {
+      const byFile = new Map<string, typeof result.macroMatches>();
+      for (const m of result.macroMatches) {
+        if (!m.file) continue;
+        const absFile = path.resolve(rootDir, m.file);
+        const list = byFile.get(absFile) ?? [];
+        list.push(m);
+        byFile.set(absFile, list);
+      }
+      for (const [absFile, matches] of byFile) {
+        try {
+          const orig = fs.readFileSync(absFile, 'utf8');
+          const fixed = applyMacroMatchFixes(orig, matches);
+          if (fixed.replacedCount > 0) {
+            fs.writeFileSync(absFile, fixed.output, 'utf8');
+            fixedFiles++;
+            fixedCount += fixed.replacedCount;
+          }
+        } catch {
+          // Skip unreadable file
         }
-      } catch {
-        // Skip unreadable file
+      }
+      if (fixedCount > 0) {
+        const reloaded = loadStarfallTemplates(rootDir, templatePaths);
+        ast = parseStarfall(reloaded.source);
+        result = auditStarfallDuplicates(ast, auditOpts);
       }
     }
 
-    if (fixedCount > 0) {
-      const reloaded = loadStarfallTemplates(rootDir, templatePaths);
-      result = auditStarfallDuplicates(parseStarfall(reloaded.source), auditOpts);
+    normalizedMatches = result.macroMatches.map((m) => ({
+      ...m,
+      file: normalizeDiagnosticFile(m.file, rootDir),
+    }));
+    normalizedGroups = result.duplicateBlocks.map((g) => ({
+      declarations: g.declarations,
+      occurrences: g.occurrences.map((o) => ({
+        ...o,
+        file: normalizeDiagnosticFile(o.file, rootDir),
+      })),
+    }));
+    for (const d of result.diagnostics) {
+      allDiagnostics.push({ ...d, file: normalizeDiagnosticFile(d.file, rootDir) });
     }
   }
 
-  const normalizedMatches = result.macroMatches.map((m) => ({
-    ...m,
-    file: normalizeDiagnosticFile(m.file, rootDir),
-  }));
-  const normalizedGroups = result.duplicateBlocks.map((g) => ({
-    declarations: g.declarations,
-    occurrences: g.occurrences.map((o) => ({
-      ...o,
-      file: normalizeDiagnosticFile(o.file, rootDir),
-    })),
-  }));
-  const normalizedDiags = result.diagnostics.map((d) => ({
+  // 2. Fuzzy / subset & parameterized DRY clusters (#115.2)
+  const fuzzyResult = runFuzzy
+    ? auditFuzzyDuplicates(ast, { minDeclarations, allowFiles })
+    : undefined;
+  if (fuzzyResult) {
+    for (const cl of fuzzyResult.clusters) {
+      const first = cl.rules[0];
+      allDiagnostics.push({
+        level: 'warning',
+        code: 'SF_DUPLICATE_BLOCK',
+        file: normalizeDiagnosticFile(first?.file, rootDir),
+        line: first?.line,
+        message: `Fuzzy ${cl.kind} DRY cluster: ${cl.sharedDeclarations.length} shared declaration(s) across ${cl.rules.length} rules (~${cl.estimatedLinesSaved} lines saved).`,
+      });
+    }
+  }
+
+  // 3. Markup-side DRY auditing (#115.1)
+  const markupDupResult = runMarkupDuplicates
+    ? auditMarkupDuplicates(
+        loadScannedMarkup(rootDir, contentPaths).map((m) => ({
+          file: path.relative(rootDir, m.filePath).replace(/\\/g, '/'),
+          content: m.content,
+        })),
+        {
+          attribute: effectiveAttr,
+          minTokens: flags.minTokens,
+          minOccurrences: flags.minOccurrences,
+          knownTemplates: new Set(Object.keys(ast.templates)),
+          extractNamePrefix: flags.extractName || undefined,
+        }
+      )
+    : undefined;
+  if (markupDupResult) {
+    for (const grp of markupDupResult.groups) {
+      const first = grp.occurrences[0];
+      allDiagnostics.push({
+        level: 'warning',
+        code: 'SF_DUPLICATE_BLOCK',
+        file: first?.file,
+        line: first?.line,
+        column: first?.column,
+        message: `Repeated markup utility chain (${grp.tokens.length} tokens x ${grp.occurrences.length} occurrences). Extract to @template ${grp.suggestedTemplateName}.`,
+      });
+    }
+  }
+
+  // 4. Auto-tokenization reverse lookup (#115.4)
+  let tokenAuditResult: ReturnType<typeof auditTokenization> | undefined;
+  if (runTokens) {
+    const readTemplateFiles = () =>
+      templateFiles
+        .map((absPath) => {
+          try {
+            return {
+              absPath,
+              file: path.relative(rootDir, absPath).replace(/\\/g, '/'),
+              content: fs.readFileSync(absPath, 'utf8'),
+            };
+          } catch {
+            return null;
+          }
+        })
+        .filter((x): x is { absPath: string; file: string; content: string } => x !== null);
+
+    let fileEntries = readTemplateFiles();
+    tokenAuditResult = auditTokenization(ast, fileEntries, { allowFiles });
+
+    if (flags.fix && tokenAuditResult.exactCount > 0) {
+      const byFile = new Map<string, typeof tokenAuditResult.findings>();
+      for (const f of tokenAuditResult.findings) {
+        if (!f.exact) continue;
+        const list = byFile.get(f.file) ?? [];
+        list.push(f);
+        byFile.set(f.file, list);
+      }
+      let tokenFixed = 0;
+      for (const entry of fileEntries) {
+        const list = byFile.get(entry.file);
+        if (!list || list.length === 0) continue;
+        const fixed = applyTokenizationFixes(entry.content, list);
+        if (fixed.replacedCount > 0) {
+          fs.writeFileSync(entry.absPath, fixed.output, 'utf8');
+          fixedFiles++;
+          fixedCount += fixed.replacedCount;
+          tokenFixed += fixed.replacedCount;
+        }
+      }
+      if (tokenFixed > 0) {
+        fileEntries = readTemplateFiles();
+        tokenAuditResult = auditTokenization(ast, fileEntries, { allowFiles });
+      }
+    }
+
+    for (const f of tokenAuditResult.findings) {
+      allDiagnostics.push({
+        level: 'warning',
+        code: 'SF_NO_RAW_COLOR',
+        file: f.file,
+        line: f.line,
+        column: f.column,
+        token: f.rawValue,
+        suggestion: f.suggestedToken,
+        message: `Raw ${f.category} literal "${f.rawValue}" in "${f.property}" matches ${f.exact ? 'exact' : 'nearest'} @theme token "${f.suggestedToken}".`,
+      });
+    }
+  }
+
+  // 5. Z-index stacking audit (#117.2)
+  const zIndexResult = runZIndex ? auditZIndexStacking(ast, { allowFiles }) : undefined;
+  if (zIndexResult) {
+    for (const d of zIndexResult.diagnostics) {
+      allDiagnostics.push({ ...d, file: normalizeDiagnosticFile(d.file, rootDir) });
+    }
+  }
+
+  // 6. CSS bundle size & selector complexity budget audit
+  let budgetResult: ReturnType<typeof analyzeCssBudget> | undefined;
+  if (runBudget) {
+    const compileOpts = resolveCompileOptionsFromConfig(config, flags);
+    const scanned = loadScannedMarkup(rootDir, contentPaths);
+    const compiledForBudget = compileStarfallAst(ast, {
+      ...compileOpts,
+      attribute: effectiveAttr,
+      content: scanned.map((m) => m.content),
+    });
+    const budgetLimits = resolveBudgetLimits(config.budget, flags);
+    budgetResult = measureCompiledBudget(
+      compiledForBudget.css,
+      budgetLimits,
+      flags.outSpecified ? flags.out : (config.out ?? 'starfall.css')
+    );
+    for (const d of budgetResult.diagnostics) {
+      allDiagnostics.push(d);
+    }
+  }
+
+  const normalizedDiags = allDiagnostics.map((d) => ({
     ...d,
     file: normalizeDiagnosticFile(d.file, rootDir),
     ruleId: d.code,
     severity: d.level,
   }));
 
-  const ok = normalizedMatches.length === 0 && normalizedGroups.length === 0;
+  const ok =
+    normalizedMatches.length === 0 &&
+    normalizedGroups.length === 0 &&
+    (fuzzyResult?.clusters.length ?? 0) === 0 &&
+    (markupDupResult?.groups.length ?? 0) === 0 &&
+    (tokenAuditResult?.findings.length ?? 0) === 0 &&
+    (zIndexResult?.rawCount ?? 0) === 0 &&
+    (budgetResult?.ok ?? true);
+
+  if (flags.sarif) {
+    console.log(JSON.stringify(formatDiagnosticsAsSarif(allDiagnostics), null, 2));
+    return ok ? 0 : 1;
+  }
 
   if (flags.json) {
     console.log(
@@ -2089,8 +2995,14 @@ function runAuditCommand(flags: ParsedCliFlags): number {
           minDeclarations,
           fixedCount,
           fixedFiles,
-          macroMatches: normalizedMatches,
-          duplicateBlocks: normalizedGroups,
+          ...(runDuplicates
+            ? { macroMatches: normalizedMatches, duplicateBlocks: normalizedGroups }
+            : {}),
+          ...(fuzzyResult ? { fuzzyClusters: fuzzyResult.clusters } : {}),
+          ...(markupDupResult ? { markupDuplicates: markupDupResult.groups } : {}),
+          ...(tokenAuditResult ? { tokenMatches: tokenAuditResult } : {}),
+          ...(zIndexResult ? { zIndex: zIndexResult } : {}),
+          ...(budgetResult ? { budget: budgetResult } : {}),
           diagnostics: normalizedDiags,
         },
         null,
@@ -2101,9 +3013,7 @@ function runAuditCommand(flags: ParsedCliFlags): number {
   }
 
   if (flags.fix && fixedCount > 0) {
-    console.log(
-      `Replaced ${fixedCount} macro match(es) with @include across ${fixedFiles} file(s).`
-    );
+    console.log(`Auto-fixed ${fixedCount} audit finding(s) across ${fixedFiles} file(s).`);
   }
 
   if (normalizedMatches.length > 0) {
@@ -2132,13 +3042,406 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  if (ok) {
+  if (fuzzyResult && fuzzyResult.clusters.length > 0) {
+    console.log(`Fuzzy DRY clusters (${fuzzyResult.clusters.length}):`);
+    for (const cl of fuzzyResult.clusters) {
+      console.log(
+        `  - [${cl.kind}] ${cl.sharedDeclarations.length} shared decls across ${cl.rules.length} rules (~${cl.estimatedLinesSaved} lines saved): ${cl.rules.map((r) => r.selector).join(', ')}`
+      );
+    }
+  }
+
+  if (markupDupResult && markupDupResult.groups.length > 0) {
+    console.log(`Repeated markup utility chains (${markupDupResult.groups.length}):`);
+    for (const grp of markupDupResult.groups) {
+      console.log(
+        `  - ${grp.tokens.length} tokens x ${grp.occurrences.length} occurrences (score ${grp.score}): ${grp.tokens.join(' ')}`
+      );
+      console.log(`    Suggested:\n${grp.suggestedTemplateCss.replace(/^/gm, '      ')}`);
+    }
+  }
+
+  if (tokenAuditResult && tokenAuditResult.findings.length > 0) {
     console.log(
-      `Starfall audit passed: 0 macro duplicates and 0 repeated declaration blocks across ${templateFiles.length} file(s).`
+      `Tokenization opportunities (${tokenAuditResult.findings.length}: ${tokenAuditResult.exactCount} exact, ${tokenAuditResult.approximateCount} approximate):`
     );
+    for (const f of tokenAuditResult.findings) {
+      console.log(
+        `  [${f.file}:${f.line}:${f.column}] ${f.property}: ${f.rawValue} -> ${f.suggestedToken} (${f.exact ? 'exact' : `approx Δ=${f.distance}`})`
+      );
+    }
+  }
+
+  if (zIndexResult) {
+    console.log(
+      `Z-index stacking table (${zIndexResult.entries.length} rules: ${zIndexResult.tokenCount} tokenized, ${zIndexResult.rawCount} raw):`
+    );
+    for (const entry of zIndexResult.entries) {
+      const loc = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ''}` : '';
+      console.log(
+        `  z=${entry.resolvedValue ?? '?'}  ${entry.rawValue}  ${entry.selector}${loc ? ` (${loc})` : ''}${entry.usesToken ? '' : ' [RAW]'}`
+      );
+    }
+    for (const col of zIndexResult.collisions) {
+      console.warn(`  [collision] z-index ${col.zIndex}: ${col.selectors.join(', ')}`);
+    }
+  }
+
+  if (budgetResult) {
+    console.log(
+      `CSS bundle budget (${budgetResult.rawKb} KB raw${budgetResult.gzipKb !== undefined ? `, ${budgetResult.gzipKb} KB gzip` : ''}; ${budgetResult.ruleCount} rules, ${budgetResult.selectorCount} selectors, ${budgetResult.declarationCount} declarations):`
+    );
+    for (const [layer, stats] of Object.entries(budgetResult.layerBreakdown)) {
+      console.log(
+        `  - ${layer}: ${stats.kb} KB (${stats.rules} rules, ${stats.selectors} selectors)`
+      );
+    }
+    for (const v of budgetResult.violations) {
+      console.error(`  [exceeded] ${v.message}`);
+    }
+  }
+
+  if (ok) {
+    console.log(`Starfall audit passed across ${templateFiles.length} template file(s).`);
   }
 
   return ok ? 0 : 1;
+}
+
+function runFindCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const query = flags.positionals.join(' ').trim();
+  if (!query) {
+    console.error(
+      'Usage: starfall find "<properties or utilities>" [--limit <n>] [--stdlib] [--json]'
+    );
+    return 1;
+  }
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const ast = parseStarfall(source);
+  const result = findMatchingAbstractions(ast, query, {
+    limit: flags.limit,
+    includeStdlib: flags.stdlib,
+  });
+
+  if (flags.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ...result,
+          matches: result.matches.map((m) => ({
+            ...m,
+            file: normalizeDiagnosticFile(m.file, rootDir),
+          })),
+        },
+        null,
+        2
+      )
+    );
+    return 0;
+  }
+
+  if (result.matches.length === 0) {
+    console.log(`No matching @template, @macro, @variant, or @slot found for "${query}".`);
+    return 0;
+  }
+
+  console.log(`Top ${result.matches.length} abstraction match(es) for "${query}":`);
+  for (const m of result.matches) {
+    const loc = m.file
+      ? ` (${normalizeDiagnosticFile(m.file, rootDir)}${m.line ? `:${m.line}` : ''})`
+      : '';
+    console.log(
+      `  [${Math.round(m.score * 100)}%] ${m.kind} "${m.name}"${loc} -> ${m.reuseSuggestion}`
+    );
+  }
+  return 0;
+}
+
+function runRefactorCommand(flagArgs: string[], rootDir: string): number {
+  const flags = parseFlags(flagArgs, rootDir);
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+
+  const [action, kindRaw, oldName, newName] = flags.positionals;
+  const validKinds = new Set<StarfallRefactorKind>([
+    'template',
+    'variant',
+    'slot',
+    'macro',
+    'token',
+  ]);
+  if (
+    action !== 'rename' ||
+    !kindRaw ||
+    !validKinds.has(kindRaw as StarfallRefactorKind) ||
+    !oldName ||
+    !newName
+  ) {
+    console.error(
+      'Usage: starfall refactor rename <template|variant|slot|macro|token> <oldName> <newName> [--write] [--json]'
+    );
+    return 1;
+  }
+
+  const { files: templateAbsFiles } = loadStarfallTemplates(rootDir, templatePaths);
+  const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
+
+  const templateEntries = templateAbsFiles
+    .map((abs) => {
+      try {
+        return {
+          absPath: abs,
+          file: path.relative(rootDir, abs).replace(/\\/g, '/'),
+          content: fs.readFileSync(abs, 'utf8'),
+        };
+      } catch {
+        return null;
+      }
+    })
+    .filter((x): x is { absPath: string; file: string; content: string } => x !== null);
+
+  const markupEntries = scannedMarkup.map((m) => ({
+    absPath: m.filePath,
+    file: path.relative(rootDir, m.filePath).replace(/\\/g, '/'),
+    content: m.content,
+  }));
+
+  const absLookup = new Map<string, string>();
+  for (const e of templateEntries) absLookup.set(e.file, e.absPath);
+  for (const e of markupEntries) absLookup.set(e.file, e.absPath);
+
+  const plan = planRenameSymbol({
+    kind: kindRaw as StarfallRefactorKind,
+    oldName,
+    newName,
+    templateFiles: templateEntries,
+    markupFiles: markupEntries,
+    attribute: effectiveAttr,
+  });
+
+  if (flags.write) {
+    for (const change of plan.files) {
+      const abs = absLookup.get(change.file);
+      if (abs) {
+        fs.writeFileSync(abs, change.after, 'utf8');
+      }
+    }
+  }
+
+  if (flags.json) {
+    console.log(
+      JSON.stringify(
+        {
+          dryRun: !flags.write,
+          kind: plan.kind,
+          oldName: plan.oldName,
+          newName: plan.newName,
+          totalReplacements: plan.totalReplacements,
+          changedFiles: plan.changedFiles,
+          files: plan.files.map((f) => ({
+            file: f.file,
+            replacements: f.replacements,
+            diff: f.diff,
+          })),
+        },
+        null,
+        2
+      )
+    );
+    return 0;
+  }
+
+  if (plan.totalReplacements === 0) {
+    console.log(`No occurrences of ${kindRaw} "${oldName}" found.`);
+    return 0;
+  }
+
+  if (flags.write) {
+    console.log(
+      `Renamed ${kindRaw} "${oldName}" -> "${newName}" (${plan.totalReplacements} replacement(s) across ${plan.changedFiles} file(s)).`
+    );
+  } else {
+    for (const f of plan.files) {
+      process.stdout.write(f.diff);
+    }
+    console.log(
+      `Dry run: ${plan.totalReplacements} replacement(s) across ${plan.changedFiles} file(s). Re-run with --write to apply.`
+    );
+  }
+  return 0;
+}
+
+function runImpactCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+
+  const symbol = flags.positionals[0] ?? '';
+  if (!symbol) {
+    console.error('Usage: starfall impact <symbol> [--json]');
+    return 1;
+  }
+
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const ast = parseStarfall(source);
+  const scannedMarkup = loadScannedMarkup(rootDir, contentPaths).map((m) => ({
+    file: path.relative(rootDir, m.filePath).replace(/\\/g, '/'),
+    content: m.content,
+  }));
+
+  const result = analyzeSymbolImpact(ast, symbol, scannedMarkup, { attribute: effectiveAttr });
+  const normalized = {
+    ...result,
+    definition: result.definition
+      ? {
+          ...result.definition,
+          file: normalizeDiagnosticFile(result.definition.file, rootDir),
+        }
+      : undefined,
+    directConsumers: result.directConsumers.map((c) => ({
+      ...c,
+      file: normalizeDiagnosticFile(c.file, rootDir),
+    })),
+  };
+
+  if (flags.json) {
+    console.log(JSON.stringify(normalized, null, 2));
+    return result.found ? 0 : 1;
+  }
+
+  if (!result.found) {
+    console.error(`Symbol "${symbol}" not found in project @templates, @macros, or @theme tokens.`);
+    return 1;
+  }
+
+  const defLoc = normalized.definition?.file
+    ? ` (${normalized.definition.file}${normalized.definition.line ? `:${normalized.definition.line}` : ''})`
+    : '';
+  console.log(`Impact graph for ${normalized.kind} "${normalized.symbol}"${defLoc}:`);
+  console.log(`  Direct template consumers (${normalized.directConsumers.length}):`);
+  for (const c of normalized.directConsumers) {
+    const blocksNote =
+      c.overriddenBlocks.length > 0 ? ` [overrides: ${c.overriddenBlocks.join(', ')}]` : '';
+    console.log(`    - ${c.name} (${c.relation})${blocksNote}`);
+  }
+  console.log(
+    `  Transitive templates (${normalized.transitiveTemplates.length}): ${normalized.transitiveTemplates.join(', ') || 'none'}`
+  );
+  console.log(`  Markup references (${normalized.markupReferences.length}):`);
+  for (const ref of normalized.markupReferences.slice(0, 25)) {
+    console.log(`    - ${ref.file}:${ref.line}:${ref.column} (${ref.matchedSymbol})`);
+  }
+  if (normalized.healthHints.length > 0) {
+    console.log('  Health hints:');
+    for (const h of normalized.healthHints) {
+      console.log(`    - ${h}`);
+    }
+  }
+  return 0;
+}
+
+function runContextCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const ast = parseStarfall(source);
+
+  const fileTargets =
+    flags.filesFilter.length > 0
+      ? flags.filesFilter
+      : flags.positionals.length > 0
+        ? flags.positionals
+        : [];
+  const scopedFiles: Array<{ file: string; content: string }> = [];
+  for (const rel of fileTargets) {
+    const abs = path.resolve(rootDir, rel);
+    try {
+      const content = fs.readFileSync(abs, 'utf8');
+      scopedFiles.push({
+        file: path.relative(rootDir, abs).replace(/\\/g, '/'),
+        content,
+      });
+    } catch {
+      // Skip missing paths or directories
+    }
+  }
+
+  const ctx = generateCompactAgentContext(ast, {
+    attribute: effectiveAttr,
+    includeStdlib: flags.stdlib,
+    scopedFiles: scopedFiles.length > 0 ? scopedFiles : undefined,
+    lintConfig: config.lint as Record<string, unknown> | undefined,
+    rawSchemaSource: source,
+  });
+
+  if (flags.json) {
+    console.log(JSON.stringify(ctx, null, 2));
+  } else {
+    process.stdout.write(ctx.markdown);
+  }
+  return 0;
+}
+
+function runVerifyCommand(flags: ParsedCliFlags): number {
+  const { rootDir } = flags;
+  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const compileOpts = resolveCompileOptionsFromConfig(config, flags);
+  const effectiveAttr = compileOpts.attribute ?? 'data-sf';
+  const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+  const contentPaths = flags.content.length > 0 ? flags.content : config.content;
+
+  const { source } = loadStarfallTemplates(rootDir, templatePaths);
+  const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
+  const ast = parseStarfall(source);
+  const compiled = compileStarfallAst(ast, {
+    ...compileOpts,
+    attribute: effectiveAttr,
+    treeShakeTemplates: false,
+    content: scannedMarkup.map((m) => m.content),
+  });
+  const typegen = generateTypesFromAst(ast, { attribute: effectiveAttr, augmentJsx: false });
+  const projectTemplates = flags.stdlib
+    ? typegen.schema
+    : typegen.schema.filter((s) => !s.isStdlib);
+
+  const probe = runHeadlessVerifyProbe(compiled.css, projectTemplates, {
+    themes: flags.themesFilter.length > 0 ? flags.themesFilter : undefined,
+    dirs: flags.dirsFilter.length > 0 ? flags.dirsFilter : undefined,
+    attribute: effectiveAttr,
+    browserPath: flags.browserPath || undefined,
+  });
+
+  if (flags.json) {
+    console.log(JSON.stringify(probe, null, 2));
+    return probe.ok ? 0 : 1;
+  }
+
+  if (probe.skippedReason) {
+    console.error(`Starfall verify skipped: ${probe.skippedReason}`);
+    return 1;
+  }
+
+  for (const s of probe.scenarios) {
+    console.log(
+      `[${s.ok ? 'PASS' : 'FAIL'}] theme=${s.theme} dir=${s.dir} ${s.viewport.name}(${s.viewport.width}x${s.viewport.height}) overflow=${s.horizontalOverflowPx}px bg=${s.bodyBackground}${s.zeroSizeTemplates.length > 0 ? ` zeroSize=[${s.zeroSizeTemplates.join(', ')}]` : ''}${s.error ? ` error=${s.error}` : ''}`
+    );
+  }
+  return probe.ok ? 0 : 1;
 }
 
 function runLspCommand(flagArgs: string[], rootDir: string): number {
@@ -2159,8 +3462,9 @@ function runLspCommand(flagArgs: string[], rootDir: string): number {
 }
 
 /**
- * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `types`, `format`,
- * `explain`, `schema`, `migrate`, `contrast`, and `lsp`), returning the process exit code (`0` on success).
+ * Programmatic entry point for the `starfall` CLI (`init`, `build`, `check`, `audit`, `find`,
+ * `refactor`, `impact`, `context`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`,
+ * `verify`, and `lsp`), returning the process exit code (`0` on success).
  */
 export function runCli(
   argv: string[] = process.argv.slice(2),
@@ -2190,6 +3494,16 @@ export function runCli(
       return runMigrateCommand(flagArgs, rootDir);
     case 'contrast':
       return runContrastCommand(flagArgs, rootDir);
+    case 'find':
+      return runFindCommand(parseFlags(flagArgs, rootDir));
+    case 'refactor':
+      return runRefactorCommand(flagArgs, rootDir);
+    case 'impact':
+      return runImpactCommand(parseFlags(flagArgs, rootDir));
+    case 'context':
+      return runContextCommand(parseFlags(flagArgs, rootDir));
+    case 'verify':
+      return runVerifyCommand(parseFlags(flagArgs, rootDir));
     case 'lsp':
       return runLspCommand(flagArgs, rootDir);
     case 'audit':
@@ -2200,7 +3514,7 @@ export function runCli(
       return runBuildCommand(parseFlags(flagArgs, rootDir));
     default:
       console.error(
-        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "audit", "types", "format", "explain", "schema", "migrate", "contrast", or "lsp".`
+        `Unknown subcommand "${subcommand}". Expected "init", "build", "check", "audit", "find", "refactor", "impact", "context", "types", "format", "explain", "schema", "migrate", "contrast", "verify", or "lsp".`
       );
       printHelp();
       return 1;

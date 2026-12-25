@@ -1033,7 +1033,7 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
 
 - **Minify, Per-Entry Splitting & Source Maps:** Run `npx starfall build --minify --sourcemap --tree-shake`, or configure `"entries"` in `starfall.config.json` (or `--entry picker=src/picker.html:dist/picker.css`) so each webview/route emits only reachable `@theme` tokens, `@template`s, and `@macro`s with deterministic cross-platform LF output and optional `.css.map` Source Map v3 files.
 - **Strict TypeScript Declarations (`starfall types`):** Run `npx starfall types --out src/starfall-types.d.ts` (or `npx starfall schema --ts`) to emit deterministic, zero-`any` `SfTemplateName`, `SfVariantMap`, `SfVariantFor<T>`, `SfSlotMap`, `SfSlotFor<T>`, `SfStateMap`, `SfStateFor<T>`, `SfTokenName`, `SfTemplateUsage<T>`, and typed `sf` helper signatures. Verify freshness in CI with `npx starfall types --out src/starfall-types.d.ts --check`.
-- **LSP & VS Code Extension:** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`), or load the bundled extension from `editors/vscode/`.
+- **Language Server (LSP):** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`). VS Code extension support is maintained externally in [OpenCSS-VSCode](https://github.com/WilliamSmithEdward/OpenCSS-VSCode).
 
 ### I. Active DRY Auditor, Cascade Shadowing & Flexbox Layout-Safety Lint Pack
 
@@ -1058,6 +1058,47 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
 }
 ```
 
+### J. Precision Source Maps, DRY Intelligence, Agent Workflows & Production Tooling
+
+1. **Per-Declaration Precision Source Maps (`--sourcemap` / `--sourcemap=inline`):**
+   - `starfall build --sourcemap` (and `--minify --sourcemap`) emits Source Map v3 mappings with per-declaration line and column accuracy across `extends`, `@parent`, `@include`, `@use`, `@apply`, `@theme` tokens, `@keyframes`, raw CSS, and first-usage markup utility locations, plus Source Map v3 `names`, boundary reset segments, and embedded `sourcesContent` (`--no-sourcemap-content` to omit).
+   - Pass `--sourcemap=inline` (or `"sourceMap": "inline"` in `starfall.config.json`) to append an inline base64 `sourceMappingURL` data URI directly into the compiled CSS for webviews, iframes, and bundled strings.
+
+2. **DRY & Abstraction Intelligence (`starfall audit` & `starfall find`):**
+   - **Markup-side DRY:** `npx starfall audit --markup-duplicates [--min-tokens 4] [--min-occurrences 3] [--extract-name my-card] --json` detects repeated multi-token `data-sf` utility chains across HTML/JSX/TSX/Vue/Svelte/Twig/Blade/ERB and generates `@template` extraction snippets.
+   - **Fuzzy & parameterized DRY:** `npx starfall audit --fuzzy --json` clusters rules sharing a subset of declarations or differing by 1 to 2 parameterizable properties and suggests parameterized `@macro` definitions.
+   - **Reverse abstraction search:** `npx starfall find "display: flex; gap: 8px; align-items: center;" --json` (or Starfall utilities like `npx starfall find "hstack gap:2 middle"`) ranks existing `@template`, `@macro`, `@variant`, and `@slot` abstractions by declaration overlap before authoring new CSS.
+   - **Auto-tokenization reverse lookup:** `npx starfall audit --tokens [--fix] --json` matches hardcoded colors (hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, `oklch()`, and `oklab()`, by exact match or perceptual OKLab delta, including alpha -> `$color.* | alpha(N%)`), spacing lengths, border radii, and font sizes back to `@theme` `$tokens`, safely rewriting exact literals with `--fix`.
+   - **Markup DRY aliases:** `starfall audit --markup-duplicates` accepts both `--extract <name>` and `--extract-name <name>`.
+
+3. **Agent-Native Refactoring, Impact, Computed Inspector & Compact Context:**
+   - **Atomic cross-file rename:** `npx starfall refactor rename <template|variant|slot|macro|token> <oldName> <newName> [--write] [--json]` renames symbols atomically across `.sf.css` definitions, `extends`/`@use`/`@include`, `$token` references, and HTML/JSX/TSX/TS `data-sf` / `sf()` / `dataset.sf` usages (dry-run unified diff by default).
+   - **Blast-radius & impact graph:** `npx starfall impact <symbol> --json` traces direct and transitive `extends`, `@use`, `@include`, and `$token` consumers plus every `file:line:col` markup reference and refactoring health hints.
+   - **Computed-style inspector:** `npx starfall explain "<data-sf>" --computed --json` or `npx starfall explain --at src/Card.tsx:42 --computed --json` resolves the winning CSS property value across every `@layer sf.*` tier, parent `@slot` context, and Light/Dark `@theme` values.
+   - **Token-budgeted agent context:** `npx starfall context [--files src/Card.tsx] [--compact] [--stdlib] [--json]` emits a compact Markdown/DSL summary of active lint rules, `@theme` tokens, `@macro` signatures, and project or file-scoped `@template` contracts at a fraction of the token budget of raw `starfall schema --json`.
+
+4. **First-Class Ergonomics, Safety & Runtime Bridges:**
+   - **Container Queries:** Author `@cq(sidebar < 420px) { ... }` or `@container sidebar (inline-size >= $container.md) { ... }` in `.sf.css`, set named containers with `container:sidebar` / `container:sidebar/size`, and apply responsive container modifiers inline with `@sidebar/sm:...` or `cq-sm:...`.
+   - **Semantic Z-Index Layering:** Use built-in `$z.base` (0), `$z.raised` (10), `$z.sticky` (20), `$z.dropdown` (30), `$z.overlay` (40), `$z.modal` (50), `$z.popover` (60), `$z.toast` (70), and `$z.tooltip` (80) tokens (plus `z:modal` utilities). Enforce with `lint.noRawZIndex: true` (`SF_NO_RAW_Z_INDEX`) and inspect the full stacking hierarchy with `npx starfall audit --z-index --json`.
+   - **Nested `@macro` States & `@use` in `@layer`:** `@macro` blocks support nested `&:hover`, `&::before`, and `@state` sub-rules that expand cleanly at every `@include` site, and `@use` works inside `@layer sf.* { ... }` rules.
+   - **Imperative `data-sf` Scanning & `safelist`:** The scanner extracts static tokens from `el.dataset.sf = "..."`, `el.setAttribute('data-sf', ...)`, `sf(...)`, and `sfSlot(...)`. Pin dynamically constructed template/keyframe/utility names under `--tree-shake` using `"safelist": ["badge-*"]` (or `--safelist`), and enable `lint.warnDynamicSf: true` (`SF_DYNAMIC_SF_UNTRACKED`) to flag non-static expressions.
+   - **Alpha-Pipe Hygiene:** Enable `lint.preferAlphaPipe: true` (`SF_PREFER_ALPHA_PIPE`) to flag verbose `color-mix(in srgb|oklab, var(--sf-color-...) 20%, transparent)` expressions and auto-rewrite them to `$color.* | alpha(20%)` with `npx starfall check --fix`.
+
+5. **Production Build, I18n, Motion, CSP, Migration & CI Workflows:**
+   - **Zero-Drift CI Build Check & esbuild Plugin:** Run `npx starfall build --check` in CI to assert committed CSS, `.map`, and `.d.ts` artifacts match a fresh build. Use `starfallEsbuild()` from `starfallcss/esbuild` (supports `.css` output and `?raw` / `?inline` CSS string imports for webviews and Shadow DOM with zero external dependencies).
+   - **First-Class `@keyframes`, `@property` & `[hidden]` Reset:** `@keyframes` and `@property` parse as first-class AST nodes, participate in `--tree-shake`, and emit `SF_UNKNOWN_KEYFRAME` / `SF_UNUSED_KEYFRAME` diagnostics. `sf.reset` includes `[hidden] { display: none !important; }` by default (opt out via `includeHiddenReset: false` or `--no-hidden-reset`).
+   - **Multi-Script `@lang(...)` & Line-Height Guards:** Scope script-specific typography with `@lang(ur)` or `@lang(hi, mr, ar)` inside templates/macros (`:lang(ur)` and `:where(:lang(hi), :lang(mr), :lang(ar))`), and opt into built-in `:lang(...)` tall-script line-height rules with `includeScriptLineHeight: true` (`--script-line-height`).
+   - **Bridged WCAG Contrast Auditing:** `starfall contrast --theme` and `starfall check --strict` resolve `var(--sf-...)` aliases, `var(--host-token, #fallback)` host bridge fallbacks, `color-mix(...)` expressions, and named `contrastThemes` matrices in `starfall.config.json`.
+   - **Strict-CSP Inline Style Enforcement:** Enable `lint.noInlineStyles: true` (`--no-inline-styles`) to flag HTML `style="..."`, JSX `style={{ ... }}`, `el.style.* = ...`, and `setAttribute('style', ...)` (`SF_NO_INLINE_STYLE`).
+   - **Config Schema, Vanilla CSS Codemod, SARIF & Headless Browser Probe:** Reference `"$schema": "./node_modules/starfallcss/starfall.config.schema.json"` in `starfall.config.json`; convert legacy CSS via `npx starfall migrate --css legacy.css --write`; emit GitHub Code Scanning SARIF v2.1.0 via `--sarif` on `starfall check` / `starfall audit`; and run zero-dependency headless Chrome/Edge overflow and surface checks with `npx starfall verify --themes light,dark --dirs ltr,rtl --json`.
+
+6. **Modern Native CSS Primitives & Bundle Size Budgets:**
+   - **Named Multi-Theme & Density Blocks:** Declare arbitrary named themes (`@theme sepia { ... }`, `@theme high-contrast { ... }`, emitting `[data-theme="<name>"], :host([data-theme="<name>"]), .theme-<name>`) and density scales (`@theme density:compact { ... }`, emitting `[data-density="compact"], :host([data-density="compact"]), .density-compact`). Every named theme is automatically audited by `starfall contrast --theme` (including `oklch()` / `oklab()` / `hsl()` tokens) and surfaced under `themeTokens.custom` in `starfall schema --json`.
+   - **CSS Anchor Positioning:** Position popovers, menus, and tooltips without JS math using `anchor-name:menu`, `anchor:menu` (`position-anchor`), `anchor-area:bottom-start` (`position-area`), `anchor-try:flip-both` (`position-try-fallbacks`), and `anchor-visible:anchors-visible` (`position-visibility`).
+   - **Scroll-Driven Animations:** Bind compositor-thread scroll progress and reveal timelines via `scroll-timeline:page/y`, `view-timeline:card`, `anim-timeline:scroll` / `anim-timeline:view` / `anim-timeline:page`, and `anim-range:entry` / `anim-range:cover` (automatically reset to `animation-timeline: auto` when `autoMotionReduce` is enabled).
+   - **Discrete & Intrinsic Size Transitions:** Pair `@starting` with `allow-discrete` (`transition-behavior: allow-discrete`) for pure-CSS `<dialog>` exit animations, and `interpolate-size` (`interpolate-size: allow-keywords`) or `includeInterpolateSize: true` (`--interpolate-size`) for smooth `0 -> auto` `<details>` and accordion height transitions.
+   - **CSS Bundle Size & Selector Complexity Budgets:** Enforce uncompressed KB, gzip KB, selector count, and rule count caps per build or per entry via `"budget": { "maxKb": 60, "maxGzipKb": 12, "maxSelectors": 800 }` in `starfall.config.json`, CLI `starfall build --max-gzip-kb 12 --max-selectors 800`, or `starfall audit --budget --json` (`SF_BUDGET_EXCEEDED`).
+
 ---
 
 ## 10. Mandatory Agent Verification Loop & Anti-Patterns
@@ -1067,7 +1108,11 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
 Before editing templates or markup in an existing repository, inspect the project's templates, inherited variants, slots, params, macros, and theme tokens in one call:
 
 ```bash
-npx starfall schema --json                 # project templates, variants, slots, params, macros & theme tokens
+npx starfall context                       # compact token-budgeted summary of lint rules, tokens, macros & templates
+npx starfall context --files src/Card.tsx  # file-scoped compact context for the files you are editing
+npx starfall find "hstack gap:2 middle"    # check if an existing @template or @macro already implements a style
+npx starfall impact ui-card --json         # inspect transitive extends/@use/@include & markup blast radius
+npx starfall schema --json                 # full JSON schema (templates, variants, slots, params, macros & theme tokens)
 npx starfall schema billing-card --json    # inspect one template's resolved schema + compiled CSS
 npx starfall schema --stdlib --json        # include built-in starfall:ui stdlib templates
 npx starfall schema --capabilities --json  # list all built-in layers, breakpoints, states, pipes & utility keys
@@ -1078,21 +1123,27 @@ Before completing any task that modifies `.sf.css` templates or `data-sf` markup
 ```bash
 npx starfall check --json            # structured JSON diagnostics (file, line, column, ruleId, severity, suggestion)
 npx starfall check --strict --json   # also fail on conflicts, WCAG contrast, and configured starfall.config.json lint rules
-npx starfall check --fix --json      # auto-repair static data-sf typos (and unused @theme tokens when unusedTokens is enabled)
-npx starfall audit --duplicates --json # detect @macro reuse opportunities and repeated declaration blocks (--fix applies @include)
+npx starfall check --sarif           # emit SARIF v2.1.0 JSON for GitHub Code Scanning
+npx starfall check --fix --json      # auto-repair static data-sf typos, preferAlphaPipe rewrites, and unused @theme tokens
+npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --budget --json
+npx starfall build --check --max-gzip-kb 15 # CI-check artifact freshness and enforce gzip CSS size budget
 npx starfall types --out src/starfall-types.d.ts --check # verify strict .d.ts types are up to date
 npx starfall format --check --json   # verify canonical .sf.css / .sf formatting (AST & comment safety checked)
 npx starfall format                  # format all project .sf.css / .sf files in place (--diff for unified diff)
-npx starfall explain "ui-btn primary | px:8 hover:lift" --json # inspect @layer tiers, conflicts, auto-fix & compiled CSS
-npx starfall contrast --theme --json             # audit resolved Light & Dark @theme pairs for WCAG 2.1 AA
+npx starfall explain "ui-btn primary | px:8 hover:lift" --computed --json # inspect @layer tiers & winning properties
+npx starfall explain --at src/Card.tsx:42 --computed --json               # inspect resolved styles & parent @slots at file:line
+npx starfall refactor rename template old-card new-card --write           # atomic cross-file rename
+npx starfall contrast --theme --json             # audit resolved Light, Dark & contrastThemes pairs for WCAG 2.1 AA
 npx starfall contrast "#6366f1" "#0d1426" --json # verify WCAG 2.1 AA contrast & get an accessible fg suggestion
 npx starfall contrast --brand "#10b981" --json   # preview derived Light/Dark primary, brand & on-brand tokens
-npx starfall migrate src --json      # machine-readable Tailwind migration dry-run with unmapped classes
+npx starfall migrate src --json                  # machine-readable Tailwind migration dry-run with unmapped classes
+npx starfall migrate --css legacy.css --write    # convert vanilla CSS into starter .sf.css tokens, macros & templates
+npx starfall verify --themes light,dark --dirs ltr,rtl --json # headless Chrome/Edge overflow & surface check
 npx tsc --noEmit
 ```
 
-- `npx starfall check` (and `--json`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `sf(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command (`build`, `check`, `explain`, `schema`, `migrate`, `contrast`) supports `--json` before or after positional arguments.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
+- `npx starfall check` (and `--json` / `--sarif`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `el.dataset.sf`, `setAttribute("data-sf", ...)`, `sf(...)`, `sfSlot(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, `.php`, `.erb`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command supports `--json` before or after positional arguments.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_NO_RAW_Z_INDEX`, `SF_PREFER_ALPHA_PIPE`, `SF_NO_INLINE_STYLE`, `SF_DYNAMIC_SF_UNTRACKED`, `SF_UNKNOWN_KEYFRAME`, `SF_UNUSED_KEYFRAME`, `SF_BUDGET_EXCEEDED`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
 
 ### Anti-Patterns to Avoid
 

@@ -50,6 +50,10 @@
       "types": "./dist-lib/integrations/postcss.d.ts",
       "import": "./dist-lib/integrations/postcss.js"
     },
+    "./esbuild": {
+      "types": "./dist-lib/integrations/esbuild.d.ts",
+      "import": "./dist-lib/integrations/esbuild.js"
+    },
     "./lsp": {
       "types": "./dist-lib/lsp/server.d.ts",
       "import": "./dist-lib/lsp/server.js"
@@ -59,7 +63,8 @@
     "starfall": "./dist-lib/integrations/cli.js"
   },
   "files": [
-    "dist-lib"
+    "dist-lib",
+    "starfall.config.schema.json"
   ],
   "scripts": {
     "dev": "vite",
