@@ -3810,7 +3810,11 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const normalizeMapSourceFile = (rawFile: string): string => {
     const norm = rawFile.replace(/\\/g, '/');
     if (!options.sourceMapBaseDir) return norm;
-    const baseParts = options.sourceMapBaseDir.replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+    let baseDir = options.sourceMapBaseDir.replace(/\\/g, '/');
+    while (baseDir.endsWith('/')) {
+      baseDir = baseDir.slice(0, -1);
+    }
+    const baseParts = baseDir.split('/');
     const fileParts = norm.split('/');
     let common = 0;
     while (

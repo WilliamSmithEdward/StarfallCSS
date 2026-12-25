@@ -836,7 +836,10 @@ function findModifierBase(
 ): { base: string; suffix: string; prefix: string } | null {
   for (const suffix of suffixes) {
     if (className.endsWith(suffix) && className.length > suffix.length + 1) {
-      const base = className.slice(0, -suffix.length).replace(/-+$/, '');
+      let base = className.slice(0, -suffix.length);
+      while (base.endsWith('-')) {
+        base = base.slice(0, -1);
+      }
       if (!base) continue;
       const firstDash = base.indexOf('-');
       const prefix = firstDash > 0 ? base.slice(0, firstDash) : base;
