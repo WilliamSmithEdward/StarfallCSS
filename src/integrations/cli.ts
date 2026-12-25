@@ -891,11 +891,13 @@ function runExplainCommand(flagArgs: string[], rootDir: string): number {
       return 1;
     }
     const absFile = path.resolve(rootDir, parsedAt.file);
-    if (!fs.existsSync(absFile)) {
+    let fileContent: string;
+    try {
+      fileContent = fs.readFileSync(absFile, 'utf8');
+    } catch {
       console.error(`File not found: ${parsedAt.file}`);
       return 1;
     }
-    const fileContent = fs.readFileSync(absFile, 'utf8');
     const knownTemplates = new Set(Object.keys(ast.templates));
     const ctx = extractElementContextAtLine(
       fileContent,
@@ -1198,11 +1200,13 @@ function runMigrateCommand(flagArgs: string[], rootDir: string): number {
       return 1;
     }
     const absCss = path.resolve(rootDir, cssInput);
-    if (!fs.existsSync(absCss)) {
+    let rawCss: string;
+    try {
+      rawCss = fs.readFileSync(absCss, 'utf8');
+    } catch {
       console.error(`CSS file not found: ${cssInput}`);
       return 1;
     }
-    const rawCss = fs.readFileSync(absCss, 'utf8');
     const migrated = migrateVanillaCssToStarfall(rawCss);
 
     const outFlagIdx = flagArgs.findIndex((a) => a === '-o' || a === '--out');
@@ -2019,6 +2023,14 @@ function writeCompiledOutputWithOptionalSourceMap(
   return expected.mapPath;
 }
 
+function readFileUtf8OrNull(absPath: string): string | null {
+  try {
+    return fs.readFileSync(absPath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 function checkCompiledOutputMatchesDisk(
   rootDir: string,
   absOutPath: string,
@@ -2028,14 +2040,12 @@ function checkCompiledOutputMatchesDisk(
 ): string[] {
   const stale: string[] = [];
   const expected = formatExpectedCompiledCss(absOutPath, css, map, isInlineSourceMap);
-  const existingCss = fs.existsSync(absOutPath) ? fs.readFileSync(absOutPath, 'utf8') : null;
+  const existingCss = readFileUtf8OrNull(absOutPath);
   if (existingCss !== expected.cssText) {
     stale.push(path.relative(rootDir, absOutPath).replace(/\\/g, '/'));
   }
   if (expected.mapPath && expected.mapText !== undefined) {
-    const existingMap = fs.existsSync(expected.mapPath)
-      ? fs.readFileSync(expected.mapPath, 'utf8')
-      : null;
+    const existingMap = readFileUtf8OrNull(expected.mapPath);
     if (existingMap !== expected.mapText) {
       stale.push(path.relative(rootDir, expected.mapPath).replace(/\\/g, '/'));
     }
@@ -2139,7 +2149,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
           if (entry.types) {
             const expectedDts = generateTypesFromAst(ast, { attribute: effectiveAttr }).dts;
             const absTypes = path.resolve(rootDir, entry.types);
-            const existingDts = fs.existsSync(absTypes) ? fs.readFileSync(absTypes, 'utf8') : null;
+            const existingDts = readFileUtf8OrNull(absTypes);
             if (existingDts !== expectedDts) {
               staleFiles.push(path.relative(rootDir, absTypes).replace(/\\/g, '/'));
             }
@@ -2249,9 +2259,7 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       );
       if (defaultTypesRel) {
         const expectedDts = generateTypesFromAst(templateAst, { attribute: effectiveAttr }).dts;
-        const existingDts = fs.existsSync(resolvedDts)
-          ? fs.readFileSync(resolvedDts, 'utf8')
-          : null;
+        const existingDts = readFileUtf8OrNull(resolvedDts);
         if (existingDts !== expectedDts) {
           staleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
         }
@@ -3208,11 +3216,14 @@ function runContextCommand(flags: ParsedCliFlags): number {
   const scopedFiles: Array<{ file: string; content: string }> = [];
   for (const rel of fileTargets) {
     const abs = path.resolve(rootDir, rel);
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+    try {
+      const content = fs.readFileSync(abs, 'utf8');
       scopedFiles.push({
         file: path.relative(rootDir, abs).replace(/\\/g, '/'),
-        content: fs.readFileSync(abs, 'utf8'),
+        content,
       });
+    } catch {
+      // Skip missing paths or directories
     }
   }
 

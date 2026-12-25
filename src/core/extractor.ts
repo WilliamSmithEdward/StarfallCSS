@@ -847,6 +847,7 @@ function getAttrRegexBundle(attribute: string): AttrRegexBundle {
   if (cached) return cached;
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const dsKey = attributeToDatasetKey(attribute);
+  const escapedDsKey = dsKey ? dsKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
   const bundle: AttrRegexBundle = {
     plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
     boundAttr: new RegExp(
@@ -855,8 +856,8 @@ function getAttrRegexBundle(attribute: string): AttrRegexBundle {
     ),
     attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
     setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
-    datasetAssign: dsKey
-      ? new RegExp(`\\.dataset(?:\\.${dsKey}|\\[['"]${dsKey}['"]\\])\\s*=(?!=)`, 'g')
+    datasetAssign: escapedDsKey
+      ? new RegExp(`\\.dataset(?:\\.${escapedDsKey}|\\[['"]${escapedDsKey}['"]\\])\\s*=(?!=)`, 'g')
       : null,
   };
   if (ATTR_REGEX_CACHE.size >= MAX_ATTR_REGEX_CACHE) {

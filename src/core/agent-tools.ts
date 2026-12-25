@@ -252,12 +252,13 @@ function refactorMarkupFileContent(
   const dsKey = attribute.startsWith('data-')
     ? attribute.slice(5).replace(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase())
     : null;
+  const safeDsKey = dsKey && /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(dsKey) ? escapeRegExp(dsKey) : null;
   const jsPatterns: RegExp[] = [
     /\b(?:sf|sfSlot|sf\.create)\s*\(([^;)\n]{1,400})\)/g,
     new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,([^;)\n]{1,400})\\)`, 'g'),
   ];
-  if (dsKey) {
-    jsPatterns.push(new RegExp(`(\\.dataset\\.${dsKey}\\s*=\\s*)([^;\\n]{1,400})`, 'g'));
+  if (safeDsKey) {
+    jsPatterns.push(new RegExp(`(\\.dataset\\.${safeDsKey}\\s*=\\s*)([^;\\n]{1,400})`, 'g'));
   }
 
   for (const pat of jsPatterns) {

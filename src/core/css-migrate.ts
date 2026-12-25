@@ -246,10 +246,13 @@ export function migrateVanillaCssToStarfall(
     }
 
     // Descendant under a known base class: `.card .title` or `.card > header`
-    const descMatch = /^\.([a-zA-Z_][a-zA-Z0-9_-]*)(\s+[\s\S]+)$/.exec(sel);
-    if (descMatch && templates.has(descMatch[1])) {
-      getDraft(descMatch[1]).nested.push({ sel: `&${descMatch[2]}`, lines });
-      return;
+    const descPrefix = /^\.([a-zA-Z_][a-zA-Z0-9_-]*)(?=\s)/.exec(sel);
+    if (descPrefix && templates.has(descPrefix[1])) {
+      const rest = sel.slice(descPrefix[0].length);
+      if (rest.trim().length > 0) {
+        getDraft(descPrefix[1]).nested.push({ sel: `&${rest}`, lines });
+        return;
+      }
     }
 
     layeredRules.push({ selector: sel, lines });

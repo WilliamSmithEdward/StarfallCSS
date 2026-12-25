@@ -4525,10 +4525,14 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   let map: string | undefined;
   if (shouldSourceMap) {
     const rawContents = { ...getAstSourceContents(ast), ...(options.sourceMapSources ?? {}) };
-    const normalizedContents: Record<string, string> = {};
+    const normalizedMap = new Map<string, string>();
     for (const [rawKey, content] of Object.entries(rawContents)) {
-      normalizedContents[normalizeMapSourceFile(rawKey)] = content;
+      const normKey = normalizeMapSourceFile(rawKey);
+      if (!isUnsafeKey(normKey)) {
+        normalizedMap.set(normKey, content);
+      }
     }
+    const normalizedContents: Record<string, string> = Object.fromEntries(normalizedMap);
     map = buildSourceMapV3(mappingPoints, {
       file: options.sourceMapFile,
       sourcesContent: normalizedContents,

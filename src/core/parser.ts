@@ -1008,7 +1008,7 @@ function parseThemeBlock(
             : 'default';
 
   const tokensMap = new Map<string, string>();
-  const tokenLocs: Record<string, AstLocation> = {};
+  const tokenLocsMap = new Map<string, AstLocation>();
   const items = splitBlockItems(body, bodyStartLine, bodyStartCol);
 
   for (const item of items) {
@@ -1021,7 +1021,7 @@ function parseThemeBlock(
         }
         const val = item.header.slice(colonIdx + 1).trim();
         tokensMap.set(key, val);
-        tokenLocs[key] = locFromCtx(ctx, item.line, item.column);
+        tokenLocsMap.set(key, locFromCtx(ctx, item.line, item.column));
       }
     } else if (item.type === 'block') {
       // Allow nested groups in @theme e.g. `color { primary: #6366f1; }`
@@ -1038,14 +1038,14 @@ function parseThemeBlock(
         const fullKey = `${prefix}.${k}`;
         if (!isUnsafeKey(fullKey)) {
           tokensMap.set(fullKey, v);
-          if (nestedLocs[k]) tokenLocs[fullKey] = nestedLocs[k];
+          if (Object.hasOwn(nestedLocs, k)) tokenLocsMap.set(fullKey, nestedLocs[k]);
         }
       }
     }
   }
 
   const block: ThemeBlock = { mode, tokens: Object.fromEntries(tokensMap) };
-  THEME_TOKEN_LOCATIONS.set(block, tokenLocs);
+  THEME_TOKEN_LOCATIONS.set(block, Object.fromEntries(tokenLocsMap));
   return block;
 }
 
@@ -1509,15 +1509,15 @@ function expandImportsInSource(
 }
 
 function extractSourceContentsMap(rawSource: string, defaultFile?: string): Record<string, string> {
-  const map: Record<string, string> = {};
+  const map = new Map<string, string>();
   const lines = rawSource.replace(/\r\n?/g, '\n').split('\n');
   let currentFile = defaultFile ?? 'input.sf.css';
   let buffer: string[] = [];
   let sawMarker = false;
 
   const flush = () => {
-    if (buffer.length > 0) {
-      map[currentFile] = buffer.join('\n');
+    if (buffer.length > 0 && !isUnsafeKey(currentFile)) {
+      map.set(currentFile, buffer.join('\n'));
     }
   };
 
@@ -1544,7 +1544,7 @@ function extractSourceContentsMap(rawSource: string, defaultFile?: string): Reco
     buffer.push(line);
   }
   flush();
-  return map;
+  return Object.fromEntries(map);
 }
 
 function parsePropertyRuleNode(
