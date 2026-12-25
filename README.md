@@ -267,9 +267,9 @@ npx starfall verify --themes light,dark --dirs ltr,rtl --json
 npx starfall lsp
 ```
 
-### Editor Tooling (LSP & VS Code Extension)
+### Editor Tooling (LSP)
 
-StarfallCSS includes a zero-dependency JSON-RPC 2.0 Language Server (`npx starfall lsp`) and a VS Code extension under [`editors/vscode/`](./editors/vscode/) providing TextMate syntax highlighting for `.sf.css` / `.sf`, live inline diagnostics, context-aware autocomplete, hover documentation, go-to-definition, and format-on-save across `.sf.css` files and `data-sf="..."` attributes.
+StarfallCSS includes a zero-dependency JSON-RPC 2.0 Language Server (`npx starfall lsp`) providing live inline diagnostics, context-aware autocomplete, hover documentation, go-to-definition, and format-on-save across `.sf.css` / `.sf` files and `data-sf="..."` attributes for any LSP-compatible editor (VS Code support is maintained separately in [OpenCSS-VSCode](https://github.com/WilliamSmithEdward/OpenCSS-VSCode)).
 
 ### ESLint, Prettier, Stylelint & Starfall Formatter
 

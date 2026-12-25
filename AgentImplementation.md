@@ -1033,7 +1033,7 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
 
 - **Minify, Per-Entry Splitting & Source Maps:** Run `npx starfall build --minify --sourcemap --tree-shake`, or configure `"entries"` in `starfall.config.json` (or `--entry picker=src/picker.html:dist/picker.css`) so each webview/route emits only reachable `@theme` tokens, `@template`s, and `@macro`s with deterministic cross-platform LF output and optional `.css.map` Source Map v3 files.
 - **Strict TypeScript Declarations (`starfall types`):** Run `npx starfall types --out src/starfall-types.d.ts` (or `npx starfall schema --ts`) to emit deterministic, zero-`any` `SfTemplateName`, `SfVariantMap`, `SfVariantFor<T>`, `SfSlotMap`, `SfSlotFor<T>`, `SfStateMap`, `SfStateFor<T>`, `SfTokenName`, `SfTemplateUsage<T>`, and typed `sf` helper signatures. Verify freshness in CI with `npx starfall types --out src/starfall-types.d.ts --check`.
-- **LSP & VS Code Extension:** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`), or load the bundled extension from `editors/vscode/`.
+- **Language Server (LSP):** Run `npx starfall lsp` for JSON-RPC 2.0 editor tooling (live diagnostics, autocomplete, hover, go-to-definition, and `starfall format` formatting for `.sf.css` and `data-sf`). VS Code extension support is maintained externally in [OpenCSS-VSCode](https://github.com/WilliamSmithEdward/OpenCSS-VSCode).
 
 ### I. Active DRY Auditor, Cascade Shadowing & Flexbox Layout-Safety Lint Pack
 

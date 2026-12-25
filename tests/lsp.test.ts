@@ -234,21 +234,4 @@ describe('Issue #100: StarfallCSS Language Server (LSP) and VS Code extension', 
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
-
-  it('ships valid VS Code extension manifest, language configuration, and TextMate grammar', () => {
-    const extRoot = path.resolve(process.cwd(), 'editors/vscode');
-    const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'package.json'), 'utf8'));
-    const langCfg = JSON.parse(
-      fs.readFileSync(path.join(extRoot, 'language-configuration.json'), 'utf8')
-    );
-    const grammar = JSON.parse(
-      fs.readFileSync(path.join(extRoot, 'syntaxes/starfall.tmLanguage.json'), 'utf8')
-    );
-
-    expect(pkg.main).toBe('./extension.cjs');
-    expect(pkg.contributes.languages[0].extensions).toEqual(['.sf.css', '.sf']);
-    expect(langCfg.comments.lineComment).toBe('//');
-    expect(grammar.scopeName).toBe('source.css.starfall');
-    expect(fs.existsSync(path.join(extRoot, 'extension.cjs'))).toBe(true);
-  });
 });
