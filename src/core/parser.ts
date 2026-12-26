@@ -4,8 +4,12 @@ import { STARFALL_UI_STDLIB } from './stdlib.js';
 import { DEFAULT_BREAKPOINTS, isUnsafeKey, suggestClosest } from './theme.js';
 import { DEFAULT_CONTAINERS } from './utilities.js';
 import type {
+  AbstractMemberDecl,
   BlockNode,
   ContainsContract,
+  InterfaceMember,
+  InterfaceNode,
+  InterfaceRequirement,
   KeyframeNode,
   LayeredCssBlock,
   MacroNode,
@@ -813,6 +817,13 @@ function parseRuleStatementItems(
     return [setAstLocation<RuleStatement>({ kind: 'parent' }, loc)];
   }
 
+  const contrastBgArg = extractDirectiveArg(text, '@contrast-bg');
+  if (contrastBgArg !== null && contrastBgArg.trim()) {
+    return [
+      setAstLocation<RuleStatement>({ kind: 'contrast-bg', value: contrastBgArg.trim() }, loc),
+    ];
+  }
+
   const applyArg = extractDirectiveArg(text, '@apply');
   if (applyArg !== null) {
     const rawTokens = tokenizeAttributeValue(applyArg).flatMap(expandGroupedTokens);
@@ -1095,13 +1106,33 @@ function parseTemplateHeader(
   header: string,
   diagnostics: StarfallDiagnostic[],
   loc?: AstLocation
-): { name: string; params: TemplateParam[]; extendsName?: string; extraTraits: string[] } | null {
+): {
+  name: string;
+  abstract: boolean;
+  params: TemplateParam[];
+  extendsName?: string;
+  extraTraits: string[];
+  implementsList: string[];
+} | null {
   // Formats supported:
   // @template card
+  // @abstract template base-pane implements xl-panel-surface
+  // @template abstract base-pane
   // @template card(pad: 6, tint: $color.primary | alpha(25%))
-  // @template glass-card extends card
+  // @template glass-card extends card implements xl-resizable, xl-scrollable-list
   // @template glass-btn extends ui-btn, pressable
-  const rest = header.replace(/^@(?:template|blueprint)\s+/, '').trim();
+  let isAbstract = false;
+  let rest = header.trim();
+  if (/^@abstract\s+(?:template|blueprint)\s+/.test(rest)) {
+    isAbstract = true;
+    rest = rest.replace(/^@abstract\s+(?:template|blueprint)\s+/, '').trim();
+  } else if (/^@(?:template|blueprint)\s+abstract\s+/.test(rest)) {
+    isAbstract = true;
+    rest = rest.replace(/^@(?:template|blueprint)\s+abstract\s+/, '').trim();
+  } else {
+    rest = rest.replace(/^@(?:template|blueprint)\s+/, '').trim();
+  }
+
   const parsed = splitNameAndBalancedParams(rest);
   if (!parsed) {
     diagnostics.push({
@@ -1115,9 +1146,13 @@ function parseTemplateHeader(
   }
 
   let parentsRaw = '';
+  let implementsRaw = '';
   if (parsed.remainder) {
-    const extArg = extractDirectiveArg(parsed.remainder, 'extends');
-    if (!extArg || !/^[a-zA-Z0-9_,\s-]+$/.test(extArg)) {
+    const rem = parsed.remainder.trim();
+    const implMatch = /\bimplements\s+/.exec(rem);
+    const extMatch = /\bextends\s+/.exec(rem);
+
+    if (!extMatch && !implMatch) {
       diagnostics.push({
         level: 'error',
         code: 'SF_INVALID_TEMPLATE_HEADER',
@@ -1127,7 +1162,77 @@ function parseTemplateHeader(
       });
       return null;
     }
-    parentsRaw = extArg;
+
+    if (extMatch && implMatch) {
+      if (extMatch.index < implMatch.index) {
+        if (extMatch.index !== 0) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_INVALID_TEMPLATE_HEADER',
+            token: header,
+            ...(loc ?? {}),
+            message: `Invalid @template header: "${header}"`,
+          });
+          return null;
+        }
+        parentsRaw = rem.slice(extMatch.index + extMatch[0].length, implMatch.index).trim();
+        implementsRaw = rem.slice(implMatch.index + implMatch[0].length).trim();
+      } else {
+        if (implMatch.index !== 0) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_INVALID_TEMPLATE_HEADER',
+            token: header,
+            ...(loc ?? {}),
+            message: `Invalid @template header: "${header}"`,
+          });
+          return null;
+        }
+        implementsRaw = rem.slice(implMatch.index + implMatch[0].length, extMatch.index).trim();
+        parentsRaw = rem.slice(extMatch.index + extMatch[0].length).trim();
+      }
+    } else if (extMatch) {
+      if (extMatch.index !== 0) {
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_INVALID_TEMPLATE_HEADER',
+          token: header,
+          ...(loc ?? {}),
+          message: `Invalid @template header: "${header}"`,
+        });
+        return null;
+      }
+      parentsRaw = rem.slice(extMatch[0].length).trim();
+    } else if (implMatch) {
+      if (implMatch.index !== 0) {
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_INVALID_TEMPLATE_HEADER',
+          token: header,
+          ...(loc ?? {}),
+          message: `Invalid @template header: "${header}"`,
+        });
+        return null;
+      }
+      implementsRaw = rem.slice(implMatch[0].length).trim();
+    }
+
+    const validListRe = /^[a-zA-Z0-9_,\s-]+$/;
+    if (
+      (parentsRaw && !validListRe.test(parentsRaw)) ||
+      (implementsRaw && !validListRe.test(implementsRaw)) ||
+      (extMatch && !parentsRaw) ||
+      (implMatch && !implementsRaw)
+    ) {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_TEMPLATE_HEADER',
+        token: header,
+        ...(loc ?? {}),
+        message: `Invalid @template header: "${header}"`,
+      });
+      return null;
+    }
   }
 
   const parents = parentsRaw
@@ -1136,13 +1241,138 @@ function parseTemplateHeader(
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
+  const implementsList = implementsRaw
+    ? implementsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && !isUnsafeKey(s))
+    : [];
 
   return {
     name: parsed.name,
+    abstract: isAbstract,
     params: parseParamList(parsed.rawParams),
     extendsName: parents[0],
     extraTraits: parents.slice(1),
+    implementsList,
   };
+}
+
+function parseInterfaceNode(
+  header: string,
+  body: string,
+  diagnostics: StarfallDiagnostic[],
+  ctx: ParseSourceContext = { lineDelta: 0 },
+  headerLine: number = 1,
+  bodyLine: number = 1
+): InterfaceNode | null {
+  const ifaceLoc = locFromCtx(ctx, headerLine);
+  const rest = extractDirectiveArg(header, '@interface')?.trim() ?? '';
+  const nameMatch = /^([a-zA-Z_][a-zA-Z0-9_-]*)(?:\s+extends\s+([a-zA-Z0-9_,\s-]+))?$/.exec(rest);
+  if (!nameMatch) {
+    diagnostics.push({
+      level: 'error',
+      code: 'SF_INVALID_INTERFACE_BODY',
+      token: header,
+      ...ifaceLoc,
+      message: `Invalid @interface header: "${header}". Expected "@interface <name> [extends <parent>, ...]".`,
+    });
+    return null;
+  }
+
+  const name = nameMatch[1];
+  if (isUnsafeKey(name)) return null;
+  const extendsList = nameMatch[2]
+    ? nameMatch[2]
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && !isUnsafeKey(s))
+    : [];
+
+  const members: InterfaceMember[] = [];
+  const requirements: InterfaceRequirement[] = [];
+  const items = splitBlockItems(body, bodyLine);
+
+  for (const item of items) {
+    const itemLoc = locFromCtx(ctx, item.line, item.column);
+    if (item.type === 'block') {
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_INTERFACE_BODY',
+        token: item.header,
+        ...itemLoc,
+        message: `@interface "${name}" cannot contain concrete CSS blocks ("${item.header} { ... }"). Declare contract members with ";" instead.`,
+      });
+      continue;
+    }
+
+    const stmtText = item.header.trim();
+    const memberMatch = /^@(slot|variant|state|block)\s+(@?[a-zA-Z_][a-zA-Z0-9_:-]*?)(\?)?$/.exec(
+      stmtText
+    );
+    if (memberMatch) {
+      const kind = memberMatch[1] as InterfaceMember['kind'];
+      const rawName = memberMatch[2];
+      const cleanName = kind === 'slot' ? rawName.replace(/^@/, '') : rawName;
+      const optional = Boolean(memberMatch[3]);
+      if (!isUnsafeKey(cleanName)) {
+        members.push(
+          setAstLocation(
+            { kind, name: cleanName, ...(optional ? { optional: true } : {}) },
+            itemLoc
+          )
+        );
+      }
+      continue;
+    }
+
+    const reqArg = extractDirectiveArg(stmtText, '@require');
+    if (reqArg !== null) {
+      const trimmedReq = reqArg.trim();
+      if (/^:?\s*focus-visible$/i.test(trimmedReq)) {
+        requirements.push(setAstLocation({ kind: 'focus-visible' }, itemLoc));
+        continue;
+      }
+      const minWMatch = /^min-width\s*:\s*0\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
+        trimmedReq
+      );
+      if (minWMatch) {
+        requirements.push(
+          setAstLocation(
+            { kind: 'min-width-zero', targetSlot: minWMatch[1].replace(/^@/, '') },
+            itemLoc
+          )
+        );
+        continue;
+      }
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_INVALID_INTERFACE_BODY',
+        token: stmtText,
+        ...itemLoc,
+        message: `Unrecognized @require constraint "${stmtText}" in @interface "${name}". Expected "@require focus-visible;" or "@require min-width: 0 on @slot <name>;".`,
+      });
+      continue;
+    }
+
+    diagnostics.push({
+      level: 'error',
+      code: 'SF_INVALID_INTERFACE_BODY',
+      token: stmtText,
+      ...itemLoc,
+      message: `@interface "${name}" cannot declare CSS properties or unknown statements ("${stmtText}"). Use @slot, @variant, @state, @block, or @require.`,
+    });
+  }
+
+  return setAstLocation<InterfaceNode>(
+    {
+      name,
+      ...(extendsList.length > 0 ? { extends: extendsList } : {}),
+      members,
+      requirements,
+    },
+    ifaceLoc
+  );
 }
 
 function isGroupedVariantBody(items: SegmentItem[]): boolean {
@@ -1270,6 +1500,10 @@ function parseTemplateNode(
     {
       name: parsedHeader.name,
       extends: parsedHeader.extendsName,
+      ...(parsedHeader.abstract ? { abstract: true } : {}),
+      ...(parsedHeader.implementsList.length > 0
+        ? { implements: parsedHeader.implementsList }
+        : {}),
       params: parsedHeader.params,
       vars: {},
       uses: [...parsedHeader.extraTraits],
@@ -1289,6 +1523,32 @@ function parseTemplateNode(
     const itemLoc = locFromCtx(ctx, item.line);
     const innerStart = item.bodyLine ?? item.line;
     if (item.type === 'statement') {
+      // Pure abstract member declaration: `@abstract @block surface;` / `@abstract @slot body;` / `@block abstract surface;`
+      const absMatch =
+        /^@abstract\s+@?(block|slot|variant|state)\s+(@?[a-zA-Z_][a-zA-Z0-9_:-]*)$/.exec(
+          item.header.trim()
+        ) ??
+        /^@(block|slot|variant|state)\s+abstract\s+(@?[a-zA-Z_][a-zA-Z0-9_:-]*)$/.exec(
+          item.header.trim()
+        );
+      if (absMatch) {
+        const kind = absMatch[1] as AbstractMemberDecl['kind'];
+        const cleanName = kind === 'slot' ? absMatch[2].replace(/^@/, '') : absMatch[2];
+        if (!node.abstract) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_ABSTRACT_IN_CONCRETE_TEMPLATE',
+            token: item.header.trim(),
+            ...itemLoc,
+            message: `Abstract member "${item.header.trim()}" is only valid inside an @abstract template (declare "@abstract template ${node.name}" or provide a concrete block).`,
+          });
+        } else if (!isUnsafeKey(cleanName)) {
+          const decl = setAstLocation<AbstractMemberDecl>({ kind, name: cleanName }, itemLoc);
+          node.abstractMembers = [...(node.abstractMembers ?? []), decl];
+        }
+        continue;
+      }
+
       const useArg = extractDirectiveArg(item.header, '@use');
       if (useArg !== null) {
         if (useArg.includes('(')) {
@@ -1601,6 +1861,7 @@ export function parseStarfall(
   const topItems = splitBlockItems(expandedSource, 1, 1);
 
   const macrosMap = new Map<string, MacroNode>();
+  const interfacesMap = new Map<string, InterfaceNode>();
   const templatesMap = new Map<string, TemplateNode>();
   const keyframesList: KeyframeNode[] = [];
   const propertiesList: PropertyRuleNode[] = [];
@@ -1609,6 +1870,8 @@ export function parseStarfall(
   const ast: StarfallAST = {
     themes: [],
     macros: {},
+    interfaces: {},
+    interfaceOrder: [],
     templates: {},
     templateOrder: [],
     layeredCss: [],
@@ -1715,7 +1978,20 @@ export function parseStarfall(
       continue;
     }
 
+    if (extractDirectiveArg(header, '@interface') !== null) {
+      const iface = parseInterfaceNode(header, body, diagnostics, ctx, item.line, bodyStart);
+      if (iface && !isUnsafeKey(iface.name)) {
+        if (inStdlib) iface.isStdlib = true;
+        if (!interfacesMap.has(iface.name)) {
+          ast.interfaceOrder!.push(iface.name);
+        }
+        interfacesMap.set(iface.name, iface);
+      }
+      continue;
+    }
+
     if (
+      /^@abstract\s+(?:template|blueprint)\b/.test(header) ||
       extractDirectiveArg(header, '@template') !== null ||
       extractDirectiveArg(header, '@blueprint') !== null
     ) {
@@ -1786,6 +2062,7 @@ export function parseStarfall(
   }
 
   ast.macros = Object.fromEntries(macrosMap);
+  ast.interfaces = Object.fromEntries(interfacesMap);
   ast.templates = Object.fromEntries(templatesMap);
   return ast;
 }

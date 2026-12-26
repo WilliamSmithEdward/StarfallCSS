@@ -18,11 +18,13 @@ import {
   collectDefinedCssClasses,
   collectDomQueryClasses,
   findUnusedStarfallSymbols,
+  lintContainerOpacity,
   lintDeadClasses,
   lintMarkupForbiddenClasses,
   lintNoInlineStyles,
   lintStarfallSource,
   lintTemplateSlotContracts,
+  lintUnusedCssSelectors,
   type StarfallLintConfig,
 } from '../core/linter.js';
 import { parseStarfall } from '../core/parser.js';
@@ -38,7 +40,7 @@ import {
 } from '../core/typegen.js';
 import type { StarfallAST, StarfallDiagnostic } from '../core/types.js';
 import { KNOWN_UTILITY_EXAMPLES, resolveUtilityToken } from '../core/utilities.js';
-import { loadStarfallConfig } from '../integrations/config.js';
+import { loadStarfallConfig, resolveContrastThemes } from '../integrations/config.js';
 import {
   collectProjectFiles,
   isStarfallTemplateFile,
@@ -128,6 +130,7 @@ interface WorkspaceIndex {
   palettes: { light: Record<string, string>; dark: Record<string, string> };
   templateFiles: Array<{ file: string; content: string }>;
   templateLocs: Map<string, SymbolLocation>;
+  interfaceLocs: Map<string, SymbolLocation>;
   macroLocs: Map<string, SymbolLocation>;
   tokenLocs: Map<string, SymbolLocation>;
   variantLocs: Map<string, Array<{ template: string } & SymbolLocation>>;
@@ -146,6 +149,29 @@ const LSP_DIRECTIVES: Array<{ label: string; detail: string }> = [
     detail: 'Declare density-scoped token overrides ([data-density="compact"])',
   },
   { label: '@template', detail: 'Declare a reusable @template component' },
+  {
+    label: '@abstract template',
+    detail:
+      'Declare a zero-emission abstract base template with virtual defaults and @abstract hooks',
+  },
+  {
+    label: '@abstract',
+    detail:
+      'Declare a pure abstract @block, @slot, @variant, or @state hook inside @abstract template',
+  },
+  {
+    label: '@interface',
+    detail: 'Declare a zero-emission compile-time @interface contract for templates',
+  },
+  {
+    label: '@require',
+    detail:
+      'Declare a structural requirement inside @interface (focus-visible, min-width: 0 on @slot)',
+  },
+  {
+    label: '@contrast-bg',
+    detail: 'Annotate an explicit surface background expression for static WCAG contrast checks',
+  },
   { label: '@macro', detail: 'Declare a parameterized @macro mixin' },
   { label: '@use', detail: 'Compose template styles (top-level or nested)' },
   { label: '@contains', detail: 'Declare companion child templates or @slot contracts' },
@@ -282,6 +308,7 @@ function indexFileSymbols(
   filePath: string,
   content: string,
   templateLocs: Map<string, SymbolLocation>,
+  interfaceLocs: Map<string, SymbolLocation>,
   macroLocs: Map<string, SymbolLocation>,
   tokenLocs: Map<string, SymbolLocation>,
   variantLocs: Map<string, Array<{ template: string } & SymbolLocation>>,
@@ -297,7 +324,18 @@ function indexFileSymbols(
     const trimmed = lineText.trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
 
-    const tplMatch = /^@(?:template|blueprint)\s+([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(trimmed);
+    const ifaceMatch = /^@interface\s+([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(trimmed);
+    if (ifaceMatch) {
+      currentTemplate = '';
+      const col = lineText.indexOf(ifaceMatch[1]) + 1;
+      interfaceLocs.set(ifaceMatch[1], { file: filePath, line: i + 1, col });
+      continue;
+    }
+
+    const tplMatch =
+      /^@(?:abstract\s+template|template\s+abstract|template|blueprint)\s+([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(
+        trimmed
+      );
     if (tplMatch) {
       currentTemplate = tplMatch[1];
       const col = lineText.indexOf(tplMatch[1]) + 1;
@@ -403,7 +441,7 @@ export class StarfallLspServer {
     const config = this.getConfig();
     const diskFiles =
       config.templates && config.templates.length > 0
-        ? config.templates.map((p) => path.resolve(this.rootDir, p)).filter((p) => fs.existsSync(p))
+        ? config.templates.map((p) => path.resolve(this.rootDir, p))
         : collectProjectFiles([this.rootDir], isStarfallTemplateFile);
 
     const fileContents = new Map<string, string>();
@@ -411,7 +449,7 @@ export class StarfallLspServer {
       try {
         fileContents.set(path.resolve(f), fs.readFileSync(f, 'utf8'));
       } catch {
-        // Skip unreadable file
+        // Skip missing or unreadable file
       }
     }
 
@@ -425,6 +463,7 @@ export class StarfallLspServer {
     const templateFiles: Array<{ file: string; content: string }> = [];
     const combinedSources: string[] = [];
     const templateLocs = new Map<string, SymbolLocation>();
+    const interfaceLocs = new Map<string, SymbolLocation>();
     const macroLocs = new Map<string, SymbolLocation>();
     const tokenLocs = new Map<string, SymbolLocation>();
     const variantLocs = new Map<string, Array<{ template: string } & SymbolLocation>>();
@@ -435,7 +474,16 @@ export class StarfallLspServer {
     )) {
       templateFiles.push({ file: absPath, content });
       combinedSources.push(`@starfall-source ${JSON.stringify(absPath)} 1;\n${content}`);
-      indexFileSymbols(absPath, content, templateLocs, macroLocs, tokenLocs, variantLocs, slotLocs);
+      indexFileSymbols(
+        absPath,
+        content,
+        templateLocs,
+        interfaceLocs,
+        macroLocs,
+        tokenLocs,
+        variantLocs,
+        slotLocs
+      );
     }
 
     const ast = parseStarfall(combinedSources.join('\n\n'));
@@ -462,6 +510,7 @@ export class StarfallLspServer {
       palettes,
       templateFiles,
       templateLocs,
+      interfaceLocs,
       macroLocs,
       tokenLocs,
       variantLocs,
@@ -496,11 +545,19 @@ export class StarfallLspServer {
     };
 
     if (isStarfallTemplateFile(doc.filePath)) {
+      let resolvedContrastThemes: Record<string, Record<string, string>> | undefined;
+      try {
+        resolvedContrastThemes = resolveContrastThemes(config, this.rootDir);
+      } catch {
+        resolvedContrastThemes = undefined;
+      }
       const compiled = compileStarfallAst(index.ast, {
         attribute,
         includeDefaultDarkTheme: config.includeDefaultDarkTheme,
         autoMotionReduce: config.autoMotionReduce,
         rtlSelector: config.rtlSelector,
+        contrastThemes: resolvedContrastThemes,
+        contrastPairs: config.contrastPairs,
       });
       const absTarget = path.resolve(doc.filePath);
 
@@ -548,6 +605,33 @@ export class StarfallLspServer {
           if (!d.file || path.resolve(d.file) === absTarget) {
             pushDiag(d);
           }
+        }
+      }
+      if (
+        lintCfg.noContainerOpacity &&
+        (lintCfg.noContainerOpacity === true || lintCfg.noContainerOpacity.enabled !== false)
+      ) {
+        for (const d of lintContainerOpacity(index.ast, lintCfg.noContainerOpacity)) {
+          if (!d.file || path.resolve(d.file) === absTarget) {
+            pushDiag(d);
+          }
+        }
+      }
+      if (
+        lintCfg.unusedCssSelectors &&
+        (lintCfg.unusedCssSelectors === true || lintCfg.unusedCssSelectors.enabled !== false)
+      ) {
+        const scannedMarkup = loadScannedMarkup(this.rootDir, config.content).map((m) => m.content);
+        for (const openDoc of this.documents.values()) {
+          if (!isStarfallTemplateFile(openDoc.filePath)) scannedMarkup.push(openDoc.text);
+        }
+        for (const d of lintUnusedCssSelectors(
+          [{ file: relFile, content: doc.text }],
+          scannedMarkup,
+          lintCfg.unusedCssSelectors,
+          { safelist: config.safelist }
+        )) {
+          pushDiag(d);
         }
       }
       if (
@@ -686,12 +770,10 @@ export class StarfallLspServer {
       if (typeof config.lint.noDeadClasses === 'object') {
         for (const extCss of config.lint.noDeadClasses.externalCss ?? []) {
           const absExt = path.resolve(this.rootDir, extCss);
-          if (fs.existsSync(absExt)) {
-            try {
-              cssTexts.push(fs.readFileSync(absExt, 'utf8'));
-            } catch {
-              // Skip unreadable file
-            }
+          try {
+            cssTexts.push(fs.readFileSync(absExt, 'utf8'));
+          } catch {
+            // Skip missing or unreadable file
           }
         }
       }
@@ -761,6 +843,23 @@ export class StarfallLspServer {
       const linePrefix = (lines[pos.line] ?? '').slice(0, pos.character);
 
       if (
+        /\bimplements\s+[a-zA-Z0-9_,\s-]*$/.test(linePrefix) ||
+        (/^\s*@interface\b/.test(linePrefix) && /\bextends\s+[a-zA-Z0-9_,\s-]*$/.test(linePrefix))
+      ) {
+        for (const iface of Object.values(index.ast.interfaces ?? {})) {
+          addItem({
+            label: iface.name,
+            kind: 8, // Interface
+            detail:
+              iface.extends && iface.extends.length > 0
+                ? `@interface extends ${iface.extends.join(', ')}`
+                : '@interface contract',
+          });
+        }
+        return items;
+      }
+
+      if (
         /@(?:use|contains)\s+(?:required\s+)?[a-zA-Z0-9_@,\s-]*$/.test(linePrefix) ||
         /\bextends\s+[a-zA-Z0-9_-]*$/.test(linePrefix)
       ) {
@@ -768,7 +867,11 @@ export class StarfallLspServer {
           addItem({
             label: entry.name,
             kind: 7, // Class
-            detail: entry.extends ? `@template extends ${entry.extends}` : '@template',
+            detail: entry.abstract
+              ? `@abstract template${entry.extends ? ` extends ${entry.extends}` : ''}`
+              : entry.extends
+                ? `@template extends ${entry.extends}`
+                : '@template',
           });
         }
         return items;
@@ -864,6 +967,7 @@ export class StarfallLspServer {
     }
 
     for (const entry of index.typegen.schema) {
+      if (entry.abstract) continue;
       addItem({
         label: entry.name,
         kind: 7,
@@ -941,9 +1045,15 @@ export class StarfallLspServer {
 
       const tplEntry = index.templateEntryMap.get(word);
       if (tplEntry) {
+        const headerTag = tplEntry.abstract ? '@abstract template' : '@template';
         const lines = [
-          `**\`@template ${tplEntry.name}\`**${tplEntry.extends ? ` extends \`${tplEntry.extends}\`` : ''}`,
+          `**\`${headerTag} ${tplEntry.name}\`**${tplEntry.extends ? ` extends \`${tplEntry.extends}\`` : ''}${tplEntry.implements && tplEntry.implements.length > 0 ? ` implements ${tplEntry.implements.map((i) => `\`${i}\``).join(', ')}` : ''}`,
         ];
+        if (tplEntry.abstractMembers && tplEntry.abstractMembers.length > 0) {
+          lines.push(
+            `- Abstract hooks: ${tplEntry.abstractMembers.map((m) => `\`@${m.kind} ${m.name}\``).join(', ')}`
+          );
+        }
         if (tplEntry.variants.length > 0)
           lines.push(`- Variants: ${tplEntry.variants.map((v) => `\`${v}\``).join(', ')}`);
         if (tplEntry.slots.length > 0)
@@ -956,6 +1066,26 @@ export class StarfallLspServer {
           lines.push(`- Contains: ${tplEntry.contains.map((c) => `\`${c}\``).join(', ')}`);
         if (tplEntry.blocks.length > 0)
           lines.push(`- Blocks: ${tplEntry.blocks.map((b) => `\`${b}\``).join(', ')}`);
+        return { range: wordRange, contents: { kind: 'markdown', value: lines.join('\n') } };
+      }
+
+      if (index.ast.interfaces && Object.hasOwn(index.ast.interfaces, word)) {
+        const iface = index.ast.interfaces[word];
+        const lines = [
+          `**\`@interface ${iface.name}\`**${iface.extends && iface.extends.length > 0 ? ` extends ${iface.extends.map((e) => `\`${e}\``).join(', ')}` : ''}`,
+        ];
+        const slots = iface.members
+          .filter((m) => m.kind === 'slot')
+          .map((m) => `\`@${m.name}${m.optional ? '?' : ''}\``);
+        const variants = iface.members
+          .filter((m) => m.kind === 'variant')
+          .map((m) => `\`${m.name}\``);
+        const states = iface.members.filter((m) => m.kind === 'state').map((m) => `\`${m.name}\``);
+        const blocks = iface.members.filter((m) => m.kind === 'block').map((m) => `\`${m.name}\``);
+        if (slots.length > 0) lines.push(`- Slots: ${slots.join(', ')}`);
+        if (variants.length > 0) lines.push(`- Variants: ${variants.join(', ')}`);
+        if (states.length > 0) lines.push(`- States: ${states.join(', ')}`);
+        if (blocks.length > 0) lines.push(`- Blocks: ${blocks.join(', ')}`);
         return { range: wordRange, contents: { kind: 'markdown', value: lines.join('\n') } };
       }
 
@@ -1036,6 +1166,9 @@ export class StarfallLspServer {
       }
       if (/@include\b/.test(lineText) && index.macroLocs.has(word)) {
         return toLocation(index.macroLocs.get(word));
+      }
+      if (index.interfaceLocs.has(word)) {
+        return toLocation(index.interfaceLocs.get(word));
       }
       if (index.templateLocs.has(word)) {
         return toLocation(index.templateLocs.get(word));

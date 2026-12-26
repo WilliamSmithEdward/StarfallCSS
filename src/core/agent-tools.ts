@@ -23,7 +23,8 @@ import { resolveUtilityToken } from './utilities.js';
  * 1. Atomic Cross-File Refactoring (`starfall refactor rename`, #116.1)
  * ============================================================================ */
 
-export type StarfallRefactorKind = 'template' | 'variant' | 'slot' | 'macro' | 'token';
+export type StarfallRefactorKind =
+  'template' | 'variant' | 'slot' | 'macro' | 'token' | 'interface';
 
 export interface RefactorFileChange {
   file: string;
@@ -145,7 +146,10 @@ function refactorTemplateFileContent(
     if (!trimmed || trimmed.startsWith('//')) return line;
 
     if (kind === 'template') {
-      if (/^@(?:template|blueprint|use|contains)\b/.test(trimmed) || /\bextends\b/.test(trimmed)) {
+      if (
+        /^@(?:template|abstract\s+template|blueprint|use|contains)\b/.test(trimmed) ||
+        /\bextends\b/.test(trimmed)
+      ) {
         const r = replaceWholeIdent(line, cleanOld, cleanNew, (ch) =>
           Boolean(ch && /[a-zA-Z0-9_@-]/.test(ch))
         );
@@ -191,6 +195,15 @@ function refactorTemplateFileContent(
       return line;
     }
 
+    if (kind === 'interface') {
+      if (/^@interface\b/.test(trimmed) || /\bimplements\b/.test(trimmed)) {
+        const r = replaceWholeIdent(line, cleanOld, cleanNew, isSfIdentChar);
+        count += r.count;
+        return r.out;
+      }
+      return line;
+    }
+
     if (kind === 'variant') {
       if (/^@(?:variant|default)\b/.test(trimmed)) {
         const r = replaceWholeIdent(line, cleanOld, cleanNew, isSfIdentChar);
@@ -213,7 +226,7 @@ function refactorMarkupFileContent(
   newName: string,
   attribute: string
 ): { output: string; count: number } {
-  if (kind === 'macro') return { output: source, count: 0 };
+  if (kind === 'macro' || kind === 'interface') return { output: source, count: 0 };
 
   let count = 0;
   let out = source;
@@ -349,7 +362,8 @@ export function planRenameSymbol(options: {
 
 export interface ImpactTemplateConsumer {
   name: string;
-  relation: 'extends' | 'use' | 'nested-use' | 'include' | 'token-ref';
+  relation:
+    'extends' | 'use' | 'nested-use' | 'include' | 'token-ref' | 'implements' | 'extends-interface';
   file?: string;
   line?: number;
   overriddenBlocks: string[];
@@ -367,7 +381,7 @@ export interface ImpactMarkupReference {
 export interface StarfallImpactResult {
   found: boolean;
   symbol: string;
-  kind: 'template' | 'macro' | 'token' | 'unknown';
+  kind: 'template' | 'interface' | 'macro' | 'token' | 'unknown';
   definition?: { file?: string; line?: number };
   directConsumers: ImpactTemplateConsumer[];
   transitiveTemplates: string[];
@@ -452,15 +466,18 @@ export function analyzeSymbolImpact(
   const cleanToken = trimmed.replace(/^\$/, '');
 
   const palettes = resolveThemePalettes(ast);
+  const interfaces = ast.interfaces ?? {};
   const isToken =
     trimmed.startsWith('$') ||
     (!Object.hasOwn(ast.templates, trimmed) &&
+      !Object.hasOwn(interfaces, trimmed) &&
       !Object.hasOwn(ast.macros, trimmed) &&
       (Object.hasOwn(palettes.light, cleanToken) || Object.hasOwn(palettes.dark, cleanToken)));
   const isTemplate = !isToken && Object.hasOwn(ast.templates, trimmed);
-  const isMacro = !isToken && !isTemplate && Object.hasOwn(ast.macros, trimmed);
+  const isInterface = !isToken && !isTemplate && Object.hasOwn(interfaces, trimmed);
+  const isMacro = !isToken && !isTemplate && !isInterface && Object.hasOwn(ast.macros, trimmed);
 
-  if (!isTemplate && !isMacro && !isToken) {
+  if (!isTemplate && !isInterface && !isMacro && !isToken) {
     return {
       found: false,
       symbol: trimmed,
@@ -472,7 +489,13 @@ export function analyzeSymbolImpact(
     };
   }
 
-  const kind: StarfallImpactResult['kind'] = isTemplate ? 'template' : isMacro ? 'macro' : 'token';
+  const kind: StarfallImpactResult['kind'] = isTemplate
+    ? 'template'
+    : isInterface
+      ? 'interface'
+      : isMacro
+        ? 'macro'
+        : 'token';
 
   const directConsumers: ImpactTemplateConsumer[] = [];
   const seedTemplates = new Set<string>();
@@ -522,6 +545,49 @@ export function analyzeSymbolImpact(
         directConsumers.push({
           name: tpl.name,
           relation: 'nested-use',
+          file: locTpl?.file,
+          line: locTpl?.line,
+          overriddenBlocks: [],
+          parentSplicedBlocks: [],
+        });
+        seedTemplates.add(tpl.name);
+      }
+    }
+  } else if (isInterface) {
+    const defIface = interfaces[trimmed];
+    const loc = getAstLocation(defIface);
+    definition = loc ? { file: loc.file, line: loc.line } : undefined;
+
+    // Collect descendant interfaces extending `trimmed`
+    const matchingIfaces = new Set<string>([trimmed]);
+    let ifaceGrew = true;
+    while (ifaceGrew) {
+      ifaceGrew = false;
+      for (const childIface of Object.values(interfaces)) {
+        if (matchingIfaces.has(childIface.name)) continue;
+        if ((childIface.extends ?? []).some((p) => matchingIfaces.has(p))) {
+          matchingIfaces.add(childIface.name);
+          ifaceGrew = true;
+          const childLoc = getAstLocation(childIface);
+          directConsumers.push({
+            name: childIface.name,
+            relation: 'extends-interface',
+            file: childLoc?.file,
+            line: childLoc?.line,
+            overriddenBlocks: [],
+            parentSplicedBlocks: [],
+          });
+        }
+      }
+    }
+
+    for (const tpl of Object.values(ast.templates)) {
+      if (tpl.isStdlib) continue;
+      if ((tpl.implements ?? []).some((imp) => matchingIfaces.has(imp))) {
+        const locTpl = getAstLocation(tpl);
+        directConsumers.push({
+          name: tpl.name,
+          relation: 'implements',
           file: locTpl?.file,
           line: locTpl?.line,
           overriddenBlocks: [],
@@ -1227,12 +1293,41 @@ export function generateCompactAgentContext(
     }
   }
 
+  // Interfaces
+  const interfaceList = Object.values(ast.interfaces ?? {}).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  if (interfaceList.length > 0) {
+    lines.push('\n## @interface Contracts');
+    for (const iface of interfaceList) {
+      const parts: string[] = [];
+      if (iface.extends && iface.extends.length > 0) {
+        parts.push(`extends ${iface.extends.join(', ')}`);
+      }
+      const reqSlots = iface.members
+        .filter((m) => m.kind === 'slot')
+        .map((m) => `${m.name.startsWith('@') ? m.name : `@${m.name}`}${m.optional ? '?' : ''}`);
+      const reqVariants = iface.members.filter((m) => m.kind === 'variant').map((m) => m.name);
+      const reqStates = iface.members.filter((m) => m.kind === 'state').map((m) => m.name);
+      const reqBlocks = iface.members.filter((m) => m.kind === 'block').map((m) => m.name);
+      if (reqSlots.length > 0) parts.push(`slots:[${reqSlots.join(',')}]`);
+      if (reqVariants.length > 0) parts.push(`variants:[${reqVariants.join(',')}]`);
+      if (reqStates.length > 0) parts.push(`states:[${reqStates.join(',')}]`);
+      if (reqBlocks.length > 0) parts.push(`blocks:[${reqBlocks.join(',')}]`);
+      lines.push(`- \`${iface.name}\`${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
+    }
+  }
+
   // Templates (1 dense line per template)
   if (selectedTemplates.length > 0) {
     lines.push('\n## @template Catalog');
     for (const tpl of [...selectedTemplates].sort((a, b) => a.name.localeCompare(b.name))) {
       const parts: string[] = [];
+      if (tpl.abstract) parts.push('abstract');
       if (tpl.extends) parts.push(`extends ${tpl.extends}`);
+      if (tpl.implements && tpl.implements.length > 0) {
+        parts.push(`implements ${tpl.implements.join(', ')}`);
+      }
       if (tpl.variants.length > 0) parts.push(`variants:[${tpl.variants.join(',')}]`);
       if (tpl.slots.length > 0) parts.push(`slots:[${tpl.slots.join(',')}]`);
       if (tpl.requiredSlots && tpl.requiredSlots.length > 0) {

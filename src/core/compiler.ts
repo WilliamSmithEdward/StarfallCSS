@@ -40,9 +40,12 @@ import {
   tokenToCssVarName,
 } from './theme.js';
 import type {
+  AbstractMemberDecl,
   CompiledLayers,
   CompileOptions,
   CompileResult,
+  InterfaceMember,
+  InterfaceRequirement,
   MacroNode,
   RuleStatement,
   SlotNode,
@@ -122,6 +125,10 @@ const STANDARD_HTML_TAGS = new Set([
 
 interface ResolvedTemplate {
   name: string;
+  abstract?: boolean;
+  implements: string[];
+  blockNames: string[];
+  pendingAbstractMembers: AbstractMemberDecl[];
   paramOrder: string[];
   params: ParamScope;
   vars: Record<string, string>;
@@ -256,6 +263,16 @@ const RESET_CSS = [
 ].join('\n');
 
 const HIDDEN_RESET_CSS = '[hidden] {\n  display: none !important;\n}';
+
+const FOCUS_RESET_CSS = [
+  ':where(button, input, select, textarea, a, summary, [tabindex]):focus {',
+  '  outline: none;',
+  '}',
+  ':where(button, input, select, textarea, a, summary, [tabindex]):focus-visible {',
+  '  outline: 1px solid var(--sf-color-focus, var(--sf-color-primary));',
+  '  outline-offset: -1px;',
+  '}',
+].join('\n');
 
 const SCRIPT_LINE_HEIGHT_CSS = [
   ':lang(ur) {',
@@ -1410,6 +1427,16 @@ function resolveTemplateGraph(
 
   const resolved: ResolvedTemplate = {
     name,
+    ...(node.abstract ? { abstract: true } : {}),
+    implements: collectChainImplements(chain),
+    blockNames: [...blockOrder],
+    pendingAbstractMembers: collectPendingAbstractMembers(
+      chain,
+      resolvedBlocks,
+      slots,
+      variants,
+      states
+    ),
     paramOrder,
     params,
     vars,
@@ -1420,9 +1447,269 @@ function resolveTemplateGraph(
     slots,
   };
 
+  if (!node.isStdlib) {
+    validateTemplateContracts(node, resolved, ast, diagnostics);
+  }
+
   visiting.delete(name);
   cache.set(name, resolved);
   return resolved;
+}
+
+function collectChainImplements(chain: TemplateNode[]): string[] {
+  const seen = new Set<string>();
+  for (const tpl of chain) {
+    for (const iface of tpl.implements ?? []) {
+      seen.add(iface);
+    }
+  }
+  return [...seen];
+}
+
+function slotNameMatches(slots: ReadonlyArray<SlotNode>, targetName: string): boolean {
+  const clean = targetName.replace(/^@/, '');
+  for (const sl of slots) {
+    for (const part of sl.target.split(',')) {
+      const lead = /^(@?[a-zA-Z_][a-zA-Z0-9_-]*)/.exec(part.trim())?.[1];
+      if (lead && lead.replace(/^@/, '') === clean) return true;
+    }
+  }
+  return false;
+}
+
+function variantNameMatches(variants: ReadonlyArray<VariantNode>, targetName: string): boolean {
+  for (const v of variants) {
+    if (v.name === targetName) return true;
+    if (v.group && (v.group === targetName || `${v.group}:${v.name}` === targetName)) return true;
+  }
+  return false;
+}
+
+function collectPendingAbstractMembers(
+  chain: TemplateNode[],
+  resolvedBlocks: ReadonlyMap<string, RuleStatement[]>,
+  slots: ReadonlyArray<SlotNode>,
+  variants: ReadonlyArray<VariantNode>,
+  states: ReadonlyArray<StateNode>
+): AbstractMemberDecl[] {
+  const required = new Map<string, AbstractMemberDecl>();
+  for (const tpl of chain) {
+    for (const abs of tpl.abstractMembers ?? []) {
+      required.set(`${abs.kind}:${abs.name}`, abs);
+    }
+  }
+  const pending: AbstractMemberDecl[] = [];
+  for (const abs of required.values()) {
+    const fulfilled =
+      (abs.kind === 'block' && resolvedBlocks.has(abs.name)) ||
+      (abs.kind === 'slot' && slotNameMatches(slots, abs.name)) ||
+      (abs.kind === 'variant' && variantNameMatches(variants, abs.name)) ||
+      (abs.kind === 'state' && states.some((s) => s.name === abs.name));
+    if (!fulfilled) {
+      pending.push(abs);
+    }
+  }
+  return pending;
+}
+
+function resolveInterfaceContracts(
+  ifaceName: string,
+  ast: StarfallAST,
+  diagnostics: StarfallDiagnostic[],
+  ownerLoc: AstLocation | undefined,
+  visiting: Set<string> = new Set()
+): { members: InterfaceMember[]; requirements: InterfaceRequirement[] } | null {
+  const ifaces = ast.interfaces ?? {};
+  const node = Object.hasOwn(ifaces, ifaceName) ? ifaces[ifaceName] : undefined;
+  if (!node) {
+    const hint = suggestClosest(ifaceName, ast.interfaceOrder ?? []);
+    diagnostics.push({
+      level: 'error',
+      code: 'SF_UNKNOWN_INTERFACE',
+      token: ifaceName,
+      suggestion: hint ?? undefined,
+      ...(ownerLoc ?? {}),
+      message: `Unknown @interface "${ifaceName}".${hint ? ` Did you mean "${hint}"?` : ''}`,
+    });
+    return null;
+  }
+  if (visiting.has(ifaceName)) {
+    diagnostics.push({
+      level: 'error',
+      code: 'SF_CIRCULAR_INTERFACE',
+      token: ifaceName,
+      ...(getAstLocation(node) ?? ownerLoc ?? {}),
+      message: `Circular @interface extends chain detected involving "${ifaceName}".`,
+    });
+    return null;
+  }
+
+  visiting.add(ifaceName);
+  const memberMap = new Map<string, InterfaceMember>();
+  const reqs: InterfaceRequirement[] = [];
+  for (const parentName of node.extends ?? []) {
+    const parentResolved = resolveInterfaceContracts(
+      parentName,
+      ast,
+      diagnostics,
+      getAstLocation(node) ?? ownerLoc,
+      visiting
+    );
+    if (parentResolved) {
+      for (const m of parentResolved.members) memberMap.set(`${m.kind}:${m.name}`, m);
+      reqs.push(...parentResolved.requirements);
+    }
+  }
+  for (const m of node.members) {
+    memberMap.set(`${m.kind}:${m.name}`, m);
+  }
+  reqs.push(...node.requirements);
+  visiting.delete(ifaceName);
+  return { members: [...memberMap.values()], requirements: reqs };
+}
+
+function statementsHaveFocusVisible(
+  statements: ReadonlyArray<RuleStatement>,
+  ast: StarfallAST,
+  visitedMacros: Set<string> = new Set()
+): boolean {
+  for (const stmt of statements) {
+    if (stmt.kind === 'nested') {
+      if (stmt.selector.includes(':focus-visible') || stmt.selector === '@state focus-visible') {
+        return true;
+      }
+      if (statementsHaveFocusVisible(stmt.statements, ast, visitedMacros)) return true;
+    } else if (stmt.kind === 'apply') {
+      if (stmt.tokens.some((t) => t.includes('focus-visible:'))) return true;
+    } else if (stmt.kind === 'include') {
+      if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
+        visitedMacros.add(stmt.name);
+        if (statementsHaveFocusVisible(ast.macros[stmt.name].statements, ast, visitedMacros)) {
+          return true;
+        }
+      }
+    } else if (stmt.kind === 'for' || stmt.kind === 'each') {
+      if (statementsHaveFocusVisible(stmt.statements, ast, visitedMacros)) return true;
+    }
+  }
+  return false;
+}
+
+function statementsHaveMinWidthZero(
+  statements: ReadonlyArray<RuleStatement>,
+  ast: StarfallAST,
+  visitedMacros: Set<string> = new Set()
+): boolean {
+  for (const stmt of statements) {
+    if (stmt.kind === 'declaration') {
+      if (
+        stmt.property.trim().toLowerCase() === 'min-width' &&
+        /^0(?:px|rem|em|%)?$/i.test(stmt.value.trim())
+      ) {
+        return true;
+      }
+    } else if (stmt.kind === 'apply') {
+      if (stmt.tokens.some((t) => t === 'min-w:0' || t === 'min-w-0' || t === 'truncate')) {
+        return true;
+      }
+    } else if (stmt.kind === 'include') {
+      if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
+        visitedMacros.add(stmt.name);
+        if (statementsHaveMinWidthZero(ast.macros[stmt.name].statements, ast, visitedMacros)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function validateTemplateContracts(
+  node: TemplateNode,
+  resolved: ResolvedTemplate,
+  ast: StarfallAST,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  const tplLoc = getAstLocation(node);
+  const blockSet = new Set(resolved.blockNames);
+
+  // Always validate referenced `@interface` names (even on abstract templates)
+  const resolvedInterfaces: Array<{
+    name: string;
+    members: InterfaceMember[];
+    requirements: InterfaceRequirement[];
+  }> = [];
+  for (const ifaceName of resolved.implements) {
+    const ifaceRes = resolveInterfaceContracts(ifaceName, ast, diagnostics, tplLoc);
+    if (ifaceRes) {
+      resolvedInterfaces.push({ name: ifaceName, ...ifaceRes });
+    }
+  }
+
+  // Abstract templates may defer unfulfilled abstract members and interface requirements to concrete subclasses
+  if (node.abstract) return;
+
+  for (const abs of resolved.pendingAbstractMembers) {
+    const prefix = abs.kind === 'slot' ? `@slot ${abs.name}` : `@${abs.kind} ${abs.name}`;
+    diagnostics.push({
+      level: 'error',
+      code: 'SF_MISSING_ABSTRACT_MEMBER',
+      token: abs.name,
+      ...(tplLoc ?? {}),
+      message: `Concrete template "${node.name}" must implement inherited @abstract member "${prefix}".`,
+    });
+  }
+
+  for (const iface of resolvedInterfaces) {
+    for (const member of iface.members) {
+      if (member.optional) continue;
+      const satisfied =
+        (member.kind === 'block' && blockSet.has(member.name)) ||
+        (member.kind === 'slot' && slotNameMatches(resolved.slots, member.name)) ||
+        (member.kind === 'variant' && variantNameMatches(resolved.variants, member.name)) ||
+        (member.kind === 'state' && resolved.states.some((s) => s.name === member.name));
+      if (!satisfied) {
+        diagnostics.push({
+          level: 'error',
+          code: 'SF_MISSING_INTERFACE_MEMBER',
+          token: member.name,
+          ...(tplLoc ?? {}),
+          message: `Template "${node.name}" implements @interface "${iface.name}" but is missing required @${member.kind} "${member.name}".`,
+        });
+      }
+    }
+
+    for (const req of iface.requirements) {
+      if (req.kind === 'focus-visible') {
+        const hasFocus =
+          resolved.states.some((s) => s.name === 'focus' || s.name === 'focus-visible') ||
+          statementsHaveFocusVisible(resolved.statements, ast) ||
+          resolved.slots.some((sl) => statementsHaveFocusVisible(flattenSlotStatements(sl), ast));
+        if (!hasFocus) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_MISSING_INTERFACE_MEMBER',
+            token: 'focus-visible',
+            ...(tplLoc ?? {}),
+            message: `Template "${node.name}" implements @interface "${iface.name}" which requires ":focus-visible" handling (add "@state focus", "@state focus-visible", or "&:focus-visible").`,
+          });
+        }
+      } else if (req.kind === 'min-width-zero' && req.targetSlot) {
+        const matchingSlot = resolved.slots.find((sl) => slotNameMatches([sl], req.targetSlot!));
+        const hasMinW =
+          matchingSlot && statementsHaveMinWidthZero(flattenSlotStatements(matchingSlot), ast);
+        if (!hasMinW) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_MISSING_INTERFACE_MEMBER',
+            token: req.targetSlot,
+            ...(tplLoc ?? {}),
+            message: `Template "${node.name}" implements @interface "${iface.name}" which requires "min-width: 0" on @slot "${req.targetSlot}".`,
+          });
+        }
+      }
+    }
+  }
 }
 
 function bindMacroParams(
@@ -1648,7 +1935,7 @@ function expandStatementsInto(
   }
 
   for (const stmt of statements) {
-    if (stmt.kind === 'parent') continue;
+    if (stmt.kind === 'parent' || stmt.kind === 'contrast-bg') continue;
     const stmtLoc = getAstLocation(stmt);
     const diagHandler = makeValueDiagHandler(diagnostics, stmtLoc);
 
@@ -2758,7 +3045,11 @@ interface TemplateEmissionContext {
   ast: StarfallAST;
   attribute: string;
   baseKnownTokens: ReadonlySet<string>;
-  palettes: { light: Record<string, string>; dark: Record<string, string> };
+  palettes: {
+    light: Record<string, string>;
+    dark: Record<string, string>;
+    custom?: Record<string, Record<string, string>>;
+  };
   resolvedCache: Map<string, ResolvedTemplate>;
   autoMotionReduce: boolean;
   rtlSelector: 'dir-pseudo' | 'attr' | 'both';
@@ -3200,10 +3491,50 @@ function compositeRgbOver(fg: SfRgbTuple, alpha: number, bg: SfRgbTuple): SfRgbT
   ];
 }
 
-function extractTopLevelColorAndBg(statements: RuleStatement[]): { fg?: string; bg?: string } {
+interface ExtractedBlockVisuals {
+  fg?: string;
+  bg?: string;
+  opacity?: number;
+  contrastBg?: string;
+}
+
+function parseOpacityValue(raw: string): number | undefined {
+  const s = raw.trim();
+  if (!s) return undefined;
+  if (s.endsWith('%')) {
+    const n = Number(s.slice(0, -1));
+    return Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : undefined;
+  }
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : undefined;
+}
+
+function extractTopLevelColorAndBg(statements: RuleStatement[]): ExtractedBlockVisuals {
   let fg: string | undefined;
   let bg: string | undefined;
+  let opacity: number | undefined;
+  let contrastBg: string | undefined;
   for (const stmt of statements) {
+    if (stmt.kind === 'contrast-bg') {
+      contrastBg = stmt.value.trim();
+      continue;
+    }
+    if (stmt.kind === 'apply') {
+      for (const tok of stmt.tokens) {
+        const util = resolveUtilityToken(tok);
+        if (!util || util.pseudoSuffix || util.mediaQuery || util.themeScope) continue;
+        for (const [p, v] of util.declarations) {
+          const lp = p.toLowerCase();
+          if (lp === 'color') fg = v;
+          else if (lp === 'background' || lp === 'background-color') bg = v;
+          else if (lp === 'opacity') {
+            const parsed = parseOpacityValue(v);
+            if (parsed !== undefined) opacity = parsed;
+          }
+        }
+      }
+      continue;
+    }
     if (stmt.kind !== 'declaration') continue;
     const prop = stmt.property.toLowerCase();
     if (prop === 'color') {
@@ -3212,9 +3543,86 @@ function extractTopLevelColorAndBg(statements: RuleStatement[]): { fg?: string; 
       bg = stmt.value.trim();
     } else if (prop === 'background') {
       bg = stmt.value.trim();
+    } else if (prop === 'opacity') {
+      const parsed = parseOpacityValue(stmt.value);
+      if (parsed !== undefined) opacity = parsed;
     }
   }
-  return { fg, bg };
+  return { fg, bg, opacity, contrastBg };
+}
+
+function relativeLuminanceOfRgb(rgb: SfRgbTuple): number {
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2]);
+}
+
+/**
+ * Classifies a custom or host contrast theme as `'dark'` or `'light'` using resolved background
+ * luminance first (correctly identifying themes like Monokai, Dracula, Nord, or Solarized Dark
+ * even when their name omits `"dark"`), falling back to explicit metadata or theme name.
+ */
+export function classifyThemePaletteMode(
+  themeName: string,
+  palettes: { light: Record<string, string>; dark: Record<string, string> },
+  hostVars?: Record<string, string>
+): 'light' | 'dark' {
+  if (hostVars) {
+    const explicitMode = (hostVars.__mode ?? hostVars['--sf-theme-mode'] ?? '').toLowerCase();
+    if (explicitMode === 'dark' || explicitMode === 'light') {
+      return explicitMode;
+    }
+    const probeKeys = [
+      '--vscode-editor-background',
+      '--vscode-sideBar-background',
+      '--sf-color-bg',
+      '--sf-color-surface',
+      '--bg',
+    ];
+    for (const k of probeKeys) {
+      if (Object.hasOwn(hostVars, k)) {
+        const evalBg = evaluateTokenColorExpr(hostVars[k], palettes.light, hostVars);
+        if (evalBg && evalBg.alpha >= 0.5) {
+          return relativeLuminanceOfRgb(evalBg.rgb) < 0.25 ? 'dark' : 'light';
+        }
+      }
+    }
+    // Also probe generic host background/surface keys like `--host-bg`, `--app-background`, `--theme-surface`
+    for (const [k, v] of Object.entries(hostVars)) {
+      const kl = k.toLowerCase();
+      if (
+        (kl.endsWith('-bg') ||
+          kl.endsWith('_bg') ||
+          kl.endsWith('.bg') ||
+          kl.includes('background') ||
+          kl.endsWith('-surface') ||
+          kl.endsWith('.surface')) &&
+        !kl.includes('fg') &&
+        !kl.includes('foreground') &&
+        !kl.includes('text') &&
+        !kl.includes('border') &&
+        !kl.includes('button') &&
+        !kl.includes('badge') &&
+        !kl.includes('selection') &&
+        !kl.includes('hover')
+      ) {
+        const evalBg = evaluateTokenColorExpr(v, palettes.light, hostVars);
+        if (evalBg && evalBg.alpha >= 0.5) {
+          return relativeLuminanceOfRgb(evalBg.rgb) < 0.25 ? 'dark' : 'light';
+        }
+      }
+    }
+  }
+  const lower = themeName.toLowerCase();
+  if (lower.includes('light')) return 'light';
+  if (lower.includes('dark')) return 'dark';
+  const evalBase = evaluateTokenColorExpr('$color.bg', palettes.light, hostVars);
+  if (evalBase && evalBase.alpha >= 0.5) {
+    return relativeLuminanceOfRgb(evalBase.rgb) < 0.25 ? 'dark' : 'light';
+  }
+  return 'light';
 }
 
 function evaluateLiteralBlockContrast(
@@ -3223,11 +3631,15 @@ function evaluateLiteralBlockContrast(
   ownerLabel: string,
   token: string,
   loc: AstLocation | undefined,
-  diagnostics: StarfallDiagnostic[]
+  diagnostics: StarfallDiagnostic[],
+  effectiveOpacity: number = 1
 ): void {
   if (!fgRaw || !bgRaw) return;
   const fg = parseCssColorRgba(fgRaw);
-  if (!fg || fg.alpha < 0.85) return;
+  const clampedOpacity = Math.max(0, Math.min(1, effectiveOpacity));
+  if (!fg || fg.alpha <= 0 || clampedOpacity <= 0) return;
+
+  const effFgAlpha = Math.max(0, Math.min(1, fg.alpha * clampedOpacity));
 
   const layers = splitTopLevel(bgRaw, ',');
   const baseLayer = layers[layers.length - 1]?.trim() ?? '';
@@ -3236,14 +3648,17 @@ function evaluateLiteralBlockContrast(
   const directBg = parseCssColorRgba(baseLayer);
   if (directBg) {
     if (directBg.alpha >= 0.99) {
-      const ratio = Math.round(wcagContrastRatio(fg.rgb, directBg.rgb) * 100) / 100;
+      const effectiveFg =
+        effFgAlpha >= 0.99 ? fg.rgb : compositeRgbOver(fg.rgb, effFgAlpha, directBg.rgb);
+      const ratio = Math.round(wcagContrastRatio(effectiveFg, directBg.rgb) * 100) / 100;
       if (ratio < 4.5) {
+        const opNote = clampedOpacity < 1 ? ` at opacity ${clampedOpacity}` : '';
         diagnostics.push({
           level: 'warning',
           code: 'SF_TEMPLATE_CONTRAST',
           token,
           ...(loc ?? {}),
-          message: `${ownerLabel} pairs literal color "${fgRaw}" on "${baseLayer}" with ${ratio}:1 WCAG contrast (< 4.5:1 AA minimum).`,
+          message: `${ownerLabel} pairs literal color "${fgRaw}" on "${baseLayer}"${opNote} with ${ratio}:1 WCAG contrast (< 4.5:1 AA minimum).`,
         });
       }
       return;
@@ -3252,9 +3667,16 @@ function evaluateLiteralBlockContrast(
     if (directBg.alpha > 0) {
       const overWhite = compositeRgbOver(directBg.rgb, directBg.alpha, [255, 255, 255]);
       const overBlack = compositeRgbOver(directBg.rgb, directBg.alpha, [0, 0, 0]);
+      const fgOverWhite =
+        effFgAlpha >= 0.99 ? fg.rgb : compositeRgbOver(fg.rgb, effFgAlpha, overWhite);
+      const fgOverBlack =
+        effFgAlpha >= 0.99 ? fg.rgb : compositeRgbOver(fg.rgb, effFgAlpha, overBlack);
       const worst =
         Math.round(
-          Math.min(wcagContrastRatio(fg.rgb, overWhite), wcagContrastRatio(fg.rgb, overBlack)) * 100
+          Math.min(
+            wcagContrastRatio(fgOverWhite, overWhite),
+            wcagContrastRatio(fgOverBlack, overBlack)
+          ) * 100
         ) / 100;
       if (worst < 4.5) {
         diagnostics.push({
@@ -3288,7 +3710,9 @@ function evaluateLiteralBlockContrast(
       }
       const parsedStop = parseCssColorRgba(colorToken);
       if (!parsedStop || parsedStop.alpha < 0.9) continue;
-      const ratio = Math.round(wcagContrastRatio(fg.rgb, parsedStop.rgb) * 100) / 100;
+      const effectiveFg =
+        effFgAlpha >= 0.99 ? fg.rgb : compositeRgbOver(fg.rgb, effFgAlpha, parsedStop.rgb);
+      const ratio = Math.round(wcagContrastRatio(effectiveFg, parsedStop.rgb) * 100) / 100;
       if (ratio < 4.5) {
         diagnostics.push({
           level: 'warning',
@@ -3538,16 +3962,25 @@ export function evaluateTokenColorExpr(
 function evaluateTokenizedBlockContrast(
   fgRaw: string | undefined,
   bgRaw: string | undefined,
-  palettes: { light: Record<string, string>; dark: Record<string, string> },
+  palettes: {
+    light: Record<string, string>;
+    dark: Record<string, string>;
+    custom?: Record<string, Record<string, string>>;
+  },
   modes: ReadonlyArray<'light' | 'dark'>,
   ownerLabel: string,
   token: string,
   loc: AstLocation | undefined,
   diagnostics: StarfallDiagnostic[],
-  contrastThemes?: Record<string, Record<string, string>>
+  contrastThemes?: Record<string, Record<string, string>>,
+  effectiveOpacity: number = 1,
+  allowLiteral: boolean = false,
+  threshold: number = 4.5
 ): void {
   if (!fgRaw || !bgRaw) return;
+  const clampedOpacity = Math.max(0, Math.min(1, effectiveOpacity));
   const hasExpr =
+    allowLiteral ||
     fgRaw.includes('$') ||
     bgRaw.includes('$') ||
     fgRaw.includes('var(') ||
@@ -3568,11 +4001,20 @@ function evaluateTokenizedBlockContrast(
   ): boolean => {
     const fg = evaluateTokenColorExpr(fgRaw, pal, hostVars);
     const bg = evaluateTokenColorExpr(baseLayer, pal, hostVars);
-    if (!fg || !bg || fg.alpha < 0.85 || bg.alpha <= 0) return false;
+    if (!fg || !bg || fg.alpha <= 0 || bg.alpha <= 0) return false;
+
+    const effFgAlpha = Math.max(0, Math.min(1, fg.alpha * clampedOpacity));
+    if (effFgAlpha <= 0) return false;
+
+    const contrastOver = (resolvedBgRgb: SfRgbTuple): number => {
+      const effectiveFgRgb =
+        effFgAlpha >= 0.99 ? fg.rgb : compositeRgbOver(fg.rgb, effFgAlpha, resolvedBgRgb);
+      return wcagContrastRatio(effectiveFgRgb, resolvedBgRgb);
+    };
 
     let ratio: number;
     if (bg.alpha >= 0.99) {
-      ratio = Math.round(wcagContrastRatio(fg.rgb, bg.rgb) * 100) / 100;
+      ratio = Math.round(contrastOver(bg.rgb) * 100) / 100;
     } else {
       const surfaceEval = evaluateTokenColorExpr('$color.surface', pal, hostVars);
       const bgEval = evaluateTokenColorExpr('$color.bg', pal, hostVars);
@@ -3581,39 +4023,71 @@ function evaluateTokenizedBlockContrast(
       const bgRgb: SfRgbTuple = bgEval?.rgb ?? surfaceRgb;
       const onSurface = compositeRgbOver(bg.rgb, bg.alpha, surfaceRgb);
       const onBg = compositeRgbOver(bg.rgb, bg.alpha, bgRgb);
-      ratio =
-        Math.round(
-          Math.min(wcagContrastRatio(fg.rgb, onSurface), wcagContrastRatio(fg.rgb, onBg)) * 100
-        ) / 100;
+      ratio = Math.round(Math.min(contrastOver(onSurface), contrastOver(onBg)) * 100) / 100;
     }
 
-    if (ratio < 4.5) {
+    if (ratio < threshold) {
+      const opacityNote = clampedOpacity < 1 ? ` at opacity ${clampedOpacity}` : '';
       diagnostics.push({
         level: 'warning',
         code: 'SF_TEMPLATE_CONTRAST',
         token,
         ...(loc ?? {}),
-        message: `${ownerLabel} fails WCAG AA contrast in ${themeLabel} ("${fgRaw}" on "${baseLayer}": ${ratio}:1 < 4.5:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or increase fill opacity.`,
+        message: `${ownerLabel} fails WCAG AA contrast in ${themeLabel} ("${fgRaw}" on "${baseLayer}"${opacityNote}: ${ratio}:1 < ${threshold}:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or avoid dimming text with opacity.`,
       });
       return true;
     }
     return false;
   };
 
-  for (const mode of modes) {
-    if (checkPairAgainst(`@theme ${mode}`, palettes[mode], undefined, mode === 'dark')) {
-      return;
+  const exprUsesExternalHostVar = (rawExpr: string, pal: Record<string, string>): boolean => {
+    const checkRaw = (expr: string, depth: number): boolean => {
+      if (depth > 4) return false;
+      const extVarRe = /var\(\s*(--(?!sf-)[a-zA-Z0-9_-]+)/;
+      if (extVarRe.test(expr)) return true;
+      const tokRe = /\$([a-zA-Z_][a-zA-Z0-9_.-]*)/g;
+      let tm: RegExpExecArray | null;
+      while ((tm = tokRe.exec(expr)) !== null) {
+        const k = tm[1].replace(/\.$/, '');
+        const resolved = Object.hasOwn(pal, k) ? pal[k] : undefined;
+        if (resolved && checkRaw(resolved, depth + 1)) return true;
+      }
+      return false;
+    };
+    return checkRaw(rawExpr, 0);
+  };
+
+  const classifiedHostThemes: Array<{
+    name: string;
+    hostVars: Record<string, string>;
+    mode: 'light' | 'dark';
+  }> = [];
+  if (contrastThemes) {
+    for (const [themeName, hostVars] of Object.entries(contrastThemes)) {
+      classifiedHostThemes.push({
+        name: themeName,
+        hostVars,
+        mode: classifyThemePaletteMode(themeName, palettes, hostVars),
+      });
     }
   }
 
-  if (contrastThemes) {
-    for (const [themeName, hostVars] of Object.entries(contrastThemes)) {
-      const isDark = themeName.toLowerCase().includes('dark');
-      const pal = isDark ? palettes.dark : palettes.light;
-      if (checkPairAgainst(`contrastTheme "${themeName}"`, pal, hostVars, isDark)) {
-        return;
-      }
+  for (const mode of modes) {
+    const pal = palettes[mode];
+    const hasHostCoverageForMode = classifiedHostThemes.some((t) => t.mode === mode);
+    const usesHostBridge =
+      hasHostCoverageForMode &&
+      (exprUsesExternalHostVar(fgRaw, pal) || exprUsesExternalHostVar(baseLayer, pal));
+    if (!usesHostBridge) {
+      checkPairAgainst(`@theme ${mode}`, pal, undefined, mode === 'dark');
     }
+  }
+
+  for (const hostTheme of classifiedHostThemes) {
+    if (!modes.includes(hostTheme.mode)) continue;
+    const isDark = hostTheme.mode === 'dark';
+    const pal = isDark ? palettes.dark : palettes.light;
+    checkPairAgainst(`contrastTheme "${hostTheme.name}"`, pal, hostTheme.hostVars, isDark);
   }
 }
 
@@ -3732,18 +4206,24 @@ const NON_TEXT_PSEUDO_ELEMENT_RE = /::(?:backdrop|-webkit-scrollbar|scrollbar|ma
 function detectTemplateContrastIssues(
   tpl: TemplateNode,
   resolved: ResolvedTemplate,
-  palettes: { light: Record<string, string>; dark: Record<string, string> },
+  palettes: {
+    light: Record<string, string>;
+    dark: Record<string, string>;
+    custom?: Record<string, Record<string, string>>;
+  },
   diagnostics: StarfallDiagnostic[],
   contrastThemes?: Record<string, Record<string, string>>
 ): void {
   if (tpl.isStdlib) return;
   const tplLoc = getAstLocation(tpl);
   const baseColors = extractTopLevelColorAndBg(resolved.statements);
+  const baseEffectiveBg = baseColors.bg ?? baseColors.contrastBg;
+  const baseOpacity = baseColors.opacity ?? 1;
 
   const findScopedOverrides = (
     stmts: RuleStatement[]
-  ): { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } => {
-    const out: { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } } = {};
+  ): { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals } => {
+    const out: { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals } = {};
     for (const s of stmts) {
       if (s.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(s.selector)) continue;
       if (s.selector.includes('[data-theme="dark"]')) {
@@ -3758,16 +4238,27 @@ function detectTemplateContrastIssues(
   const checkBlockPair = (
     fgRaw: string | undefined,
     bgRaw: string | undefined,
-    scoped: { dark?: { fg?: string; bg?: string }; light?: { fg?: string; bg?: string } },
+    scoped: { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals },
     ownerLabel: string,
     token: string,
-    loc: AstLocation | undefined
+    loc: AstLocation | undefined,
+    effectiveOpacity: number = 1
   ): void => {
-    evaluateLiteralBlockContrast(fgRaw, bgRaw, ownerLabel, token, loc, diagnostics);
+    evaluateLiteralBlockContrast(
+      fgRaw,
+      bgRaw,
+      ownerLabel,
+      token,
+      loc,
+      diagnostics,
+      effectiveOpacity
+    );
     const lightFg = scoped.light?.fg ?? fgRaw;
-    const lightBg = scoped.light?.bg ?? bgRaw;
+    const lightBg = scoped.light?.bg ?? scoped.light?.contrastBg ?? bgRaw;
+    const lightOpacity = (scoped.light?.opacity ?? 1) * effectiveOpacity;
     const darkFg = scoped.dark?.fg ?? fgRaw;
-    const darkBg = scoped.dark?.bg ?? bgRaw;
+    const darkBg = scoped.dark?.bg ?? scoped.dark?.contrastBg ?? bgRaw;
+    const darkOpacity = (scoped.dark?.opacity ?? 1) * effectiveOpacity;
     evaluateTokenizedBlockContrast(
       lightFg,
       lightBg,
@@ -3777,7 +4268,8 @@ function detectTemplateContrastIssues(
       token,
       loc,
       diagnostics,
-      contrastThemes
+      contrastThemes,
+      lightOpacity
     );
     evaluateTokenizedBlockContrast(
       darkFg,
@@ -3788,22 +4280,26 @@ function detectTemplateContrastIssues(
       token,
       loc,
       diagnostics,
-      contrastThemes
+      contrastThemes,
+      darkOpacity
     );
   };
 
   const baseScoped = findScopedOverrides(resolved.statements);
   checkBlockPair(
     baseColors.fg,
-    baseColors.bg,
+    baseEffectiveBg,
     baseScoped,
     `Template "${tpl.name}"`,
     tpl.name,
-    tplLoc
+    tplLoc,
+    baseOpacity
   );
 
   for (const stmt of resolved.statements) {
     if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
+    const selTrim = stmt.selector.trim();
+    if (selTrim === '@dark' || selTrim === '@light') continue;
     if (
       stmt.selector.includes('[data-theme="dark"]') ||
       stmt.selector.includes('[data-theme="light"]')
@@ -3812,60 +4308,103 @@ function detectTemplateContrastIssues(
         ? 'dark'
         : 'light';
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
-      if (!nestedColors.fg && !nestedColors.bg) continue;
+      if (
+        !nestedColors.fg &&
+        !nestedColors.bg &&
+        !nestedColors.contrastBg &&
+        nestedColors.opacity === undefined
+      ) {
+        continue;
+      }
+      const effFg = nestedColors.fg ?? baseColors.fg;
+      const effBg = nestedColors.bg ?? nestedColors.contrastBg ?? baseEffectiveBg;
+      const effOp = (nestedColors.opacity ?? 1) * baseOpacity;
       evaluateLiteralBlockContrast(
-        nestedColors.fg ?? baseColors.fg,
-        nestedColors.bg ?? baseColors.bg,
+        effFg,
+        effBg,
         `Nested rule "${stmt.selector}" on "${tpl.name}"`,
         tpl.name,
         tplLoc,
-        diagnostics
+        diagnostics,
+        effOp
       );
       evaluateTokenizedBlockContrast(
-        nestedColors.fg ?? baseColors.fg,
-        nestedColors.bg ?? baseColors.bg,
+        effFg,
+        effBg,
         palettes,
         [mode],
         `Nested rule "${stmt.selector}" on "${tpl.name}"`,
         tpl.name,
         tplLoc,
-        diagnostics
+        diagnostics,
+        contrastThemes,
+        effOp
       );
       continue;
     }
     const nestedColors = extractTopLevelColorAndBg(stmt.statements);
-    if (!nestedColors.fg && !nestedColors.bg) continue;
+    if (
+      !nestedColors.fg &&
+      !nestedColors.bg &&
+      !nestedColors.contrastBg &&
+      nestedColors.opacity === undefined
+    ) {
+      continue;
+    }
     checkBlockPair(
       nestedColors.fg ?? baseColors.fg,
-      nestedColors.bg ?? baseColors.bg,
+      nestedColors.bg ?? nestedColors.contrastBg ?? baseEffectiveBg,
       baseScoped,
       `Nested rule "${stmt.selector}" on "${tpl.name}"`,
       tpl.name,
-      tplLoc
+      tplLoc,
+      baseOpacity * (nestedColors.opacity ?? 1)
     );
   }
 
   for (const st of resolved.states) {
+    // WCAG 2.1 SC 1.4.3 exempts disabled user-interface components
+    if (st.name === 'disabled') continue;
     const stColors = extractTopLevelColorAndBg(st.statements);
-    if (!stColors.fg && !stColors.bg) continue;
-    const stScoped = findScopedOverrides(st.statements);
-    checkBlockPair(
-      stColors.fg ?? baseColors.fg,
-      stColors.bg ?? baseColors.bg,
-      {
-        light: {
-          fg: stScoped.light?.fg ?? baseScoped.light?.fg,
-          bg: stScoped.light?.bg ?? baseScoped.light?.bg,
+    const stOp = stColors.opacity ?? 1;
+    const effStBg = stColors.bg ?? stColors.contrastBg ?? baseEffectiveBg;
+    if (stColors.fg || stColors.bg || stColors.contrastBg || stColors.opacity !== undefined) {
+      const stScoped = findScopedOverrides(st.statements);
+      checkBlockPair(
+        stColors.fg ?? baseColors.fg,
+        effStBg,
+        {
+          light: {
+            fg: stScoped.light?.fg ?? baseScoped.light?.fg,
+            bg: stScoped.light?.bg ?? stScoped.light?.contrastBg ?? baseScoped.light?.bg,
+            opacity: stScoped.light?.opacity,
+          },
+          dark: {
+            fg: stScoped.dark?.fg ?? baseScoped.dark?.fg,
+            bg: stScoped.dark?.bg ?? stScoped.dark?.contrastBg ?? baseScoped.dark?.bg,
+            opacity: stScoped.dark?.opacity,
+          },
         },
-        dark: {
-          fg: stScoped.dark?.fg ?? baseScoped.dark?.fg,
-          bg: stScoped.dark?.bg ?? baseScoped.dark?.bg,
-        },
-      },
-      `State "@state ${st.name}" on "${tpl.name}"`,
-      st.name,
-      getAstLocation(st) ?? tplLoc
-    );
+        `State "@state ${st.name}" on "${tpl.name}"`,
+        st.name,
+        getAstLocation(st) ?? tplLoc,
+        baseOpacity * stOp
+      );
+    }
+    for (const slot of st.slots ?? []) {
+      const slotStmts = flattenSlotStatements(slot);
+      const slotColors = extractTopLevelColorAndBg(slotStmts);
+      if (!slotColors.fg && !slotColors.bg && !slotColors.contrastBg) continue;
+      checkBlockPair(
+        slotColors.fg,
+        slotColors.bg ?? slotColors.contrastBg ?? effStBg,
+        findScopedOverrides(slotStmts),
+        `Slot "@slot ${slot.target}" in "@state ${st.name}" on "${tpl.name}"`,
+        slot.target,
+        getAstLocation(st) ?? tplLoc,
+        baseOpacity * stOp * (slotColors.opacity ?? 1)
+      );
+    }
   }
 
   const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
@@ -3874,20 +4413,24 @@ function detectTemplateContrastIssues(
     const varLoc = getAstLocation(variant) ?? tplLoc;
     const varColors = extractTopLevelColorAndBg(variant.statements);
     const varScoped = findScopedOverrides(variant.statements);
-    if (varColors.fg || varColors.bg) {
+    const varOp = varColors.opacity ?? 1;
+    const effectiveVarFg = varColors.fg ?? baseColors.fg;
+    const effectiveVarBg = varColors.bg ?? varColors.contrastBg ?? baseEffectiveBg;
+    if (varColors.fg || varColors.bg || varColors.contrastBg || varColors.opacity !== undefined) {
       checkBlockPair(
-        varColors.fg ?? baseColors.fg,
-        varColors.bg ?? baseColors.bg,
+        effectiveVarFg,
+        effectiveVarBg,
         varScoped,
         `Variant "@variant ${variant.name}" on "${tpl.name}"`,
         variant.name,
-        varLoc
+        varLoc,
+        baseOpacity * varOp
       );
     }
-    const effectiveVarFg = varColors.fg ?? baseColors.fg;
-    const effectiveVarBg = varColors.bg ?? baseColors.bg;
     for (const stmt of variant.statements) {
       if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
+      const varSelTrim = stmt.selector.trim();
+      if (varSelTrim === '@dark' || varSelTrim === '@light') continue;
       if (
         stmt.selector.includes('[data-theme="dark"]') ||
         stmt.selector.includes('[data-theme="light"]')
@@ -3895,11 +4438,18 @@ function detectTemplateContrastIssues(
         continue;
       }
       const nestedColors = extractTopLevelColorAndBg(stmt.statements);
-      if (!nestedColors.fg && !nestedColors.bg) continue;
+      if (
+        !nestedColors.fg &&
+        !nestedColors.bg &&
+        !nestedColors.contrastBg &&
+        nestedColors.opacity === undefined
+      ) {
+        continue;
+      }
       const nestedScoped = findScopedOverrides(stmt.statements);
       checkBlockPair(
         nestedColors.fg ?? effectiveVarFg,
-        nestedColors.bg ?? effectiveVarBg,
+        nestedColors.bg ?? nestedColors.contrastBg ?? effectiveVarBg,
         {
           light: {
             fg: nestedScoped.light?.fg ?? (nestedColors.fg ? undefined : varScoped.light?.fg),
@@ -3912,20 +4462,47 @@ function detectTemplateContrastIssues(
         },
         `Nested rule "${stmt.selector}" in "@variant ${variant.name}" on "${tpl.name}"`,
         variant.name,
-        varLoc
+        varLoc,
+        baseOpacity * varOp * (nestedColors.opacity ?? 1)
       );
     }
     for (const slot of variant.slots ?? []) {
       const slotStmts = flattenSlotStatements(slot);
       const slotColors = extractTopLevelColorAndBg(slotStmts);
-      if (!slotColors.fg && !slotColors.bg) continue;
+      if (
+        !slotColors.fg &&
+        !slotColors.bg &&
+        !slotColors.contrastBg &&
+        slotColors.opacity === undefined
+      ) {
+        continue;
+      }
+      const slotScoped = findScopedOverrides(slotStmts);
       checkBlockPair(
         slotColors.fg,
-        slotColors.bg,
-        findScopedOverrides(slotStmts),
+        slotColors.bg ?? slotColors.contrastBg ?? effectiveVarBg,
+        {
+          light: {
+            fg: slotScoped.light?.fg,
+            bg:
+              slotScoped.light?.bg ??
+              slotScoped.light?.contrastBg ??
+              varScoped.light?.bg ??
+              baseScoped.light?.bg,
+          },
+          dark: {
+            fg: slotScoped.dark?.fg,
+            bg:
+              slotScoped.dark?.bg ??
+              slotScoped.dark?.contrastBg ??
+              varScoped.dark?.bg ??
+              baseScoped.dark?.bg,
+          },
+        },
         `Slot "@slot ${slot.target}" in "@variant ${variant.name}" on "${tpl.name}"`,
         slot.target,
-        varLoc
+        varLoc,
+        baseOpacity * varOp * (slotColors.opacity ?? 1)
       );
     }
   }
@@ -3933,14 +4510,32 @@ function detectTemplateContrastIssues(
   for (const slot of tpl.slots) {
     const slotStmts = flattenSlotStatements(slot);
     const slotColors = extractTopLevelColorAndBg(slotStmts);
-    if (!slotColors.fg && !slotColors.bg) continue;
+    if (
+      !slotColors.fg &&
+      !slotColors.bg &&
+      !slotColors.contrastBg &&
+      slotColors.opacity === undefined
+    ) {
+      continue;
+    }
+    const slotScoped = findScopedOverrides(slotStmts);
     checkBlockPair(
       slotColors.fg,
-      slotColors.bg,
-      findScopedOverrides(slotStmts),
+      slotColors.bg ?? slotColors.contrastBg ?? baseEffectiveBg,
+      {
+        light: {
+          fg: slotScoped.light?.fg,
+          bg: slotScoped.light?.bg ?? slotScoped.light?.contrastBg ?? baseScoped.light?.bg,
+        },
+        dark: {
+          fg: slotScoped.dark?.fg,
+          bg: slotScoped.dark?.bg ?? slotScoped.dark?.contrastBg ?? baseScoped.dark?.bg,
+        },
+      },
       `Slot "@slot ${slot.target}" on "${tpl.name}"`,
       slot.target,
-      getAstLocation(slot) ?? tplLoc
+      getAstLocation(slot) ?? tplLoc,
+      baseOpacity * (slotColors.opacity ?? 1)
     );
   }
 }
@@ -4192,7 +4787,8 @@ function matchSafelistPattern(name: string, pattern: string): boolean {
 export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {}): CompileResult {
   const attribute = options.attribute ?? 'data-sf';
   const includeReset = options.includeReset ?? true;
-  const includeHiddenReset = options.includeHiddenReset ?? true;
+  const includeHiddenReset = options.includeHiddenReset ?? includeReset;
+  const includeFocusReset = options.includeFocusReset ?? false;
   const includeScriptLineHeight = options.includeScriptLineHeight ?? false;
   const includeInterpolateSize = options.includeInterpolateSize ?? false;
   const includeTheme = options.includeTheme ?? true;
@@ -4301,10 +4897,15 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
 
   const emittedTemplateNames: string[] = [];
   for (const tplName of ast.templateOrder) {
+    const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
+    if (tplNode?.abstract) {
+      // Validate abstract template's own inheritance & @interface references without emitting CSS rules
+      resolveTemplateGraph(tplName, ast, resolvedCache, new Set(), diagnostics);
+      continue;
+    }
     if (onlyTemplateSet && !onlyTemplateSet.has(tplName)) {
       continue;
     }
-    const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
     if (shouldTreeShakeTemplates && reachableTemplates && !reachableTemplates.has(tplName)) {
       continue;
     }
@@ -4326,6 +4927,46 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     emitTemplateRules(emissionCtx, resolved, attrTokenSelector(attribute, resolved.name));
   }
 
+  // Flag direct instantiation of `@abstract template` names in scanned markup/tokens
+  for (const tok of candidateTokens) {
+    const baseName = tok.includes('(') ? tok.slice(0, tok.indexOf('(')) : tok;
+    const maybeTpl = Object.hasOwn(ast.templates, baseName) ? ast.templates[baseName] : undefined;
+    if (maybeTpl?.abstract) {
+      const utilLoc =
+        options.utilityLocations && Object.hasOwn(options.utilityLocations, tok)
+          ? options.utilityLocations[tok]
+          : undefined;
+      diagnostics.push({
+        level: 'error',
+        code: 'SF_ABSTRACT_TEMPLATE_USAGE',
+        token: baseName,
+        ...(utilLoc ?? {}),
+        message: `Cannot instantiate @abstract template "${baseName}" directly in ${attribute}. Extend it with a concrete @template instead.`,
+      });
+    }
+  }
+
+  // Evaluate optional declarative `contrastPairs` from config across all themes (#129)
+  if (options.contrastPairs && options.contrastPairs.length > 0) {
+    for (const pair of options.contrastPairs) {
+      const label = pair.label ?? `${pair.fg} on ${pair.bg}`;
+      evaluateTokenizedBlockContrast(
+        pair.fg,
+        pair.bg,
+        palettes,
+        ['light', 'dark'],
+        `Declared contrastPair "${label}"`,
+        label,
+        undefined,
+        diagnostics,
+        options.contrastThemes,
+        1,
+        true,
+        pair.threshold ?? 4.5
+      );
+    }
+  }
+
   // Resolve inline utility, state, override, and parameterized template-call tokens (e.g. `card(pad:8)`)
   const utilityEntries: Array<{
     css: string;
@@ -4340,6 +4981,9 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   for (const tok of candidateTokens) {
     const callMatch = PARAM_TEMPLATE_CALL_RE.exec(tok);
     if (callMatch && Object.hasOwn(ast.templates, callMatch[1])) {
+      if (ast.templates[callMatch[1]].abstract) {
+        continue;
+      }
       if (onlyTemplateSet && !onlyTemplateSet.has(callMatch[1])) {
         continue;
       }
@@ -4515,7 +5159,8 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
 
   const resetChunks: EmittedRuleChunk[] = [
     ...(includeReset ? [{ css: RESET_CSS }] : []),
-    ...(includeReset && includeHiddenReset ? [{ css: HIDDEN_RESET_CSS }] : []),
+    ...(includeHiddenReset ? [{ css: HIDDEN_RESET_CSS }] : []),
+    ...(includeFocusReset ? [{ css: FOCUS_RESET_CSS }] : []),
     ...(includeScriptLineHeight ? [{ css: SCRIPT_LINE_HEIGHT_CSS }] : []),
     ...(includeInterpolateSize ? [{ css: INTERPOLATE_SIZE_RESET_CSS }] : []),
     ...extraLayerChunks.reset,

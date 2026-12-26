@@ -57,7 +57,12 @@
     "includeHiddenReset": {
       "type": "boolean",
       "default": true,
-      "description": "Include [hidden] { display: none !important; } in @layer sf.reset."
+      "description": "Include [hidden] { display: none !important; } in @layer sf.reset (defaults to includeReset; can be set true independently even when includeReset is false)."
+    },
+    "includeFocusReset": {
+      "type": "boolean",
+      "default": false,
+      "description": "Opt-in zero-specificity :focus / :focus-visible outline reset in @layer sf.reset using var(--sf-color-focus, var(--sf-color-primary))."
     },
     "includeScriptLineHeight": {
       "type": "boolean",
@@ -116,22 +121,51 @@
       "description": "Template, keyframe, or utility names (exact or * globs) pinned under --tree-shake."
     },
     "contrastThemes": {
-      "type": "object",
-      "description": "Named host CSS custom property maps (e.g. Dark+, Light+, High Contrast) audited for WCAG 2.1 AA contrast when using @theme bridge.",
-      "additionalProperties": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "Relative path to a .json, .js, .cjs, or .mjs palette module exporting named host variable maps."
+        },
+        {
+          "type": "object",
+          "description": "Named host CSS custom property maps (e.g. Dark+, Light+, High Contrast, Monokai) audited for WCAG 2.1 AA contrast when using @theme bridge.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "contrastThemesFile": {
+      "type": "string",
+      "description": "Path to an external .json, .js, .cjs, or .mjs theme palette file audited for WCAG 2.1 AA contrast across themes."
+    },
+    "contrastPairs": {
+      "type": "array",
+      "description": "Declarative foreground/background token or color pairs audited across all themes.",
+      "items": {
         "type": "object",
-        "additionalProperties": { "type": "string" }
+        "required": ["fg", "bg"],
+        "additionalProperties": false,
+        "properties": {
+          "fg": { "type": "string" },
+          "bg": { "type": "string" },
+          "label": { "type": "string" },
+          "threshold": { "type": "number", "minimum": 1, "maximum": 21 }
+        }
       }
     },
     "budget": {
       "type": "object",
-      "description": "CSS size and selector complexity budget thresholds enforced by starfall build and starfall audit --budget.",
+      "description": "CSS size, layer ratio, and selector complexity budget thresholds enforced by starfall build and starfall audit --budget.",
       "additionalProperties": false,
       "properties": {
         "maxKb": { "type": "number", "minimum": 0 },
         "maxGzipKb": { "type": "number", "minimum": 0 },
         "maxSelectors": { "type": "integer", "minimum": 1 },
-        "maxRules": { "type": "integer", "minimum": 1 }
+        "maxRules": { "type": "integer", "minimum": 1 },
+        "maxUtilityPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "maxUtilityKb": { "type": "number", "minimum": 0 }
       }
     },
     "entries": {
@@ -161,7 +195,9 @@
               "maxKb": { "type": "number", "minimum": 0 },
               "maxGzipKb": { "type": "number", "minimum": 0 },
               "maxSelectors": { "type": "integer", "minimum": 1 },
-              "maxRules": { "type": "integer", "minimum": 1 }
+              "maxRules": { "type": "integer", "minimum": 1 },
+              "maxUtilityPct": { "type": "number", "minimum": 0, "maximum": 100 },
+              "maxUtilityKb": { "type": "number", "minimum": 0 }
             }
           }
         }
@@ -189,8 +225,39 @@
         "noImportant": { "$ref": "#/definitions/ruleToggle" },
         "noRawColors": { "$ref": "#/definitions/ruleToggle" },
         "noRawZIndex": { "$ref": "#/definitions/ruleToggle" },
-        "preferAlphaPipe": { "$ref": "#/definitions/ruleToggle" },
-        "noInlineStyles": { "$ref": "#/definitions/ruleToggle" },
+        "preferAlphaPipe": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "alphaOnly": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "preferColorPipe": { "$ref": "#/definitions/ruleToggle" },
+        "noContainerOpacity": { "$ref": "#/definitions/ruleToggle" },
+        "noInlineStyles": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "mode": { "type": "string", "enum": ["all", "physical-only", "static-values"] },
+                "allowProperties": { "type": "array", "items": { "type": "string" } },
+                "forbidPhysicalProperties": { "type": "boolean" },
+                "forbidStaticColors": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
         "warnDynamicSf": { "$ref": "#/definitions/ruleToggle" },
         "maxFileLines": {
           "oneOf": [
@@ -206,7 +273,20 @@
             }
           ]
         },
-        "preferLogicalProperties": { "$ref": "#/definitions/ruleToggle" },
+        "preferLogicalProperties": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "includeUtilities": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
         "forbidClassesOnDataSf": {
           "oneOf": [
             { "type": "array", "items": { "type": "string" } },
@@ -233,6 +313,23 @@
                 "ignorePrefixes": { "type": "array", "items": { "type": "string" } },
                 "ignoreClasses": { "type": "array", "items": { "type": "string" } },
                 "ignoreDomQueryHooks": { "type": "boolean" },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "unusedCssSelectors": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "ignorePrefixes": { "type": "array", "items": { "type": "string" } },
+                "ignoreSelectors": { "type": "array", "items": { "type": "string" } },
+                "ignoreDomQueryHooks": { "type": "boolean" },
+                "safelist": { "type": "array", "items": { "type": "string" } },
                 "allowFiles": { "type": "array", "items": { "type": "string" } }
               }
             }

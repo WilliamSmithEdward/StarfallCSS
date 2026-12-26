@@ -3,7 +3,7 @@ import { compileStarfallAst } from '../core/compiler.js';
 import { extractUtilityFirstLocations } from '../core/extractor.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
-import { loadStarfallConfig } from './config.js';
+import { loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
   loadScannedMarkup,
@@ -146,6 +146,7 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
         const compiled = compileStarfallAst(ast, {
           includeReset: options.includeReset ?? config.includeReset,
           includeHiddenReset: options.includeHiddenReset ?? config.includeHiddenReset,
+          includeFocusReset: options.includeFocusReset ?? config.includeFocusReset,
           includeScriptLineHeight:
             options.includeScriptLineHeight ?? config.includeScriptLineHeight,
           includeInterpolateSize: options.includeInterpolateSize ?? config.includeInterpolateSize,
@@ -165,7 +166,8 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           treeShakeStdlib: options.treeShakeStdlib ?? config.treeShakeStdlib,
           treeShakeTemplates: options.treeShakeTemplates ?? config.treeShakeTemplates,
           safelist: options.safelist ?? config.safelist,
-          contrastThemes: options.contrastThemes ?? config.contrastThemes,
+          contrastThemes: resolveContrastThemes(config, rootDir, options.contrastThemes),
+          contrastPairs: options.contrastPairs ?? config.contrastPairs,
           warnDynamicSf: options.warnDynamicSf,
           themeOverrides: options.themeOverrides,
           utilityLocations,

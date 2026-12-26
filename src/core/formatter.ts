@@ -314,8 +314,8 @@ function formatBlockHeader(header: string, lowercaseHex: boolean): string {
   const trimmed = header.trim();
   if (!trimmed) return '';
 
-  // Starfall @template / @macro header with optional parameter list
-  if (/^@(?:template|macro)\b/.test(trimmed)) {
+  // Starfall @template / @abstract template / @macro / @interface header with optional parameter list
+  if (/^@(?:abstract\s+template|template|macro|interface)\b/.test(trimmed)) {
     const openParen = trimmed.indexOf('(');
     if (openParen !== -1) {
       let depth = 0;
@@ -422,7 +422,7 @@ function formatSingleDeclaration(code: string, lowercaseHex: boolean): string {
     return `@use ${normalizeValueText(rest, lowercaseHex)}${suffix}`;
   }
 
-  if (/^@default\b/.test(body) || /^@contains\b/.test(body)) {
+  if (/^@(?:default|contains|abstract|require|contrast-bg|slot|variant|state|block)\b/.test(body)) {
     return `${normalizeValueText(body, lowercaseHex)}${suffix}`;
   }
 
@@ -872,6 +872,8 @@ function serializeAstForSafetyCheck(source: string, lowercaseHex: boolean): stri
   return JSON.stringify({
     themes: ast.themes.map((t) => stripBlock(t as unknown as Record<string, unknown>)),
     macros: stripBlock(ast.macros as unknown as Record<string, unknown>),
+    interfaces: stripBlock((ast.interfaces ?? {}) as unknown as Record<string, unknown>),
+    interfaceOrder: ast.interfaceOrder ?? [],
     templates: stripBlock(ast.templates as unknown as Record<string, unknown>),
     templateOrder: ast.templateOrder,
     layeredCss: ast.layeredCss.map((b) => stripBlock(b as unknown as Record<string, unknown>)),

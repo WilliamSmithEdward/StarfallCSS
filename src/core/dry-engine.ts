@@ -726,7 +726,12 @@ export function findMatchingAbstractions(
           ? `@include ${cand.name};`
           : `@include ${cand.name}; /* + ${missing.length} declaration(s) */`;
     } else if (cand.kind === 'template') {
-      if (missing.length === 0) {
+      const tplNode = Object.hasOwn(ast.templates, cand.name)
+        ? ast.templates[cand.name]
+        : undefined;
+      if (tplNode?.abstract) {
+        reuseSuggestion = `@template custom-${cand.name} extends ${cand.name} { /* implement abstract hooks */ }`;
+      } else if (missing.length === 0) {
         reuseSuggestion = `data-sf="${cand.name}"`;
       } else if (missing.length <= 2) {
         reuseSuggestion = `data-sf="${cand.name} | ${missing.map((m) => `[${m.property}:${m.value.replace(/\s+/g, '_')}]`).join(' ')}"`;

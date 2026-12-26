@@ -1,4 +1,9 @@
-import { compileStarfallAst, evaluateTokenColorExpr, resolveThemePalettes } from './compiler.js';
+import {
+  classifyThemePaletteMode,
+  compileStarfallAst,
+  evaluateTokenColorExpr,
+  resolveThemePalettes,
+} from './compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from './extractor.js';
 import { KNOWN_PIPE_FILTERS, splitTopLevel } from './filters.js';
 import { parseStarfall } from './parser.js';
@@ -12,7 +17,10 @@ import {
 } from './theme.js';
 import { ensureWcagContrast, parseHexRgb, wcagContrastRatio } from '../helper/sf.js';
 import type {
+  AbstractMemberDecl,
+  InterfaceNode,
   StarfallAST,
+  StarfallContrastPair,
   StarfallDiagnostic,
   StarfallDiagnosticCode,
   StarfallImportResolver,
@@ -38,7 +46,10 @@ export interface TemplateChildContract {
 
 export interface TemplateSchemaEntry {
   name: string;
+  abstract?: boolean;
   extends?: string;
+  implements?: string[];
+  abstractMembers?: AbstractMemberDecl[];
   blocks: string[];
   variants: string[];
   states?: string[];
@@ -51,8 +62,22 @@ export interface TemplateSchemaEntry {
   isStdlib?: boolean;
 }
 
+export interface InterfaceSchemaEntry {
+  name: string;
+  extends?: string[];
+  slots: string[];
+  optionalSlots?: string[];
+  variants: string[];
+  states: string[];
+  blocks: string[];
+  requires?: string[];
+  implementors: string[];
+}
+
 export interface StarfallProjectSchema {
   templates: TemplateSchemaEntry[];
+  abstractTemplates?: string[];
+  interfaces?: InterfaceSchemaEntry[];
   macros: Array<{
     name: string;
     params: Array<{ name: string; defaultValue: string }>;
@@ -141,6 +166,7 @@ export function generateTypesFromAst(
     const states = new Set<string>();
     const slots = new Set<string>();
     const requiredSlots = new Set<string>();
+    const implementsSet = new Set<string>(node.implements ?? []);
     const containsMap = new Map<
       string,
       { target: string; kind: 'template' | 'slot'; required: boolean }
@@ -152,6 +178,7 @@ export function generateTypesFromAst(
       if (!parentName) return;
       const parentEntry = resolveEntry(parentName);
       if (!parentEntry) return;
+      (parentEntry.implements ?? []).forEach((iface) => implementsSet.add(iface));
       parentEntry.blocks.forEach((b) => blocks.add(b));
       parentEntry.variants.forEach((v) => variants.add(v));
       (parentEntry.states ?? []).forEach((st) => states.add(st));
@@ -254,7 +281,12 @@ export function generateTypesFromAst(
 
     const entry: TemplateSchemaEntry = {
       name,
+      ...(node.abstract ? { abstract: true } : {}),
       extends: node.extends,
+      ...(implementsSet.size > 0 ? { implements: [...implementsSet] } : {}),
+      ...(node.abstractMembers && node.abstractMembers.length > 0
+        ? { abstractMembers: [...node.abstractMembers] }
+        : {}),
       blocks: [...blocks],
       variants: [...variants],
       states: [...states],
@@ -288,14 +320,15 @@ export function generateTypesFromAst(
   }
 
   const schema = [...schemaMap.values()];
-  const allTemplateNames = schema.map((s) => s.name);
+  const concreteSchema = schema.filter((s) => !s.abstract);
+  const allTemplateNames = concreteSchema.map((s) => s.name);
   const allVariantCombos: string[] = [];
   const allSlots = new Set<string>();
   const allVars = new Set<string>();
 
   const completionItems: StarfallTypegenResult['completionItems'] = [];
 
-  for (const entry of schema) {
+  for (const entry of concreteSchema) {
     const extNote = entry.extends ? ` (extends ${entry.extends})` : '';
     completionItems.push({
       token: entry.name,
@@ -446,6 +479,8 @@ export interface StrictStarfallTypesOptions {
 export interface StrictStarfallTypesResult {
   dts: string;
   templates: string[];
+  abstractTemplates: string[];
+  interfaces: string[];
   tokens: string[];
 }
 
@@ -459,9 +494,113 @@ function formatSortedUnion(values: Iterable<string>): string {
   return sorted.map((v) => `'${escapeTsString(v)}'`).join(' | ');
 }
 
+function resolveInterfaceEntries(
+  ast: StarfallAST,
+  schema: readonly TemplateSchemaEntry[]
+): InterfaceSchemaEntry[] {
+  const ifaces = ast.interfaces ?? {};
+  const ifaceOrder = ast.interfaceOrder ?? Object.keys(ifaces);
+  if (ifaceOrder.length === 0) return [];
+
+  const resolvedMap = new Map<string, InterfaceSchemaEntry>();
+  const visiting = new Set<string>();
+
+  const resolveIface = (name: string): InterfaceSchemaEntry | null => {
+    if (resolvedMap.has(name)) return resolvedMap.get(name)!;
+    const node: InterfaceNode | undefined = Object.hasOwn(ifaces, name) ? ifaces[name] : undefined;
+    if (!node || visiting.has(name)) return null;
+    visiting.add(name);
+
+    const slots = new Set<string>();
+    const optionalSlots = new Set<string>();
+    const variants = new Set<string>();
+    const states = new Set<string>();
+    const blocks = new Set<string>();
+    const requires = new Set<string>();
+
+    for (const parentName of node.extends ?? []) {
+      const parent = resolveIface(parentName);
+      if (!parent) continue;
+      parent.slots.forEach((s) => slots.add(s));
+      (parent.optionalSlots ?? []).forEach((s) => optionalSlots.add(s));
+      parent.variants.forEach((v) => variants.add(v));
+      parent.states.forEach((s) => states.add(s));
+      parent.blocks.forEach((b) => blocks.add(b));
+      (parent.requires ?? []).forEach((r) => requires.add(r));
+    }
+
+    for (const m of node.members) {
+      if (m.kind === 'slot') {
+        const tok = m.name.startsWith('@') ? m.name : `@${m.name}`;
+        slots.add(tok);
+        if (m.optional) optionalSlots.add(tok);
+      } else if (m.kind === 'variant') {
+        variants.add(m.name);
+      } else if (m.kind === 'state') {
+        states.add(m.name);
+      } else if (m.kind === 'block') {
+        blocks.add(m.name);
+      }
+    }
+    for (const req of node.requirements) {
+      if (req.kind === 'focus-visible') requires.add('focus-visible');
+      else if (req.kind === 'min-width-zero') {
+        requires.add(`min-width: 0 on @slot ${req.targetSlot ?? ''}`.trim());
+      }
+    }
+
+    visiting.delete(name);
+    const entry: InterfaceSchemaEntry = {
+      name,
+      ...(node.extends && node.extends.length > 0 ? { extends: [...node.extends] } : {}),
+      slots: [...slots],
+      ...(optionalSlots.size > 0 ? { optionalSlots: [...optionalSlots] } : {}),
+      variants: [...variants],
+      states: [...states],
+      blocks: [...blocks],
+      ...(requires.size > 0 ? { requires: [...requires] } : {}),
+      implementors: [],
+    };
+    resolvedMap.set(name, entry);
+    return entry;
+  };
+
+  for (const name of ifaceOrder) {
+    resolveIface(name);
+  }
+
+  // Collect transitive interface hierarchy so extending an interface also registers implementors on base interfaces
+  const ifaceAncestors = (ifaceName: string, acc: Set<string> = new Set()): Set<string> => {
+    if (acc.has(ifaceName)) return acc;
+    acc.add(ifaceName);
+    const node = Object.hasOwn(ifaces, ifaceName) ? ifaces[ifaceName] : undefined;
+    for (const parent of node?.extends ?? []) {
+      ifaceAncestors(parent, acc);
+    }
+    return acc;
+  };
+
+  for (const tpl of schema) {
+    if (tpl.abstract) continue;
+    const allImplemented = new Set<string>();
+    for (const iface of tpl.implements ?? []) {
+      for (const anc of ifaceAncestors(iface)) allImplemented.add(anc);
+    }
+    for (const iface of allImplemented) {
+      const entry = resolvedMap.get(iface);
+      if (entry && !entry.implementors.includes(tpl.name)) {
+        entry.implementors.push(tpl.name);
+      }
+    }
+  }
+
+  return [...resolvedMap.values()];
+}
+
 /**
  * Generates strict, deterministic TypeScript declarations (`.d.ts`, zero `any` types)
- * for compile-time validation of `data-sf` template names, variants, slots, states, and tokens.
+ * for compile-time validation of `data-sf` template names, variants, slots, states, interfaces,
+ * abstract base templates, and tokens.
  */
 export function generateStrictStarfallTypes(
   sourceOrAst: string | string[] | StarfallAST,
@@ -472,13 +611,42 @@ export function generateStrictStarfallTypes(
       ? parseStarfall(sourceOrAst, { imports: options.imports })
       : sourceOrAst;
   const typegen = generateTypesFromAst(ast, { augmentJsx: false });
-  const entries = (
-    options.includeStdlib ? typegen.schema : typegen.schema.filter((entry) => !entry.isStdlib)
-  )
+  const scopedSchema = options.includeStdlib
+    ? typegen.schema
+    : typegen.schema.filter((entry) => !entry.isStdlib);
+  const entries = scopedSchema
+    .filter((entry) => !entry.abstract)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const abstractEntries = scopedSchema
+    .filter((entry) => entry.abstract)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const templateNames = entries.map((e) => e.name);
+  const abstractTemplateNames = abstractEntries.map((e) => e.name);
+  const interfaceEntries = resolveInterfaceEntries(ast, scopedSchema).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const interfaceNames = interfaceEntries.map((i) => i.name);
+
+  // Build transitive subclass map for abstract templates
+  const templateByName = new Map(scopedSchema.map((e) => [e.name, e]));
+  const abstractSubclasses = new Map<string, string[]>();
+  for (const absEntry of abstractEntries) {
+    abstractSubclasses.set(absEntry.name, []);
+  }
+  for (const concrete of entries) {
+    let cur = concrete.extends;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const list = abstractSubclasses.get(cur);
+      if (list) list.push(concrete.name);
+      cur = templateByName.get(cur)?.extends;
+    }
+  }
+
   const tokenNameSet = new Set<string>();
   for (const blk of ast.themes) {
     for (const k of Object.keys(blk.tokens)) {
@@ -525,6 +693,61 @@ export function generateStrictStarfallTypes(
     'export type SfStateFor<T extends SfTemplateName> = SfStateMap[T];',
     '',
     `export type SfTokenName = ${formatSortedUnion(sortedTokens)};`,
+  ];
+
+  if (abstractTemplateNames.length > 0) {
+    const subclassMapLines = abstractEntries.map(
+      (entry) =>
+        `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(abstractSubclasses.get(entry.name) ?? [])};`
+    );
+    lines.push(
+      '',
+      `export type SfAbstractTemplateName = ${formatSortedUnion(abstractTemplateNames)};`,
+      '',
+      'export interface SfSubclassMap {',
+      ...subclassMapLines,
+      '}',
+      '',
+      'export type SfSubclasses<A extends SfAbstractTemplateName> = SfSubclassMap[A];'
+    );
+  }
+
+  if (interfaceNames.length > 0) {
+    const implMapLines = interfaceEntries.map(
+      (entry) =>
+        `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.implementors)};`
+    );
+    const ifaceSlotLines = interfaceEntries.map(
+      (entry) => `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.slots)};`
+    );
+    const ifaceStateLines = interfaceEntries.map(
+      (entry) => `  readonly '${escapeTsString(entry.name)}': ${formatSortedUnion(entry.states)};`
+    );
+    lines.push(
+      '',
+      `export type SfInterfaceName = ${formatSortedUnion(interfaceNames)};`,
+      '',
+      'export interface SfInterfaceImplementorsMap {',
+      ...implMapLines,
+      '}',
+      '',
+      'export type SfImplements<I extends SfInterfaceName> = SfInterfaceImplementorsMap[I];',
+      '',
+      'export interface SfInterfaceSlotMap {',
+      ...ifaceSlotLines,
+      '}',
+      '',
+      'export type SfInterfaceSlots<I extends SfInterfaceName> = SfInterfaceSlotMap[I];',
+      '',
+      'export interface SfInterfaceStateMap {',
+      ...ifaceStateLines,
+      '}',
+      '',
+      'export type SfInterfaceStates<I extends SfInterfaceName> = SfInterfaceStateMap[I];'
+    );
+  }
+
+  lines.push(
     '',
     '/** Strict template + optional variant string union for type-checked `el.dataset.sf` assignments. */',
     'export type SfTemplateUsage<T extends SfTemplateName = SfTemplateName> = T extends SfTemplateName',
@@ -543,12 +766,14 @@ export function generateStrictStarfallTypes(
     'export declare function sfSlot<T extends SfTemplateName>(',
     '  template: T,',
     '  slot: SfSlotFor<T>',
-    '): SfSlotFor<T>;',
-  ];
+    '): SfSlotFor<T>;'
+  );
 
   return {
     dts: `${lines.join('\n')}\n`,
     templates: templateNames,
+    abstractTemplates: abstractTemplateNames,
+    interfaces: interfaceNames,
     tokens: sortedTokens,
   };
 }
@@ -614,6 +839,8 @@ export function inspectStarfallSchema(
   const templates = options.includeStdlib
     ? typegen.schema
     : typegen.schema.filter((entry) => !entry.isStdlib);
+  const abstractTemplates = templates.filter((t) => t.abstract).map((t) => t.name);
+  const interfaces = resolveInterfaceEntries(ast, templates);
 
   const hierarchy: Record<string, TemplateChildContract[]> = {};
   for (const tpl of templates) {
@@ -640,6 +867,8 @@ export function inspectStarfallSchema(
 
   return {
     templates,
+    ...(abstractTemplates.length > 0 ? { abstractTemplates } : {}),
+    ...(interfaces.length > 0 ? { interfaces } : {}),
     macros,
     themeTokens,
     hierarchy,
@@ -751,6 +980,11 @@ export function inspectStarfallCapabilities(): StarfallCapabilities {
       '@theme all',
       '@theme dark: inherit',
       '@template',
+      '@abstract template',
+      '@abstract',
+      '@interface',
+      '@require',
+      '@contrast-bg',
       '@macro',
       '@use',
       '@contains',
@@ -849,10 +1083,68 @@ export function auditThemeContrastFromAst(
   options: {
     includeDefaultDarkTheme?: boolean;
     contrastThemes?: Record<string, Record<string, string>>;
+    contrastPairs?: StarfallContrastPair[];
   } = {}
 ): StarfallThemeContrastAudit {
   const palettes = resolveThemePalettes(ast, options);
   const checks: StarfallThemeContrastCheck[] = [];
+
+  const compositeOver = (
+    fg: [number, number, number],
+    alpha: number,
+    bg: [number, number, number]
+  ): [number, number, number] => {
+    const a = Math.max(0, Math.min(1, alpha));
+    if (a >= 0.999) return fg;
+    return [
+      Math.round(fg[0] * a + bg[0] * (1 - a)),
+      Math.round(fg[1] * a + bg[1] * (1 - a)),
+      Math.round(fg[2] * a + bg[2] * (1 - a)),
+    ];
+  };
+
+  const evaluatePairInPalette = (
+    modeLabel: string,
+    label: string,
+    fgExpr: string,
+    bgExpr: string,
+    pal: Record<string, string>,
+    hostVars?: Record<string, string>,
+    minRatio: number = 4.5
+  ) => {
+    const direct = evaluateContrastPair(fgExpr, bgExpr);
+    if (direct) {
+      checks.push({
+        mode: modeLabel,
+        pair: label,
+        ...direct,
+        aaNormal: direct.ratio >= minRatio,
+      });
+      return;
+    }
+    const fgEval = evaluateTokenColorExpr(fgExpr, pal, hostVars);
+    const bgEval = evaluateTokenColorExpr(bgExpr, pal, hostVars);
+    if (!fgEval || !bgEval || fgEval.alpha <= 0 || bgEval.alpha <= 0) return;
+
+    let effBg = bgEval.rgb;
+    if (bgEval.alpha < 0.99) {
+      const surfaceEval =
+        evaluateTokenColorExpr('$color.bg', pal, hostVars) ??
+        evaluateTokenColorExpr('$color.surface', pal, hostVars);
+      const fallbackSurface: [number, number, number] = surfaceEval?.rgb ?? [255, 255, 255];
+      effBg = compositeOver(bgEval.rgb, bgEval.alpha, fallbackSurface);
+    }
+    const effFg = compositeOver(fgEval.rgb, fgEval.alpha, effBg);
+    const evaluated = evaluateContrastPair(rgbTupleToHex(effFg), rgbTupleToHex(effBg));
+    if (evaluated) {
+      checks.push({
+        mode: modeLabel,
+        pair: label,
+        ...evaluated,
+        aaNormal: evaluated.ratio >= minRatio,
+      });
+    }
+  };
 
   const auditMode = (
     modeLabel: string,
@@ -863,22 +1155,19 @@ export function auditThemeContrastFromAst(
       const fgRaw = pal[fgKey];
       const bgRaw = pal[bgKey];
       if (!fgRaw || !bgRaw) continue;
-      const direct = evaluateContrastPair(fgRaw, bgRaw);
-      if (direct) {
-        checks.push({ mode: modeLabel, pair: label, ...direct });
-        continue;
-      }
-      const fgEval = evaluateTokenColorExpr(fgRaw, pal, hostVars);
-      const bgEval = evaluateTokenColorExpr(bgRaw, pal, hostVars);
-      if (fgEval && bgEval && fgEval.alpha >= 0.85 && bgEval.alpha >= 0.85) {
-        const evaluated = evaluateContrastPair(
-          rgbTupleToHex(fgEval.rgb),
-          rgbTupleToHex(bgEval.rgb)
-        );
-        if (evaluated) {
-          checks.push({ mode: modeLabel, pair: label, ...evaluated });
-        }
-      }
+      evaluatePairInPalette(modeLabel, label, fgRaw, bgRaw, pal, hostVars, 4.5);
+    }
+    for (const pair of options.contrastPairs ?? []) {
+      const label = pair.label ?? `${pair.fg} on ${pair.bg}`;
+      evaluatePairInPalette(
+        modeLabel,
+        label,
+        pair.fg,
+        pair.bg,
+        pal,
+        hostVars,
+        pair.threshold ?? 4.5
+      );
     }
   };
 
@@ -888,14 +1177,18 @@ export function auditThemeContrastFromAst(
   if (palettes.custom) {
     for (const [customName, customTokens] of Object.entries(palettes.custom)) {
       if (customName.startsWith('density:')) continue;
-      auditMode(customName, { ...palettes.light, ...customTokens });
+      const basePal =
+        classifyThemePaletteMode(customName, palettes, customTokens) === 'dark'
+          ? palettes.dark
+          : palettes.light;
+      auditMode(customName, { ...basePal, ...customTokens });
     }
   }
 
   if (options.contrastThemes) {
     for (const [themeName, hostVars] of Object.entries(options.contrastThemes)) {
-      const isDark = themeName.toLowerCase().includes('dark');
-      auditMode(themeName, isDark ? palettes.dark : palettes.light, hostVars);
+      const mode = classifyThemePaletteMode(themeName, palettes, hostVars);
+      auditMode(themeName, mode === 'dark' ? palettes.dark : palettes.light, hostVars);
     }
   }
 
@@ -906,7 +1199,7 @@ export function auditThemeContrastFromAst(
 }
 
 /**
- * Audits resolved Light & Dark `@theme` palettes (and optional host `contrastThemes`)
+ * Audits resolved Light & Dark `@theme` palettes (and optional host `contrastThemes` / `contrastPairs`)
  * against WCAG 2.1 AA (`>= 4.5:1`) across all core foreground/background semantic pairs.
  */
 export function auditThemeContrast(
@@ -915,12 +1208,14 @@ export function auditThemeContrast(
     imports?: StarfallImportResolver;
     includeDefaultDarkTheme?: boolean;
     contrastThemes?: Record<string, Record<string, string>>;
+    contrastPairs?: StarfallContrastPair[];
   } = {}
 ): StarfallThemeContrastAudit {
   const ast = parseStarfall(starfallSource, { imports: options.imports });
   return auditThemeContrastFromAst(ast, {
     includeDefaultDarkTheme: options.includeDefaultDarkTheme,
     contrastThemes: options.contrastThemes,
+    contrastPairs: options.contrastPairs,
   });
 }
 
@@ -1218,6 +1513,22 @@ function explainExpandedTokens(
 
     const tpl = templateMap.get(tok);
     if (tpl) {
+      if (tpl.abstract) {
+        const subclasses = typegen.schema
+          .filter((e) => !e.abstract && e.extends === tpl.name)
+          .map((e) => e.name);
+        results.push({
+          token: tok,
+          layer: 'unknown',
+          code: 'SF_ABSTRACT_TEMPLATE_USAGE',
+          suggestion: subclasses[0],
+          detail:
+            subclasses.length > 0
+              ? `Abstract template "${tok}" cannot be used directly in data-sf. Use one of its concrete subclasses (${subclasses.join(', ')}) or extend it with a concrete @template.`
+              : `Abstract template "${tok}" cannot be used directly in data-sf. Extend it with a concrete @template instead.`,
+        });
+        continue;
+      }
       results.push({
         token: tok,
         layer: 'sf.templates',
@@ -1228,7 +1539,21 @@ function explainExpandedTokens(
 
     const callMatch = PARAM_CALL_RE.exec(tok);
     if (callMatch && templateMap.has(callMatch[1])) {
-      results.push(validateTemplateCallToken(tok, templateMap.get(callMatch[1])!, callMatch[2]));
+      const targetTpl = templateMap.get(callMatch[1])!;
+      if (targetTpl.abstract) {
+        const subclasses = typegen.schema
+          .filter((e) => !e.abstract && e.extends === targetTpl.name)
+          .map((e) => e.name);
+        results.push({
+          token: tok,
+          layer: 'unknown',
+          code: 'SF_ABSTRACT_TEMPLATE_USAGE',
+          suggestion: subclasses[0],
+          detail: `Abstract template "${targetTpl.name}" cannot be instantiated directly in data-sf. Extend it with a concrete @template instead.`,
+        });
+        continue;
+      }
+      results.push(validateTemplateCallToken(tok, targetTpl, callMatch[2]));
       continue;
     }
 

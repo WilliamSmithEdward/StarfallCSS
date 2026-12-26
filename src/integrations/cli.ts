@@ -40,13 +40,16 @@ import {
   collectDefinedCssClasses,
   collectDomQueryClasses,
   findUnusedStarfallSymbols,
+  lintContainerOpacity,
   lintDeadClasses,
   lintMarkupForbiddenClasses,
   lintNoInlineStyles,
   lintStarfallSource,
   lintTemplateSlotContracts,
+  lintUnusedCssSelectors,
   removeUnusedThemeTokens,
-  rewriteColorMixAlphaToPipe,
+  rewriteColorMixToPipe,
+  rewritePhysicalToLogicalProperties,
   type StarfallLintConfig,
 } from '../core/linter.js';
 import { parseStarfall } from '../core/parser.js';
@@ -76,7 +79,12 @@ import {
 } from '../core/typegen.js';
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
 import { startStarfallLspServer } from '../lsp/server.js';
-import { loadStarfallConfig, type StarfallConfig, type StarfallEntryConfig } from './config.js';
+import {
+  loadStarfallConfig,
+  resolveContrastThemes,
+  type StarfallConfig,
+  type StarfallEntryConfig,
+} from './config.js';
 import { runHeadlessVerifyProbe } from './verify.js';
 import {
   collectProjectFiles,
@@ -116,9 +124,9 @@ function printHelp(): void {
       '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
       '  starfall build [--watch] [--check] [--minify] [--sourcemap[=inline]] [--json] Compile (or CI-check) CSS',
       '  starfall check [--fix] [--strict] [--json] [--sarif] Validate templates, contrast, CSP & data-sf typos',
-      '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--budget] [--fix] [--json] [--sarif] DRY, hygiene & budget audits',
+      '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--unused-selectors] [--budget] [--fix] [--json] [--sarif] DRY, hygiene & budget audits',
       '  starfall find "<props or utilities>" [--limit <n>] [--stdlib] [--json] Reverse-search existing @template/@macro/@slot abstractions',
-      '  starfall refactor rename <template|variant|slot|macro|token> <old> <new> [--write] [--json] Atomic cross-file symbol rename',
+      '  starfall refactor rename <template|variant|slot|macro|token|interface> <old> <new> [--write] [--json] Atomic cross-file symbol rename',
       '  starfall impact <symbol> [--json]    Inspect transitive extends/@use/@include & markup blast radius',
       '  starfall context [--files <paths...>] [--compact] [--stdlib] [--json] Emit compact token-budgeted agent context summary',
       '  starfall types [--out <path>.d.ts] [--check] [--json] Generate or verify strict TypeScript declarations',
@@ -144,13 +152,16 @@ function printHelp(): void {
       '      --tree-shake         Tree-shake unreachable templates, keyframes, and @theme tokens',
       '      --safelist <pattern> Pin matching template/keyframe/utility names under --tree-shake (repeatable)',
       '      --no-hidden-reset    Omit `[hidden] { display: none !important; }` from sf.reset',
+      '      --focus-reset        Emit zero-specificity `:focus` / `:focus-visible` outline reset in sf.reset',
       '      --script-line-height Include built-in multi-script `:lang(...)` line-height guards in sf.reset',
       '      --interpolate-size   Emit `:root { interpolate-size: allow-keywords; }` in sf.reset',
-      '      --budget             Report raw/gzip CSS size, @layer breakdown, and selector complexity (`starfall audit --budget`)',
+      '      --budget             Report raw/gzip CSS size, @layer breakdown, layer ratios, and selector complexity (`starfall audit --budget`)',
       '      --max-kb <n>         Fail build or budget audit when raw CSS exceeds <n> KB',
       '      --max-gzip-kb <n>    Fail build or budget audit when gzipped CSS exceeds <n> KB',
       '      --max-selectors <n>  Fail build or budget audit when total CSS selectors exceed <n>',
       '      --max-rules <n>      Fail build or budget audit when total CSS rules exceed <n>',
+      '      --max-utility-pct <n> Fail build or budget audit when @layer sf.utilities exceeds <n>% of total CSS bytes',
+      '      --max-utility-kb <n> Fail build or budget audit when @layer sf.utilities exceeds <n> KB',
       '      --entry <spec>       Per-entry split build (`name=contentPath:outPath` or `contentPath:outPath`)',
       '      --auto-motion-reduce Auto-emit prefers-reduced-motion fallbacks for transitions/animations',
       '      --no-default-dark-theme Suppress built-in dark theme overrides (runtime CSS variable bridge)',
@@ -162,7 +173,10 @@ function printHelp(): void {
       '      --no-important       Flag !important and | important declarations in .sf.css files',
       '      --no-raw-colors      Flag hardcoded hex/rgb/hsl colors outside @theme blocks',
       '      --max-file-lines <n> Flag .sf.css files exceeding <n> lines',
-      '      --prefer-logical-properties Flag physical directional CSS properties in @template/@macro',
+      '      --prefer-logical-properties Flag physical directional CSS properties in @template/@macro (auto-fixable with --fix)',
+      '      --prefer-logical-utilities Also check physical properties in @layer sf.utilities and raw CSS',
+      '      --unused-css-selectors Flag unused .class and #id selectors in @layer sf.utilities and raw CSS',
+      '      --no-container-opacity Flag opacity < 1 on non-disabled template/container blocks',
       '      --forbid-class-on-data-sf <c> Flag unlayered class <c> placed on the same element as data-sf',
       '      --check-dead-classes Flag static CSS classes with no matching CSS rule on elements without data-sf',
       '      --external-css <path> External CSS file whose class selectors count as defined (repeatable)',
@@ -176,13 +190,15 @@ function printHelp(): void {
       '      --check-cascade-shadowing Detect same-layer modifier shadowing and cross-layer @template overrides',
       '      --layout-safety      Enable flexbox & truncation layout-safety lint pack (0px collapse, min-height/width: 0)',
       '      --no-raw-z-index     Flag raw numeric z-index declarations outside @theme blocks',
-      '      --prefer-alpha-pipe  Flag verbose color-mix(..., transparent) and rewrite to $color.* | alpha(...) with --fix',
+      '      --prefer-alpha-pipe  Flag verbose color-mix() expressions and rewrite to Starfall color pipes with --fix',
+      '      --prefer-color-pipe  Flag verbose color-mix() for alpha(), darken(), lighten(), and mix() pipes',
       '      --no-inline-styles   Flag inline style="..." attributes and imperative .style.* mutations (strict CSP)',
       '      --warn-dynamic-sf    Warn when dynamic dataset.sf expressions cannot be statically tree-shaken',
       '      --fuzzy              Include partial/subset & parameterized DRY clusters (`starfall audit --fuzzy`)',
       '      --markup-duplicates  Detect repeated multi-token data-sf chains across markup (`starfall audit`)',
       '      --tokens             Reverse-match raw colors/spacing/radii/text to @theme $tokens (`starfall audit --tokens`)',
       '      --z-index            Audit resolved z-index stacking hierarchy across .sf.css modules (`starfall audit --z-index`)',
+      '      --unused-selectors   Audit @layer sf.utilities and raw CSS for unused .class and #id selectors (`starfall audit`)',
       '      --sarif              Emit SARIF v2.1.0 JSON for GitHub Code Scanning (`starfall check` / `starfall audit`)',
       '      --computed           Show resolved winning CSS properties across all @layers (`starfall explain --computed`)',
       '      --at <file>:<line>   Resolve element data-sf and enclosing @slot context at file:line (`starfall explain`)',
@@ -228,6 +244,7 @@ interface ParsedCliFlags {
   sourceMap?: boolean | 'inline';
   sourceMapIncludeContent?: boolean;
   includeHiddenReset?: boolean;
+  includeFocusReset?: boolean;
   includeScriptLineHeight?: boolean;
   includeInterpolateSize?: boolean;
   treeShakeTemplates?: boolean;
@@ -242,10 +259,14 @@ interface ParsedCliFlags {
   noRawColors: boolean;
   noRawZIndex: boolean;
   preferAlphaPipe: boolean;
+  preferColorPipe: boolean;
+  noContainerOpacity: boolean;
   noInlineStyles: boolean;
   warnDynamicSf: boolean;
   maxFileLines?: number;
   preferLogicalProperties: boolean;
+  preferLogicalUtilities: boolean;
+  unusedCssSelectors: boolean;
   forbidClassesOnDataSf: string[];
   checkDeadClasses: boolean;
   externalCss: string[];
@@ -263,6 +284,8 @@ interface ParsedCliFlags {
   maxGzipKb?: number;
   maxSelectors?: number;
   maxRules?: number;
+  maxUtilityPct?: number;
+  maxUtilityKb?: number;
   minDeclarations?: number;
   minTokens?: number;
   minOccurrences?: number;
@@ -353,6 +376,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let sourceMap: boolean | 'inline' | undefined;
   let sourceMapIncludeContent: boolean | undefined;
   let includeHiddenReset: boolean | undefined;
+  let includeFocusReset: boolean | undefined;
   let includeScriptLineHeight: boolean | undefined;
   let includeInterpolateSize: boolean | undefined;
   let treeShakeTemplates: boolean | undefined;
@@ -363,10 +387,14 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let noRawColors = false;
   let noRawZIndex = false;
   let preferAlphaPipe = false;
+  let preferColorPipe = false;
+  let noContainerOpacity = false;
   let noInlineStyles = false;
   let warnDynamicSf = false;
   let maxFileLines: number | undefined;
   let preferLogicalProperties = false;
+  let preferLogicalUtilities = false;
+  let unusedCssSelectors = false;
   let checkDeadClasses = false;
   let validateSlotContracts = false;
   let warnUnstyledSiblings = false;
@@ -380,6 +408,8 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let maxGzipKb: number | undefined;
   let maxSelectors: number | undefined;
   let maxRules: number | undefined;
+  let maxUtilityPct: number | undefined;
+  let maxUtilityKb: number | undefined;
   let minDeclarations: number | undefined;
   let minTokens: number | undefined;
   let minOccurrences: number | undefined;
@@ -463,6 +493,8 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       sourceMapIncludeContent = false;
     } else if (arg === '--no-hidden-reset') {
       includeHiddenReset = false;
+    } else if (arg === '--focus-reset') {
+      includeFocusReset = true;
     } else if (arg === '--script-line-height') {
       includeScriptLineHeight = true;
     } else if (arg === '--interpolate-size') {
@@ -511,6 +543,10 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       noRawZIndex = true;
     } else if (arg === '--prefer-alpha-pipe') {
       preferAlphaPipe = true;
+    } else if (arg === '--prefer-color-pipe') {
+      preferColorPipe = true;
+    } else if (arg === '--no-container-opacity') {
+      noContainerOpacity = true;
     } else if (arg === '--no-inline-styles') {
       noInlineStyles = true;
     } else if (arg === '--warn-dynamic-sf') {
@@ -521,6 +557,11 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       i++;
     } else if (arg === '--prefer-logical-properties') {
       preferLogicalProperties = true;
+    } else if (arg === '--prefer-logical-utilities') {
+      preferLogicalProperties = true;
+      preferLogicalUtilities = true;
+    } else if (arg === '--unused-css-selectors' || arg === '--unused-selectors') {
+      unusedCssSelectors = true;
     } else if (arg === '--forbid-class-on-data-sf' && next !== undefined) {
       forbidClassesOnDataSf.push(next);
       i++;
@@ -567,6 +608,14 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '--max-rules' && next !== undefined) {
       const parsed = Number.parseInt(next, 10);
       if (Number.isFinite(parsed) && parsed >= 1) maxRules = parsed;
+      i++;
+    } else if (arg === '--max-utility-pct' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) maxUtilityPct = parsed;
+      i++;
+    } else if (arg === '--max-utility-kb' && next !== undefined) {
+      const parsed = Number.parseFloat(next);
+      if (Number.isFinite(parsed) && parsed >= 0) maxUtilityKb = parsed;
       i++;
     } else if (arg === '--min-declarations' && next !== undefined) {
       const parsed = Number.parseInt(next, 10);
@@ -656,6 +705,7 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     sourceMap,
     sourceMapIncludeContent,
     includeHiddenReset,
+    includeFocusReset,
     includeScriptLineHeight,
     includeInterpolateSize,
     treeShakeTemplates,
@@ -670,10 +720,14 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     noRawColors,
     noRawZIndex,
     preferAlphaPipe,
+    preferColorPipe,
+    noContainerOpacity,
     noInlineStyles,
     warnDynamicSf,
     maxFileLines,
     preferLogicalProperties,
+    preferLogicalUtilities,
+    unusedCssSelectors,
     forbidClassesOnDataSf,
     checkDeadClasses,
     externalCss,
@@ -691,6 +745,8 @@ function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     maxGzipKb,
     maxSelectors,
     maxRules,
+    maxUtilityPct,
+    maxUtilityKb,
     minDeclarations,
     minTokens,
     minOccurrences,
@@ -740,6 +796,12 @@ function mergeLintConfig(
   if (flags.preferAlphaPipe) {
     merged.preferAlphaPipe = allow ? { enabled: true, allowFiles: allow } : true;
   }
+  if (flags.preferColorPipe) {
+    merged.preferColorPipe = allow ? { enabled: true, allowFiles: allow } : true;
+  }
+  if (flags.noContainerOpacity) {
+    merged.noContainerOpacity = allow ? { enabled: true, allowFiles: allow } : true;
+  }
   if (flags.noInlineStyles) {
     merged.noInlineStyles = allow ? { enabled: true, allowFiles: allow } : true;
   }
@@ -751,8 +813,28 @@ function mergeLintConfig(
       ? { max: flags.maxFileLines, allowFiles: allow }
       : flags.maxFileLines;
   }
-  if (flags.preferLogicalProperties) {
-    merged.preferLogicalProperties = allow ? { enabled: true, allowFiles: allow } : true;
+  if (flags.preferLogicalProperties || flags.preferLogicalUtilities) {
+    const existing =
+      typeof merged.preferLogicalProperties === 'object' && merged.preferLogicalProperties
+        ? merged.preferLogicalProperties
+        : {};
+    merged.preferLogicalProperties = {
+      ...existing,
+      enabled: true,
+      ...(flags.preferLogicalUtilities ? { includeUtilities: true } : {}),
+      ...(allow ? { allowFiles: [...(existing.allowFiles ?? []), ...allow] } : {}),
+    };
+  }
+  if (flags.unusedCssSelectors) {
+    const existing =
+      typeof merged.unusedCssSelectors === 'object' && merged.unusedCssSelectors
+        ? merged.unusedCssSelectors
+        : {};
+    merged.unusedCssSelectors = {
+      ...existing,
+      enabled: true,
+      ...(allow ? { allowFiles: [...(existing.allowFiles ?? []), ...allow] } : {}),
+    };
   }
   if (flags.forbidClassesOnDataSf.length > 0) {
     const existing = merged.forbidClassesOnDataSf;
@@ -844,6 +926,7 @@ function resolveCompileOptionsFromConfig(
     attribute: flags.attributeSpecified ? flags.attribute : (config.attribute ?? flags.attribute),
     includeReset: config.includeReset,
     includeHiddenReset: flags.includeHiddenReset ?? config.includeHiddenReset,
+    includeFocusReset: flags.includeFocusReset ?? config.includeFocusReset,
     includeScriptLineHeight: flags.includeScriptLineHeight ?? config.includeScriptLineHeight,
     includeInterpolateSize: flags.includeInterpolateSize ?? config.includeInterpolateSize,
     includeTheme: config.includeTheme,
@@ -858,7 +941,8 @@ function resolveCompileOptionsFromConfig(
     treeShakeStdlib: config.treeShakeStdlib,
     treeShakeTemplates: flags.treeShakeTemplates ?? config.treeShakeTemplates,
     safelist: mergedSafelist.length > 0 ? mergedSafelist : undefined,
-    contrastThemes: config.contrastThemes,
+    contrastThemes: resolveContrastThemes(config, flags.rootDir),
+    contrastPairs: config.contrastPairs,
   };
 }
 
@@ -1206,7 +1290,11 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
     );
     for (const tpl of schema.templates) {
       const parts: string[] = [];
+      if (tpl.abstract) parts.push('abstract');
       if (tpl.extends) parts.push(`extends ${tpl.extends}`);
+      if (tpl.implements && tpl.implements.length > 0) {
+        parts.push(`implements ${tpl.implements.join(', ')}`);
+      }
       if (tpl.params.length > 0) parts.push(`params(${tpl.params.join(', ')})`);
       if (tpl.variants.length > 0) parts.push(`variants: ${tpl.variants.join(', ')}`);
       if (tpl.blocks.length > 0) parts.push(`blocks: ${tpl.blocks.join(', ')}`);
@@ -1215,6 +1303,22 @@ function runSchemaCommand(flagArgs: string[], rootDir: string): number {
         parts.push(`contains: ${tpl.contains.join(', ')}`);
       }
       console.log(`  - ${tpl.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
+    }
+    if (schema.interfaces && schema.interfaces.length > 0) {
+      console.log(`Interfaces (${schema.interfaces.length}):`);
+      for (const iface of schema.interfaces) {
+        const parts: string[] = [];
+        if (iface.extends && iface.extends.length > 0) {
+          parts.push(`extends ${iface.extends.join(', ')}`);
+        }
+        if (iface.slots.length > 0) parts.push(`slots: ${iface.slots.join(', ')}`);
+        if (iface.variants.length > 0) parts.push(`variants: ${iface.variants.join(', ')}`);
+        if (iface.states.length > 0) parts.push(`states: ${iface.states.join(', ')}`);
+        if (iface.implementors.length > 0) {
+          parts.push(`implementors: ${iface.implementors.join(', ')}`);
+        }
+        console.log(`  - ${iface.name}${parts.length > 0 ? ` (${parts.join(' | ')})` : ''}`);
+      }
     }
     if (schema.macros.length > 0) {
       console.log(`Macros (${schema.macros.length}):`);
@@ -1448,11 +1552,31 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  // Run configurable `.sf.css` lint rules (forbidVarPrefixes, noImportant, noRawColors, noRawZIndex, preferAlphaPipe, maxFileLines, preferLogicalProperties)
-  const preferAlphaPipeEnabled = Boolean(
-    lintConfig.preferAlphaPipe &&
-    (lintConfig.preferAlphaPipe === true || lintConfig.preferAlphaPipe.enabled !== false)
+  // Run configurable `.sf.css` lint rules (forbidVarPrefixes, noImportant, noRawColors, noRawZIndex, preferAlphaPipe/preferColorPipe, maxFileLines, preferLogicalProperties)
+  const preferColorPipeEnabled = Boolean(
+    (lintConfig.preferColorPipe &&
+      (lintConfig.preferColorPipe === true || lintConfig.preferColorPipe.enabled !== false)) ||
+    (lintConfig.preferAlphaPipe &&
+      (lintConfig.preferAlphaPipe === true || lintConfig.preferAlphaPipe.enabled !== false))
   );
+  const preferColorPipeAlphaOnly =
+    !(
+      lintConfig.preferColorPipe &&
+      (lintConfig.preferColorPipe === true || lintConfig.preferColorPipe.enabled !== false)
+    ) &&
+    typeof lintConfig.preferAlphaPipe === 'object' &&
+    lintConfig.preferAlphaPipe !== null &&
+    lintConfig.preferAlphaPipe.alphaOnly === true;
+  const preferLogicalEnabled = Boolean(
+    lintConfig.preferLogicalProperties &&
+    (lintConfig.preferLogicalProperties === true ||
+      lintConfig.preferLogicalProperties.enabled !== false)
+  );
+  const preferLogicalIncludeUtilities =
+    typeof lintConfig.preferLogicalProperties === 'object' &&
+    lintConfig.preferLogicalProperties !== null &&
+    lintConfig.preferLogicalProperties.includeUtilities === true;
+
   const templateFileSources: Array<{ absPath: string; file: string; content: string }> = [];
   for (const absPath of templateFiles) {
     const relFile = path.relative(rootDir, absPath).replace(/\\/g, '/');
@@ -1462,20 +1586,69 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     } catch {
       continue;
     }
-    if (flags.fix && preferAlphaPipeEnabled) {
-      const rewritten = rewriteColorMixAlphaToPipe(rawContent);
+    let fileFixed = false;
+    if (flags.fix && preferColorPipeEnabled) {
+      const rewritten = rewriteColorMixToPipe(rawContent, { alphaOnly: preferColorPipeAlphaOnly });
       if (rewritten.replacedCount > 0) {
-        fs.writeFileSync(absPath, rewritten.output, 'utf8');
         rawContent = rewritten.output;
-        fixedFiles++;
         fixedCount += rewritten.replacedCount;
+        fileFixed = true;
       }
+    }
+    if (flags.fix && preferLogicalEnabled) {
+      const rewrittenLogical = rewritePhysicalToLogicalProperties(rawContent, {
+        includeUtilities: preferLogicalIncludeUtilities,
+      });
+      if (rewrittenLogical.replacedCount > 0) {
+        rawContent = rewrittenLogical.output;
+        fixedCount += rewrittenLogical.replacedCount;
+        fileFixed = true;
+      }
+    }
+    if (fileFixed) {
+      fs.writeFileSync(absPath, rawContent, 'utf8');
+      fixedFiles++;
     }
     templateFileSources.push({ absPath, file: relFile, content: rawContent });
     for (const lintDiag of lintStarfallSource(rawContent, relFile, lintConfig)) {
       collectedDiagnostics.push(lintDiag);
       if (!silentHuman) {
         console.warn(formatDiagnostic(lintDiag, rootDir));
+      }
+    }
+  }
+
+  // Optional container opacity lint rule (#128)
+  if (
+    lintConfig.noContainerOpacity &&
+    (lintConfig.noContainerOpacity === true || lintConfig.noContainerOpacity.enabled !== false)
+  ) {
+    for (const d of lintContainerOpacity(templateAst, lintConfig.noContainerOpacity)) {
+      const normalized: StarfallDiagnostic = {
+        ...d,
+        file: normalizeDiagnosticFile(d.file, rootDir),
+      };
+      collectedDiagnostics.push(normalized);
+      if (!silentHuman) {
+        console.warn(formatDiagnostic(d, rootDir));
+      }
+    }
+  }
+
+  // Optional unused CSS selectors detector (#125)
+  if (
+    lintConfig.unusedCssSelectors &&
+    (lintConfig.unusedCssSelectors === true || lintConfig.unusedCssSelectors.enabled !== false)
+  ) {
+    for (const d of lintUnusedCssSelectors(
+      templateFileSources.map((f) => ({ file: f.file, content: f.content })),
+      scannedMarkup.map((m) => m.content),
+      lintConfig.unusedCssSelectors,
+      { safelist: compileOpts.safelist }
+    )) {
+      collectedDiagnostics.push(d);
+      if (!silentHuman) {
+        console.warn(formatDiagnostic(d, rootDir));
       }
     }
   }
@@ -1582,12 +1755,10 @@ function runCheckCommand(flags: ParsedCliFlags): number {
         : [];
     for (const extPath of extPaths) {
       const absExt = path.resolve(rootDir, extPath);
-      if (fs.existsSync(absExt)) {
-        try {
-          cssTexts.push(fs.readFileSync(absExt, 'utf8'));
-        } catch {
-          // Ignore unreadable external CSS path
-        }
+      try {
+        cssTexts.push(fs.readFileSync(absExt, 'utf8'));
+      } catch {
+        // Ignore unreadable external CSS path
       }
     }
     deadClassDefined = collectDefinedCssClasses(cssTexts);
@@ -1974,6 +2145,7 @@ function runCheckCommand(flags: ParsedCliFlags): number {
     const contrastAudit = auditThemeContrastFromAst(templateAst, {
       includeDefaultDarkTheme: compileOpts.includeDefaultDarkTheme,
       contrastThemes: compileOpts.contrastThemes,
+      contrastPairs: compileOpts.contrastPairs,
     });
     for (const check of contrastAudit.checks) {
       if (!check.aaNormal) {
@@ -2114,6 +2286,8 @@ function resolveBudgetLimits(
     ...(flags.maxGzipKb !== undefined ? { maxGzipKb: flags.maxGzipKb } : {}),
     ...(flags.maxSelectors !== undefined ? { maxSelectors: flags.maxSelectors } : {}),
     ...(flags.maxRules !== undefined ? { maxRules: flags.maxRules } : {}),
+    ...(flags.maxUtilityPct !== undefined ? { maxUtilityPct: flags.maxUtilityPct } : {}),
+    ...(flags.maxUtilityKb !== undefined ? { maxUtilityKb: flags.maxUtilityKb } : {}),
   };
   return Object.keys(merged).length > 0 ? merged : undefined;
 }
@@ -2516,7 +2690,8 @@ function runContrastCommand(flagArgs: string[], rootDir: string): number {
     const includeDefaultDarkTheme = flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme;
     const audit = auditThemeContrast(source, {
       includeDefaultDarkTheme,
-      contrastThemes: config.contrastThemes,
+      contrastThemes: resolveContrastThemes(config, rootDir),
+      contrastPairs: config.contrastPairs,
     });
     if (jsonOutput) {
       console.log(JSON.stringify(audit, null, 2));
@@ -2745,12 +2920,14 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     flags.markupDuplicates ||
     flags.tokensAudit ||
     flags.zIndexAudit ||
+    flags.unusedCssSelectors ||
     flags.budgetAudit;
   const runDuplicates = flags.duplicates || !anyExplicitMode;
   const runFuzzy = flags.fuzzy;
   const runMarkupDuplicates = flags.markupDuplicates;
   const runTokens = flags.tokensAudit;
   const runZIndex = flags.zIndexAudit;
+  const runUnusedSelectors = flags.unusedCssSelectors;
   const runBudget = flags.budgetAudit;
 
   const cfgRule =
@@ -2944,7 +3121,38 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  // 6. CSS bundle size & selector complexity budget audit
+  // 6. Unused CSS selectors audit (#125)
+  let unusedSelectorsResult: StarfallDiagnostic[] | undefined;
+  if (runUnusedSelectors) {
+    const tplSourcesForUnused = templateFiles
+      .map((absPath) => {
+        try {
+          return {
+            file: path.relative(rootDir, absPath).replace(/\\/g, '/'),
+            content: fs.readFileSync(absPath, 'utf8'),
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((x): x is { file: string; content: string } => x !== null);
+    const scannedForUnused = loadScannedMarkup(rootDir, contentPaths);
+    const ruleCfg =
+      typeof config.lint?.unusedCssSelectors === 'object' && config.lint.unusedCssSelectors
+        ? { ...config.lint.unusedCssSelectors, enabled: true }
+        : true;
+    unusedSelectorsResult = lintUnusedCssSelectors(
+      tplSourcesForUnused,
+      scannedForUnused.map((m) => m.content),
+      ruleCfg,
+      { safelist: [...(config.safelist ?? []), ...flags.safelist] }
+    );
+    for (const d of unusedSelectorsResult) {
+      allDiagnostics.push(d);
+    }
+  }
+
+  // 7. CSS bundle size, layer ratio & selector complexity budget audit (#130)
   let budgetResult: ReturnType<typeof analyzeCssBudget> | undefined;
   if (runBudget) {
     const compileOpts = resolveCompileOptionsFromConfig(config, flags);
@@ -2979,6 +3187,7 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     (markupDupResult?.groups.length ?? 0) === 0 &&
     (tokenAuditResult?.findings.length ?? 0) === 0 &&
     (zIndexResult?.rawCount ?? 0) === 0 &&
+    (unusedSelectorsResult?.length ?? 0) === 0 &&
     (budgetResult?.ok ?? true);
 
   if (flags.sarif) {
@@ -3002,6 +3211,7 @@ function runAuditCommand(flags: ParsedCliFlags): number {
           ...(markupDupResult ? { markupDuplicates: markupDupResult.groups } : {}),
           ...(tokenAuditResult ? { tokenMatches: tokenAuditResult } : {}),
           ...(zIndexResult ? { zIndex: zIndexResult } : {}),
+          ...(unusedSelectorsResult ? { unusedSelectors: unusedSelectorsResult } : {}),
           ...(budgetResult ? { budget: budgetResult } : {}),
           diagnostics: normalizedDiags,
         },
@@ -3087,15 +3297,26 @@ function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
+  if (unusedSelectorsResult && unusedSelectorsResult.length > 0) {
+    console.log(`Unused CSS selectors (${unusedSelectorsResult.length}):`);
+    for (const d of unusedSelectorsResult) {
+      console.log(`  [${d.file}:${d.line}:${d.column}] ${d.token}: ${d.message}`);
+    }
+  }
+
   if (budgetResult) {
     console.log(
       `CSS bundle budget (${budgetResult.rawKb} KB raw${budgetResult.gzipKb !== undefined ? `, ${budgetResult.gzipKb} KB gzip` : ''}; ${budgetResult.ruleCount} rules, ${budgetResult.selectorCount} selectors, ${budgetResult.declarationCount} declarations):`
     );
     for (const [layer, stats] of Object.entries(budgetResult.layerBreakdown)) {
       console.log(
-        `  - ${layer}: ${stats.kb} KB (${stats.rules} rules, ${stats.selectors} selectors)`
+        `  - ${layer}: ${stats.kb} KB (${stats.pct}%, ${stats.rules} rules, ${stats.selectors} selectors)`
       );
     }
+    const ls = budgetResult.layerSummary;
+    console.log(
+      `  Layer summary: templates+slots+variants ${ls.templateAndSlotKb} KB (${ls.templateAndSlotPct}%) vs utilities ${ls.utilityKb} KB (${ls.utilityPct}%)${ls.templateToUtilityRatio !== null ? ` [ratio ${ls.templateToUtilityRatio}:1]` : ''}`
+    );
     for (const v of budgetResult.violations) {
       console.error(`  [exceeded] ${v.message}`);
     }
@@ -3176,6 +3397,7 @@ function runRefactorCommand(flagArgs: string[], rootDir: string): number {
     'slot',
     'macro',
     'token',
+    'interface',
   ]);
   if (
     action !== 'rename' ||
@@ -3185,7 +3407,7 @@ function runRefactorCommand(flagArgs: string[], rootDir: string): number {
     !newName
   ) {
     console.error(
-      'Usage: starfall refactor rename <template|variant|slot|macro|token> <oldName> <newName> [--write] [--json]'
+      'Usage: starfall refactor rename <template|variant|slot|macro|token|interface> <oldName> <newName> [--write] [--json]'
     );
     return 1;
   }
@@ -3321,7 +3543,9 @@ function runImpactCommand(flags: ParsedCliFlags): number {
   }
 
   if (!result.found) {
-    console.error(`Symbol "${symbol}" not found in project @templates, @macros, or @theme tokens.`);
+    console.error(
+      `Symbol "${symbol}" not found in project @templates, @interfaces, @macros, or @theme tokens.`
+    );
     return 1;
   }
 
@@ -3415,9 +3639,9 @@ function runVerifyCommand(flags: ParsedCliFlags): number {
     content: scannedMarkup.map((m) => m.content),
   });
   const typegen = generateTypesFromAst(ast, { attribute: effectiveAttr, augmentJsx: false });
-  const projectTemplates = flags.stdlib
-    ? typegen.schema
-    : typegen.schema.filter((s) => !s.isStdlib);
+  const projectTemplates = (
+    flags.stdlib ? typegen.schema : typegen.schema.filter((s) => !s.isStdlib)
+  ).filter((s) => !s.abstract);
 
   const probe = runHeadlessVerifyProbe(compiled.css, projectTemplates, {
     themes: flags.themesFilter.length > 0 ? flags.themesFilter : undefined,

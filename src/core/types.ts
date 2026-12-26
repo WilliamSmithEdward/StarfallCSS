@@ -9,6 +9,7 @@ export type RuleStatement =
   | { kind: 'include'; name: string; args: string[] }
   | { kind: 'use'; name: string; args?: string[] }
   | { kind: 'parent' }
+  | { kind: 'contrast-bg'; value: string }
   | {
       kind: 'for';
       variable: string;
@@ -63,9 +64,40 @@ export interface ContainsContract {
   required?: boolean;
 }
 
+export interface AbstractMemberDecl {
+  kind: 'block' | 'slot' | 'variant' | 'state';
+  name: string;
+}
+
+export interface InterfaceMember {
+  kind: 'block' | 'slot' | 'variant' | 'state';
+  name: string;
+  optional?: boolean;
+}
+
+export interface InterfaceRequirement {
+  kind: 'focus-visible' | 'min-width-zero';
+  /** Target slot name (without leading `@`) when `kind === 'min-width-zero'`. */
+  targetSlot?: string;
+}
+
+export interface InterfaceNode {
+  name: string;
+  extends?: string[];
+  members: InterfaceMember[];
+  requirements: InterfaceRequirement[];
+  isStdlib?: boolean;
+}
+
 export interface TemplateNode {
   name: string;
   extends?: string;
+  /** True when declared as `@abstract template <name>` (zero direct CSS emission; cannot be instantiated directly). */
+  abstract?: boolean;
+  /** Compile-time `@interface` contracts implemented by this template (`implements A, B`). */
+  implements?: string[];
+  /** Pure abstract members (`@abstract @block/@slot/@variant/@state;`) that concrete subclasses must implement. */
+  abstractMembers?: AbstractMemberDecl[];
   params: TemplateParam[];
   vars: Record<string, string>;
   uses: string[];
@@ -162,9 +194,19 @@ export type StarfallDiagnosticCode =
   | 'SF_NO_RAW_Z_INDEX'
   | 'SF_DYNAMIC_SF_UNTRACKED'
   | 'SF_PREFER_ALPHA_PIPE'
+  | 'SF_PREFER_COLOR_PIPE'
   | 'SF_UNUSED_KEYFRAME'
   | 'SF_UNKNOWN_KEYFRAME'
   | 'SF_NO_INLINE_STYLE'
+  | 'SF_UNUSED_CSS_SELECTOR'
+  | 'SF_CONTAINER_OPACITY'
+  | 'SF_UNKNOWN_INTERFACE'
+  | 'SF_MISSING_INTERFACE_MEMBER'
+  | 'SF_INVALID_INTERFACE_BODY'
+  | 'SF_CIRCULAR_INTERFACE'
+  | 'SF_ABSTRACT_TEMPLATE_USAGE'
+  | 'SF_MISSING_ABSTRACT_MEMBER'
+  | 'SF_ABSTRACT_IN_CONCRETE_TEMPLATE'
   | 'SF_BUDGET_EXCEEDED'
   | 'SF_UNUSED_TOKEN'
   | 'SF_UNUSED_TEMPLATE'
@@ -178,6 +220,8 @@ export interface LayeredCssBlock {
 export interface StarfallAST {
   themes: ThemeBlock[];
   macros: Record<string, MacroNode>;
+  interfaces?: Record<string, InterfaceNode>;
+  interfaceOrder?: string[];
   templates: Record<string, TemplateNode>;
   templateOrder: string[];
   layeredCss: LayeredCssBlock[];
@@ -198,6 +242,14 @@ export interface StarfallDiagnostic {
   column?: number;
 }
 
+export interface StarfallContrastPair {
+  fg: string;
+  bg: string;
+  label?: string;
+  /** Minimum WCAG contrast ratio threshold (defaults to 4.5 for AA normal text; 3.0 for large text / UI graphics). */
+  threshold?: number;
+}
+
 export type StarfallImportResolver =
   Record<string, string> | ((importPath: string) => string | null | undefined);
 
@@ -208,8 +260,10 @@ export interface CompileOptions {
   file?: string;
   /** Emit @layer sf.reset baseline box-sizing rules. Defaults to true. */
   includeReset?: boolean;
-  /** Emit `[hidden] { display: none !important; }` in `sf.reset` so templates setting `display: flex|grid` never override HTML `hidden`. Defaults to true. */
+  /** Emit `[hidden] { display: none !important; }` in `sf.reset`. Defaults to `includeReset` when omitted, and emits independently when explicitly set `true`. */
   includeHiddenReset?: boolean;
+  /** Emit zero-specificity `:where(button, input, select, textarea, a, summary, [tabindex]):focus` / `:focus-visible` baseline outline rules in `sf.reset` (independent of `includeReset`). Defaults to false. */
+  includeFocusReset?: boolean;
   /** Emit built-in multi-script `:lang(...)` line-height guards (Urdu, Devanagari, Bengali, Telugu, Arabic, Vietnamese) inside `sf.reset`. Defaults to false. */
   includeScriptLineHeight?: boolean;
   /** Emit `:root { interpolate-size: allow-keywords; }` inside `sf.reset` for pure-CSS `0 -> auto` `<details>` and height transitions. Defaults to false. */
@@ -246,6 +300,8 @@ export interface CompileOptions {
   safelist?: string[];
   /** Optional named host theme variable palettes (e.g. Dark+, Light+, High Contrast) for WCAG contrast auditing of bridged `var(--host-*)` tokens. */
   contrastThemes?: Record<string, Record<string, string>>;
+  /** Optional explicit foreground/background token or color pairs audited across every resolved theme and `contrastThemes` entry. */
+  contrastPairs?: StarfallContrastPair[];
   /** Emit `SF_DYNAMIC_SF_UNTRACKED` warnings when dynamic `dataset.sf` / `setAttribute("data-sf", ...)` expressions cannot be statically resolved. */
   warnDynamicSf?: boolean;
   /** Explicit tokens found in markup (e.g. ['pad:6', 'hover:lift', '@md:cols:3']). */

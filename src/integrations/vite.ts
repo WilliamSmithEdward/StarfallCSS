@@ -2,7 +2,7 @@ import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
-import { loadStarfallConfig } from './config.js';
+import { loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
   isStarfallTemplateFile,
@@ -58,6 +58,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       attribute: options.attribute ?? fileConfig.attribute,
       includeReset: options.includeReset ?? fileConfig.includeReset,
       includeHiddenReset: options.includeHiddenReset ?? fileConfig.includeHiddenReset,
+      includeFocusReset: options.includeFocusReset ?? fileConfig.includeFocusReset,
       includeScriptLineHeight:
         options.includeScriptLineHeight ?? fileConfig.includeScriptLineHeight,
       includeInterpolateSize: options.includeInterpolateSize ?? fileConfig.includeInterpolateSize,
@@ -75,7 +76,8 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       treeShakeStdlib: options.treeShakeStdlib ?? fileConfig.treeShakeStdlib,
       treeShakeTemplates: options.treeShakeTemplates ?? fileConfig.treeShakeTemplates,
       safelist: options.safelist ?? fileConfig.safelist,
-      contrastThemes: options.contrastThemes ?? fileConfig.contrastThemes,
+      contrastThemes: resolveContrastThemes(fileConfig, projectRoot, options.contrastThemes),
+      contrastPairs: options.contrastPairs ?? fileConfig.contrastPairs,
       ...options,
     };
     const ast = parseStarfall(source, { imports: mergedOptions.imports, file: mergedOptions.file });
