@@ -517,23 +517,28 @@ export function mountTutorial(
   container.innerHTML = `
     <div data-sf="col gap:5">
       <div data-sf="glass-panel | !p:4 gap:3">
-        <div data-sf="row wrap between center gap:3">
+        <div
+          id="tut-tabs"
+          data-sf="relative row wrap gap:1.5 isolate"
+          role="tablist"
+          aria-label="Tutorial chapters"
+        >
           <div
-            id="tut-tabs"
-            data-sf="relative row wrap gap:1.5 isolate"
-            role="tablist"
-            aria-label="Tutorial chapters"
-          >
-            <div
-              id="tut-tab-glider"
-              aria-hidden="true"
-              data-sf="absolute top:0 left:0 radius:lg pointer:none opacity:0"
-              style="z-index:0;background:color-mix(in oklab, var(--sf-color-primary) 17%, transparent);border:1px solid color-mix(in oklab, var(--sf-color-primary) 46%, transparent);box-shadow:0 0 18px -4px color-mix(in oklab, var(--sf-color-primary) 34%, transparent);transition:transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), height 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;"
-            ></div>
-          </div>
-          <span id="tut-progress-label" data-sf="mono text:xs font:bold text:primary shrink:0 tabular-nums">1 / 10 (10%)</span>
+            id="tut-tab-glider"
+            aria-hidden="true"
+            data-sf="absolute top:0 left:0 radius:lg pointer:none opacity:0"
+            style="z-index:0;background:color-mix(in oklab, var(--sf-color-primary) 17%, transparent);border:1px solid color-mix(in oklab, var(--sf-color-primary) 46%, transparent);box-shadow:0 0 18px -4px color-mix(in oklab, var(--sf-color-primary) 34%, transparent);transition:transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), height 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;"
+          ></div>
         </div>
-        <div id="tut-progress-bar" data-sf="ui-progress sm">
+        <div
+          id="tut-progress-bar"
+          data-sf="ui-progress sm"
+          role="progressbar"
+          aria-label="Tutorial progress"
+          aria-valuemin="1"
+          aria-valuemax="${TUTORIAL_CHAPTERS.length}"
+          aria-valuenow="1"
+        >
           <div data-sf="@bar"></div>
         </div>
       </div>
@@ -629,7 +634,6 @@ export function mountTutorial(
 
   const tabsEl = container.querySelector<HTMLElement>('#tut-tabs')!;
   const tabGliderEl = container.querySelector<HTMLElement>('#tut-tab-glider')!;
-  const progLabelEl = container.querySelector<HTMLElement>('#tut-progress-label')!;
   const progBarEl = container.querySelector<HTMLElement>('#tut-progress-bar')!;
   const lessonStageEl = container.querySelector<HTMLElement>('#tut-lesson-stage')!;
   const badgeEl = container.querySelector<HTMLElement>('#tut-badge')!;
@@ -719,8 +723,8 @@ export function mountTutorial(
 
     syncTabGlider();
 
-    progLabelEl.textContent = `${ch.num} / ${TUTORIAL_CHAPTERS.length} (${Math.round(pct)}%)`;
     progBarEl.style.setProperty('--sf-value', `${pct}%`);
+    progBarEl.setAttribute('aria-valuenow', String(ch.num));
     prevBtn.disabled = activeIdx === 0;
     nextBtn.textContent =
       activeIdx === TUTORIAL_CHAPTERS.length - 1 ? 'Restart Chapter 1' : 'Next Chapter ->';
