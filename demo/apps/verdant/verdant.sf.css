@@ -1,5 +1,4 @@
-// VERDANT — Botanical Conservatory & Living Greenhouse Atelier
-// Architecture: Persistent Left Conservatory Sidebar Rail + Roman-Arch Glasshouse Frames.
+// VERDANT: Botanical Conservatory & Herbarium Plate Atlas (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -12,15 +11,15 @@
   $color.success: #1b633c;
   $color.warning: #8a4b08;
   $color.danger: #a82424;
-  $color.bg: #edf4ee;
-  $color.surface: #f9fcf9;
-  $color.surface-2: #e1ece2;
-  $color.surface-3: #d1e2d3;
-  $color.fg: #12291e;
-  $color.muted: #3c5849;
-  $color.subtle: #496656;
-  $color.border: #c9dccb;
-  $color.border-strong: #a6c2aa;
+  $color.bg: #eef2ea;
+  $color.surface: #fafbf7;
+  $color.surface-2: #e3eadf;
+  $color.surface-3: #d4dfd0;
+  $color.fg: #14271d;
+  $color.muted: #3d5648;
+  $color.subtle: #4b6556;
+  $color.border: #cad8c6;
+  $color.border-strong: #a4b9a0;
 }
 
 @theme dark {
@@ -33,15 +32,71 @@
   $color.success: #5ee292;
   $color.warning: #fbbf24;
   $color.danger: #f87171;
-  $color.bg: #09140f;
-  $color.surface: #102018;
-  $color.surface-2: #172c21;
-  $color.surface-3: #203a2d;
-  $color.fg: #e5f3e9;
-  $color.muted: #9fc0ab;
-  $color.subtle: #86a993;
-  $color.border: #213c2e;
-  $color.border-strong: #325744;
+  $color.bg: #09130e;
+  $color.surface: #101e17;
+  $color.surface-2: #172a20;
+  $color.surface-3: #20382b;
+  $color.fg: #e5f2e8;
+  $color.muted: #9fbeaa;
+  $color.subtle: #86a893;
+  $color.border: #213a2d;
+  $color.border-strong: #325543;
+}
+
+// StarfallCSS 1.7 named theme: Warm Herbarium Parchment
+@theme herbarium {
+  $color.primary: #215737;
+  $color.brand: #215737;
+  $color.on-brand: #fbfaf4;
+  $color.accent: #8f4620;
+  $color.bg: #f3efe4;
+  $color.surface: #faf7ef;
+  $color.surface-2: #eae4d4;
+  $color.surface-3: #ddd5c2;
+  $color.fg: #1d241b;
+  $color.muted: #4c5749;
+  $color.subtle: #5d6859;
+  $color.border: #d2cab7;
+  $color.border-strong: #b0a68f;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base for botanical specimen plates
+@interface botanical-plate {
+  @slot dome-art;
+  @state hover;
+  @require focus-visible;
+}
+
+@abstract template herbarium-card extends ui-focus implements botanical-plate {
+  @block layout {
+    @apply relative col between gap:4 p:5 pointer transition;
+    border-radius: 9.5rem 9.5rem 1rem 1rem;
+  }
+
+  @abstract @block surface;
+
+  @slot dome-art {
+    @apply relative middle w:full overflow:hidden;
+    aspect-ratio: 1 / 0.92;
+    border-radius: 8rem 8rem 0.65rem 0.65rem;
+    background: $color.surface-2;
+    border: 1px solid $color.border;
+
+    & svg {
+      transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: center 75%;
+      will-change: transform;
+    }
+  }
+
+  @state hover {
+    border-color: $color.primary | alpha(55%);
+    box-shadow: 0 16px 32px -20px ($color.primary | alpha(28%));
+
+    @slot dome-art {
+      border-color: $color.primary | alpha(45%);
+    }
+  }
 }
 
 @template vd-serif {
@@ -49,14 +104,14 @@
   font-variation-settings: "SOFT" 65, "opsz" 32;
 }
 
-// Persistent two-column conservatory shell (left botanical wing rail + airy sunlit main atrium)
+// Persistent two-column conservatory shell
 @template conservatory-shell {
   display: grid;
   grid-template-columns: 1fr;
   min-height: 100dvh;
 
   @media (min-width: 960px) {
-    grid-template-columns: 18.5rem minmax(0, 1fr);
+    grid-template-columns: 18rem minmax(0, 1fr);
   }
 }
 
@@ -78,12 +133,12 @@
 @template vd-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 9999px;
+    border-radius: 0.5rem;
   }
 
   @block surface {
     @parent;
-    border-radius: 9999px;
+    border-radius: 0.5rem;
     border-color: $color.border-strong;
   }
 
@@ -93,17 +148,17 @@
 
   @variant xs {
     @parent;
-    border-radius: 9999px;
+    border-radius: 0.45rem;
   }
 
   @variant sm {
     @parent;
-    border-radius: 9999px;
+    border-radius: 0.5rem;
   }
 
   @variant lg {
     @parent;
-    border-radius: 9999px;
+    border-radius: 0.6rem;
   }
 
   @variant primary {
@@ -149,9 +204,8 @@
   }
 }
 
-// Biome zone selector item inside the left rail
 @template biome-nav-item extends ui-focus {
-  @apply row between center gap:2 w:full px:3.5 py:2.5 radius:xl text:sm font:semibold pointer transition;
+  @apply row between center gap:2 w:full px:3 py:2.5 radius:lg text:sm font:semibold pointer transition;
   background: transparent;
   color: $color.muted;
   border: 1px solid transparent;
@@ -163,13 +217,13 @@
   }
 
   @state pressed {
-    background: $color.primary | alpha(13%);
+    background: $color.primary | alpha(12%);
     color: $color.primary;
-    border-color: $color.primary | alpha(38%);
+    border-color: $color.primary | alpha(36%);
   }
 }
 
-// Living Glasshouse Skylight Hero driven by reactive $sunlight, $mx/$my sunbeam, & @variant misting!
+// Glasshouse skylight atrium with delicate wrought-iron conservatory ribbing & reactive sunbeam
 @template glasshouse-atrium {
   @vars {
     $sunlight: 0.72;
@@ -179,18 +233,18 @@
   }
 
   @apply relative overflow:hidden p:6 @md:p:8;
-  border-radius: 2rem;
+  border-radius: 1.5rem;
   background:
-    radial-gradient(460px circle at $mx $my, rgba(255, 244, 200, 0.34), transparent 62%),
-    radial-gradient(500px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
+    radial-gradient(460px circle at $mx $my, (#fff4c8 | alpha(32%)), transparent 62%),
+    radial-gradient(500px circle at 84% 12%, ($biome-tint | alpha(20%)), transparent 66%),
     linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
   border: 1px solid $color.border-strong;
-  box-shadow: 0 20px 44px -26px ($color.fg | alpha(18%));
+  box-shadow: 0 18px 40px -28px ($color.fg | alpha(20%));
 
   @dark {
     background:
-      radial-gradient(460px circle at $mx $my, rgba(160, 232, 196, 0.14), transparent 62%),
-      radial-gradient(500px circle at 84% 12%, color-mix(in oklab, $biome-tint 22%, transparent), transparent 66%),
+      radial-gradient(460px circle at $mx $my, (#a0e8c4 | alpha(14%)), transparent 62%),
+      radial-gradient(500px circle at 84% 12%, ($biome-tint | alpha(22%)), transparent 66%),
       linear-gradient(155deg, $color.surface 0%, ($color.surface-2 | alpha(85%)) 100%);
   }
 
@@ -201,11 +255,18 @@
     opacity: $sunlight;
     background:
       repeating-linear-gradient(
+        90deg,
+        transparent 0px,
+        transparent 118px,
+        ($color.border-strong | alpha(24%)) 119px,
+        transparent 120px
+      ),
+      repeating-linear-gradient(
         108deg,
-        rgba(255, 250, 224, 0.24) 0px,
-        rgba(255, 250, 224, 0.24) 28px,
-        transparent 28px,
-        transparent 74px
+        (#fffae0 | alpha(22%)) 0px,
+        (#fffae0 | alpha(22%)) 26px,
+        transparent 26px,
+        transparent 72px
       );
     transition: opacity 240ms ease;
   }
@@ -216,11 +277,10 @@
     pointer-events: none;
     opacity: $sunlight;
     background-image:
-      radial-gradient(2px 2px at 18% 32%, rgba(255, 246, 206, 0.75), transparent),
-      radial-gradient(2.5px 2.5px at 44% 68%, rgba(255, 246, 206, 0.6), transparent),
-      radial-gradient(2px 2px at 72% 26%, rgba(255, 246, 206, 0.72), transparent),
-      radial-gradient(3px 3px at 86% 62%, rgba(255, 246, 206, 0.55), transparent),
-      radial-gradient(2px 2px at 58% 42%, rgba(255, 246, 206, 0.68), transparent);
+      radial-gradient(2px 2px at 18% 32%, (#fff6ce | alpha(72%)), transparent),
+      radial-gradient(2.5px 2.5px at 44% 68%, (#fff6ce | alpha(58%)), transparent),
+      radial-gradient(2px 2px at 72% 26%, (#fff6ce | alpha(68%)), transparent),
+      radial-gradient(3px 3px at 86% 62%, (#fff6ce | alpha(52%)), transparent);
     animation: vd-motes-float 9s ease-in-out infinite alternate;
     will-change: transform;
 
@@ -235,8 +295,8 @@
     pointer-events: none;
     opacity: 0;
     background:
-      radial-gradient(circle at 25% 75%, rgba(255, 255, 255, 0.42), transparent 55%),
-      radial-gradient(circle at 72% 40%, rgba(190, 238, 214, 0.34), transparent 58%);
+      radial-gradient(circle at 25% 75%, (#ffffff | alpha(42%)), transparent 55%),
+      radial-gradient(circle at 72% 40%, (#beeed6 | alpha(34%)), transparent 58%);
     transition: opacity 500ms ease;
   }
 
@@ -254,51 +314,33 @@
   }
 }
 
-// Roman-Arch Botanical Specimen Card (signature organic silhouette, click anywhere to hydrate!)
-@template specimen-arch extends ui-focus {
-  @apply relative col between gap:4 p:5 pointer transition;
-  background: $color.surface;
-  border: 1px solid $color.border;
-  border-radius: 10rem 10rem 1.5rem 1.5rem;
-  box-shadow: 0 10px 26px -18px ($color.fg | alpha(22%));
+// Concrete Roman-Arch Herbarium Specimen Plate (implements botanical-plate via herbarium-card)
+@template specimen-arch extends herbarium-card {
+  container-type: inline-size;
+  container-name: specimen;
 
-  @slot dome-art {
-    @apply middle w:full overflow:hidden;
-    aspect-ratio: 1 / 0.88;
-    border-radius: 8.5rem 8.5rem 1rem 1rem;
-    background: $color.surface-2;
+  @block surface {
+    background: $color.surface;
     border: 1px solid $color.border;
-
-    & svg {
-      transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-      transform-origin: center 75%;
-      will-change: transform;
-    }
-  }
-
-  @state hover {
-    transform: translateY(-2px);
-    border-color: $color.primary | alpha(55%);
-    box-shadow: 0 18px 34px -20px ($color.primary | alpha(28%));
-
-    @slot dome-art {
-      border-color: $color.primary | alpha(45%);
-    }
+    box-shadow: 0 10px 24px -18px ($color.fg | alpha(20%));
   }
 
   &:hover [data-sf~="@dome-art"] svg {
-    transform: scale(1.06) rotate(1.6deg);
+    transform: scale(1.04) rotate(0.8deg);
   }
 
   @variant active-wing {
     border-color: $color.primary | alpha(52%);
-    box-shadow: 0 14px 30px -18px ($color.primary | alpha(30%));
+    box-shadow: 0 14px 30px -18px ($color.primary | alpha(28%));
+  }
+
+  @cq(specimen < 250px) {
+    padding: $space.3.5;
   }
 }
 
-// Zero-JS :has(:checked) Botanical Care Checklist item!
 @template care-task extends ui-focus {
-  @apply row between center gap:3 px:4 py:3 radius:2xl pointer transition;
+  @apply row between center gap:3 px:4 py:3 radius:lg pointer transition;
   background: $color.surface;
   border: 1px solid $color.border;
 
@@ -316,7 +358,7 @@
 
 @template vd-code-window {
   color-scheme: dark;
-  @apply col overflow:hidden radius:2xl;
+  @apply col overflow:hidden radius:xl;
   background: #0a1611;
   color: #e2f2e8;
   border: 1px solid #244032;
@@ -394,12 +436,14 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 72%, transparent);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed ($color.accent | alpha(72%));
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-primary);
-  outline-offset: 2px;
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
+  }
 }

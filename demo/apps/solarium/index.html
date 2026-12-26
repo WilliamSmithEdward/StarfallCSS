@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SOLARIUM | Aegean Boutique Resort &amp; Thermal Spa — StarfallCSS Showcase</title>
+    <title>SOLARIUM | Cycladic Limestone Sanctuary &amp; Thermal Baths</title>
     <meta
       name="description"
-      content="Standalone StarfallCSS showcase app: a sun-drenched Mediterranean limestone boutique hotel with panoramic horizon hero, live stay calculator, and thermal spa booking folio."
+      content="Sun-bleached Cycladic limestone suites and saltwater thermal baths above the Aegean caldera."
     />
     <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,18 +19,18 @@
   <body data-sf="min-h:screen bg:bg text:fg font:sans">
     <a
       href="#solarium-main"
-      data-sf="sol-btn azure sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+      data-sf="sol-btn azure sm | sr-only focus:(not-sr-only top:3 left:3 z:modal px:4 py:2) focus:!fixed"
     >
       Skip to coastal suites
     </a>
 
-    <!-- Panoramic Sunlit Horizon Masthead (Full-Bleed Hospitality Hero!) -->
+    <!-- Panoramic Cycladic Horizon Masthead -->
     <header id="sol-horizon" data-sf="horizon-banner">
       <div data-sf="@sun-orb" aria-hidden="true"></div>
       <div data-sf="relative col gap:10 w:full max-w:76rem mx:auto">
         <div data-sf="row wrap between center gap:3">
           <div data-sf="row center gap:3">
-            <a href="../../index.html#showcase" data-sf="horizon-pill"> &larr; StarfallCSS </a>
+            <a href="../../index.html#showcase" data-sf="horizon-pill"> &larr; Gallery </a>
             <span data-sf="text:xs uppercase tracking:wider text:#f2e8d5 hidden @sm:inline">
               CYCLADES &middot; 36.4618&deg;N
             </span>
@@ -38,7 +38,7 @@
 
           <div data-sf="row center gap:2">
             <button id="sol-view-source" type="button" data-sf="horizon-pill | mono">
-              View solarium.sf.css
+              solarium.sf.css
             </button>
             <button id="sol-xray-btn" type="button" aria-pressed="false" data-sf="horizon-pill">
               X-Ray
@@ -48,18 +48,16 @@
         </div>
 
         <div data-sf="col center text:center gap:4 max-w:3xl mx:auto pt:2">
-          <span data-sf="text:xs uppercase tracking:wider text:#f9e4c0">
-            STARFALLCSS SUB-APP 04 &middot; SANTORINI LIMESTONE RETREAT
+          <span data-sf="text:xs uppercase tracking:widest text:#f9e4c0">
+            OIA CALDERA &middot; SANTORINI
           </span>
           <h1
             data-sf="sol-serif | m:0 text:5xl @md:text:6xl font:semibold leading:tight text:#fffaf2"
           >
             Solarium <span data-sf="italic font:normal text:#fde2b3">Aegean Sanctuary</span>
           </h1>
-          <p data-sf="m:0 text:sm @md:text:base leading:relaxed max-w:xl text:#eef5fa">
-            Sun-bleached travertine suites suspended over salt-mist cliffs — crafted cleanly in one
-            <code>solarium.sf.css</code> file with live rate calculations and native dialog
-            reservations.
+          <p data-sf="m:0 text:sm @md:text:base leading:relaxed max-w:md text:#eef5fa">
+            Limestone suites and thermal saltwater baths suspended above the Cycladic horizon.
           </p>
           <div
             id="sol-sky-controls"
@@ -126,7 +124,7 @@
           </div>
 
           <div data-sf="col gap:1.5">
-            <span data-sf="text:xs uppercase tracking:wider text:subtle">Season Rate</span>
+            <span data-sf="text:xs uppercase tracking:wider text:subtle">Season</span>
             <div
               id="sol-season-group"
               data-sf="row wrap gap:1.5"
@@ -149,30 +147,24 @@
     </div>
 
     <main id="solarium-main" data-sf="col gap:14 w:full max-w:72rem mx:auto px:4 @md:px:6 py:12">
-      <!-- Luxury Suite Editorial Spreads -->
+      <!-- Cliffside Suites -->
       <section data-sf="col gap:6">
         <div data-sf="row wrap between items:end gap:3">
-          <div data-sf="col gap:1">
-            <span data-sf="text:xs uppercase tracking:wider text:accent"
-              >Private Cliffside Suites</span
-            >
+          <div data-sf="col gap:0.5">
+            <span data-sf="text:xs uppercase tracking:wider text:accent">Cliffside Residences</span>
             <h2 data-sf="sol-serif | m:0 text:4xl leading:tight">Select Your Sanctuary</h2>
           </div>
-          <span id="sol-stay-caption" data-sf="text:xs text:muted"
-            >Showing totals for 3 nights &middot; 2 guests</span
-          >
+          <span id="sol-stay-caption" data-sf="text:xs text:muted">3 nights &middot; 2 guests</span>
         </div>
 
         <div id="sol-suites-list" data-sf="col gap:5"></div>
       </section>
 
-      <!-- Thermal Spa Rituals & Live Reservation Summary -->
+      <!-- Thermal Rituals & Folio -->
       <section data-sf="grid cols:1 @lg:cols:12 gap:8 items:start">
         <div data-sf="col gap:4 @lg:span:7">
-          <div data-sf="col gap:1">
-            <span data-sf="text:xs uppercase tracking:wider text:accent"
-              >Thermal Baths &amp; Excursions</span
-            >
+          <div data-sf="col gap:0.5">
+            <span data-sf="text:xs uppercase tracking:wider text:accent">Thermal Baths</span>
             <h2 data-sf="sol-serif | m:0 text:3xl leading:tight">Curate Your Rituals</h2>
           </div>
           <div id="sol-rituals-grid" data-sf="ritual-grid"></div>
@@ -187,33 +179,28 @@
           <div id="sol-folio-lines" data-sf="col gap:2.5 text:sm"></div>
 
           <div data-sf="row between center pt:3 border-t">
-            <span data-sf="text:xs uppercase tracking:wider text:muted"
-              >Total Due at Sanctuary</span
-            >
+            <span data-sf="text:xs uppercase tracking:wider text:muted">Total at Sanctuary</span>
             <strong id="sol-folio-total" data-sf="sol-serif | text:3xl text:primary tabular-nums"
               >&euro;1,680</strong
             >
           </div>
 
-          <div data-sf="col gap:2">
-            <button id="sol-confirm-btn" type="button" data-sf="sol-btn azure | w:full">
-              Confirm Reservation Folio
-            </button>
-            <div data-sf="row wrap between gap:2 pt:1">
-              <button id="sol-callout-source" type="button" data-sf="sol-btn xs terracotta">
-                Inspect solarium.sf.css
-              </button>
-              <a href="../../index.html#showcase" data-sf="sol-btn xs ghost | no-underline">
-                Back to Gallery
-              </a>
-            </div>
-          </div>
+          <button id="sol-confirm-btn" type="button" data-sf="sol-btn azure | w:full">
+            Confirm Reservation Folio
+          </button>
+          <span data-sf="text:xs text:subtle text:center italic">
+            Includes private port transfer and sunrise breakfast service.
+          </span>
         </aside>
       </section>
     </main>
 
-    <!-- Native <dialog> Booking Confirmation Receipt -->
-    <dialog id="sol-reserve-dialog" data-sf="ui-dialog" aria-labelledby="sol-res-title">
+    <!-- Native <dialog> Booking Confirmation -->
+    <dialog
+      id="sol-reserve-dialog"
+      data-sf="ui-dialog | allow-discrete"
+      aria-labelledby="sol-res-title"
+    >
       <div data-sf="@header">
         <h2 id="sol-res-title" data-sf="sol-serif | m:0 text:2xl">Sanctuary Itinerary Prepared</h2>
         <button
@@ -227,9 +214,8 @@
       </div>
       <div data-sf="@body">
         <p id="sol-res-summary" data-sf="m:0 text:sm text:fg leading:relaxed"></p>
-        <p data-sf="m:0 text:xs text:muted">
-          This modal uses native HTML <code>&lt;dialog data-sf="ui-dialog"&gt;</code> inherited
-          directly from <code>@import "starfall:ui"</code> with zero third-party modal libraries.
+        <p data-sf="m:0 text:xs text:muted italic">
+          Our Oia concierge will confirm vessel or helipad transfer timings prior to arrival.
         </p>
       </div>
       <div data-sf="@footer">
@@ -237,12 +223,14 @@
       </div>
     </dialog>
 
-    <dialog id="sol-source-dialog" data-sf="ui-dialog xl" aria-labelledby="sol-source-title">
+    <dialog
+      id="sol-source-dialog"
+      data-sf="ui-dialog xl | allow-discrete"
+      aria-labelledby="sol-source-title"
+    >
       <div data-sf="@header">
         <div data-sf="col gap:0.5">
-          <h2 id="sol-source-title" data-sf="sol-serif | m:0 text:2xl">
-            solarium.sf.css — Hospitality Theme Source
-          </h2>
+          <h2 id="sol-source-title" data-sf="sol-serif | m:0 text:2xl">solarium.sf.css</h2>
           <span id="sol-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
         </div>
         <div data-sf="row center gap:2">
@@ -261,7 +249,7 @@
         <div data-sf="sol-code-window">
           <div data-sf="@toolbar">
             <span>demo/apps/solarium/solarium.sf.css</span>
-            <span>Panoramic Horizon + Floating Stay Bar + Suite Spreads</span>
+            <span>@interface + @abstract template + @theme caldera + @cq</span>
           </div>
           <pre
             id="sol-source-code"

@@ -13,7 +13,6 @@ interface SuiteOption {
   desc: string;
   amenities: string[];
   vistaBg: string;
-  sunColor: string;
 }
 
 interface SpaRitual {
@@ -37,10 +36,9 @@ const SUITES: SuiteOption[] = [
     aspect: 'CALDERA SUNSET VIEW',
     area: '92 m² · Heated Plunge Pool',
     baseNightly: 480,
-    desc: 'Vaulted whitewashed limestone chamber opening directly onto a private infinity basin hovering above deep Aegean blue.',
-    amenities: ['Private Plunge Pool', 'Outdoor Rain Shower', 'Limestone Sun Deck'],
-    vistaBg: 'linear-gradient(155deg, #0d5c8a 0%, #2a8cb8 56%, #f0c284 100%)',
-    sunColor: '#fde68a',
+    desc: 'Vaulted limestone chamber opening directly onto a private infinity basin over the caldera.',
+    amenities: ['Heated Plunge Pool', 'Outdoor Rain Shower', 'Limestone Terrace'],
+    vistaBg: 'linear-gradient(155deg, #0b4a73 0%, #247ca6 58%, #e8be82 100%)',
   },
   {
     id: 'olive-pavilion',
@@ -48,10 +46,9 @@ const SUITES: SuiteOption[] = [
     aspect: 'GARDEN & SEA HORIZON',
     area: '74 m² · Shaded Pergola',
     baseNightly: 360,
-    desc: 'Framed by century-old silver olive trees and dry-stone garden walls with a breezy linen daybed and terracotta hearth.',
-    amenities: ['Cedar Pergola', 'Linen Daybed', 'Wild Herb Courtyard'],
-    vistaBg: 'linear-gradient(155deg, #275e66 0%, #5e8f80 56%, #e8cfa0 100%)',
-    sunColor: '#fef3c7',
+    desc: 'Dry-stone courtyard framed by silver olive trees with a shaded cedar pergola and linen daybed.',
+    amenities: ['Cedar Pergola', 'Linen Daybed', 'Wild Herb Court'],
+    vistaBg: 'linear-gradient(155deg, #215158 0%, #4e8073 58%, #e5cca0 100%)',
   },
   {
     id: 'terracotta-loft',
@@ -59,10 +56,9 @@ const SUITES: SuiteOption[] = [
     aspect: 'EASTERN DAWN PANORAMA',
     area: '110 m² · Two-Level Suite',
     baseNightly: 540,
-    desc: 'Double-height plaster loft crowned by a private dining loggia and hand-thrown clay amphorae bathed in morning light.',
-    amenities: ['Panoramic Loggia', 'Soaking Marble Tub', 'Private Wine Cellar'],
-    vistaBg: 'linear-gradient(155deg, #9c4a2b 0%, #c97b4c 52%, #1d5c82 100%)',
-    sunColor: '#fed7aa',
+    desc: 'Double-height plaster loggia with carved marble soaking tub and unobstructed dawn horizon.',
+    amenities: ['Private Loggia', 'Carved Marble Tub', 'Wine Alcove'],
+    vistaBg: 'linear-gradient(155deg, #8c3f24 0%, #ba6f44 54%, #184e70 100%)',
   },
 ];
 
@@ -72,63 +68,76 @@ const RITUALS: SpaRitual[] = [
     name: 'Sunset Hammam Steam',
     duration: '75 MIN',
     price: 140,
-    desc: 'Warm marble vapour chamber infused with crushed Aegean rosemary and eucalyptus.',
+    desc: 'Heated marble vapour chamber with wild Aegean rosemary and eucalyptus.',
   },
   {
     id: 'olive-massage',
     name: 'Wild Fig & Olive Oil Massage',
     duration: '90 MIN',
     price: 185,
-    desc: 'Slow restorative bodywork using cold-pressed Cycladic olive oil and warm basalt stones.',
+    desc: 'Restorative bodywork with cold-pressed Cycladic olive oil and warm basalt stones.',
   },
   {
     id: 'sail',
     name: 'Private Catamaran Sail',
     duration: 'HALF DAY',
     price: 320,
-    desc: 'Drop anchor in secluded volcanic coves with chilled Assyrtiko wine and mezze.',
+    desc: 'Secluded volcanic coves with chilled Assyrtiko and coastal mezze.',
   },
   {
     id: 'thermal',
     name: 'Saltwater Cave Plunge',
     duration: '60 MIN',
     price: 95,
-    desc: 'Candlelit mineral immersion carved directly into coastal pumice stone.',
+    desc: 'Candlelit mineral bath carved directly into coastal pumice stone.',
   },
 ];
 
 const SKY_MOODS = [
   { id: 'morning', label: 'Morning', x: '10%', y: '58%' },
-  { id: 'noon', label: 'High Sun', x: '88%', y: '44%' },
-  { id: 'golden', label: 'Golden Hour', x: '88%', y: '74%' },
-  { id: 'dusk', label: 'Aegean Dusk', x: '90%', y: '84%' },
+  { id: 'noon', label: 'High Sun', x: '86%', y: '42%' },
+  { id: 'golden', label: 'Golden Hour', x: '86%', y: '74%' },
+  { id: 'dusk', label: 'Aegean Dusk', x: '88%', y: '84%' },
 ] as const;
 
-function suiteArchSvg(id: string, sunColor: string): string {
+// Architectural Cycladic limestone & Mediterranean light studies
+function suiteArchSvg(id: string): string {
   if (id === 'olive-pavilion') {
-    return `<svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="138" cy="48" r="20" fill="${sunColor}" fill-opacity="0.88"/>
-      <path d="M22 64 H178 M36 64 V166 M164 64 V166 M68 64 V86 M100 64 V86 M132 64 V86" stroke="rgba(255,250,240,0.72)" stroke-width="2"/>
-      <path d="M62 164 C62 126 84 102 104 94 C98 128 84 150 62 164 Z" fill="rgba(255,250,240,0.34)" stroke="rgba(255,250,240,0.8)" stroke-width="1.5"/>
-      <path d="M18 156 Q60 146 100 156 T182 156" stroke="rgba(255,250,240,0.7)" stroke-width="1.6"/>
+    return `<svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="242" cy="54" r="24" fill="#fef3c7" fill-opacity="0.72"/>
+      <rect x="0" y="156" width="320" height="84" fill="#173b47" fill-opacity="0.45"/>
+      <path d="M0 176 Q80 168 160 176 T320 176" stroke="#fffaf2" stroke-opacity="0.34" stroke-width="1.4"/>
+      <path d="M0 198 Q80 190 160 198 T320 198" stroke="#fffaf2" stroke-opacity="0.22" stroke-width="1.1"/>
+      <path d="M0 0 H320 V38 H266 V164 H244 V38 H76 V164 H54 V38 H0 Z" fill="#f7efe2" fill-opacity="0.92"/>
+      <path d="M76 38 H244 V48 H76 Z" fill="#d8c8b0" fill-opacity="0.72"/>
+      <path d="M104 38 V58 M136 38 V58 M168 38 V58 M200 38 V58 M232 38 V58" stroke="#f7efe2" stroke-opacity="0.75" stroke-width="3"/>
+      <polygon points="76,164 244,164 282,240 38,240" fill="#efe4d3" fill-opacity="0.9"/>
+      <polygon points="76,164 136,164 96,240 38,240" fill="#102a43" fill-opacity="0.16"/>
+      <path d="M214 164 C216 146 226 138 232 138 C238 138 242 150 240 164 Z" fill="#a84722" fill-opacity="0.78"/>
     </svg>`;
   }
   if (id === 'terracotta-loft') {
-    return `<svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="100" cy="48" r="22" fill="${sunColor}" fill-opacity="0.86"/>
-      <path d="M24 166 V96 C24 68 46 50 70 50 C94 50 100 68 100 96 V166" stroke="rgba(255,250,240,0.78)" stroke-width="2"/>
-      <path d="M100 166 V96 C100 68 106 50 130 50 C154 50 176 68 176 96 V166" stroke="rgba(255,250,240,0.78)" stroke-width="2"/>
-      <path d="M18 144 Q60 134 100 144 T182 144" stroke="rgba(255,250,240,0.8)" stroke-width="1.6"/>
+    return `<svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="160" cy="72" r="28" fill="#fed7aa" fill-opacity="0.78"/>
+      <rect x="0" y="150" width="320" height="90" fill="#133d5c" fill-opacity="0.52"/>
+      <path d="M0 168 Q80 162 160 168 T320 168" stroke="#fff7ed" stroke-opacity="0.4" stroke-width="1.3"/>
+      <path d="M0 0 H320 V240 H282 V110 C282 72 254 48 220 48 C186 48 168 72 168 110 V240 H152 V110 C152 72 134 48 100 48 C66 48 38 72 38 110 V240 H0 Z" fill="#f5e9d9" fill-opacity="0.93"/>
+      <path d="M38 186 H152 V240 H38 Z M168 186 H282 V240 H168 Z" fill="#e5d3bc" fill-opacity="0.92"/>
+      <polygon points="38,186 92,186 64,240 38,240" fill="#5c2820" fill-opacity="0.18"/>
+      <polygon points="168,186 222,186 194,240 168,240" fill="#5c2820" fill-opacity="0.18"/>
     </svg>`;
   }
-  return `
-    <svg viewBox="0 0 200 180" width="168" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="132" cy="54" r="24" fill="${sunColor}" fill-opacity="0.86"/>
-      <path d="M26 168 V88 C26 48 58 20 100 20 C142 20 174 48 174 88 V168 Z" stroke="rgba(255,250,240,0.68)" stroke-width="2"/>
-      <path d="M18 134 Q60 122 100 134 T182 134" stroke="rgba(255,250,240,0.85)" stroke-width="1.8"/>
-      <path d="M18 152 Q60 140 100 152 T182 152" stroke="rgba(255,250,240,0.52)" stroke-width="1.4"/>
-    </svg>
-  `;
+  return `<svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <circle cx="212" cy="68" r="26" fill="#fde68a" fill-opacity="0.82"/>
+    <rect x="0" y="148" width="320" height="92" fill="#0c4a6e" fill-opacity="0.54"/>
+    <path d="M0 164 Q80 156 160 164 T320 164" stroke="#fffaf2" stroke-opacity="0.46" stroke-width="1.4"/>
+    <path d="M0 182 Q80 174 160 182 T320 182" stroke="#fffaf2" stroke-opacity="0.26" stroke-width="1.1"/>
+    <path d="M0 0 H320 V240 H252 V112 C252 60 212 24 160 24 C108 24 68 60 68 112 V240 H0 Z" fill="#faf3e7" fill-opacity="0.94"/>
+    <path d="M68 112 C68 60 108 24 160 24 C212 24 252 60 252 112" stroke="#d5c6b0" stroke-width="2"/>
+    <rect x="68" y="192" width="184" height="48" fill="#177099" fill-opacity="0.72"/>
+    <line x1="68" y1="192" x2="252" y2="192" stroke="#faf3e7" stroke-width="3"/>
+    <polygon points="68,192 142,192 104,240 68,240" fill="#092a44" fill-opacity="0.22"/>
+  </svg>`;
 }
 
 function bootstrapSolarium(): void {
@@ -160,10 +169,7 @@ function bootstrapSolarium(): void {
     xrayIdleAttr: 'horizon-pill',
     xrayActiveAttr: 'horizon-pill lit',
     sourceDialog: document.getElementById('sol-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('sol-view-source') as HTMLButtonElement | null,
-      document.getElementById('sol-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('sol-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('sol-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('sol-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('sol-source-stats')!,
@@ -220,7 +226,7 @@ function bootstrapSolarium(): void {
     nightsIncBtn.disabled = nights >= 10;
     guestsDecBtn.disabled = guests <= 1;
     guestsIncBtn.disabled = guests >= 4;
-    stayCaptionEl.textContent = `Showing totals for ${nights} night${nights === 1 ? '' : 's'} · ${guests} guest${guests === 1 ? '' : 's'}`;
+    stayCaptionEl.textContent = `${nights} night${nights === 1 ? '' : 's'} · ${guests} guest${guests === 1 ? '' : 's'}`;
 
     seasonGroupEl.innerHTML = SEASONS.map(
       (s) => `
@@ -236,7 +242,7 @@ function bootstrapSolarium(): void {
       return `
         <article data-suite-id="${suite.id}" data-sf="suite-spread" data-pressed="${selected}">
           <div data-sf="@vista" style="background:${suite.vistaBg}">
-            ${suiteArchSvg(suite.id, suite.sunColor)}
+            ${suiteArchSvg(suite.id)}
           </div>
           <div data-sf="col between gap:4 p:6 @md:span:7">
             <div data-sf="col gap:2">
@@ -246,14 +252,9 @@ function bootstrapSolarium(): void {
               </div>
               <h3 data-sf="sol-serif | m:0 text:3xl leading:tight">${escapeHtml(suite.name)}</h3>
               <p data-sf="m:0 text:sm text:muted leading:relaxed">${escapeHtml(suite.desc)}</p>
-              <div data-sf="row wrap gap:1.5 pt:1">
-                ${suite.amenities
-                  .map(
-                    (a) =>
-                      `<span data-sf="px:2.5 py:1 pill text:xs bg:surface-2 text:muted">${escapeHtml(a)}</span>`
-                  )
-                  .join('')}
-              </div>
+              <span data-sf="text:xs text:subtle pt:1">
+                ${suite.amenities.map((a) => escapeHtml(a)).join(' &middot; ')}
+              </span>
             </div>
 
             <div data-sf="row wrap between center gap:3 pt:3 border-t">
@@ -266,7 +267,7 @@ function bootstrapSolarium(): void {
                 data-select-suite="${suite.id}"
                 data-sf="sol-btn sm ${selected ? 'azure' : 'terracotta'}"
               >
-                ${selected ? 'Selected Suite' : 'Choose Suite'}
+                ${selected ? 'Selected' : 'Choose Suite'}
               </button>
             </div>
           </div>
@@ -356,7 +357,7 @@ function bootstrapSolarium(): void {
   const openConfirm = (): void => {
     const suite = SUITES.find((s) => s.id === activeSuiteId) ?? SUITES[0];
     const seasonLabel = SEASONS.find((s) => s.id === seasonId)?.label ?? 'Golden Sept';
-    resSummaryEl.textContent = `${suite.name} reserved for ${nights} night${nights === 1 ? '' : 's'} (${guests} guest${guests === 1 ? '' : 's'}, ${seasonLabel}) with ${selectedRituals.size} spa ritual${selectedRituals.size === 1 ? '' : 's'} — Folio Total ${folioTotalEl.textContent}.`;
+    resSummaryEl.textContent = `${suite.name} reserved for ${nights} night${nights === 1 ? '' : 's'} (${guests} guest${guests === 1 ? '' : 's'}, ${seasonLabel}) with ${selectedRituals.size} spa ritual${selectedRituals.size === 1 ? '' : 's'}. Folio total: ${folioTotalEl.textContent}.`;
     if (!reserveDialog.open) reserveDialog.showModal();
   };
 

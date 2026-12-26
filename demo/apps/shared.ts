@@ -210,9 +210,11 @@ export function mountSubAppChrome(opts: SubAppChromeOptions): void {
   });
 
   const lineCount = opts.rawCss.trim().split('\n').length;
+  const ifaceCount = (opts.rawCss.match(/^@interface\s+/gm) ?? []).length;
+  const absCount = (opts.rawCss.match(/^@abstract\s+template\s+/gm) ?? []).length;
   const tplCount = (opts.rawCss.match(/^@template\s+/gm) ?? []).length;
   const slotCount = (opts.rawCss.match(/^\s*@slot\s+/gm) ?? []).length;
-  opts.sourceStatsEl.textContent = `${lineCount} lines · ${tplCount} @templates · ${slotCount} donut @slots · 0 utility class soup`;
+  opts.sourceStatsEl.textContent = `${lineCount} lines · ${ifaceCount} @interface · ${absCount} @abstract · ${tplCount} @templates · ${slotCount} @slots`;
   opts.sourceCodeEl.innerHTML = highlightStarfallCode(opts.rawCss);
 
   const openDialog = () => {

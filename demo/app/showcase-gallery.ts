@@ -28,7 +28,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     category: 'Kyoto Print Vinyl & Hi-Fi Bar',
     headline: 'Daylight washi print & turntable deck',
     description:
-      'A sunlit Kyoto jazz kissa styled like an archival print magazine: hairline ink rules, walnut turntable plinth, spring VU needles, and Japanese obi-strip record sleeves.',
+      'Sunlit Tokyo vinyl listening room styled like an archival print folio: vermilion hanko seal, walnut turntable plinth, spring VU needles, and Japanese obi-strip sleeves.',
     href: './apps/kissa/index.html',
     ctaLabel: 'Launch KISSA',
     accent: '#f08b57',
@@ -36,7 +36,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#140e0a',
     backdropGradient:
       'radial-gradient(ellipse 75% 80% at 84% 38%, rgba(240, 139, 87, 0.34), transparent 62%), radial-gradient(ellipse 55% 65% at 18% 84%, rgba(229, 178, 93, 0.22), transparent 66%), linear-gradient(135deg, #21150e 0%, #120c09 58%, #1d140f 100%)',
-    highlights: ['Washi print light default', 'sf.spring() VU deck', 'Obi-strip @slots'],
+    highlights: ['Washi fiber & hanko seal', 'sf.spring() VU deck', '@theme amber'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="14" y="14" width="212" height="212" rx="28" fill="#1b130e" stroke="rgba(229,178,93,0.34)" stroke-width="1.5"/>
@@ -64,9 +64,9 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     indexLabel: '02',
     name: 'VERDANT',
     category: 'Botanical Conservatory & Greenhouse',
-    headline: 'Organic sidebar rail & arched glass domes',
+    headline: 'Herbarium plates & arched glasshouse',
     description:
-      'A sunlit botanical conservatory with a persistent left climate rail, Roman-arch specimen silhouettes, reactive skylight louvers, and zero-JS :has(:checked) care logs.',
+      'Botanical conservatory with a persistent climate rail, copperplate-engraved specimen folios, wrought-iron skylight ribs, and live misting telemetry.',
     href: './apps/verdant/index.html',
     ctaLabel: 'Launch VERDANT',
     accent: '#4ade80',
@@ -74,7 +74,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#0a1611',
     backdropGradient:
       'radial-gradient(ellipse 70% 75% at 80% 35%, rgba(74, 222, 128, 0.28), transparent 64%), radial-gradient(ellipse 50% 60% at 22% 85%, rgba(163, 230, 53, 0.16), transparent 66%), linear-gradient(135deg, #10241b 0%, #09130f 58%, #0e1e17 100%)',
-    highlights: ['Left sidebar layout', 'Roman-arch frames', '@state has-checked'],
+    highlights: ['Copperplate plates', 'Glasshouse skylight', '@theme herbarium'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <path d="M44 214 V104 C44 58 78 24 120 24 C162 24 196 58 196 104 V214 Z" fill="rgba(16,38,28,0.8)" stroke="rgba(74,222,128,0.42)" stroke-width="1.5"/>
@@ -89,9 +89,9 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     indexLabel: '03',
     name: 'MONOLITH',
     category: 'Swiss Brutalist Architectural Archive',
-    headline: '0px corners, stark rules & elevation plates',
+    headline: '0px corners, Swiss rules & elevation plates',
     description:
-      'Zero frosted glass, zero rounded cards: a full-bleed Swiss International architectural monograph with exposed 2px grid lines, hard offset shadows, and live blueprint cuts.',
+      'Full-bleed Swiss International architectural monograph with exposed grid rules, measured elevation plates, live CAD crosshairs, and Prussian-blue cyanotype mode.',
     href: './apps/monolith/index.html',
     ctaLabel: 'Launch MONOLITH',
     accent: '#fb7185',
@@ -99,7 +99,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#121215',
     backdropGradient:
       'radial-gradient(ellipse 65% 75% at 84% 28%, rgba(244, 63, 94, 0.28), transparent 62%), linear-gradient(135deg, #1b1b20 0%, #0f0f12 60%, #17171c 100%)',
-    highlights: ['0px brutalist grid', 'Blueprint @variants', 'Tabular Swiss index'],
+    highlights: ['Measured CAD plates', 'Cyanotype @theme', 'Tabular Swiss index'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="24" y="24" width="192" height="192" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
@@ -196,9 +196,9 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     indexLabel: '07',
     name: 'SYNTH',
     category: '1984 Braun Modular Rack',
-    headline: 'Chalk aluminum & 16-step hardware synth',
+    headline: 'Chalk aluminum & overhanging keybed synth',
     description:
-      'Dieter Rams chalk-aluminum rack with machined rotary knobs, Braun speaker grille, Web Audio VCO/VCF + tape echo, 4 factory patches, 16-step LED sequencer, and a playable 1-octave keybed.',
+      'Kronberg chalk-aluminum modular rack with machined rotary knobs, speaker grille, Web Audio VCO/VCF + tape echo, 16-step LED sequencer, and a real overhanging keybed.',
     href: './apps/synth/index.html',
     ctaLabel: 'Launch SYNTH',
     accent: '#ff7e42',
@@ -206,7 +206,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#141619',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 82% 36%, rgba(255, 126, 66, 0.3), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(92, 211, 232, 0.2), transparent 64%), linear-gradient(135deg, #212429 0%, #111214 58%, #1a1c20 100%)',
-    highlights: ['Playable keybed + echo', 'Rotary @vars knobs', '16-step LED sequencer'],
+    highlights: ['Overhanging keybed', 'Web Audio + tape echo', '16-step LED sequencer'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="24" y="34" width="192" height="172" rx="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
@@ -223,9 +223,9 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     indexLabel: '08',
     name: 'PRESS',
     category: 'Broadsheet Literary Gazette',
-    headline: 'Double-rule newsprint & drop-cap press',
+    headline: 'Double-rule newsprint & engraved plates',
     description:
-      'An authentic warm newsprint front page with flanking weather ear boxes, bespoke woodcut illustration plates, 2-column broadsheet typesetting, drop-caps, and archival ink-stamped folio clippings.',
+      'Warm newsprint front page with flanking weather ear boxes, engraved bathymetry and astronomy plates, 2-column broadsheet typesetting, drop-caps, and folio clippings.',
     href: './apps/press/index.html',
     ctaLabel: 'Launch PRESS',
     accent: '#f87171',
@@ -233,7 +233,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#161412',
     backdropGradient:
       'radial-gradient(ellipse 70% 72% at 80% 34%, rgba(248, 113, 113, 0.24), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(226, 212, 190, 0.16), transparent 64%), linear-gradient(135deg, #211e1a 0%, #121110 58%, #1a1714 100%)',
-    highlights: ['2-col broadsheet print', 'Woodcut engraving plates', 'Ink-stamped clippings'],
+    highlights: ['2-col broadsheet print', 'Engraved figure plates', '@theme sepia-archive'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <rect x="30" y="28" width="180" height="184" stroke="rgba(240,235,225,0.34)" stroke-width="1.5"/>
@@ -275,9 +275,9 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     indexLabel: '10',
     name: 'GLACIER',
     category: 'Nordic Alpine Cartography',
-    headline: 'Arctic ice contours & expedition telemetry',
+    headline: 'Polar survey sheet & topographic contours',
     description:
-      'Scandinavian field-atlas instrument featuring interactive route checkpoints along contour elevation profiles, a spring-physics wind-vector compass rose, polar weather windows, and beacon safety guards.',
+      'Norwegian polar field atlas with 2px hairline drafting grids, multi-contour elevation profiles, a spring-physics wind compass rose, daylight strip, and beacon checks.',
     href: './apps/glacier/index.html',
     ctaLabel: 'Launch GLACIER',
     accent: '#67c3ff',
@@ -285,7 +285,7 @@ export const SHOWCASE_SLIDES: ShowcaseSlideItem[] = [
     bg: '#08131d',
     backdropGradient:
       'radial-gradient(ellipse 72% 72% at 80% 34%, rgba(103, 195, 255, 0.28), transparent 62%), radial-gradient(ellipse 55% 60% at 22% 84%, rgba(255, 133, 102, 0.22), transparent 64%), linear-gradient(135deg, #102538 0%, #07111a 58%, #0d1f2e 100%)',
-    highlights: ['Interactive waypoints', 'Spring wind compass', 'Polar daylight window'],
+    highlights: ['Topographic contours', 'Spring wind compass', '@theme whiteout-amber'],
     artworkSvg: `
       <svg viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
         <path d="M24 182 L76 112 L114 134 L154 62 L216 182 Z" fill="rgba(103,195,255,0.16)" stroke="#67c3ff" stroke-width="1.8" stroke-linejoin="round"/>
@@ -338,53 +338,42 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
               data-sf="showcase-slide ${idx === 0 ? 'active' : ''}"
               style="${slideStyle}"
               tabindex="0"
-              aria-label="${escapeHtml(`${slide.indexLabel} ${slide.name} — ${slide.category}`)}"
+              aria-label="${escapeHtml(`${slide.indexLabel} ${slide.name}: ${slide.category}`)}"
             >
               <div data-sf="@backdrop" style="background:${slide.backdropGradient}" aria-hidden="true"></div>
               <div data-sf="@scrim" aria-hidden="true"></div>
 
               <!-- Collapsed Vertical Spine (Desktop) / Horizontal Ribbon (Mobile) -->
               <div data-sf="@spine" aria-hidden="true">
-                <span data-sf="text:xs mono font:bold" style="color:var(--sc-muted);">${slide.indexLabel}</span>
+                <span data-sf="@spine-index">${slide.indexLabel}</span>
                 <span data-sf="@spine-title">${escapeHtml(slide.name)}</span>
-                <span
-                  data-sf="circle shrink:0"
-                  style="width:8px;height:8px;background:${slide.accent};box-shadow:0 0 10px ${slide.accent};"
-                ></span>
+                <span data-sf="@spine-dot"></span>
               </div>
 
               <!-- Expanded Foreground Stage (Fixed desktop inner min-width prevents text reflow!) -->
               <div data-sf="@stage">
                 <div data-sf="row wrap between center gap:2">
                   <div data-sf="row center gap:2">
-                    <span data-sf="text:xs mono font:bold" style="color:var(--sc-fg);">${slide.indexLabel}</span>
-                    <span
-                      data-sf="px:2.5 py:0.5 pill text:xs mono font:semibold"
-                      style="background:var(--sc-badge-bg);color:var(--sc-accent-ink);border:1px solid var(--sc-badge-border);"
-                    >
-                      LIVE SUB-APP
-                    </span>
+                    <span data-sf="@slide-index">${slide.indexLabel}</span>
+                    <span data-sf="@slide-badge">LIVE SUB-APP</span>
                   </div>
-                  <span data-sf="text:xs mono hidden @sm:inline" style="color:var(--sc-muted);">${escapeHtml(slide.category)}</span>
+                  <span data-sf="@slide-category">${escapeHtml(slide.category)}</span>
                 </div>
 
                 <div data-sf="row between center gap:6 flex:1 min-w:0">
                   <div data-sf="col gap:2.5 flex:1 min-w:0">
                     <div data-sf="col gap:1">
-                      <span data-sf="text:xs mono uppercase tracking:wider font:semibold" style="color:var(--sc-accent-ink);">${escapeHtml(slide.name)}</span>
-                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight balance" style="color:var(--sc-fg);">
+                      <span data-sf="@slide-kicker">${escapeHtml(slide.name)}</span>
+                      <h3 data-sf="@slide-title">
                         ${escapeHtml(slide.headline)}
                       </h3>
                     </div>
-                    <p data-sf="m:0 text:xs @md:text:sm leading:relaxed" style="color:var(--sc-muted);">
+                    <p data-sf="@slide-copy">
                       ${escapeHtml(slide.description)}
                     </p>
                     <div data-sf="row wrap gap:1.5 pt:1">
                       ${slide.highlights
-                        .map(
-                          (tag) =>
-                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono" style="color:var(--sc-fg);background:var(--sc-chip-bg);border:1px solid var(--sc-chip-border);">${escapeHtml(tag)}</span>`
-                        )
+                        .map((tag) => `<span data-sf="@slide-chip">${escapeHtml(tag)}</span>`)
                         .join('')}
                     </div>
                   </div>
@@ -396,10 +385,9 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                 <div data-sf="row wrap center gap:3 pt:1">
                   <a
                     href="${slide.href}"
-                    data-sf="btn sm | font:bold no-underline hover:lift"
-                    style="background:${slide.accent};color:#0a0c12;border-color:${slide.accent};box-shadow:0 10px 26px -8px ${slide.accent}88;"
+                    data-sf="showcase-cta sm | font:bold no-underline"
                   >${escapeHtml(slide.ctaLabel)} &rarr;</a>
-                  <span data-sf="text:xs mono" style="color:var(--sc-muted);">Standalone route &middot; 1 .sf.css file</span>
+                  <span data-sf="@slide-meta">Standalone route &middot; 1 .sf.css file</span>
                 </div>
               </div>
 
@@ -494,7 +482,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     }
   };
 
-  // Click a collapsed slide to smoothly expand it
+  // Click a collapsed slide to expand it; click anywhere on the active card to open its route
   trackEl.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('a, button')) return;
@@ -503,6 +491,30 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     const idx = Number(slideEl.dataset.slideIdx);
     if (idx !== activeIndex) {
       setActiveSlide(idx);
+      return;
+    }
+    const href = SHOWCASE_SLIDES[idx]?.href;
+    if (!href) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey) {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    } else {
+      window.location.href = href;
+    }
+  });
+
+  // Support middle-click on the active slide to open in a new tab
+  trackEl.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, button')) return;
+    const slideEl = target?.closest<HTMLElement>('article[data-slide-idx]');
+    if (!slideEl) return;
+    const idx = Number(slideEl.dataset.slideIdx);
+    if (idx !== activeIndex) return;
+    const href = SHOWCASE_SLIDES[idx]?.href;
+    if (href) {
+      e.preventDefault();
+      window.open(href, '_blank', 'noopener,noreferrer');
     }
   });
 

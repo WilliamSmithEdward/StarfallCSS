@@ -1,5 +1,5 @@
-// StarfallCSS Demo Site Design System
-// Dogfooded 100% with real StarfallCSS templates, blocks, inheritance, @vars, and pipe filters!
+// StarfallCSS Demo Site Design System (StarfallCSS 1.7)
+// Dogfooded with @interface, @abstract template, @macro, @vars, semantic $z tokens, and oklab pipe filters.
 @import "starfall:ui";
 
 @theme {
@@ -42,12 +42,51 @@
   $color.border-strong: #2b3c63;
 }
 
+// StarfallCSS 1.7 structural contracts & shared abstractions
+@interface interactive-control {
+  @state hover;
+  @require focus-visible;
+}
+
+@interface surface-card {
+  @block surface;
+}
+
 @macro starlight-glow(color: $color.primary, blur: 28px) {
   box-shadow: 0 0 $blur ($color | alpha(28%));
 }
 
+@macro pulse-hover-ring(duration: 1.9s, fallback-width: 2px, fallback-alpha: 30%) {
+  animation: sf-btn-pulse $duration cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+  @motion-reduce {
+    animation: none;
+    box-shadow: 0 0 0 $fallback-width ($color.primary | alpha($fallback-alpha));
+  }
+}
+
+@macro tab-pill-active {
+  background: $color.primary | alpha(15%);
+  color: $color.primary;
+  border-color: $color.primary | alpha(40%);
+}
+
+@abstract template hero-gradient-text {
+  @block layout {
+    display: inline-block;
+    line-height: 1.3;
+    padding-bottom: 0.22em;
+    margin-bottom: -0.22em;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  @abstract @block fill;
+}
+
 @template site-header {
-  @apply fixed top:0 left:0 right:0 z:50 w:full;
+  @apply fixed top:0 left:0 right:0 z:overlay w:full;
   background: $color.bg | alpha(92%);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
@@ -55,13 +94,32 @@
   transform: translateZ(0);
 }
 
-@template nav-link extends ui-focus {
+@template nav-link extends ui-focus implements interactive-control {
   @apply inline-row center px:3 py:1.5 radius:lg text:sm font:semibold no-underline nowrap-text transition;
+  --sf-btn-ring: $color.primary | alpha(44%);
+  --sf-btn-halo: $color.accent | alpha(22%);
   color: $color.muted;
+  border: 1px solid transparent;
 
   @state hover {
     color: $color.fg;
     background: $color.fg | alpha(6%);
+    border-color: $color.primary | alpha(38%);
+    @include pulse-hover-ring(1.95s, 1px, 34%);
+  }
+}
+
+@template header-select extends ui-select implements interactive-control {
+  --sf-btn-ring: $color.primary | alpha(52%);
+  --sf-btn-halo: $color.accent | alpha(28%);
+  transition:
+    background-color 180ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease;
+
+  @state hover {
+    border-color: $color.primary | alpha(56%);
+    @include pulse-hover-ring(1.9s, 2px, 28%);
   }
 }
 
@@ -70,57 +128,101 @@
   display: block;
 }
 
-@template hero-brand-left {
-  display: inline-block;
-  line-height: 1.3;
-  padding-bottom: 0.22em;
-  margin-bottom: -0.22em;
-  background-image: linear-gradient(
-      120deg,
-      $color.primary 0%,
-      color-mix(in oklab, $color.primary 72%, $color.accent) 100%
-    );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@template hero-brand-left extends hero-gradient-text {
+  @block fill {
+    background-image: linear-gradient(
+        120deg,
+        $color.primary 0%,
+        ($color.accent | mix($color.primary, 72%)) 100%
+      );
+  }
 }
 
-@template hero-brand-right {
-  display: inline-block;
-  line-height: 1.3;
-  padding-bottom: 0.22em;
-  margin-bottom: -0.22em;
-  background-image: linear-gradient(120deg, $color.accent 0%, $color.secondary 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@template hero-brand-right extends hero-gradient-text {
+  @block fill {
+    background-image: linear-gradient(120deg, $color.accent 0%, $color.secondary 100%);
+  }
 }
 
-@template hero-supercharged {
-  position: relative;
-  display: inline-block;
-  line-height: 1.3;
-  padding-bottom: 0.22em;
-  margin-bottom: -0.22em;
-  background-image: linear-gradient(
-      120deg,
-      color-mix(in oklab, $color.primary 72%, $color.accent) 0%,
-      $color.accent 100%
-    );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@template hero-supercharged extends hero-gradient-text {
+  @block layout {
+    @parent;
+    position: relative;
+  }
+
+  @block fill {
+    background-image: linear-gradient(
+        120deg,
+        ($color.accent | mix($color.primary, 72%)) 0%,
+        $color.accent 100%
+      );
+  }
 }
 
-// Extends built-in ui-btn from starfall:ui, customizing only hover, glow, and xs/lg sizing!
-@template btn extends ui-btn {
+// Subtle outline pulse rollover across top-level buttons & interactive controls (zero lift jitter)
+@keyframes sf-btn-pulse {
+  0% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring),
+      0 0 0 0 var(--sf-btn-halo);
+  }
+
+  70% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring),
+      0 0 0 7px transparent;
+  }
+
+  100% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring),
+      0 0 0 0 transparent;
+  }
+}
+
+@keyframes sf-card-pulse {
+  0% {
+    box-shadow:
+      var(--sc-active-shadow),
+      0 0 0 1px var(--sc-pulse-ring),
+      0 0 0 0 var(--sc-pulse-halo);
+  }
+
+  70% {
+    box-shadow:
+      var(--sc-active-shadow),
+      0 0 0 1px var(--sc-pulse-ring),
+      0 0 0 8px transparent;
+  }
+
+  100% {
+    box-shadow:
+      var(--sc-active-shadow),
+      0 0 0 1px var(--sc-pulse-ring),
+      0 0 0 0 transparent;
+  }
+}
+
+@template btn extends ui-btn implements interactive-control {
+  --sf-btn-ring: $color.primary | alpha(56%);
+  --sf-btn-halo: $color.accent | alpha(32%);
+  transition:
+    background-color 180ms ease,
+    border-color 200ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease;
+
   @state hover {
     background-color: $color.surface-3;
+    border-color: $color.primary | alpha(58%);
+    @include pulse-hover-ring(1.85s, 2px, 30%);
   }
 
   @variant primary {
     @parent;
     @include starlight-glow($color.primary, 26px);
+    --sf-btn-ring: $color.primary | alpha(72%);
+    --sf-btn-halo: $color.primary | alpha(38%);
 
     &:hover {
       background-color: $color.brand | lighten(7%);
@@ -130,16 +232,24 @@
 
   @variant accent {
     @parent;
+    --sf-btn-ring: $color.accent | alpha(68%);
+    --sf-btn-halo: $color.accent | alpha(34%);
+
     &:hover {
       background-color: $color.accent | alpha(21%);
+      border-color: $color.accent | alpha(68%);
     }
   }
 
   @variant ghost {
     @parent;
+    --sf-btn-ring: $color.border-strong | alpha(75%);
+    --sf-btn-halo: $color.primary | alpha(24%);
+
     &:hover {
       color: $color.fg;
       background-color: $color.fg | alpha(7%);
+      border-color: $color.border-strong;
     }
   }
 
@@ -148,13 +258,35 @@
   }
 }
 
-// Extends built-in ui-badge and ui-card from starfall:ui!
+@template showcase-cta extends btn {
+  @vars {
+    $slide-accent;
+  }
+
+  --sf-btn-ring: $slide-accent | fallback(#8f98fb) | alpha(80%);
+  --sf-btn-halo: $slide-accent | fallback(#8f98fb) | alpha(44%);
+
+  @block surface {
+    background: $slide-accent | fallback(#8f98fb);
+    color: #0a0c12;
+    border: 1px solid $slide-accent | fallback(#8f98fb);
+  }
+
+  @state hover {
+    @parent;
+    background: $slide-accent | fallback(#8f98fb) | lighten(12%);
+    border-color: $slide-accent | fallback(#8f98fb);
+    color: #0a0c12;
+  }
+}
+
+// Extends built-in ui-badge and ui-card from starfall:ui
 @template badge extends ui-badge {
   @apply px:3 py:1;
   background: $color.surface-2 | alpha(90%);
 }
 
-@template panel(pad: 6, radius: 2xl) extends ui-card {
+@template panel(pad: 6, radius: 2xl) extends ui-card implements surface-card {
   min-width: 0;
   max-width: 100%;
 }
@@ -173,8 +305,10 @@
   }
 }
 
-@template tab-pill extends ui-focus {
+@template tab-pill extends ui-focus implements interactive-control {
   @apply inline-row center gap:2 px:3 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text shrink:0 transition;
+  --sf-btn-ring: $color.primary | alpha(46%);
+  --sf-btn-halo: $color.accent | alpha(22%);
   cursor: pointer;
   background: transparent;
   color: $color.muted;
@@ -183,18 +317,33 @@
   @state hover {
     color: $color.fg;
     background: $color.fg | alpha(5%);
+    border-color: $color.primary | alpha(38%);
+    @include pulse-hover-ring(1.95s, 1px, 32%);
   }
 
   @state selected {
-    background: $color.primary | alpha(15%);
-    color: $color.primary;
-    border-color: $color.primary | alpha(40%);
+    @include tab-pill-active;
   }
 
   @state pressed {
-    background: $color.primary | alpha(15%);
-    color: $color.primary;
-    border-color: $color.primary | alpha(40%);
+    @include tab-pill-active;
+  }
+}
+
+@template tut-glider {
+  @apply absolute top:0 left:0 radius:lg pointer:none opacity:0;
+  z-index: $z.base;
+  background: $color.primary | alpha(17%);
+  border: 1px solid $color.primary | alpha(46%);
+  box-shadow: 0 0 18px -4px ($color.primary | alpha(34%));
+  transition:
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+
+  @motion-reduce {
+    transition: opacity 120ms ease;
   }
 }
 
@@ -242,11 +391,11 @@
   }
 }
 
-// Looping Accordion Sub-App Showcase Hero Gallery (120fps GPU shutter & progress bar!)
+// Looping Accordion Sub-App Showcase Hero Gallery (120fps GPU shutter & progress bar)
 @template showcase-track {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space.2;
   width: 100%;
 
   @media (min-width: 1120px) {
@@ -278,14 +427,19 @@
   --sc-fg: #f8fafc;
   --sc-muted: #cbd5e1;
   --sc-accent-ink: $slide-accent;
-  --sc-chip-bg: rgba(255, 255, 255, 0.08);
-  --sc-chip-border: rgba(255, 255, 255, 0.14);
-  --sc-badge-bg: color-mix(in oklab, $slide-accent 20%, transparent);
-  --sc-badge-border: color-mix(in oklab, $slide-accent 52%, transparent);
-  --sc-scrim: linear-gradient(110deg, rgba(7, 9, 16, 0.88) 0%, rgba(7, 9, 16, 0.66) 54%, rgba(7, 9, 16, 0.28) 100%);
-  --sc-track-bg: rgba(255, 255, 255, 0.14);
+  --sc-chip-bg: $color.white | alpha(8%);
+  --sc-chip-border: $color.white | alpha(14%);
+  --sc-badge-bg: $slide-accent | alpha(20%);
+  --sc-badge-border: $slide-accent | alpha(52%);
+  --sc-scrim: linear-gradient(
+      110deg,
+      (#070910 | alpha(88%)) 0%,
+      (#070910 | alpha(66%)) 54%,
+      (#070910 | alpha(28%)) 100%
+    );
+  --sc-track-bg: $color.white | alpha(14%);
   --sc-art-filter: none;
-  --sc-border: color-mix(in oklab, $slide-accent 26%, rgba(255, 255, 255, 0.12));
+  --sc-border: ($color.white | alpha(12%)) | mix($slide-accent, 26%);
   --sc-backdrop-op: 0.55;
   --sc-backdrop-scale: 1.06;
   --sc-spine-op: 1;
@@ -301,7 +455,7 @@
   background-clip: padding-box;
   color: var(--sc-fg);
   border: 0;
-  box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 30px -16px ($color.black | alpha(55%));
   will-change: height;
   transition:
     height 520ms cubic-bezier(0.26, 0.08, 0.16, 1),
@@ -311,29 +465,34 @@
     content: "";
     position: absolute;
     inset: 0;
-    z-index: 5;
+    z-index: $z.overlay;
     border-radius: inherit;
     pointer-events: none;
     box-shadow:
       inset 0 0 0 1px var(--sc-border),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+      inset 0 1px 0 0 ($color.white | alpha(8%));
     transition: box-shadow 360ms ease;
   }
 
   @light {
     --sc-fg: #0f172a;
     --sc-muted: #334155;
-    --sc-accent-ink: color-mix(in oklab, $slide-accent 42%, #0f172a);
-    --sc-chip-bg: color-mix(in oklab, $slide-accent 10%, #ffffff);
-    --sc-chip-border: color-mix(in oklab, $slide-accent 32%, #cbd5e1);
-    --sc-badge-bg: color-mix(in oklab, $slide-accent 16%, #ffffff);
-    --sc-badge-border: color-mix(in oklab, $slide-accent 44%, #94a3b8);
-    --sc-scrim: linear-gradient(110deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.86) 60%, rgba(255, 255, 255, 0.72) 100%);
-    --sc-track-bg: rgba(15, 23, 42, 0.12);
+    --sc-accent-ink: #0f172a | mix($slide-accent, 42%);
+    --sc-chip-bg: $slide-accent | lighten(90%);
+    --sc-chip-border: #cbd5e1 | mix($slide-accent, 32%);
+    --sc-badge-bg: $slide-accent | lighten(84%);
+    --sc-badge-border: #94a3b8 | mix($slide-accent, 44%);
+    --sc-scrim: linear-gradient(
+        110deg,
+        ($color.white | alpha(94%)) 0%,
+        ($color.white | alpha(86%)) 60%,
+        ($color.white | alpha(72%)) 100%
+      );
+    --sc-track-bg: #0f172a | alpha(12%);
     --sc-art-filter: brightness(0.72) contrast(1.25) saturate(1.25);
-    --sc-border: color-mix(in oklab, $slide-accent 32%, #cbd5e1);
-    background: color-mix(in oklab, $slide-accent 10%, #ffffff);
-    box-shadow: 0 12px 28px -18px rgba(15, 23, 42, 0.16);
+    --sc-border: #cbd5e1 | mix($slide-accent, 32%);
+    background: $slide-accent | lighten(90%);
+    box-shadow: 0 12px 28px -18px (#0f172a | alpha(16%));
   }
 
   @media (min-width: 1120px) {
@@ -352,7 +511,7 @@
   }
 
   @state hover {
-    --sc-border: color-mix(in oklab, $slide-accent 58%, rgba(255, 255, 255, 0.2));
+    --sc-border: ($color.white | alpha(26%)) | mix($slide-accent, 84%);
     --sc-backdrop-op: 0.78;
   }
 
@@ -389,12 +548,12 @@
     right: 0;
     bottom: auto;
     height: 3.25rem;
-    z-index: 2;
+    z-index: $z.raised;
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: $space.3;
     padding: 0 1.25rem;
     opacity: var(--sc-spine-op);
     transform: translate3d(0, var(--sc-spine-y), 0);
@@ -418,6 +577,11 @@
     }
   }
 
+  @slot spine-index {
+    @apply text:xs mono font:bold;
+    color: var(--sc-muted);
+  }
+
   @slot spine-title {
     font-size: 0.85rem;
     font-weight: 700;
@@ -432,6 +596,14 @@
     }
   }
 
+  @slot spine-dot {
+    @apply circle shrink:0;
+    width: 8px;
+    height: 8px;
+    background: $slide-accent;
+    box-shadow: 0 0 10px $slide-accent;
+  }
+
   @slot stage {
     position: absolute;
     top: 0;
@@ -439,11 +611,11 @@
     right: 0;
     bottom: auto;
     min-height: 20rem;
-    z-index: 3;
+    z-index: $z.sticky;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1rem;
+    gap: $space.4;
     padding: 1.35rem 1.4rem 1.65rem;
     opacity: var(--sc-stage-op);
     visibility: hidden;
@@ -470,6 +642,50 @@
       transform: none;
       transition: opacity 100ms ease, visibility 0ms linear 100ms;
     }
+  }
+
+  @slot slide-index {
+    @apply text:xs mono font:bold;
+    color: var(--sc-fg);
+  }
+
+  @slot slide-badge {
+    @apply px:2.5 py:0.5 pill text:xs mono font:semibold;
+    background: var(--sc-badge-bg);
+    color: var(--sc-accent-ink);
+    border: 1px solid var(--sc-badge-border);
+  }
+
+  @slot slide-category {
+    @apply text:xs mono hidden @sm:inline;
+    color: var(--sc-muted);
+  }
+
+  @slot slide-kicker {
+    @apply text:xs mono uppercase tracking:wider font:semibold;
+    color: var(--sc-accent-ink);
+  }
+
+  @slot slide-title {
+    @apply m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight balance;
+    color: var(--sc-fg);
+  }
+
+  @slot slide-copy {
+    @apply m:0 text:xs @md:text:sm leading:relaxed;
+    color: var(--sc-muted);
+  }
+
+  @slot slide-chip {
+    @apply px:2.5 py:0.5 radius:md text:xs mono;
+    color: var(--sc-fg);
+    background: var(--sc-chip-bg);
+    border: 1px solid var(--sc-chip-border);
+  }
+
+  @slot slide-meta {
+    @apply text:xs mono;
+    color: var(--sc-muted);
   }
 
   @slot preview-art {
@@ -509,7 +725,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 4;
+    z-index: $z.dropdown;
     height: 3px;
     background: var(--sc-track-bg);
     opacity: var(--sc-progress-op);
@@ -529,8 +745,8 @@
   @variant active {
     height: $slide-open-h;
     min-height: 0;
-    cursor: default;
-    --sc-border: color-mix(in oklab, $slide-accent 66%, rgba(255, 255, 255, 0.22));
+    cursor: pointer;
+    --sc-border: ($color.white | alpha(22%)) | mix($slide-accent, 66%);
     --sc-backdrop-op: 1;
     --sc-backdrop-scale: 1;
     --sc-spine-op: 0;
@@ -541,7 +757,21 @@
     --sc-art-x: 0px;
     --sc-art-scale: 1;
     --sc-progress-op: 1;
-    box-shadow: 0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72));
+    --sc-active-shadow: 0 26px 56px -20px (($color.black | alpha(72%)) | mix($slide-accent, 40%));
+    --sc-pulse-ring: $slide-accent | alpha(76%);
+    --sc-pulse-halo: $slide-accent | alpha(36%);
+    box-shadow: var(--sc-active-shadow);
+
+    &:hover {
+      animation: sf-card-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+      @motion-reduce {
+        animation: none;
+        box-shadow:
+          var(--sc-active-shadow),
+          0 0 0 2px ($slide-accent | alpha(56%));
+      }
+    }
 
     @media (min-width: 1120px) {
       height: auto;
@@ -602,227 +832,6 @@
   }
 }
 
-// Layer-safe baseline site chrome & grid blowout guards (inside @layer sf.reset so sf.utilities overrides always win!)
-@layer sf.reset {
-  // Gentle inline code pills inside prose (eliminates harsh unstyled inline code jumps)
-  p code,
-  li code,
-  span code {
-    font-family: var(--sf-font-mono);
-    font-size: 0.88em;
-    padding: 0.1rem 0.36rem;
-    border-radius: 0.35rem;
-    background: color-mix(in oklab, var(--sf-color-primary) 10%, var(--sf-color-surface-2));
-    color: var(--sf-color-fg);
-  }
-
-  // Heading hierarchy: soft celestial pearl instead of stark pure white
-  h1, h2, h3, strong {
-    color: color-mix(in oklab, var(--sf-color-fg) 92%, var(--sf-color-primary) 8%);
-  }
-
-  // Theme-aware code-window scrollbar tracks
-  [data-sf~="code-window"] ::-webkit-scrollbar-track,
-  [data-sf~="code-editor"]::-webkit-scrollbar-track {
-    background: var(--sf-color-surface);
-  }
-
-  [data-sf~="code-window"] ::-webkit-scrollbar-thumb,
-  [data-sf~="code-editor"]::-webkit-scrollbar-thumb {
-    background: var(--sf-color-border-strong);
-    border: 2px solid var(--sf-color-surface);
-    background-clip: padding-box;
-  }
-
-  [data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
-  [data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklab, var(--sf-color-primary) 58%, var(--sf-color-border-strong));
-  }
-
-  // Clean custom color swatch input (removes bright white Windows bevel border)
-  input[type="color"] {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 30px;
-    height: 24px;
-    padding: 2px;
-    border-radius: 7px;
-    border: 1px solid var(--sf-color-border-strong);
-    background: var(--sf-color-surface-3);
-    cursor: pointer;
-  }
-
-  input[type="color"]::-webkit-color-swatch-wrapper {
-    padding: 0;
-  }
-
-  input[type="color"]::-webkit-color-swatch {
-    border: none;
-    border-radius: 4px;
-  }
-
-  // Global horizontal overflow, scroll-anchor offset, and CSS Grid track-blowout protection
-  html {
-    overflow-x: clip;
-    overscroll-behavior-x: none;
-    scroll-padding-top: 72px;
-  }
-
-  body {
-    overflow-x: clip;
-    overscroll-behavior-x: none;
-  }
-
-  [data-sf*="grid"] > * {
-    min-width: 0;
-  }
-}
-
-// Ambient aurora mesh & Starfall canvas layer (100lvh prevents iOS Safari address-bar resize flicker on scroll)
-#sf-starfield {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100lvh;
-  z-index: 0;
-  pointer-events: none;
-  transform: translateZ(0);
-}
-
-.sf-site-shell {
-  position: relative;
-  z-index: 1;
-  padding-top: 58px;
-}
-
-.sf-hero-backdrop {
-  background-image:
-    radial-gradient(ellipse 75% 50% at 50% -10%, color-mix(in oklab, var(--sf-color-primary) 20%, transparent), transparent 72%),
-    radial-gradient(ellipse 45% 36% at 85% 14%, color-mix(in oklab, var(--sf-color-accent) 14%, transparent), transparent 66%),
-    radial-gradient(ellipse 40% 30% at 14% 22%, color-mix(in oklab, var(--sf-color-secondary) 11%, transparent), transparent 68%);
-  transition: background-color 260ms ease;
-}
-
-// IDE Syntax Highlighting Palette (WCAG AA contrast in both Dark and Light modes)
-.hl-comment {
-  color: #7b8fad;
-  font-style: italic;
-}
-
-.hl-at {
-  color: #c490fa;
-  font-weight: 600;
-}
-
-.hl-var {
-  color: #38cde4;
-}
-
-.hl-pipe {
-  color: #eab344;
-  font-weight: 600;
-}
-
-.hl-str {
-  color: #46c99a;
-}
-
-.hl-sf {
-  color: #8c97fa;
-  font-weight: 700;
-}
-
-[data-theme="light"] .hl-comment {
-  color: #475569;
-}
-
-[data-theme="light"] .hl-at {
-  color: #6d28d9;
-}
-
-[data-theme="light"] .hl-var {
-  color: #0e7490;
-}
-
-[data-theme="light"] .hl-pipe {
-  color: #b45309;
-}
-
-[data-theme="light"] .hl-str {
-  color: #047857;
-}
-
-[data-theme="light"] .hl-sf {
-  color: #4338ca;
-}
-
-// Scroll-reveal section choreography (progressive & prefers-reduced-motion safe)
-@media (prefers-reduced-motion: no-preference) {
-  html.sf-motion-ready [data-reveal="pending"] {
-    opacity: 0;
-    transform: translateY(18px);
-    transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
-  }
-
-  html.sf-motion-ready [data-reveal="shown"] {
-    opacity: 1;
-    transform: translateY(0);
-    transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
-  }
-}
-
-.sf-sparkle {
-  position: absolute;
-  pointer-events: none;
-  width: 9px;
-  height: 9px;
-  clip-path: polygon(
-      50% 0%,
-      60% 40%,
-      100% 50%,
-      60% 60%,
-      50% 100%,
-      40% 60%,
-      0% 50%,
-      40% 40%
-    );
-  background: #fef9c3;
-  opacity: 0;
-  transform: scale(0.2);
-}
-
-.sf-sparkle-1 {
-  top: 30%;
-  left: 11%;
-  animation: sf-sparkle-twinkle 3.2s ease-in-out 0.3s infinite;
-}
-
-.sf-sparkle-2 {
-  top: 48%;
-  left: 36%;
-  width: 7px;
-  height: 7px;
-  animation: sf-sparkle-twinkle 3.8s ease-in-out 1.4s infinite;
-}
-
-.sf-sparkle-3 {
-  top: 24%;
-  left: 63%;
-  width: 10px;
-  height: 10px;
-  animation: sf-sparkle-twinkle 3.4s ease-in-out 2.2s infinite;
-}
-
-.sf-sparkle-4 {
-  top: 44%;
-  left: 86%;
-  width: 8px;
-  height: 8px;
-  animation: sf-sparkle-twinkle 3.6s ease-in-out 0.9s infinite;
-}
-
 @keyframes sf-sparkle-twinkle {
   0%,
   64%,
@@ -842,18 +851,237 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sf-sparkle {
-    display: none;
+// Layer-safe baseline site chrome, syntax tokens, and grid blowout guards
+@layer sf.reset {
+  p code,
+  li code,
+  span code {
+    font-family: $font.mono;
+    font-size: 0.88em;
+    padding: 0.1rem 0.36rem;
+    border-radius: 0.35rem;
+    background: $color.surface-2 | mix($color.primary, 10%);
+    color: $color.fg;
+  }
+
+  h1,
+  h2,
+  h3,
+  strong {
+    color: $color.fg | mix($color.primary, 8%);
+  }
+
+  [data-sf~="code-window"] ::-webkit-scrollbar-track,
+  [data-sf~="code-editor"]::-webkit-scrollbar-track {
+    background: $color.surface;
+  }
+
+  [data-sf~="code-window"] ::-webkit-scrollbar-thumb,
+  [data-sf~="code-editor"]::-webkit-scrollbar-thumb {
+    background: $color.border-strong;
+    border: 2px solid $color.surface;
+    background-clip: padding-box;
+  }
+
+  [data-sf~="code-window"] ::-webkit-scrollbar-thumb:hover,
+  [data-sf~="code-editor"]::-webkit-scrollbar-thumb:hover {
+    background: $color.border-strong | mix($color.primary, 58%);
+  }
+
+  input[type="color"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 30px;
+    height: 24px;
+    padding: $space.0.5;
+    border-radius: 7px;
+    border: 1px solid $color.border-strong;
+    background: $color.surface-3;
+    cursor: pointer;
+  }
+
+  input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  input[type="color"]::-webkit-color-swatch {
+    border: none;
+    border-radius: $radius.xs;
+  }
+
+  html {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    scroll-padding-top: 72px;
+  }
+
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  [data-sf*="grid"] > * {
+    min-width: 0;
+  }
+
+  #sf-starfield {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100lvh;
+    z-index: $z.base;
+    pointer-events: none;
+    transform: translateZ(0);
+  }
+
+  .sf-site-shell {
+    position: relative;
+    z-index: $z.raised;
+    padding-top: 58px;
+  }
+
+  .hl-comment {
+    color: #7b8fad;
+    font-style: italic;
+  }
+
+  .hl-at {
+    color: #c490fa;
+    font-weight: 600;
+  }
+
+  .hl-var {
+    color: #38cde4;
+  }
+
+  .hl-pipe {
+    color: #eab344;
+    font-weight: 600;
+  }
+
+  .hl-str {
+    color: #46c99a;
+  }
+
+  .hl-sf {
+    color: #8c97fa;
+    font-weight: 700;
+  }
+
+  [data-theme="light"] .hl-comment {
+    color: #475569;
+  }
+
+  [data-theme="light"] .hl-at {
+    color: #6d28d9;
+  }
+
+  [data-theme="light"] .hl-var {
+    color: #0e7490;
+  }
+
+  [data-theme="light"] .hl-pipe {
+    color: #b45309;
+  }
+
+  [data-theme="light"] .hl-str {
+    color: #047857;
+  }
+
+  [data-theme="light"] .hl-sf {
+    color: #4338ca;
   }
 }
 
-// X-Ray Inspector Overlay (paired with unclipped floating @layer HUD in main.ts)
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 55%, transparent);
-  outline-offset: 2px;
+@layer sf.utilities {
+  .sf-hero-backdrop {
+    background-image:
+      radial-gradient(ellipse 75% 50% at 50% -10%, ($color.primary | alpha(20%)), transparent 72%),
+      radial-gradient(ellipse 45% 36% at 85% 14%, ($color.accent | alpha(14%)), transparent 66%),
+      radial-gradient(ellipse 40% 30% at 14% 22%, ($color.secondary | alpha(11%)), transparent 68%);
+    transition: background-color 260ms ease;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html.sf-motion-ready [data-reveal="pending"] {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
+    }
+
+    html.sf-motion-ready [data-reveal="shown"] {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 560ms var(--sf-ease-out), transform 560ms var(--sf-ease-out);
+    }
+  }
+
+  .sf-sparkle {
+    position: absolute;
+    pointer-events: none;
+    width: 9px;
+    height: 9px;
+    clip-path: polygon(
+        50% 0%,
+        60% 40%,
+        100% 50%,
+        60% 60%,
+        50% 100%,
+        40% 60%,
+        0% 50%,
+        40% 40%
+      );
+    background: #fef9c3;
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  .sf-sparkle-1 {
+    top: 30%;
+    left: 11%;
+    animation: sf-sparkle-twinkle 3.2s ease-in-out 0.3s infinite;
+  }
+
+  .sf-sparkle-2 {
+    top: 48%;
+    left: 36%;
+    width: 7px;
+    height: 7px;
+    animation: sf-sparkle-twinkle 3.8s ease-in-out 1.4s infinite;
+  }
+
+  .sf-sparkle-3 {
+    top: 24%;
+    left: 63%;
+    width: 10px;
+    height: 10px;
+    animation: sf-sparkle-twinkle 3.4s ease-in-out 2.2s infinite;
+  }
+
+  .sf-sparkle-4 {
+    top: 44%;
+    left: 86%;
+    width: 8px;
+    height: 8px;
+    animation: sf-sparkle-twinkle 3.6s ease-in-out 0.9s infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sf-sparkle {
+      display: none;
+    }
+  }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-accent);
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed ($color.accent | alpha(55%));
+    outline-offset: 2px;
+  }
+
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.accent;
+  }
 }

@@ -47,7 +47,7 @@ const VINYL_CRATE: VinylRecord[] = [
     sleeveColor: '#9b3416',
     sleeveGradient: 'linear-gradient(145deg, #b84220 0%, #6d2814 58%, #26120c 100%)',
     notes:
-      'Recorded live to two-track quarter-inch tape after midnight; brushed cymbals, upright bass resonance, and warm Fender Rhodes chords built for rainy Tokyo avenues.',
+      'Two-track quarter-inch tape after midnight; brushed cymbals, upright bass, and Fender Rhodes.',
     pairingHint: 'Pairs with Smoked Cedar Old Fashioned',
     tracks: [
       { code: 'A1', title: 'Rain on Chazawa-dori', durationSec: 278 },
@@ -66,8 +66,7 @@ const VINYL_CRATE: VinylRecord[] = [
     spec: '1984 · First Obi Pressing',
     sleeveColor: '#2b5a4b',
     sleeveGradient: 'linear-gradient(145deg, #3d705e 0%, #1d3c32 58%, #0f1f1a 100%)',
-    notes:
-      'Felt-muted upright piano, cedar temple chimes, and gentle cassette saturation captured on a portable Nagra reel deck beside the Kamo River.',
+    notes: 'Felt-muted upright piano and cedar temple chimes captured on a portable Nagra deck.',
     pairingHint: 'Pairs with Kyoto Matcha Float',
     tracks: [
       { code: 'A1', title: 'Moss & Stone Lanterns', durationSec: 262 },
@@ -86,8 +85,7 @@ const VINYL_CRATE: VinylRecord[] = [
     spec: '1979 · Half-Speed Master',
     sleeveColor: '#9c6419',
     sleeveGradient: 'linear-gradient(145deg, #c78529 0%, #7d4515 55%, #341b0b 100%)',
-    notes:
-      'Sun-drenched electric piano, crisp slap-bass grooves, and brass stabs recorded overlooking Kamakura bay during late-summer twilight.',
+    notes: 'Electric piano, slap bass, and brass recorded overlooking Kamakura bay at dusk.',
     pairingHint: 'Pairs with Yuzu Espresso Tonic',
     tracks: [
       { code: 'A1', title: 'Kamakura Horizon', durationSec: 234 },
@@ -106,8 +104,7 @@ const VINYL_CRATE: VinylRecord[] = [
     spec: '1982 · Direct-to-Disc LP',
     sleeveColor: '#8f3328',
     sleeveGradient: 'linear-gradient(145deg, #ad3e30 0%, #5e221b 58%, #210e0c 100%)',
-    notes:
-      'Intimate tenor saxophone ballads cut straight to lacquer through vintage 300B triode vacuum tubes with zero overdubs.',
+    notes: 'Tenor saxophone ballads cut direct to lacquer through 300B triode vacuum tubes.',
     pairingHint: 'Pairs with Hojicha Cold Brew',
     tracks: [
       { code: 'A1', title: '300B Warmup', durationSec: 251 },
@@ -126,8 +123,7 @@ const VINYL_CRATE: VinylRecord[] = [
     spec: '1975 · Gatefold Reissue',
     sleeveColor: '#8c5d26',
     sleeveGradient: 'linear-gradient(145deg, #ad7736 0%, #6b4319 58%, #29190a 100%)',
-    notes:
-      'Nylon-string guitar harmonics, whispered flute lines, and airy woodblock percussion recorded in a sunlit wooden studio.',
+    notes: 'Nylon-string guitar, flute, and woodblock percussion in a sunlit cedar room.',
     pairingHint: 'Pairs with Yuzu Espresso Tonic',
     tracks: [
       { code: 'A1', title: 'Cedar Veranda', durationSec: 215 },
@@ -146,8 +142,7 @@ const VINYL_CRATE: VinylRecord[] = [
     spec: '1988 · Limited 45 RPM Cut',
     sleeveColor: '#485970',
     sleeveGradient: 'linear-gradient(145deg, #5c6e87 0%, #2d3748 58%, #141922 100%)',
-    notes:
-      'Warm analog synthesizer pads layered over rain-soaked field recordings and hypnotic quarter-inch delay trails.',
+    notes: 'Analog synth pads layered over rain field recordings and quarter-inch delay trails.',
     pairingHint: 'Pairs with Hojicha Cold Brew',
     tracks: [
       { code: 'A1', title: 'Tape Splice 04', durationSec: 290 },
@@ -245,10 +240,7 @@ function bootstrapKissa(): void {
     xrayIdleAttr: 'kissa-btn xs ghost',
     xrayActiveAttr: 'kissa-btn xs accent',
     sourceDialog: document.getElementById('kissa-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('kissa-view-source') as HTMLButtonElement | null,
-      document.getElementById('callout-view-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('kissa-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('kissa-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('kissa-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('kissa-source-stats')!,
@@ -443,7 +435,7 @@ function bootstrapKissa(): void {
     if (queueIds.length === 0) {
       queueListEl.innerHTML = `
         <p data-sf="m:0 text:xs text:subtle italic">
-          Queue is empty — click "+ Queue" on any record in the crate to stack your listening session.
+          Queue is empty. Select "+ Queue" on any record in the crate.
         </p>
       `;
       return;

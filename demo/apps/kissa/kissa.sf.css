@@ -1,5 +1,4 @@
-// KISSA — Kyoto Print Magazine & Analog Vinyl Listening Room
-// Defaults to Sunlit Washi Paper with sharp archival print hairlines (radically distinct from cosmic dark SaaS!).
+// KISSA: Kyoto Vinyl & Analog Listening Room (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -12,15 +11,15 @@
   $color.success: #235c44;
   $color.warning: #8a4b08;
   $color.danger: #a82424;
-  $color.bg: #f5efe4;
+  $color.bg: #f4eee2;
   $color.surface: #fbf7ef;
-  $color.surface-2: #ece3d4;
-  $color.surface-3: #e0d4c0;
-  $color.fg: #1c1510;
-  $color.muted: #57483c;
+  $color.surface-2: #ebe2d2;
+  $color.surface-3: #dfd2bc;
+  $color.fg: #1b140f;
+  $color.muted: #56473b;
   $color.subtle: #665648;
-  $color.border: #d6c8b4;
-  $color.border-strong: #b7a48a;
+  $color.border: #d5c6b0;
+  $color.border-strong: #b4a085;
 }
 
 @theme dark {
@@ -33,10 +32,10 @@
   $color.success: #6ee7b7;
   $color.warning: #fbbf24;
   $color.danger: #f87171;
-  $color.bg: #130e0b;
-  $color.surface: #1b140f;
-  $color.surface-2: #251c16;
-  $color.surface-3: #31251d;
+  $color.bg: #120d0a;
+  $color.surface: #1a130e;
+  $color.surface-2: #241b15;
+  $color.surface-3: #30241c;
   $color.fg: #f3eadc;
   $color.muted: #bba994;
   $color.subtle: #9e8b76;
@@ -44,37 +43,85 @@
   $color.border-strong: #4d3b2d;
 }
 
+// StarfallCSS 1.7 named theme: 300B Amber Triode Evening
+@theme amber {
+  $color.primary: #f2a25c;
+  $color.brand: #9a4518;
+  $color.on-brand: #fff8ee;
+  $color.accent: #e8be6b;
+  $color.bg: #17100a;
+  $color.surface: #21170f;
+  $color.surface-2: #2d1f14;
+  $color.surface-3: #3b2a1c;
+  $color.fg: #f6ecdb;
+  $color.muted: #c7b194;
+  $color.subtle: #a89174;
+  $color.border: #3d2c1e;
+  $color.border-strong: #5a412d;
+}
+
+// StarfallCSS 1.7 structural contract + abstract base for archival washi print cards
+@interface kissa-surface {
+  @block layout;
+  @block surface;
+}
+
+@abstract template kissa-paper implements kissa-surface {
+  @block layout {
+    @apply col gap:4 p:5 @md:p:6;
+    border-radius: 2px;
+  }
+
+  @abstract @block surface;
+}
+
 @template kissa-serif {
   font-family: $font.display;
   font-optical-sizing: auto;
 }
 
-// Print-edition top utility strip (hairline ruled, zero glass bloat)
+// Subtle Japanese vermilion hanko stamp
+@template kissa-hanko {
+  @apply inline-row middle select:none shrink:0;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 3px;
+  border: 1.5px solid $color.primary;
+  color: $color.primary;
+  font-family: $font.display;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  writing-mode: vertical-rl;
+  background: $color.primary | alpha(6%);
+}
+
+// Print-edition top utility strip
 @template kissa-strip {
-  @apply sticky top:0 z:40 w:full;
+  @apply sticky top:0 z:sticky w:full;
   background: $color.bg | alpha(94%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid $color.border-strong;
 }
 
-// Editorial masthead ruled like an authentic Tokyo jazz print issue
+// Archival editorial masthead ruled like an authentic Tokyo vinyl press sheet
 @template kissa-masthead {
   @apply col gap:4 py:6;
   border-top: 2px solid $color.fg;
   border-bottom: 1px solid $color.border-strong;
 }
 
-// Crisp archival print buttons (sharp 3px corners, tactile ink borders)
 @template kissa-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   @block surface {
     @parent;
-    border-radius: 3px;
+    border-radius: 2px;
     border-color: $color.border-strong;
   }
 
@@ -85,17 +132,17 @@
 
   @variant xs {
     @parent;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   @variant sm {
     @parent;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   @variant lg {
     @parent;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   @variant primary {
@@ -103,7 +150,7 @@
     background-image: none;
     color: $color.on-brand;
     border-color: $color.brand;
-    border-radius: 3px;
+    border-radius: 2px;
 
     &:hover {
       background-color: $color.brand | lighten(7%);
@@ -134,7 +181,6 @@
   }
 }
 
-// Archival index tabs (sharp bottom ink rule when active, NOT SaaS rounded pills!)
 @template kissa-tab extends ui-focus {
   @apply inline-row center gap:1.5 px:3 py:1.5 text:xs font:semibold mono uppercase tracking:wider nowrap-text select:none pointer transition;
   background: transparent;
@@ -154,22 +200,16 @@
   }
 }
 
-// Ruled print folio container (flat tactile paper with subtle archival rule lines)
-@template kissa-folio(pad: 6, radius: none) extends ui-card {
-  @block layout {
-    @apply col gap:4 p:5 @md:p:6;
-    border-radius: 3px;
-  }
-
+@template kissa-folio extends kissa-paper {
   @block surface {
     background: $color.surface;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    box-shadow: 0 2px 0 ($color.fg | alpha(6%));
+    box-shadow: 0 1px 0 ($color.fg | alpha(6%));
   }
 }
 
-// Physical walnut & brushed-brass turntable chassis (never uses `@slot label` so HTML `<label>` stays clean!)
+// Physical walnut and brushed-brass direct-drive turntable chassis
 @template kissa-deck extends kissa-folio {
   @vars {
     $sleeve: #9b3416;
@@ -180,14 +220,21 @@
   }
 
   @slot plinth {
-    @apply relative middle w:full p:6 @md:p:8 overflow:hidden;
-    border-radius: 4px;
+    @apply relative middle w:full p:6 @md:p:9 overflow:hidden;
+    border-radius: 3px;
     background:
-      linear-gradient(150deg, #2b1f16 0%, #1b130d 55%, #120d09 100%);
+      repeating-linear-gradient(
+        92deg,
+        transparent 0px,
+        transparent 18px,
+        (#ffffff | alpha(1.5%)) 19px,
+        transparent 21px
+      ),
+      linear-gradient(150deg, #2a1d14 0%, #1a120c 55%, #110c08 100%);
     border: 2px solid #4d3929;
     box-shadow:
-      inset 0 2px 24px rgba(0, 0, 0, 0.55),
-      0 14px 28px -16px rgba(20, 12, 6, 0.5);
+      inset 0 2px 28px (#000000 | alpha(62%)),
+      0 14px 28px -16px (#140c06 | alpha(52%));
   }
 
   @slot tube-glow {
@@ -196,22 +243,31 @@
     pointer-events: none;
     opacity: $warmth;
     background:
-      radial-gradient(280px circle at 84% 16%, rgba(235, 168, 72, 0.34), transparent 68%),
-      radial-gradient(240px circle at 18% 84%, color-mix(in oklab, $sleeve 28%, transparent), transparent 72%);
+      radial-gradient(280px circle at 84% 16%, (#eba848 | alpha(34%)), transparent 68%),
+      radial-gradient(240px circle at 18% 84%, ($sleeve | alpha(28%)), transparent 72%);
     transition: opacity 160ms ease;
   }
 
   @slot platter {
     @apply relative circle middle shrink:0 pointer;
-    width: clamp(200px, 48vw, 268px);
-    height: clamp(200px, 48vw, 268px);
+    width: clamp(206px, 48vw, 276px);
+    height: clamp(206px, 48vw, 276px);
     background:
-      radial-gradient(circle at center, #0e0c0b 0%, #191512 42%, #110e0c 44%, #1d1815 62%, #0d0b0a 64%, #1b1613 84%, #0c0a09 100%);
+      radial-gradient(
+        circle at center,
+        #0d0b0a 0%,
+        #191512 42%,
+        #110e0c 44%,
+        #1e1915 62%,
+        #0d0b0a 64%,
+        #1b1613 84%,
+        #0c0a09 100%
+      );
     border: 6px solid #3c2e23;
     box-shadow:
-      0 0 0 2px rgba(229, 178, 93, 0.24),
-      0 18px 34px -10px rgba(0, 0, 0, 0.6),
-      inset 0 0 28px rgba(0, 0, 0, 0.72);
+      0 0 0 2px (#e5b25d | alpha(24%)),
+      0 18px 34px -10px (#000000 | alpha(62%)),
+      inset 0 0 28px (#000000 | alpha(74%));
     transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -221,11 +277,11 @@
     border-radius: 9999px;
     background: repeating-conic-gradient(
         from 0deg,
-        rgba(235, 205, 152, 0.48) 0deg 2deg,
+        (#ebcd98 | alpha(52%)) 0deg 2deg,
         transparent 2deg 6deg
       );
-    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
     animation: kissa-spin $rpm-duration linear infinite;
     animation-play-state: paused;
     pointer-events: none;
@@ -240,8 +296,8 @@
     position: absolute;
     bottom: 1.1rem;
     left: 1.1rem;
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 9999px;
     background: #3a2618;
     border: 1px solid #6b4b32;
@@ -254,18 +310,18 @@
     background:
       repeating-radial-gradient(
         circle at center,
-        rgba(255, 245, 232, 0.05) 0px,
-        rgba(255, 245, 232, 0.05) 1px,
+        (#fff5e8 | alpha(5%)) 0px,
+        (#fff5e8 | alpha(5%)) 1px,
         transparent 1.5px,
         transparent 4.5px
       ),
       conic-gradient(
         from 24deg,
         transparent 0deg,
-        rgba(255, 244, 224, 0.16) 24deg,
+        (#fff4e0 | alpha(18%)) 24deg,
         transparent 52deg,
         transparent 180deg,
-        rgba(255, 244, 224, 0.11) 206deg,
+        (#fff4e0 | alpha(12%)) 206deg,
         transparent 236deg
       );
     animation: kissa-spin $rpm-duration linear infinite;
@@ -282,10 +338,10 @@
     width: 36%;
     height: 36%;
     background:
-      radial-gradient(circle at 32% 28%, color-mix(in oklab, $sleeve 72%, #fff6e6), $sleeve 64%, color-mix(in oklab, $sleeve 65%, #120c08));
+      radial-gradient(circle at 32% 28%, ($sleeve | lighten(16%)), $sleeve 64%, ($sleeve | darken(28%)));
     color: #fdf8f0;
-    border: 2px solid rgba(255, 248, 235, 0.28);
-    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+    border: 2px solid (#fff8eb | alpha(28%));
+    box-shadow: inset 0 0 12px (#000000 | alpha(36%));
   }
 
   @slot spindle {
@@ -293,20 +349,20 @@
     width: 10px;
     height: 10px;
     background: radial-gradient(circle at 35% 35%, #f5e6c8, #8c6a34);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 1px 3px (#000000 | alpha(65%));
   }
 
   @slot tonearm {
     position: absolute;
     top: 1.5rem;
-    left: calc(50% + clamp(78px, 22vw, 116px));
-    z-index: 4;
-    width: 44px;
-    height: 44px;
+    left: calc(50% + clamp(80px, 22vw, 118px));
+    z-index: $z.raised;
+    width: 46px;
+    height: 46px;
     border-radius: 9999px;
     background: radial-gradient(circle at 38% 35%, #d6b272, #7a5926 70%, #3d2c12);
     border: 2px solid #594433;
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 6px 14px (#000000 | alpha(48%));
     transform-origin: center center;
     transform: rotate(0deg);
     transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -315,16 +371,16 @@
 
   @slot arm-wand {
     position: absolute;
-    top: 22px;
-    left: 19px;
+    top: 23px;
+    left: 20px;
     width: 5px;
-    height: 118px;
+    height: 120px;
     border-radius: 9999px;
     background: linear-gradient(90deg, #9a7439, #eed39b 50%, #7d5b28);
-    box-shadow: 2px 6px 12px rgba(0, 0, 0, 0.42);
+    box-shadow: 2px 6px 12px (#000000 | alpha(42%));
 
     @md {
-      height: 152px;
+      height: 156px;
     }
   }
 
@@ -340,16 +396,15 @@
     transform: rotate(16deg);
   }
 
-  // Authentic backlit amber analog VU meters with graduated arc & pivot cap
   @slot vu-meter {
     @apply relative overflow:hidden px:3 py:2;
-    border-radius: 3px;
+    border-radius: 2px;
     height: 68px;
     background:
-      radial-gradient(ellipse 95% 90% at 50% 108%, rgba(242, 186, 92, 0.34), rgba(34, 24, 15, 0.94) 74%),
+      radial-gradient(ellipse 95% 90% at 50% 108%, (#f2ba5c | alpha(34%)), (#22180f | alpha(94%)) 74%),
       #1a130d;
     border: 1px solid #523e2d;
-    box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+    box-shadow: inset 0 2px 10px (#000000 | alpha(65%));
   }
 
   @slot vu-arc {
@@ -360,7 +415,7 @@
     height: 62px;
     transform: translateX(-50%);
     border-radius: 999px 999px 0 0;
-    border: 1px dashed rgba(245, 207, 138, 0.38);
+    border: 1px dashed (#f5cf8a | alpha(40%));
     border-bottom: none;
     pointer-events: none;
   }
@@ -403,8 +458,8 @@
 
   @slot tube-led {
     @apply circle shrink:0;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     background: $color.subtle;
     transition: background 240ms ease, box-shadow 240ms ease;
   }
@@ -420,7 +475,7 @@
 
     @slot strobe-lamp {
       background: #f59e0b;
-      box-shadow: 0 0 16px #f59e0b, 0 0 32px rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 14px #f59e0b, 0 0 28px (#f59e0b | alpha(55%));
     }
 
     @slot tonearm {
@@ -429,7 +484,7 @@
 
     @slot tube-led {
       background: $color.primary;
-      box-shadow: 0 0 12px $color.primary;
+      box-shadow: 0 0 10px $color.primary;
     }
   }
 
@@ -438,15 +493,14 @@
   }
 }
 
-// Archival Obi-strip Vinyl Sleeve Card (square print proportions + gliding LP disc on hover!)
 @template vinyl-card extends kissa-folio, ui-focus {
   @block layout {
     @apply relative col gap:3.5 p:4 pointer;
-    border-radius: 3px;
+    border-radius: 2px;
   }
 
   @block motion {
-    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 260ms ease;
+    transition: border-color 220ms ease, box-shadow 220ms ease;
   }
 
   @slot stage {
@@ -462,9 +516,9 @@
     width: 134px;
     height: 134px;
     border-radius: 2px;
-    z-index: 2;
-    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.42);
-    border: 1px solid rgba(255, 248, 236, 0.24);
+    z-index: $z.raised;
+    box-shadow: 0 10px 20px -8px (#000000 | alpha(42%));
+    border: 1px solid (#fff8ec | alpha(24%));
   }
 
   @slot obi-strip {
@@ -476,14 +530,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f5efe4;
-    color: #1c1510;
+    background: #f4eee2;
+    color: #1b140f;
     font-family: $font.mono;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.14em;
     writing-mode: vertical-rl;
-    border-right: 1px solid rgba(28, 21, 16, 0.2);
+    border-right: 1px solid (#1b140f | alpha(20%));
   }
 
   @slot disc {
@@ -491,16 +545,24 @@
     width: 122px;
     height: 122px;
     left: 2.3rem;
-    z-index: 1;
+    z-index: $z.base;
     background:
-      radial-gradient(circle at center, #d96b38 0%, #d96b38 18%, #151210 19%, #231d19 52%, #120f0d 54%, #1f1a16 82%, #0e0c0a 100%);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.38);
+      radial-gradient(
+        circle at center,
+        #d96b38 0%,
+        #d96b38 18%,
+        #151210 19%,
+        #231d19 52%,
+        #120f0d 54%,
+        #1f1a16 82%,
+        #0e0c0a 100%
+      );
+    box-shadow: 0 8px 18px (#000000 | alpha(38%));
     transform: translateX(0px) rotate(0deg);
     transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @state hover {
-    transform: translateY(-2px);
     border-color: $color.fg;
 
     @slot disc {
@@ -540,7 +602,7 @@
 @template pairing-card extends kissa-folio, ui-focus {
   @block layout {
     @apply col gap:2 p:4 h:full pointer;
-    border-radius: 3px;
+    border-radius: 2px;
     text-align: left;
   }
 
@@ -558,7 +620,7 @@
 @template source-code-window {
   color-scheme: dark;
   @apply col overflow:hidden;
-  border-radius: 4px;
+  border-radius: 3px;
   background: #140f0c;
   color: #e9dfd1;
   border: 1px solid #3c2e23;
@@ -576,6 +638,16 @@
   body {
     overflow-x: clip;
     overscroll-behavior-x: none;
+  }
+
+  body {
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        transparent 28px,
+        ($color.fg | alpha(2%)) 29px
+      );
   }
 
   [data-sf*="grid"] > * {
@@ -626,12 +698,14 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-primary) 72%, transparent);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed ($color.primary | alpha(72%));
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-primary);
-  outline-offset: 2px;
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
+  }
 }

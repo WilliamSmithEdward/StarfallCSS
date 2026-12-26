@@ -1,5 +1,4 @@
-// PRESS — The Meridian Gazette (Broadsheet Investigative Newspaper & Literary Journal)
-// Architecture: Classic Double-Rule Broadsheet Masthead, 3-Column Editorial Fold, Drop-Cap Lead, Live Reader Type Scale.
+// PRESS: The Meridian Gazette Broadsheet & Literary Review (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -46,6 +45,37 @@
   $color.border-strong: #d8cfc0;
 }
 
+// StarfallCSS 1.7 named theme: Archival Sepia Microfiche
+@theme sepia-archive {
+  $color.primary: #8c2f1b;
+  $color.brand: #8c2f1b;
+  $color.on-brand: #fbf6eb;
+  $color.accent: #2c4a52;
+  $color.bg: #efe6d4;
+  $color.surface: #f7f0e2;
+  $color.surface-2: #e4d7bf;
+  $color.surface-3: #d6c5a7;
+  $color.fg: #1e1812;
+  $color.muted: #54473a;
+  $color.subtle: #695a4b;
+  $color.border: #c5b498;
+  $color.border-strong: #2c231a;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base
+@interface print-plate {
+  @slot caption;
+  @block surface;
+}
+
+@abstract template broadsheet-rule {
+  @block layout {
+    border-radius: 0;
+  }
+
+  @abstract @block surface;
+}
+
 @template pr-headline {
   font-family: $font.editorial;
 }
@@ -73,7 +103,6 @@
   }
 }
 
-// Broadsheet double-rule masthead with vintage weather & edition ear boxes
 @template gazette-masthead {
   @apply relative col center text:center gap:2 py:5;
   border-top: 4px double $color.border-strong;
@@ -91,12 +120,17 @@
   }
 }
 
-// Archival woodcut illustration plate with double hairline mat
-@template engraving-plate {
-  @apply col gap:2 p:3;
-  background: $color.surface-2 | alpha(52%);
-  border: 1px solid $color.border-strong;
-  box-shadow: inset 0 0 0 3px $color.surface, inset 0 0 0 4px $color.border;
+@template engraving-plate extends broadsheet-rule implements print-plate {
+  @block layout {
+    @parent;
+    @apply col gap:2 p:3;
+  }
+
+  @block surface {
+    background: $color.surface-2 | alpha(52%);
+    border: 1px solid $color.border-strong;
+    box-shadow: inset 0 0 0 3px $color.surface, inset 0 0 0 4px $color.border;
+  }
 
   @slot caption {
     @apply row wrap between center gap:2 pt:2 text:xs italic;
@@ -106,7 +140,6 @@
   }
 }
 
-// Red ink editorial stamp when an article is clipped to the folio
 @template ink-stamp {
   @apply inline-row center px:2.5 py:0.5 text:xs mono font:bold uppercase tracking:widest;
   color: $color.primary;
@@ -114,7 +147,6 @@
   transform: rotate(-3deg);
 }
 
-// Editorial drop-cap lead paragraph
 @template dropcap-lead {
   &::first-letter {
     float: left;
@@ -128,7 +160,6 @@
   }
 }
 
-// Ink-ruled broadsheet button
 @template pr-btn extends ui-btn {
   @block layout {
     @parent;
@@ -205,13 +236,22 @@
   }
 }
 
-@template dispatch-item extends ui-focus {
-  @apply col gap:1.5 py:4 px:3 pointer transition;
-  background-color: transparent;
-  color: $color.fg;
-  border: none;
-  border-bottom: 1px solid $color.border;
-  text-align: left;
+@template dispatch-item extends broadsheet-rule, ui-focus {
+  container-type: inline-size;
+  container-name: dispatch;
+
+  @block layout {
+    @parent;
+    @apply col gap:1.5 py:4 px:3 pointer transition;
+    text-align: left;
+  }
+
+  @block surface {
+    background-color: transparent;
+    color: $color.fg;
+    border: none;
+    border-bottom: 1px solid $color.border;
+  }
 
   @state hover {
     background-color: $color.surface-2;
@@ -220,6 +260,10 @@
   @state pressed {
     background-color: $color.primary | alpha(10%);
     border-bottom-color: $color.primary;
+  }
+
+  @cq(dispatch < 280px) {
+    padding-inline: $space.2;
   }
 }
 
@@ -278,12 +322,14 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-primary);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.primary;
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-accent);
-  outline-offset: 2px;
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.accent;
+    outline-offset: 2px;
+  }
 }

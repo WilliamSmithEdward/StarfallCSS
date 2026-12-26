@@ -1,5 +1,4 @@
-// NOCTURNE — 1928 Art Deco Grand Cinema & Jazz Theater Playbill
-// Architecture: Emerald Velvet & Gilt Stepped-Deco Marquee + Interactive Auditorium Seat Map + Ticket Stub Dialog.
+// NOCTURNE: 1928 Theatre Nocturne Grand Palace Playbill (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -44,25 +43,76 @@
   $color.border-strong: #a3853f;
 }
 
+// StarfallCSS 1.7 named theme: Grand Opera Crimson Velvet
+@theme crimson-velvet {
+  $color.primary: #e8c36b;
+  $color.brand: #7f1d2e;
+  $color.on-brand: #fdfaf2;
+  $color.accent: #f4c977;
+  $color.bg: #14080b;
+  $color.surface: #200d12;
+  $color.surface-2: #2d121a;
+  $color.surface-3: #3c1823;
+  $color.fg: #f8efe0;
+  $color.muted: #cbb4b8;
+  $color.subtle: #a88d93;
+  $color.border: #4c232d;
+  $color.border-strong: #b08f47;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base eliminating duplicated double-inset gilt rules
+@interface deco-panel {
+  @block surface;
+}
+
+@abstract template gilt-card implements deco-panel {
+  @block layout {
+    @apply relative col;
+  }
+
+  @block surface {
+    background-clip: padding-box;
+    border: 1.5px solid $color.border-strong;
+    box-shadow:
+      inset 0 0 0 4px $color.surface,
+      inset 0 0 0 5px ($color.border-strong | alpha(55%));
+  }
+}
+
 @template deco-title {
   font-family: $font.deco;
   letter-spacing: 0.08em;
 }
 
-// Stepped Art Deco Geometric Frame (octagonal stepped gilt border + subtle corner rays!)
-@template deco-frame {
-  @apply relative col gap:5 p:6;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% 0%, ($color.primary | alpha(9%)), transparent 62%),
-    $color.surface;
-  background-clip: padding-box;
-  border: 2px solid $color.border-strong;
-  box-shadow:
-    inset 0 0 0 4px $color.surface,
-    inset 0 0 0 5px ($color.border-strong | alpha(55%));
+@template deco-frame extends gilt-card {
+  @block layout {
+    @parent;
+    @apply gap:5 p:6;
+  }
+
+  @block surface {
+    @parent;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 0%, ($color.primary | alpha(9%)), transparent 62%),
+      $color.surface;
+    border-width: 2px;
+  }
+
+  @slot poster-box {
+    @apply shrink:0;
+    width: 92px;
+    height: 112px;
+  }
+
+  @slot proscenium-beam {
+    width: 100%;
+    height: 10px;
+    border-top: 2px solid $color.primary;
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    background: radial-gradient(ellipse 68% 100% at 50% 0%, ($color.primary | alpha(34%)), transparent 72%);
+  }
 }
 
-// Illuminated 1928 Theater Marquee Bulb Strip
 @template marquee-bulbs {
   @apply row between center w:full px:2 py:1;
 
@@ -71,7 +121,7 @@
     height: 7px;
     border-radius: 9999px;
     background: #fde68a;
-    box-shadow: 0 0 10px rgba(232, 195, 107, 0.85);
+    box-shadow: 0 0 10px (#e8c36b | alpha(85%));
     animation: noc-bulb-pulse 2.2s ease-in-out infinite alternate;
 
     @motion-reduce {
@@ -80,24 +130,29 @@
   }
 }
 
-// Perforated Vintage Admit-One Ticket Stub (used live & inside native <dialog>)
-@template ticket-stub {
-  @apply relative col gap:3 p:5;
-  background:
-    linear-gradient(135deg, ($color.primary | alpha(13%)), transparent 58%),
-    $color.surface-2;
-  border: 1.5px solid $color.border-strong;
-  box-shadow:
-    inset 0 0 0 3px $color.surface-2,
-    inset 0 0 0 4px ($color.border-strong | alpha(55%));
+// Perforated Admit-One Ticket Stub with Art Deco scalloped notch edges
+@template ticket-stub extends gilt-card {
+  @block layout {
+    @parent;
+    @apply gap:3 p:5;
+  }
+
+  @block surface {
+    background:
+      linear-gradient(135deg, ($color.primary | alpha(13%)), transparent 58%),
+      $color.surface-2;
+    border: 1.5px solid $color.border-strong;
+    box-shadow:
+      inset 0 0 0 3px $color.surface-2,
+      inset 0 0 0 4px ($color.border-strong | alpha(55%));
+  }
 
   @slot tear-line {
-    @apply row between center gap:2 pt:3 mt:1 text:xs mono;
+    @apply relative row between center gap:2 pt:3 mt:1 text:xs mono;
     border-top: 1.5px dashed $color.border-strong;
   }
 }
 
-// Art Deco Gilt Button
 @template deco-btn extends ui-btn {
   @block layout {
     @parent;
@@ -195,14 +250,13 @@
   }
 }
 
-// Interactive Velvet Theater Seat (supports Gold Loge VIP variant)
 @template velvet-seat extends ui-focus {
   @apply middle py:2 px:1.5 text:xs mono font:bold pointer transition;
   background-color: $color.surface-2;
   color: $color.fg;
   border: 1px solid $color.border-strong;
   border-radius: 8px 8px 2px 2px;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 -3px 0 (#000000 | alpha(28%));
 
   @state hover {
     border-color: $color.primary;
@@ -292,16 +346,6 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-primary);
-  outline-offset: 2px;
-}
-
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-accent);
-  outline-offset: 2px;
-}
-
 @keyframes noc-bulb-pulse {
   from {
     opacity: 0.48;
@@ -311,5 +355,17 @@ html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
   to {
     opacity: 1;
     transform: scale(1.08);
+  }
+}
+
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.primary;
+    outline-offset: 2px;
+  }
+
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.accent;
+    outline-offset: 2px;
   }
 }

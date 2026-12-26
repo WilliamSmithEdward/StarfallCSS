@@ -228,10 +228,7 @@ function bootstrapGlacier(): void {
     xrayIdleAttr: 'gl-btn xs ghost',
     xrayActiveAttr: 'gl-btn xs beacon',
     sourceDialog: document.getElementById('gl-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('gl-view-source') as HTMLButtonElement | null,
-      document.getElementById('gl-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('gl-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('gl-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('gl-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('gl-source-stats')!,
@@ -281,7 +278,7 @@ function bootstrapGlacier(): void {
     peakNameEl.textContent = route.name;
     distEl.textContent = route.distKm;
     avalancheEl.textContent = route.avalanche;
-    avalancheEl.setAttribute('data-sf', `ui-badge ${route.avalancheTone} | mono`);
+    avalancheEl.setAttribute('data-sf', `gl-stamp ${route.avalancheTone}`);
 
     peaksEl.innerHTML = ROUTES.map(
       (r) => `
@@ -299,27 +296,36 @@ function bootstrapGlacier(): void {
             ${isSelected ? `<line x1="${pt.x}" y1="${pt.y}" x2="${pt.x}" y2="164" stroke="var(--sf-color-accent)" stroke-dasharray="3 3" stroke-width="1.2"/>` : ''}
             <circle cx="${pt.x}" cy="${pt.y}" r="${isSelected ? '6.5' : '4'}" fill="${isSelected ? 'var(--sf-color-accent)' : 'var(--sf-color-primary)'}" stroke="var(--sf-color-surface)" stroke-width="1.5"/>
             ${isSelected ? `<circle cx="${pt.x}" cy="${pt.y}" r="13" stroke="var(--sf-color-accent)" stroke-opacity="0.45" stroke-width="1.4"/>` : ''}
-            <text x="${pt.x}" y="${pt.y - 12}" text-anchor="middle" fill="${isSelected ? 'var(--sf-color-fg)' : 'var(--sf-color-muted)'}" font-family="JetBrains Mono, monospace" font-size="${isSelected ? '10' : '8.5'}" font-weight="${isSelected ? '700' : '500'}">${pt.altM}M</text>
+            <text x="${pt.x}" y="${isSelected ? pt.y - 18 : pt.y - 11}" text-anchor="middle" fill="${isSelected ? 'var(--sf-color-fg)' : 'var(--sf-color-muted)'}" font-family="JetBrains Mono, monospace" font-size="${isSelected ? '10' : '8.5'}" font-weight="${isSelected ? '700' : '500'}">${pt.altM}M</text>
           </g>
         `;
       })
       .join('');
 
     profileSvgEl.innerHTML = `
-      <svg viewBox="0 0 500 176" width="100%" height="176" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <svg viewBox="0 0 520 194" width="100%" height="194" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
           <linearGradient id="glAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--sf-color-primary)" stop-opacity="0.34"/>
-            <stop offset="100%" stop-color="var(--sf-color-primary)" stop-opacity="0.03"/>
+            <stop offset="0%" stop-color="var(--sf-color-primary)" stop-opacity="0.26"/>
+            <stop offset="100%" stop-color="var(--sf-color-primary)" stop-opacity="0.02"/>
           </linearGradient>
         </defs>
-        <path d="M12 138 Q120 108 240 120 T488 134" stroke="var(--sf-color-border)" stroke-width="0.9" stroke-opacity="0.6"/>
-        <path d="M12 114 Q150 76 280 86 T488 106" stroke="var(--sf-color-border)" stroke-width="0.9" stroke-opacity="0.5"/>
-        <line x1="12" y1="52" x2="488" y2="52" stroke="var(--sf-color-border)" stroke-dasharray="4 6"/>
-        <line x1="12" y1="102" x2="488" y2="102" stroke="var(--sf-color-border)" stroke-dasharray="4 6"/>
-        <path d="${route.profilePath} L488 164 L12 164 Z" fill="url(#glAreaGrad)"/>
-        <path d="${route.profilePath}" stroke="var(--sf-color-primary)" stroke-width="2.5" stroke-linejoin="round"/>
-        ${wpMarkers}
+        <path d="M26 144 C112 122 184 98 272 78 C356 60 422 92 504 128" stroke="var(--sf-color-border-strong)" stroke-width="0.75" stroke-opacity="0.45"/>
+        <path d="M26 118 C120 92 198 64 282 48 C362 34 434 72 504 106" stroke="var(--sf-color-border-strong)" stroke-width="0.75" stroke-opacity="0.38"/>
+        <ellipse cx="286" cy="52" rx="76" ry="24" stroke="var(--sf-color-border-strong)" stroke-width="0.7" stroke-opacity="0.35" stroke-dasharray="2 3"/>
+        <ellipse cx="286" cy="52" rx="44" ry="14" stroke="var(--sf-color-primary)" stroke-width="0.8" stroke-opacity="0.4"/>
+        <line x1="26" y1="44" x2="504" y2="44" stroke="var(--sf-color-border)" stroke-dasharray="3 6"/>
+        <line x1="26" y1="98" x2="504" y2="98" stroke="var(--sf-color-border)" stroke-dasharray="3 6"/>
+        <line x1="26" y1="152" x2="504" y2="152" stroke="var(--sf-color-border-strong)" stroke-width="1"/>
+        <text x="22" y="47" text-anchor="end" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">1200</text>
+        <text x="22" y="101" text-anchor="end" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">600</text>
+        <text x="22" y="155" text-anchor="end" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">0M</text>
+        <g transform="translate(14, 0)">
+          <path d="${route.profilePath} L488 152 L12 152 Z" fill="url(#glAreaGrad)"/>
+          <path d="${route.profilePath}" stroke="var(--sf-color-primary)" stroke-width="2.2" stroke-linejoin="round"/>
+          ${wpMarkers}
+        </g>
+        <text x="504" y="180" text-anchor="end" fill="var(--sf-color-subtle)" font-family="JetBrains Mono, monospace" font-size="7.5">CONTOUR INTERVAL 100M · UTM 33W</text>
       </svg>
     `;
 
@@ -340,7 +346,7 @@ function bootstrapGlacier(): void {
     weatherStripEl.innerHTML = route.weatherWindow
       .map(
         (slot) => `
-          <div data-sf="col gap:0.5 p:2.5 radius:lg bg:surface-2/70 border">
+          <div data-sf="col gap:0.5 p:2.5 bg:surface-2/60 border-r border-b">
             <span data-sf="text:primary font:bold">${slot.time}</span>
             <span data-sf="text:fg">${slot.light}</span>
             <span data-sf="text:subtle">GUST ${slot.gust}</span>

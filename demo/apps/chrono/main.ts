@@ -223,10 +223,7 @@ function bootstrapChrono(): void {
     xrayIdleAttr: 'chr-btn xs ghost',
     xrayActiveAttr: 'chr-btn xs blued',
     sourceDialog: document.getElementById('chr-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('chr-view-source') as HTMLButtonElement | null,
-      document.getElementById('chr-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('chr-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('chr-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('chr-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('chr-source-stats')!,
@@ -250,11 +247,11 @@ function bootstrapChrono(): void {
     if (cal.id === 'tourbillon') {
       complicationPanelEl.innerHTML = `
         <div data-sf="row between center text:xs mono">
-          <span data-sf="text:primary font:bold">FLYING TOURBILLON CAGE</span>
-          <span data-sf="text:muted">4 HZ · 28,800 VPH</span>
+          <span data-sf="text:primary font:bold">FLYING TOURBILLON</span>
+          <span data-sf="text:muted">4 HZ &middot; 28,800 VPH</span>
         </div>
         <p data-sf="m:0 text:xs text:muted leading:relaxed">
-          Click the fluted crown on the right side of the watch case to wind the mainspring, or flip to the Sapphire Caseback to inspect the Geneva-striped rotor.
+          Wind via the fluted crown, or turn to the sapphire caseback to inspect the C&ocirc;tes de Gen&egrave;ve rotor.
         </p>
       `;
     } else if (cal.id === 'moonphase') {

@@ -184,10 +184,7 @@ function bootstrapOrbital(): void {
     xrayIdleAttr: 'hud-btn xs',
     xrayActiveAttr: 'hud-btn xs caution',
     sourceDialog: document.getElementById('orb-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('orb-view-source') as HTMLButtonElement | null,
-      document.getElementById('orb-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('orb-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('orb-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('orb-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('orb-source-stats')!,

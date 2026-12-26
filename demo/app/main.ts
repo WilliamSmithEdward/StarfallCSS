@@ -220,7 +220,7 @@ function bootstrap(): void {
   xrayHud.setAttribute('aria-live', 'polite');
   xrayHud.setAttribute(
     'data-sf',
-    'code-window | fixed bottom:5 left:5 z:50 hidden w:full max-w:md shadow:xl'
+    'code-window | fixed bottom:5 left:5 z:popover hidden w:full max-w:md shadow:xl'
   );
   xrayHud.innerHTML = `
     <header>
@@ -248,9 +248,10 @@ function bootstrap(): void {
     lastXrayAttr = '';
     sf.set(xrayHud, { hidden: next === 'off' });
     if (xrayBtn) {
-      xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
-      xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
-      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray Inspector';
+      const isXrayOn = next === 'on';
+      xrayBtn.setAttribute('aria-pressed', String(isXrayOn));
+      xrayBtn.setAttribute('data-sf', isXrayOn ? 'btn xs accent' : 'btn xs ghost');
+      xrayBtn.textContent = isXrayOn ? 'X-Ray: ON' : 'X-Ray Inspector';
     }
   };
   xrayBtn?.addEventListener('click', flipXray);
@@ -343,7 +344,7 @@ function bootstrap(): void {
     {
       id: 'app-kissa',
       group: 'Live Sub-Apps',
-      title: 'Open KISSA — Kyoto Print Vinyl & Listening Room',
+      title: 'Open KISSA: Kyoto Print Vinyl & Listening Room',
       subtitle: 'apps/kissa/index.html (washi paper, spring VU deck, obi sleeves)',
       badge: 'App 01',
       run: () => {
@@ -353,8 +354,8 @@ function bootstrap(): void {
     {
       id: 'app-verdant',
       group: 'Live Sub-Apps',
-      title: 'Open VERDANT — Botanical Conservatory Studio',
-      subtitle: 'apps/verdant/index.html (sidebar rail, Roman-arch domes, skylight @vars)',
+      title: 'Open VERDANT: Botanical Conservatory Studio',
+      subtitle: 'apps/verdant/index.html (sidebar rail, copperplate plates, skylight @vars)',
       badge: 'App 02',
       run: () => {
         window.location.href = './apps/verdant/index.html';
@@ -363,7 +364,7 @@ function bootstrap(): void {
     {
       id: 'app-monolith',
       group: 'Live Sub-Apps',
-      title: 'Open MONOLITH — Swiss Brutalist Architectural Archive',
+      title: 'Open MONOLITH: Swiss Brutalist Architectural Archive',
       subtitle: 'apps/monolith/index.html (0px corners, CAD crosshair, cyanotype blueprint)',
       badge: 'App 03',
       run: () => {
@@ -373,7 +374,7 @@ function bootstrap(): void {
     {
       id: 'app-solarium',
       group: 'Live Sub-Apps',
-      title: 'Open SOLARIUM — Aegean Limestone Resort & Thermal Spa',
+      title: 'Open SOLARIUM: Aegean Limestone Resort & Thermal Spa',
       subtitle: 'apps/solarium/index.html (horizon sun arc, stay calculator, native dialog)',
       badge: 'App 04',
       run: () => {
@@ -383,7 +384,7 @@ function bootstrap(): void {
     {
       id: 'app-orbital',
       group: 'Live Sub-Apps',
-      title: 'Open ORBITAL — Deep-Space Mission Control HUD',
+      title: 'Open ORBITAL: Deep-Space Mission Control HUD',
       subtitle: 'apps/orbital/index.html (radar sweep, spring attitude, @state busy lockouts)',
       badge: 'App 05',
       run: () => {
@@ -393,7 +394,7 @@ function bootstrap(): void {
     {
       id: 'app-chrono',
       group: 'Live Sub-Apps',
-      title: 'Open CHRONO — Geneva Haute Horlogerie Atelier',
+      title: 'Open CHRONO: Geneva Haute Horlogerie Atelier',
       subtitle: 'apps/chrono/index.html (obsidian velvet, live @vars tourbillon hands)',
       badge: 'App 06',
       run: () => {
@@ -403,8 +404,9 @@ function bootstrap(): void {
     {
       id: 'app-synth',
       group: 'Live Sub-Apps',
-      title: 'Open SYNTH — 1984 Braun Modular Synthesizer Rack',
-      subtitle: 'apps/synth/index.html (chalk aluminum, Web Audio 16-step sequencer)',
+      title: 'Open SYNTH: 1984 Braun Modular Synthesizer Rack',
+      subtitle:
+        'apps/synth/index.html (chalk aluminum, Web Audio 16-step sequencer, overhanging keybed)',
       badge: 'App 07',
       run: () => {
         window.location.href = './apps/synth/index.html';
@@ -413,8 +415,8 @@ function bootstrap(): void {
     {
       id: 'app-press',
       group: 'Live Sub-Apps',
-      title: 'Open PRESS — The Meridian Gazette Broadsheet',
-      subtitle: 'apps/press/index.html (newsprint ivory, drop-cap prose, live $reader-size)',
+      title: 'Open PRESS: The Meridian Gazette Broadsheet',
+      subtitle: 'apps/press/index.html (newsprint ivory, engraved plates, drop-cap prose)',
       badge: 'App 08',
       run: () => {
         window.location.href = './apps/press/index.html';
@@ -423,7 +425,7 @@ function bootstrap(): void {
     {
       id: 'app-nocturne',
       group: 'Live Sub-Apps',
-      title: 'Open NOCTURNE — 1928 Art Deco Grand Cinema Playbill',
+      title: 'Open NOCTURNE: 1928 Art Deco Grand Cinema Playbill',
       subtitle: 'apps/nocturne/index.html (emerald & gilt marquee, seat map, ticket dialog)',
       badge: 'App 09',
       run: () => {
@@ -433,8 +435,9 @@ function bootstrap(): void {
     {
       id: 'app-glacier',
       group: 'Live Sub-Apps',
-      title: 'Open GLACIER — Nordic Alpine Expedition Field Atlas',
-      subtitle: 'apps/glacier/index.html (Arctic ice cartography, elevation SVG, gear checklist)',
+      title: 'Open GLACIER: Nordic Alpine Expedition Field Atlas',
+      subtitle:
+        'apps/glacier/index.html (topographic contours, spring wind compass, beacon checks)',
       badge: 'App 10',
       run: () => {
         window.location.href = './apps/glacier/index.html';

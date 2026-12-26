@@ -21,6 +21,42 @@ interface Landmark {
   svg: string;
 }
 
+function draftingFrame(
+  elevationLabel: string,
+  scaleLabel: string,
+  axes: Array<[number, string]>
+): string {
+  const axisSvg = axes
+    .map(
+      ([x, label]) => `
+      <line x1="${x}" y1="30" x2="${x}" y2="256" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.75" stroke-dasharray="4 4"/>
+      <circle cx="${x}" cy="20" r="8" fill="none" stroke="currentColor" stroke-opacity="0.65" stroke-width="1"/>
+      <text x="${x}" y="23" text-anchor="middle" stroke="none" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600" fill="currentColor" fill-opacity="0.88">${label}</text>`
+    )
+    .join('');
+
+  return `
+    <defs>
+      <pattern id="mn-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
+      </pattern>
+    </defs>
+    ${axisSvg}
+    <line x1="34" y1="256" x2="526" y2="256" stroke="currentColor" stroke-width="2"/>
+    <line x1="52" y1="44" x2="52" y2="256" stroke="currentColor" stroke-opacity="0.45" stroke-width="0.9"/>
+    <line x1="46" y1="44" x2="58" y2="44" stroke="currentColor" stroke-width="1.2"/>
+    <line x1="46" y1="256" x2="58" y2="256" stroke="currentColor" stroke-width="1.2"/>
+    <text x="44" y="47" text-anchor="end" stroke="none" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600" fill="currentColor" fill-opacity="0.82">${elevationLabel}</text>
+    <text x="44" y="259" text-anchor="end" stroke="none" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600" fill="currentColor" fill-opacity="0.82">0.0M</text>
+    <g transform="translate(34, 272)">
+      <rect x="0" y="0" width="24" height="4" fill="currentColor" stroke="none"/>
+      <rect x="24" y="0" width="24" height="4" fill="none" stroke="currentColor" stroke-width="1"/>
+      <rect x="48" y="0" width="24" height="4" fill="currentColor" stroke="none"/>
+      <text x="82" y="5" stroke="none" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="600" fill="currentColor" fill-opacity="0.72">${scaleLabel}</text>
+    </g>
+  `;
+}
+
 const LANDMARKS: Landmark[] = [
   {
     code: '01',
@@ -36,16 +72,22 @@ const LANDMARKS: Landmark[] = [
     status: 'Grade II* Listed',
     coords: '51.5236°N, 0.2055°W',
     summary:
-      'Iconic 31-story residential slab paired with a freestanding concrete elevator & boiler tower connected by skybridges every third floor.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="64" y="24" width="144" height="176"/>
-      <rect x="234" y="16" width="44" height="184"/>
-      <rect x="266" y="34" width="28" height="24" fill="var(--sf-color-primary)" stroke="currentColor"/>
-      <line x1="208" y1="64" x2="234" y2="64"/><line x1="208" y1="106" x2="234" y2="106"/><line x1="208" y1="148" x2="234" y2="148"/>
-      <line x1="64" y1="54" x2="208" y2="54" stroke-width="1"/><line x1="64" y1="84" x2="208" y2="84" stroke-width="1"/>
-      <line x1="64" y1="114" x2="208" y2="114" stroke-width="1"/><line x1="64" y1="144" x2="208" y2="144" stroke-width="1"/>
-      <line x1="64" y1="174" x2="208" y2="174" stroke-width="1"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      '31-story residential slab paired with a freestanding elevator and boiler tower linked by skybridges every third floor.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+98.0M', 'SCALE 1:500 · SOUTH ELEVATION', [
+        [118, 'A'],
+        [298, 'B'],
+        [366, 'C'],
+        [426, 'D'],
+      ])}
+      <rect x="118" y="54" width="180" height="202" fill="url(#mn-hatch)" stroke="currentColor" stroke-width="1.8"/>
+      <rect x="334" y="42" width="52" height="214" stroke="currentColor" stroke-width="1.8"/>
+      <rect x="386" y="56" width="44" height="34" fill="var(--sf-color-primary)" fill-opacity="0.88" stroke="currentColor" stroke-width="1.8"/>
+      <line x1="360" y1="22" x2="360" y2="42" stroke="var(--sf-color-primary)" stroke-width="2"/>
+      <rect x="298" y="88" width="36" height="12"/><rect x="298" y="132" width="36" height="12"/><rect x="298" y="176" width="36" height="12"/><rect x="298" y="220" width="36" height="12"/>
+      <path d="M118 76 H298 M118 98 H298 M118 120 H298 M118 142 H298 M118 164 H298 M118 186 H298 M118 208 H298 M118 230 H298" stroke-width="0.9"/>
+      <path d="M154 54 V256 M190 54 V256 M226 54 V256 M262 54 V256" stroke-opacity="0.42" stroke-width="0.85"/>
+      <path d="M352 42 V256 M368 42 V256" stroke-opacity="0.45" stroke-width="0.9"/>
     </svg>`,
   },
   {
@@ -62,13 +104,19 @@ const LANDMARKS: Landmark[] = [
     status: 'Heritage Monument',
     coords: '45.5000°N, 73.5436°W',
     summary:
-      '354 identical prefabricated concrete housing boxes cantilevered into stepped garden terraces overlooking the Saint Lawrence River.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="52" y="152" width="76" height="48"/><rect x="128" y="152" width="76" height="48"/><rect x="204" y="152" width="84" height="48"/>
-      <rect x="82" y="104" width="76" height="48"/><rect x="174" y="104" width="84" height="48"/>
-      <rect x="116" y="56" width="80" height="48" fill="var(--sf-color-primary)" fill-opacity="0.24"/>
-      <rect x="166" y="24" width="60" height="32"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      '354 prefabricated concrete housing boxes cantilevered into stepped garden terraces overlooking the Saint Lawrence.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+38.0M', 'SCALE 1:400 · CLUSTER SECTION', [
+        [110, 'A'],
+        [230, 'B'],
+        [350, 'C'],
+        [456, 'D'],
+      ])}
+      <rect x="86" y="206" width="96" height="50" fill="url(#mn-hatch)"/><rect x="182" y="206" width="96" height="50"/><rect x="278" y="206" width="96" height="50" fill="url(#mn-hatch)"/><rect x="374" y="206" width="92" height="50"/>
+      <rect x="122" y="156" width="96" height="50"/><rect x="242" y="156" width="96" height="50" fill="url(#mn-hatch)"/><rect x="350" y="156" width="92" height="50"/>
+      <rect x="166" y="106" width="98" height="50" fill="var(--sf-color-primary)" fill-opacity="0.26"/><rect x="282" y="106" width="102" height="50"/>
+      <rect x="218" y="56" width="108" height="50" fill="url(#mn-hatch)"/><rect x="256" y="42" width="44" height="14"/>
+      <path d="M104 222 H164 M200 222 H260 M296 222 H356 M140 172 H200 M260 172 H320 M184 122 H244 M300 122 H364" stroke-width="1" stroke-opacity="0.65"/>
     </svg>`,
   },
   {
@@ -82,16 +130,23 @@ const LANDMARKS: Landmark[] = [
     stories: '06',
     material: 'Pozzolanic Concrete & Teak',
     system: 'Symmetrical Mirror Axis',
-    status: 'Active Research Campus',
+    status: 'Research Campus',
     coords: '32.8872°N, 117.2464°W',
     summary:
-      'Two mirrored laboratory wings flanking a stark travertine plaza bisected by a narrow linear water channel aiming directly at the Pacific horizon.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <polygon points="36,42 146,74 146,184 36,200"/><polygon points="324,42 214,74 214,184 324,200"/>
-      <line x1="180" y1="84" x2="180" y2="200" stroke="var(--sf-color-primary)" stroke-width="3"/>
-      <line x1="146" y1="112" x2="36" y2="100" stroke-width="1"/><line x1="214" y1="112" x2="324" y2="100" stroke-width="1"/>
-      <line x1="146" y1="148" x2="36" y2="150" stroke-width="1"/><line x1="214" y1="148" x2="324" y2="150" stroke-width="1"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      'Mirrored laboratory wings flanking a travertine plaza bisected by a linear water channel aligned with the Pacific.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+22.0M', 'PERSPECTIVE AXIS · WEST PLAZA', [
+        [88, 'N'],
+        [280, 'CL'],
+        [472, 'S'],
+      ])}
+      <polygon points="88,60 236,104 236,232 88,256" fill="url(#mn-hatch)"/>
+      <polygon points="472,60 324,104 324,232 472,256" fill="url(#mn-hatch)"/>
+      <line x1="280" y1="126" x2="280" y2="256" stroke="var(--sf-color-primary)" stroke-width="3.2"/>
+      <line x1="236" y1="146" x2="88" y2="128" stroke-width="1"/><line x1="324" y1="146" x2="472" y2="128" stroke-width="1"/>
+      <line x1="236" y1="188" x2="88" y2="192" stroke-width="1"/><line x1="324" y1="188" x2="472" y2="192" stroke-width="1"/>
+      <path d="M138 75 V248 M188 90 V240 M422 75 V248 M372 90 V240" stroke-width="1" stroke-opacity="0.6"/>
+      <line x1="236" y1="126" x2="324" y2="126" stroke-dasharray="3 3" stroke-opacity="0.5"/>
     </svg>`,
   },
   {
@@ -108,15 +163,21 @@ const LANDMARKS: Landmark[] = [
     status: 'Archival Monograph',
     coords: '35.6656°N, 139.7634°E',
     summary:
-      '140 replaceable living capsules with circular porthole windows bolted to two central concrete shafts — the manifesto of Japanese Metabolism.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="116" y="28" width="54" height="42"/><circle cx="143" cy="49" r="10"/>
-      <rect x="178" y="42" width="54" height="42"/><circle cx="205" cy="63" r="10"/>
-      <rect x="108" y="76" width="54" height="42" fill="var(--sf-color-primary)" fill-opacity="0.22"/><circle cx="135" cy="97" r="10"/>
-      <rect x="172" y="90" width="54" height="42"/><circle cx="199" cy="111" r="10"/>
-      <rect x="118" y="124" width="54" height="42"/><circle cx="145" cy="145" r="10"/>
-      <rect x="178" y="138" width="54" height="42"/><circle cx="205" cy="159" r="10"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      '140 replaceable living capsules with circular porthole windows bolted to two central concrete service shafts.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+54.0M', 'SCALE 1:300 · TOWER A & B', [
+        [196, 'A'],
+        [280, 'B'],
+        [364, 'C'],
+      ])}
+      <rect x="248" y="42" width="64" height="214" fill="url(#mn-hatch)" stroke-opacity="0.5"/>
+      <rect x="176" y="48" width="76" height="44"/><circle cx="214" cy="70" r="11"/>
+      <rect x="296" y="64" width="76" height="44"/><circle cx="334" cy="86" r="11"/>
+      <rect x="166" y="100" width="76" height="44" fill="var(--sf-color-primary)" fill-opacity="0.28"/><circle cx="204" cy="122" r="11"/>
+      <rect x="290" y="116" width="76" height="44"/><circle cx="328" cy="138" r="11"/>
+      <rect x="182" y="152" width="76" height="44"/><circle cx="220" cy="174" r="11"/>
+      <rect x="302" y="168" width="76" height="44"/><circle cx="340" cy="190" r="11"/>
+      <rect x="172" y="204" width="84" height="52"/><rect x="296" y="216" width="84" height="40"/>
     </svg>`,
   },
   {
@@ -133,15 +194,21 @@ const LANDMARKS: Landmark[] = [
     status: 'Grade II Listed',
     coords: '51.5202°N, 0.0938°W',
     summary:
-      'Self-contained pedestrian highwalk citadel featuring monumental bush-hammered concrete barrel vaults, water courts, and three triangular towers.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="46" y="128" width="268" height="72"/>
-      <path d="M74 200 V158 A24 24 0 0 1 122 158 V200"/>
-      <path d="M156 200 V158 A24 24 0 0 1 204 158 V200"/>
-      <path d="M238 200 V158 A24 24 0 0 1 286 158 V200"/>
-      <rect x="148" y="22" width="64" height="106"/>
-      <rect x="166" y="42" width="28" height="24" fill="var(--sf-color-primary)" stroke="currentColor"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      'Elevated pedestrian highwalk citadel with bush-hammered concrete barrel vaults, water courts, and three triangular towers.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+123.0M', 'SCALE 1:600 · PODIUM & TOWER', [
+        [118, 'A'],
+        [280, 'B'],
+        [442, 'C'],
+      ])}
+      <rect x="92" y="168" width="376" height="88" fill="url(#mn-hatch)"/>
+      <path d="M126 256 V206 A30 30 0 0 1 186 206 V256" fill="var(--sf-color-surface)"/>
+      <path d="M250 256 V206 A30 30 0 0 1 310 206 V256" fill="var(--sf-color-surface)"/>
+      <path d="M374 256 V206 A30 30 0 0 1 434 206 V256" fill="var(--sf-color-surface)"/>
+      <rect x="234" y="42" width="92" height="126"/>
+      <path d="M258 42 V168 M280 42 V168 M302 42 V168" stroke-width="0.9" stroke-opacity="0.5"/>
+      <path d="M234 74 H326 M234 106 H326 M234 138 H326" stroke-width="0.9" stroke-opacity="0.5"/>
+      <rect x="258" y="74" width="44" height="32" fill="var(--sf-color-primary)" fill-opacity="0.82"/>
     </svg>`,
   },
   {
@@ -158,17 +225,18 @@ const LANDMARKS: Landmark[] = [
     status: 'Active Museum',
     coords: '47.5048°N, 9.7478°E',
     summary:
-      'Monolithic cube clad in 712 overlapping acid-etched glass shingles diffusing Lake Constance daylight onto poured-in-place structural concrete slabs.',
-    svg: `<svg viewBox="0 0 360 220" width="100%" height="220" fill="none" stroke="currentColor" stroke-width="2" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="96" y="34" width="168" height="166"/>
-      <line x1="96" y1="68" x2="264" y2="68" stroke-width="1"/>
-      <line x1="96" y1="102" x2="264" y2="102" stroke-width="1"/>
-      <line x1="96" y1="136" x2="264" y2="136" stroke-width="1"/>
-      <line x1="96" y1="170" x2="264" y2="170" stroke-width="1"/>
-      <line x1="152" y1="34" x2="152" y2="200" stroke-width="1"/>
-      <line x1="208" y1="34" x2="208" y2="200" stroke-width="1"/>
-      <rect x="152" y="102" width="56" height="34" fill="var(--sf-color-primary)" fill-opacity="0.28"/>
-      <line x1="28" y1="200" x2="332" y2="200" stroke-width="2.5"/>
+      'Monolithic cube clad in 712 overlapping acid-etched glass shingles diffusing Lake Constance daylight onto poured concrete slabs.',
+    svg: `<svg viewBox="0 0 560 288" width="100%" height="288" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${draftingFrame('+30.0M', 'SCALE 1:250 · SHINGLED FACADE', [
+        [168, 'A'],
+        [280, 'B'],
+        [392, 'C'],
+      ])}
+      <rect x="168" y="48" width="224" height="208"/>
+      <path d="M168 78 H392 M168 108 H392 M168 138 H392 M168 168 H392 M168 198 H392 M168 228 H392" stroke-width="0.95"/>
+      <path d="M212 48 V256 M258 48 V256 M302 48 V256 M348 48 V256" stroke-width="0.9" stroke-opacity="0.55"/>
+      <rect x="258" y="138" width="44" height="30" fill="var(--sf-color-primary)" fill-opacity="0.32"/>
+      <rect x="192" y="168" width="176" height="88" fill="url(#mn-hatch)" stroke-opacity="0.35"/>
     </svg>`,
   },
 ];
@@ -203,15 +271,12 @@ function bootstrapMonolith(): void {
     rawCss: monolithSfRaw,
     themeBtn: document.getElementById('mn-theme-btn') as HTMLButtonElement,
     lightLabel: 'ALABASTER',
-    darkLabel: 'BLUEPRINT',
+    darkLabel: 'GRAPHITE',
     xrayBtn: document.getElementById('mn-xray-btn') as HTMLButtonElement,
     xrayIdleAttr: 'mono-btn xs flat',
     xrayActiveAttr: 'mono-btn xs signal',
     sourceDialog: document.getElementById('mn-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('mn-view-source') as HTMLButtonElement | null,
-      document.getElementById('mn-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('mn-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('mn-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('mn-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('mn-source-stats')!,
@@ -315,7 +380,6 @@ function bootstrapMonolith(): void {
     sf.set(stageEl, { cyanotype: showCyano });
   });
 
-  // 120fps CAD drafting crosshair synced to pointer position inside elevation stage
   let cadRaf = 0;
   let pendingX = 0;
   let pendingY = 0;
@@ -349,7 +413,7 @@ function bootstrapMonolith(): void {
   filtersEl.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-decade]');
     if (!btn?.dataset.decade) return;
-    activeDecade = btn.dataset.decade as 'ALL' | Landmark['decade'];
+    activeDecade = (btn.dataset.decade as 'ALL' | Landmark['decade']) ?? 'ALL';
     renderFilters();
     renderTable();
   });
