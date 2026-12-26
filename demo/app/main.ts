@@ -220,7 +220,7 @@ function bootstrap(): void {
   xrayHud.setAttribute('aria-live', 'polite');
   xrayHud.setAttribute(
     'data-sf',
-    'code-window | fixed bottom:5 left:5 z:50 hidden w:full max-w:md shadow:xl'
+    'code-window | fixed bottom:5 left:5 z:popover hidden w:full max-w:md shadow:xl'
   );
   xrayHud.innerHTML = `
     <header>
@@ -248,9 +248,10 @@ function bootstrap(): void {
     lastXrayAttr = '';
     sf.set(xrayHud, { hidden: next === 'off' });
     if (xrayBtn) {
-      xrayBtn.setAttribute('aria-pressed', String(next === 'on'));
-      xrayBtn.setAttribute('data-sf', next === 'on' ? 'btn xs accent' : 'btn xs ghost');
-      xrayBtn.textContent = next === 'on' ? 'X-Ray: ON' : 'X-Ray Inspector';
+      const isXrayOn = next === 'on';
+      xrayBtn.setAttribute('aria-pressed', String(isXrayOn));
+      xrayBtn.setAttribute('data-sf', isXrayOn ? 'btn xs accent' : 'btn xs ghost');
+      xrayBtn.textContent = isXrayOn ? 'X-Ray: ON' : 'X-Ray Inspector';
     }
   };
   xrayBtn?.addEventListener('click', flipXray);

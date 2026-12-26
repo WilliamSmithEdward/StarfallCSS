@@ -526,8 +526,7 @@ export function mountTutorial(
           <div
             id="tut-tab-glider"
             aria-hidden="true"
-            data-sf="absolute top:0 left:0 radius:lg pointer:none opacity:0"
-            style="z-index:0;background:color-mix(in oklab, var(--sf-color-primary) 17%, transparent);border:1px solid color-mix(in oklab, var(--sf-color-primary) 46%, transparent);box-shadow:0 0 18px -4px color-mix(in oklab, var(--sf-color-primary) 34%, transparent);transition:transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), height 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;"
+            data-sf="tut-glider"
           ></div>
         </div>
         <div
@@ -661,7 +660,7 @@ export function mountTutorial(
     btn.dataset.tutIdx = String(idx);
     btn.setAttribute(
       'data-sf',
-      'relative z:10 inline-row center px:2.5 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text pointer transition outline:none focus:ring:primary'
+      'relative z:raised inline-row center px:2.5 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text pointer transition outline:none focus:ring:primary'
     );
     btn.textContent = item.shortLabel;
     btn.addEventListener('click', () => {

@@ -1,3 +1,4 @@
+import { sf } from '../../src/helper/sf.js';
 import { escapeHtml } from './highlight.js';
 
 export interface PaletteCommand {
@@ -23,7 +24,10 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
 
   const backdrop = document.createElement('div');
   backdrop.id = 'sf-cmd-backdrop';
-  backdrop.setAttribute('data-sf', 'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md');
+  backdrop.setAttribute(
+    'data-sf',
+    'fixed inset:0 z:modal hidden middle p:4 bg:black/60 backdrop:md'
+  );
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
   backdrop.setAttribute('aria-hidden', 'true');
@@ -105,8 +109,17 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     }
 
     listEl.innerHTML = filtered
-      .map(
-        (cmd, idx) => `
+      .map((cmd, idx) => {
+        const badgeAttr = sf(
+          'badge',
+          {
+            accent: cmd.group === 'Copy Syntax',
+            success: cmd.group === 'Live Sub-Apps',
+            primary: cmd.group !== 'Copy Syntax' && cmd.group !== 'Live Sub-Apps',
+          },
+          '| shrink:0 !px:2.5 !py:0.5'
+        );
+        return `
         <button
           type="button"
           data-cmd-idx="${idx}"
@@ -116,12 +129,12 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
             <span data-sf="text:xs semibold text:fg truncate">${escapeHtml(cmd.title)}</span>
             <span data-sf="text:xs text:muted mono truncate">${escapeHtml(cmd.subtitle)}</span>
           </div>
-          <span data-sf="badge ${cmd.group === 'Copy Syntax' ? 'accent' : cmd.group === 'Live Sub-Apps' ? 'success' : 'primary'} | shrink:0 !px:2.5 !py:0.5">
+          <span data-sf="${badgeAttr}">
             ${escapeHtml(cmd.badge)}
           </span>
         </button>
-      `
-      )
+      `;
+      })
       .join('');
   };
 
@@ -156,7 +169,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     activeIndex = 0;
     inputEl.value = '';
     backdrop.setAttribute('aria-hidden', 'false');
-    backdrop.setAttribute('data-sf', 'fixed inset:0 z:50 middle p:4 bg:black/60 backdrop:md');
+    backdrop.setAttribute('data-sf', 'fixed inset:0 z:modal middle p:4 bg:black/60 backdrop:md');
     renderList();
     window.setTimeout(() => inputEl.focus(), 15);
   };
@@ -167,7 +180,7 @@ export function mountCommandPalette(commands: PaletteCommand[]): CommandPaletteC
     backdrop.setAttribute('aria-hidden', 'true');
     backdrop.setAttribute(
       'data-sf',
-      'fixed inset:0 z:50 hidden middle p:4 bg:black/60 backdrop:md'
+      'fixed inset:0 z:modal hidden middle p:4 bg:black/60 backdrop:md'
     );
     if (restoreFocus && previousFocus?.isConnected) {
       previousFocus.focus();

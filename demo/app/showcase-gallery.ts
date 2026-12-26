@@ -345,46 +345,35 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
 
               <!-- Collapsed Vertical Spine (Desktop) / Horizontal Ribbon (Mobile) -->
               <div data-sf="@spine" aria-hidden="true">
-                <span data-sf="text:xs mono font:bold" style="color:var(--sc-muted);">${slide.indexLabel}</span>
+                <span data-sf="@spine-index">${slide.indexLabel}</span>
                 <span data-sf="@spine-title">${escapeHtml(slide.name)}</span>
-                <span
-                  data-sf="circle shrink:0"
-                  style="width:8px;height:8px;background:${slide.accent};box-shadow:0 0 10px ${slide.accent};"
-                ></span>
+                <span data-sf="@spine-dot"></span>
               </div>
 
               <!-- Expanded Foreground Stage (Fixed desktop inner min-width prevents text reflow!) -->
               <div data-sf="@stage">
                 <div data-sf="row wrap between center gap:2">
                   <div data-sf="row center gap:2">
-                    <span data-sf="text:xs mono font:bold" style="color:var(--sc-fg);">${slide.indexLabel}</span>
-                    <span
-                      data-sf="px:2.5 py:0.5 pill text:xs mono font:semibold"
-                      style="background:var(--sc-badge-bg);color:var(--sc-accent-ink);border:1px solid var(--sc-badge-border);"
-                    >
-                      LIVE SUB-APP
-                    </span>
+                    <span data-sf="@slide-index">${slide.indexLabel}</span>
+                    <span data-sf="@slide-badge">LIVE SUB-APP</span>
                   </div>
-                  <span data-sf="text:xs mono hidden @sm:inline" style="color:var(--sc-muted);">${escapeHtml(slide.category)}</span>
+                  <span data-sf="@slide-category">${escapeHtml(slide.category)}</span>
                 </div>
 
                 <div data-sf="row between center gap:6 flex:1 min-w:0">
                   <div data-sf="col gap:2.5 flex:1 min-w:0">
                     <div data-sf="col gap:1">
-                      <span data-sf="text:xs mono uppercase tracking:wider font:semibold" style="color:var(--sc-accent-ink);">${escapeHtml(slide.name)}</span>
-                      <h3 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight leading:tight balance" style="color:var(--sc-fg);">
+                      <span data-sf="@slide-kicker">${escapeHtml(slide.name)}</span>
+                      <h3 data-sf="@slide-title">
                         ${escapeHtml(slide.headline)}
                       </h3>
                     </div>
-                    <p data-sf="m:0 text:xs @md:text:sm leading:relaxed" style="color:var(--sc-muted);">
+                    <p data-sf="@slide-copy">
                       ${escapeHtml(slide.description)}
                     </p>
                     <div data-sf="row wrap gap:1.5 pt:1">
                       ${slide.highlights
-                        .map(
-                          (tag) =>
-                            `<span data-sf="px:2.5 py:0.5 radius:md text:xs mono" style="color:var(--sc-fg);background:var(--sc-chip-bg);border:1px solid var(--sc-chip-border);">${escapeHtml(tag)}</span>`
-                        )
+                        .map((tag) => `<span data-sf="@slide-chip">${escapeHtml(tag)}</span>`)
                         .join('')}
                     </div>
                   </div>
@@ -398,7 +387,7 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
                     href="${slide.href}"
                     data-sf="showcase-cta sm | font:bold no-underline"
                   >${escapeHtml(slide.ctaLabel)} &rarr;</a>
-                  <span data-sf="text:xs mono" style="color:var(--sc-muted);">Standalone route &middot; 1 .sf.css file</span>
+                  <span data-sf="@slide-meta">Standalone route &middot; 1 .sf.css file</span>
                 </div>
               </div>
 
