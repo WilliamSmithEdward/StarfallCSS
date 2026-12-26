@@ -11,7 +11,7 @@ export default defineConfig({
     emptyOutDir: false,
     minify: true,
     lib: {
-      entry: path.resolve(__dirname, 'src/runtime/global.ts'),
+      entry: path.resolve(import.meta.dirname, 'src/runtime/global.ts'),
       name: 'StarfallGlobal',
       formats: ['iife'],
       fileName: () => 'starfall.global.js',
@@ -21,8 +21,8 @@ export default defineConfig({
     {
       name: 'copy-global-to-demo-dist',
       closeBundle() {
-        const built = path.resolve(__dirname, 'dist-lib/starfall.global.js');
-        const distDir = path.resolve(__dirname, 'dist');
+        const built = path.resolve(import.meta.dirname, 'dist-lib/starfall.global.js');
+        const distDir = path.resolve(import.meta.dirname, 'dist');
         if (fs.existsSync(built) && fs.existsSync(distDir)) {
           fs.copyFileSync(built, path.join(distDir, 'starfall.global.js'));
         }
