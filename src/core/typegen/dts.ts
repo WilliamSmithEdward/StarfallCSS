@@ -19,7 +19,7 @@ export interface TemplateChildContract {
 
 export interface TemplateSchemaEntry {
   name: string;
-  abstract?: boolean;
+  isAbstract?: boolean;
   extends?: string;
   implements?: string[];
   abstractMembers?: AbstractMemberDecl[];
@@ -254,7 +254,7 @@ export function generateTypesFromAst(
 
     const entry: TemplateSchemaEntry = {
       name,
-      ...(node.abstract ? { abstract: true } : {}),
+      ...(node.isAbstract ? { isAbstract: true } : {}),
       extends: node.extends,
       ...(implementsSet.size > 0 ? { implements: [...implementsSet] } : {}),
       ...(node.abstractMembers && node.abstractMembers.length > 0
@@ -293,7 +293,7 @@ export function generateTypesFromAst(
   }
 
   const schema = [...schemaMap.values()];
-  const concreteSchema = schema.filter((s) => !s.abstract);
+  const concreteSchema = schema.filter((s) => !s.isAbstract);
   const allTemplateNames = concreteSchema.map((s) => s.name);
   const allVariantCombos: string[] = [];
   const allSlots = new Set<string>();
@@ -554,7 +554,7 @@ export function resolveInterfaceEntries(
   };
 
   for (const tpl of schema) {
-    if (tpl.abstract) continue;
+    if (tpl.isAbstract) continue;
     const allImplemented = new Set<string>();
     for (const iface of tpl.implements ?? []) {
       for (const anc of ifaceAncestors(iface)) allImplemented.add(anc);
@@ -588,11 +588,11 @@ export function generateStrictStarfallTypes(
     ? typegen.schema
     : typegen.schema.filter((entry) => !entry.isStdlib);
   const entries = scopedSchema
-    .filter((entry) => !entry.abstract)
+    .filter((entry) => !entry.isAbstract)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name));
   const abstractEntries = scopedSchema
-    .filter((entry) => entry.abstract)
+    .filter((entry) => entry.isAbstract)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name));
 

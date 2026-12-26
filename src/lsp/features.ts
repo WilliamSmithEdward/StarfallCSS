@@ -69,7 +69,7 @@ export function computeLspCompletions(
         addItem({
           label: entry.name,
           kind: 7, // Class
-          detail: entry.abstract
+          detail: entry.isAbstract
             ? `@abstract template${entry.extends ? ` extends ${entry.extends}` : ''}`
             : entry.extends
               ? `@template extends ${entry.extends}`
@@ -169,7 +169,7 @@ export function computeLspCompletions(
   }
 
   for (const entry of index.typegen.schema) {
-    if (entry.abstract) continue;
+    if (entry.isAbstract) continue;
     addItem({
       label: entry.name,
       kind: 7,
@@ -251,7 +251,7 @@ export function computeLspHover(
 
     const tplEntry = index.templateEntryMap.get(word);
     if (tplEntry) {
-      const headerTag = tplEntry.abstract ? '@abstract template' : '@template';
+      const headerTag = tplEntry.isAbstract ? '@abstract template' : '@template';
       const lines = [
         `**\`${headerTag} ${tplEntry.name}\`**${tplEntry.extends ? ` extends \`${tplEntry.extends}\`` : ''}${tplEntry.implements && tplEntry.implements.length > 0 ? ` implements ${tplEntry.implements.map((i) => `\`${i}\``).join(', ')}` : ''}`,
       ];

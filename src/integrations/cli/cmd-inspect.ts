@@ -322,7 +322,7 @@ export function runSchemaCommand(flagArgs: string[], rootDir: string): number {
     );
     for (const tpl of schema.templates) {
       const parts: string[] = [];
-      if (tpl.abstract) parts.push('abstract');
+      if (tpl.isAbstract) parts.push('abstract');
       if (tpl.extends) parts.push(`extends ${tpl.extends}`);
       if (tpl.implements && tpl.implements.length > 0) {
         parts.push(`implements ${tpl.implements.join(', ')}`);

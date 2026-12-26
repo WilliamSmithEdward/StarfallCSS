@@ -471,7 +471,7 @@ export function runVerifyCommand(flags: ParsedCliFlags): number {
   const typegen = generateTypesFromAst(ast, { attribute: effectiveAttr, augmentJsx: false });
   const projectTemplates = (
     flags.stdlib ? typegen.schema : typegen.schema.filter((s) => !s.isStdlib)
-  ).filter((s) => !s.abstract);
+  ).filter((s) => !s.isAbstract);
 
   const probe = runHeadlessVerifyProbe(compiled.css, projectTemplates, {
     themes: flags.themesFilter.length > 0 ? flags.themesFilter : undefined,

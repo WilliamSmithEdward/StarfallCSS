@@ -657,7 +657,7 @@ export function resolveTemplateGraph(
 
   const resolved: ResolvedTemplate = {
     name,
-    ...(node.abstract ? { abstract: true } : {}),
+    ...(node.isAbstract ? { isAbstract: true } : {}),
     implements: collectChainImplements(chain),
     blockNames: [...blockOrder],
     pendingAbstractMembers: collectPendingAbstractMembers(

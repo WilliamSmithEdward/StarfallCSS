@@ -93,7 +93,7 @@ export interface TemplateNode {
   name: string;
   extends?: string;
   /** True when declared as `@abstract template <name>` (zero direct CSS emission; cannot be instantiated directly). */
-  abstract?: boolean;
+  isAbstract?: boolean;
   /** Compile-time `@interface` contracts implemented by this template (`implements A, B`). */
   implements?: string[];
   /** Pure abstract members (`@abstract @block/@slot/@variant/@state;`) that concrete subclasses must implement. */

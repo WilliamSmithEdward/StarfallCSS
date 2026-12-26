@@ -158,7 +158,7 @@ export function generateCompactAgentContext(
     lines.push('\n## @template Catalog');
     for (const tpl of [...selectedTemplates].sort((a, b) => a.name.localeCompare(b.name))) {
       const parts: string[] = [];
-      if (tpl.abstract) parts.push('abstract');
+      if (tpl.isAbstract) parts.push('abstract');
       if (tpl.extends) parts.push(`extends ${tpl.extends}`);
       if (tpl.implements && tpl.implements.length > 0) {
         parts.push(`implements ${tpl.implements.join(', ')}`);

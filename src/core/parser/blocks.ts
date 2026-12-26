@@ -108,7 +108,7 @@ export function parseTemplateHeader(
   loc?: AstLocation
 ): {
   name: string;
-  abstract: boolean;
+  isAbstract: boolean;
   params: TemplateParam[];
   extendsName?: string;
   extraTraits: string[];
@@ -250,7 +250,7 @@ export function parseTemplateHeader(
 
   return {
     name: parsed.name,
-    abstract: isAbstract,
+    isAbstract,
     params: parseParamList(parsed.rawParams),
     extendsName: parents[0],
     extraTraits: parents.slice(1),
@@ -500,7 +500,7 @@ export function parseTemplateNode(
     {
       name: parsedHeader.name,
       extends: parsedHeader.extendsName,
-      ...(parsedHeader.abstract ? { abstract: true } : {}),
+      ...(parsedHeader.isAbstract ? { isAbstract: true } : {}),
       ...(parsedHeader.implementsList.length > 0
         ? { implements: parsedHeader.implementsList }
         : {}),
@@ -534,7 +534,7 @@ export function parseTemplateNode(
       if (absMatch) {
         const kind = absMatch[1] as AbstractMemberDecl['kind'];
         const cleanName = kind === 'slot' ? absMatch[2].replace(/^@/, '') : absMatch[2];
-        if (!node.abstract) {
+        if (!node.isAbstract) {
           diagnostics.push({
             level: 'error',
             code: 'SF_ABSTRACT_IN_CONCRETE_TEMPLATE',

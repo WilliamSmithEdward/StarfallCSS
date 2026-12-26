@@ -16,7 +16,7 @@ import type {
 
 export interface ResolvedTemplate {
   name: string;
-  abstract?: boolean;
+  isAbstract?: boolean;
   implements: string[];
   blockNames: string[];
   pendingAbstractMembers: AbstractMemberDecl[];
@@ -237,7 +237,7 @@ export function validateTemplateContracts(
   }
 
   // Abstract templates may defer unfulfilled abstract members and interface requirements to concrete subclasses
-  if (node.abstract) return;
+  if (node.isAbstract) return;
 
   for (const abs of resolved.pendingAbstractMembers) {
     const prefix = abs.kind === 'slot' ? `@slot ${abs.name}` : `@${abs.kind} ${abs.name}`;

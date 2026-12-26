@@ -178,7 +178,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const emittedTemplateNames: string[] = [];
   for (const tplName of ast.templateOrder) {
     const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
-    if (tplNode?.abstract) {
+    if (tplNode?.isAbstract) {
       // Validate abstract template's own inheritance & @interface references without emitting CSS rules
       resolveTemplateGraph(tplName, ast, resolvedCache, new Set(), diagnostics);
       continue;
@@ -211,7 +211,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   for (const tok of candidateTokens) {
     const baseName = tok.includes('(') ? tok.slice(0, tok.indexOf('(')) : tok;
     const maybeTpl = Object.hasOwn(ast.templates, baseName) ? ast.templates[baseName] : undefined;
-    if (maybeTpl?.abstract) {
+    if (maybeTpl?.isAbstract) {
       const utilLoc =
         options.utilityLocations && Object.hasOwn(options.utilityLocations, tok)
           ? options.utilityLocations[tok]
@@ -261,7 +261,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   for (const tok of candidateTokens) {
     const callMatch = PARAM_TEMPLATE_CALL_RE.exec(tok);
     if (callMatch && Object.hasOwn(ast.templates, callMatch[1])) {
-      if (ast.templates[callMatch[1]].abstract) {
+      if (ast.templates[callMatch[1]].isAbstract) {
         continue;
       }
       if (onlyTemplateSet && !onlyTemplateSet.has(callMatch[1])) {

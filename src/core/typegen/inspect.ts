@@ -97,7 +97,7 @@ export function inspectStarfallSchema(
   const templates = options.includeStdlib
     ? typegen.schema
     : typegen.schema.filter((entry) => !entry.isStdlib);
-  const abstractTemplates = templates.filter((t) => t.abstract).map((t) => t.name);
+  const abstractTemplates = templates.filter((t) => t.isAbstract).map((t) => t.name);
   const interfaces = resolveInterfaceEntries(ast, templates);
 
   const hierarchy: Record<string, TemplateChildContract[]> = {};

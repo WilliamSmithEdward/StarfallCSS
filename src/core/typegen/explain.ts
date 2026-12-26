@@ -222,9 +222,9 @@ function explainExpandedTokens(
 
     const tpl = templateMap.get(tok);
     if (tpl) {
-      if (tpl.abstract) {
+      if (tpl.isAbstract) {
         const subclasses = typegen.schema
-          .filter((e) => !e.abstract && e.extends === tpl.name)
+          .filter((e) => !e.isAbstract && e.extends === tpl.name)
           .map((e) => e.name);
         results.push({
           token: tok,
@@ -249,9 +249,9 @@ function explainExpandedTokens(
     const callMatch = PARAM_CALL_RE.exec(tok);
     if (callMatch && templateMap.has(callMatch[1])) {
       const targetTpl = templateMap.get(callMatch[1])!;
-      if (targetTpl.abstract) {
+      if (targetTpl.isAbstract) {
         const subclasses = typegen.schema
-          .filter((e) => !e.abstract && e.extends === targetTpl.name)
+          .filter((e) => !e.isAbstract && e.extends === targetTpl.name)
           .map((e) => e.name);
         results.push({
           token: tok,

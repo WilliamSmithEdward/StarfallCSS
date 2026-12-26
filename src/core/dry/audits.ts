@@ -514,7 +514,7 @@ export function findMatchingAbstractions(
       const tplNode = Object.hasOwn(ast.templates, cand.name)
         ? ast.templates[cand.name]
         : undefined;
-      if (tplNode?.abstract) {
+      if (tplNode?.isAbstract) {
         reuseSuggestion = `@template custom-${cand.name} extends ${cand.name} { /* implement abstract hooks */ }`;
       } else if (missing.length === 0) {
         reuseSuggestion = `data-sf="${cand.name}"`;
