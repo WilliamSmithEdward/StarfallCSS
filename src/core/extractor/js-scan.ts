@@ -1,0 +1,754 @@
+import { isEscapedAt, splitTopLevel } from '../filters.js';
+import { tokenizeAttributeValue } from './tokens.js';
+
+/**
+ * If `source` starts a JS line comment or block comment at `index`,
+ * returns the index immediately after the comment; otherwise returns `-1`.
+ */
+export function skipJsComment(source: string, index: number): number {
+  if (source[index] !== '/') return -1;
+  const next = source[index + 1];
+  if (next === '/') {
+    const nl = source.indexOf('\n', index + 2);
+    return nl === -1 ? source.length : nl + 1;
+  }
+  if (next === '*') {
+    const end = source.indexOf('*/', index + 2);
+    return end === -1 ? source.length : end + 2;
+  }
+  return -1;
+}
+
+/**
+ * Finds balanced delimited slices such as `{ ... }` or `( ... )` starting at `openIndex`,
+ * properly handling single quotes, double quotes, and JS template literals with `${...}`.
+ */
+export function readBalancedSlice(
+  source: string,
+  openIndex: number,
+  openChar: '{' | '(' | '[',
+  closeChar: '}' | ')' | ']'
+): { content: string; endIndex: number } | null {
+  if (source[openIndex] !== openChar) return null;
+  let depth = 1;
+  let i = openIndex + 1;
+
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === '`') {
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '$' && source[i + 1] === '{') {
+          const interp = readBalancedSlice(source, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (source[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === openChar) {
+      depth++;
+    } else if (ch === closeChar) {
+      depth--;
+      if (depth === 0) {
+        return {
+          content: source.slice(openIndex + 1, i),
+          endIndex: i + 1,
+        };
+      }
+    }
+    i++;
+  }
+
+  return null;
+}
+
+export type JsScanMode = 'loose' | 'strings' | 'strict-sf';
+
+/**
+ * Unified linear-time JS/TS expression token scanner supporting:
+ * - `'loose'`: extracts strings, template literals, and object key/value pairs (for build tree-shaking)
+ * - `'strings'`: extracts only quoted string and template literal tokens
+ * - `'strict-sf'`: extracts `SfInput` literals, arrays, and `SfDictionary` pairs without leaking bare values
+ */
+export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
+  let i = 0;
+
+  while (i < expr.length) {
+    const ch = expr[i];
+
+    const afterComment = skipJsComment(expr, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+
+    // In strict-sf mode, skip nested non-sf helper calls like `sf.vars({ mx: '120px' })`
+    if (mode === 'strict-sf' && /[a-zA-Z_$]/.test(ch)) {
+      let j = i;
+      while (j < expr.length && /[a-zA-Z0-9_$.]/.test(expr[j])) j++;
+      const ident = expr.slice(i, j);
+      let k = j;
+      while (k < expr.length && /\s/.test(expr[k])) k++;
+      if (expr[k] === '(') {
+        const callSlice = readBalancedSlice(expr, k, '(', ')');
+        if (callSlice) {
+          if (ident === 'sf') {
+            scanJsTokens(callSlice.content, out, 'strict-sf');
+          }
+          i = callSlice.endIndex;
+          continue;
+        }
+      }
+      i = j;
+      continue;
+    }
+
+    // Single or double-quoted string literal
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let buf = '';
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          buf += expr[i + 1] ?? '';
+          i += 2;
+          continue;
+        }
+        if (expr[i] === quote) {
+          i++;
+          break;
+        }
+        buf += expr[i];
+        i++;
+      }
+      for (const tok of tokenizeAttributeValue(buf)) {
+        out.add(tok);
+      }
+      continue;
+    }
+
+    // Template literal `... ${ ... } ...`
+    if (ch === '`') {
+      let staticBuf = '';
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          staticBuf += expr[i + 1] ?? '';
+          i += 2;
+          continue;
+        }
+        if (expr[i] === '$' && expr[i + 1] === '{') {
+          staticBuf += ' ';
+          const interp = readBalancedSlice(expr, i + 1, '{', '}');
+          if (interp) {
+            scanJsTokens(interp.content, out, mode);
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (expr[i] === '`') {
+          i++;
+          break;
+        }
+        staticBuf += expr[i];
+        i++;
+      }
+      for (const tok of tokenizeAttributeValue(staticBuf)) {
+        out.add(tok);
+      }
+      continue;
+    }
+
+    // Array of SfInput in strict-sf mode: `['lg', active && 'hover:lift']`
+    if (mode === 'strict-sf' && ch === '[') {
+      const slice = readBalancedSlice(expr, i, '[', ']');
+      if (slice) {
+        scanJsTokens(slice.content, out, 'strict-sf');
+        i = slice.endIndex;
+        continue;
+      }
+    }
+
+    // Object literal keys inside expressions e.g. `{ elevated: active, loading }`
+    if (ch === '{' && mode !== 'strings') {
+      const block = readBalancedSlice(expr, i, '{', '}');
+      if (block) {
+        if (mode === 'strict-sf') {
+          extractStrictSfDictionary(block.content, out);
+        } else {
+          extractObjectKeysAndValues(block.content, out);
+        }
+        i = block.endIndex;
+        continue;
+      }
+    }
+
+    i++;
+  }
+}
+
+export interface ParsedObjectEntry {
+  raw: string;
+  key: string | null;
+  value: string;
+}
+
+export function parseObjectEntries(objBody: string): ParsedObjectEntry[] {
+  const entries: ParsedObjectEntry[] = [];
+  for (const rawEntry of splitTopLevel(objBody, ',')) {
+    const raw = rawEntry.trim();
+    if (!raw) continue;
+    const colonIdx = findTopLevelChar(raw, ':');
+    if (colonIdx === -1) {
+      entries.push({ raw, key: null, value: '' });
+      continue;
+    }
+    const rawKey = raw.slice(0, colonIdx).trim();
+    const value = raw.slice(colonIdx + 1).trim();
+    const key = (unquoteLiteral(rawKey) ?? rawKey).trim();
+    entries.push({ raw, key, value });
+  }
+  return entries;
+}
+
+export function extractStrictSfDictionary(objBody: string, out: Set<string>): void {
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) continue;
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
+      }
+      continue;
+    }
+    if (!key || !value) continue;
+
+    if (key.includes(':') || /\s/.test(key) || key.startsWith('[')) {
+      if (value !== 'false' && value !== 'null' && value !== 'undefined') {
+        for (const tok of tokenizeAttributeValue(key)) {
+          out.add(tok);
+        }
+      }
+    } else if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
+    }
+  }
+}
+
+export function extractFromJsExpression(expr: string, out: Set<string>): void {
+  scanJsTokens(expr, out, 'loose');
+}
+
+const BLADE_DIRECTIVE_RE = /@(?:if|elseif|else|endif|unless|endunless)\b/;
+const BLADE_DIRECTIVE_AT_RE = /^@(if|elseif|else|endif|unless|endunless)\b/;
+
+export function hasInterpolatedTemplateSyntax(raw: string): boolean {
+  return raw.includes('{') || raw.includes('<%') || BLADE_DIRECTIVE_RE.test(raw);
+}
+
+export function extractInterpolatedAttribute(
+  raw: string,
+  out: Set<string>,
+  mode: JsScanMode
+): void {
+  let staticBuf = '';
+  let idx = 0;
+  while (idx < raw.length) {
+    if (raw[idx] === '$' && raw[idx + 1] === '{') {
+      staticBuf += ' ';
+      const interp = readBalancedSlice(raw, idx + 1, '{', '}');
+      if (interp) {
+        scanJsTokens(interp.content, out, mode);
+        idx = interp.endIndex;
+        continue;
+      }
+    }
+    if (raw[idx] === '{' && raw[idx + 1] === '{') {
+      const closeIdx = raw.indexOf('}}', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        scanJsTokens(raw.slice(idx + 2, closeIdx), out, mode);
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
+    if (raw[idx] === '{' && raw[idx + 1] === '%') {
+      const closeIdx = raw.indexOf('%}', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
+    if (raw[idx] === '{' && raw[idx + 1] === '#') {
+      const closeIdx = raw.indexOf('#}', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
+    if (raw[idx] === '<' && raw[idx + 1] === '%') {
+      const closeIdx = raw.indexOf('%>', idx + 2);
+      if (closeIdx !== -1) {
+        staticBuf += ' ';
+        scanJsTokens(raw.slice(idx + 2, closeIdx), out, mode);
+        idx = closeIdx + 2;
+        continue;
+      }
+    }
+    if (raw[idx] === '@') {
+      const bladeMatch = BLADE_DIRECTIVE_AT_RE.exec(raw.slice(idx));
+      if (bladeMatch) {
+        const keyword = bladeMatch[1];
+        let nextIdx = idx + bladeMatch[0].length;
+        if (keyword === 'if' || keyword === 'elseif' || keyword === 'unless') {
+          while (nextIdx < raw.length && /\s/.test(raw[nextIdx])) nextIdx++;
+          if (raw[nextIdx] === '(') {
+            const cond = readBalancedSlice(raw, nextIdx, '(', ')');
+            if (cond) {
+              staticBuf += ' ';
+              idx = cond.endIndex;
+              continue;
+            }
+          }
+        } else {
+          staticBuf += ' ';
+          idx = nextIdx;
+          continue;
+        }
+      }
+    }
+    if (raw[idx] === '{') {
+      const interp = readBalancedSlice(raw, idx, '{', '}');
+      if (interp) {
+        staticBuf += ' ';
+        scanJsTokens(interp.content, out, mode);
+        idx = interp.endIndex;
+        continue;
+      }
+    }
+    staticBuf += raw[idx];
+    idx++;
+  }
+  for (const tok of tokenizeAttributeValue(staticBuf)) {
+    out.add(tok);
+  }
+}
+
+export function findTopLevelChar(input: string, targetChar: string, startFrom: number = 0): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = startFrom; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(input, i)) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0 && ch === targetChar) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+export function unquoteLiteral(raw: string): string | null {
+  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+    return raw.slice(1, -1);
+  }
+  return null;
+}
+
+export function extractKeyValueExpr(key: string, rawVal: string, out: Set<string>): void {
+  const val = rawVal.trim();
+  if (!val) return;
+
+  // Nested ternary: `pad: compact ? 4 : 8` or `hover: active ? ['lift', 'ring'] : ['lift']`
+  const qIdx = findTopLevelChar(val, '?');
+  if (qIdx > 0) {
+    const cIdx = findTopLevelChar(val, ':', qIdx + 1);
+    if (cIdx > qIdx) {
+      extractKeyValueExpr(key, val.slice(qIdx + 1, cIdx), out);
+      extractKeyValueExpr(key, val.slice(cIdx + 1), out);
+      return;
+    }
+  }
+
+  // Numeric literal: `{ pad: 8, cols: 3, gap: 2.5 }`
+  if (/^-?\d+(?:\.\d+)?$/.test(val)) {
+    out.add(`${key}:${val}`);
+    return;
+  }
+
+  // Quoted string literal: `{ radius: '2xl', '@md': '(hstack between pad:8)' }`
+  const strLit = unquoteLiteral(val);
+  if (strLit !== null) {
+    const clean = strLit.trim();
+    if (!clean) return;
+    if (clean.startsWith('(') && clean.endsWith(')')) {
+      out.add(`${key}:${clean.replace(/\s+/g, ' ')}`);
+    } else if (!/\s/.test(clean)) {
+      out.add(`${key}:${clean}`);
+    }
+    return;
+  }
+
+  // Grouped modifier array literal: `{ hover: ['lift', 'border:primary/60'] }`
+  if (val.startsWith('[') && val.endsWith(']') && !val.startsWith('[{')) {
+    const innerItems = new Set<string>();
+    extractFromJsExpression(val, innerItems);
+    if (innerItems.size > 0) {
+      out.add(`${key}:(${[...innerItems].join(' ')})`);
+    }
+    return;
+  }
+
+  // Boolean flag expression: `{ featured: isFeatured, loading: busy }`
+  if (
+    /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(key) &&
+    val !== 'false' &&
+    val !== 'null' &&
+    val !== 'undefined'
+  ) {
+    out.add(key);
+  }
+}
+
+export function extractVariantMapTokens(variantsBody: string, out: Set<string>): void {
+  // Extract all string literals inside variants (array items, string shorthands, object-map values)
+  extractFromJsExpression(variantsBody, out);
+
+  // Also extract boolean shorthand keys: `variants: { pill: true, glass: true }`
+  for (const { key, value } of parseObjectEntries(variantsBody)) {
+    if (value === 'true' && key) {
+      for (const tok of tokenizeAttributeValue(key)) {
+        out.add(tok);
+      }
+    }
+  }
+}
+
+export function extractObjectKeysAndValues(objBody: string, out: Set<string>): void {
+  for (const { raw, key, value } of parseObjectEntries(objBody)) {
+    if (raw.startsWith('...')) {
+      extractFromJsExpression(raw.slice(3), out);
+      continue;
+    }
+
+    if (key === null) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(raw)) {
+        out.add(raw);
+      }
+      continue;
+    }
+    if (!value) continue;
+
+    // `sf.create()` recipe configuration blocks:
+    if (key === 'variants' && value.startsWith('{') && value.endsWith('}')) {
+      extractVariantMapTokens(value.slice(1, -1), out);
+      continue;
+    }
+    if ((key === 'defaults' || key === 'when') && value.startsWith('{') && value.endsWith('}')) {
+      continue;
+    }
+
+    // Extract quoted keys, standalone strings, and nested objects/arrays
+    extractFromJsExpression(raw, out);
+
+    if (value.startsWith('{') || value.startsWith('[{')) {
+      continue;
+    }
+
+    if (/^[!@$a-zA-Z_-][a-zA-Z0-9_.:-]*$/.test(key)) {
+      extractKeyValueExpr(key, value, out);
+    }
+  }
+}
+
+export interface AttrRegexBundle {
+  plainAttr: RegExp;
+  boundAttr: RegExp;
+  attrBracePrefix: RegExp;
+  setAttrPrefix: RegExp;
+  datasetAssign: RegExp | null;
+}
+
+const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
+const MAX_ATTR_REGEX_CACHE = 32;
+export const SF_CALL_PREFIX_RE =
+  /\b(?:sfSlot|sf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?)\s*\(/g;
+export const DIRECT_SF_RE = /\bsf\s*\(/g;
+export const SF_SLOT_RE = /\bsfSlot\s*\(/g;
+export const SF_CREATE_RE = /\bsf\.create\s*\(/g;
+
+function attributeToDatasetKey(attribute: string): string | null {
+  if (!attribute.startsWith('data-') || attribute.length <= 5) return null;
+  const rest = attribute.slice(5);
+  return rest.replace(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
+}
+
+/**
+ * Reads a JS/TS right-hand assignment expression starting at `startIndex` up to a top-level
+ * `;`, `}`, `,`, `)`, or newline (unless continued by an operator/ternary), balancing quotes,
+ * template literals, parentheses, brackets, and braces.
+ */
+export function readJsAssignmentExpr(
+  source: string,
+  startIndex: number
+): { expr: string; endIndex: number } {
+  let i = startIndex;
+  while (i < source.length && (source[i] === ' ' || source[i] === '\t')) i++;
+  const exprStart = i;
+  let depth = 0;
+
+  while (i < source.length) {
+    const ch = source[i];
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '$' && source[i + 1] === '{') {
+          const interp = readBalancedSlice(source, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (source[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) break;
+      depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0 && (ch === ';' || ch === ',')) {
+      break;
+    }
+    if (depth === 0 && ch === '\n') {
+      const prevTrimmed = source.slice(exprStart, i).trimEnd();
+      const nextTrimmed = source.slice(i + 1).trimStart();
+      const continues =
+        prevTrimmed.endsWith('?') ||
+        prevTrimmed.endsWith(':') ||
+        prevTrimmed.endsWith('+') ||
+        prevTrimmed.endsWith('&&') ||
+        prevTrimmed.endsWith('||') ||
+        nextTrimmed.startsWith('?') ||
+        nextTrimmed.startsWith(':') ||
+        nextTrimmed.startsWith('+');
+      if (!continues) break;
+    }
+    i++;
+  }
+
+  return { expr: source.slice(exprStart, i).trim(), endIndex: i };
+}
+
+/**
+ * Checks whether a JS/TS expression assigned to `dataset.sf` or `setAttribute('data-sf', ...)`
+ * contains an opaque runtime expression that cannot be statically resolved for tree-shaking.
+ */
+export function hasOpaqueDynamicSfExpr(rawExpr: string): boolean {
+  const expr = rawExpr.trim();
+  if (!expr) return false;
+  if (expr === '""' || expr === "''" || expr === '``' || expr === 'null' || expr === 'undefined') {
+    return false;
+  }
+
+  // Static quoted string literal
+  if (
+    (expr.startsWith('"') && expr.endsWith('"') && !expr.slice(1, -1).includes('"')) ||
+    (expr.startsWith("'") && expr.endsWith("'") && !expr.slice(1, -1).includes("'"))
+  ) {
+    return false;
+  }
+
+  // Known statically scanned helper calls `sf(...)` / `sfSlot(...)`
+  if (/^(?:sf|sfSlot)\s*\(/.test(expr)) {
+    const open = expr.indexOf('(');
+    const slice = readBalancedSlice(expr, open, '(', ')');
+    if (slice && slice.endIndex === expr.length) {
+      return false;
+    }
+  }
+
+  // Unwrap outer parentheses `( ... )`
+  if (expr.startsWith('(') && expr.endsWith(')')) {
+    const slice = readBalancedSlice(expr, 0, '(', ')');
+    if (slice && slice.endIndex === expr.length) {
+      return hasOpaqueDynamicSfExpr(slice.content);
+    }
+  }
+
+  // Ternary `cond ? a : b` -> safe iff both branches are statically resolvable
+  const qIdx = findTopLevelChar(expr, '?');
+  if (qIdx > 0) {
+    const cIdx = findTopLevelChar(expr, ':', qIdx + 1);
+    if (cIdx > qIdx) {
+      return (
+        hasOpaqueDynamicSfExpr(expr.slice(qIdx + 1, cIdx)) ||
+        hasOpaqueDynamicSfExpr(expr.slice(cIdx + 1))
+      );
+    }
+  }
+
+  // Logical `cond && 'token'` -> safe if RHS is statically resolvable
+  const andIdx = expr.indexOf('&&');
+  if (andIdx > 0) {
+    const rhs = expr.slice(andIdx + 2).trim();
+    if (!hasOpaqueDynamicSfExpr(rhs)) return false;
+  }
+
+  // Concatenation `a + b` -> safe if all operands are statically resolvable
+  const plusIdx = findTopLevelChar(expr, '+');
+  if (plusIdx > 0) {
+    return (
+      hasOpaqueDynamicSfExpr(expr.slice(0, plusIdx)) ||
+      hasOpaqueDynamicSfExpr(expr.slice(plusIdx + 1))
+    );
+  }
+
+  // Template literal `` `static ${interp} ...` `` -> check each `${interp}`
+  if (expr.startsWith('`') && expr.endsWith('`')) {
+    let i = 1;
+    while (i < expr.length - 1) {
+      if (expr[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (expr[i] === '$' && expr[i + 1] === '{') {
+        const interp = readBalancedSlice(expr, i + 1, '{', '}');
+        if (interp) {
+          if (hasOpaqueDynamicSfExpr(interp.content)) return true;
+          i = interp.endIndex;
+          continue;
+        }
+      }
+      i++;
+    }
+    return false;
+  }
+
+  // Array join `[...].filter(Boolean).join(' ')`
+  if (expr.startsWith('[')) {
+    const arrSlice = readBalancedSlice(expr, 0, '[', ']');
+    if (arrSlice) {
+      const rest = expr.slice(arrSlice.endIndex).trim();
+      if (/^(?:\.filter\([^)]*\))*\.join\(\s*['"]\s*['"]\s*\)$/.test(rest)) {
+        const items = splitTopLevel(arrSlice.content, ',');
+        return items.some((it) => hasOpaqueDynamicSfExpr(it));
+      }
+    }
+  }
+
+  return true;
+}
+
+export function getAttrRegexBundle(attribute: string): AttrRegexBundle {
+  const cached = ATTR_REGEX_CACHE.get(attribute);
+  if (cached) return cached;
+  const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const dsKey = attributeToDatasetKey(attribute);
+  const escapedDsKey = dsKey ? dsKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+  const bundle: AttrRegexBundle = {
+    plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
+    boundAttr: new RegExp(
+      `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
+      'g'
+    ),
+    attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
+    setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
+    datasetAssign: escapedDsKey
+      ? new RegExp(`\\.dataset(?:\\.${escapedDsKey}|\\[['"]${escapedDsKey}['"]\\])\\s*=(?!=)`, 'g')
+      : null,
+  };
+  if (ATTR_REGEX_CACHE.size >= MAX_ATTR_REGEX_CACHE) {
+    ATTR_REGEX_CACHE.clear();
+  }
+  ATTR_REGEX_CACHE.set(attribute, bundle);
+  return bundle;
+}
