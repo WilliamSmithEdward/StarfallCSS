@@ -119,6 +119,19 @@ function normalizeThemePaletteMap(
 }
 
 /**
+ * Returns the resolved absolute path to an external `contrastThemesFile` (or string `contrastThemes`)
+ * when configured, so bundlers and `--watch` mode can register it as a watched dependency (`#129`).
+ */
+export function getContrastThemesFilePath(
+  config: Pick<StarfallConfig, 'contrastThemes' | 'contrastThemesFile'>,
+  rootDir: string
+): string | undefined {
+  const fileRef =
+    typeof config.contrastThemes === 'string' ? config.contrastThemes : config.contrastThemesFile;
+  return fileRef ? path.resolve(rootDir, fileRef) : undefined;
+}
+
+/**
  * Resolves `contrastThemes` and/or `contrastThemesFile` (`.json`, `.js`, `.cjs`, `.mjs`)
  * into a validated `Record<string, Record<string, string>>` map (`#129`).
  */

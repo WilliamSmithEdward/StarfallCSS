@@ -240,7 +240,20 @@
           ]
         },
         "preferColorPipe": { "$ref": "#/definitions/ruleToggle" },
-        "noContainerOpacity": { "$ref": "#/definitions/ruleToggle" },
+        "noContainerOpacity": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "ignoreSelectors": { "type": "array", "items": { "type": "string" } },
+                "allowFiles": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
         "noInlineStyles": {
           "oneOf": [
             { "type": "boolean" },

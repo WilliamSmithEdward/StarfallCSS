@@ -25,7 +25,9 @@ import {
   generateStarfallTypes,
 } from '../src/index.js';
 import { runCli } from '../src/integrations/cli.js';
-import { resolveContrastThemes } from '../src/integrations/config.js';
+import { getContrastThemesFilePath, resolveContrastThemes } from '../src/integrations/config.js';
+import { starfallEsbuild } from '../src/integrations/esbuild.js';
+import { starfallPostcss } from '../src/integrations/postcss.js';
 import { createStarfallLspServer } from '../src/lsp/server.js';
 
 const tempDirs: string[] = [];
@@ -172,7 +174,7 @@ describe('Issue #123: preferColorPipe / preferAlphaPipe for alpha(), darken(), l
         background: color-mix(in srgb, $color.primary 20%, transparent);
         border-color: color-mix(in oklab, $color.primary 85%, black);
         color: color-mix(in oklch, white 15%, var(--sf-color-accent));
-        outline-color: color-mix(in srgb, $color.primary 70%, $color.accent);
+        outline-color: color-mix(in srgb, $color.error 10%, $color.surface-2);
         text-decoration-color: color-mix(in oklab, $color.primary, $color.danger 40%);
       }
     `;
@@ -186,7 +188,7 @@ describe('Issue #123: preferColorPipe / preferAlphaPipe for alpha(), darken(), l
     expect(diags[2].code).toBe('SF_PREFER_COLOR_PIPE');
     expect(diags[2].suggestion).toBe('$color.accent | lighten(15%)');
     expect(diags[3].code).toBe('SF_PREFER_COLOR_PIPE');
-    expect(diags[3].suggestion).toBe('$color.primary | mix($color.accent, 30%)');
+    expect(diags[3].suggestion).toBe('$color.surface-2 | mix($color.error, 10%)');
     expect(diags[4].code).toBe('SF_PREFER_COLOR_PIPE');
     expect(diags[4].suggestion).toBe('$color.primary | mix($color.danger, 40%)');
 
@@ -503,10 +505,68 @@ describe('Issue #127 & #131: compile-time @interface contracts and @abstract tem
     expect(formatted.output).toContain('@abstract template base-row implements list-row {');
     expect(formatted.output).toContain('@abstract @block surface;');
   });
+
+  it('supports multi-level abstract chaining (A -> B -> C), grouped variant fulfillment, and sf() instantiation guard', () => {
+    const chainSource = `
+      @abstract template base-pane {
+        @block layout {
+          @apply col;
+        }
+        @abstract @block surface;
+        @abstract @slot body;
+        @abstract @variant tone;
+      }
+
+      @abstract template surface-pane extends base-pane {
+        @block surface {
+          background: $color.surface;
+        }
+      }
+
+      @template bookmarks-pane extends surface-pane {
+        @slot body {
+          @apply col overflow-y:auto;
+        }
+        @variant tone {
+          primary {
+            border-color: $color.primary;
+          }
+        }
+      }
+
+      @template incomplete-pane extends surface-pane {
+        @slot body {
+          @apply col;
+        }
+      }
+    `;
+
+    const res = compileStarfall(chainSource, {
+      includeReset: false,
+      includeTheme: false,
+      content: ['const attr = sf("surface-pane");'],
+    });
+    expect(res.emittedTemplates).toEqual(['bookmarks-pane', 'incomplete-pane']);
+    expect(
+      res.diagnostics.some((d) => d.code === 'SF_MISSING_ABSTRACT_MEMBER' && d.token === 'tone')
+    ).toBe(true);
+    expect(
+      res.diagnostics.some((d) => d.code === 'SF_MISSING_ABSTRACT_MEMBER' && d.token === 'surface')
+    ).toBe(false);
+    expect(
+      res.diagnostics.some(
+        (d) => d.code === 'SF_ABSTRACT_TEMPLATE_USAGE' && d.token === 'surface-pane'
+      )
+    ).toBe(true);
+
+    const strictTypes = generateStrictStarfallTypes(parseStarfall(chainSource));
+    expect(strictTypes.abstractTemplates).toEqual(['base-pane', 'surface-pane']);
+    expect(strictTypes.dts).toContain("'base-pane': 'bookmarks-pane' | 'incomplete-pane';");
+  });
 });
 
 describe('Issue #128: foreground alpha & container opacity contrast + noContainerOpacity', () => {
-  it('factors foreground | alpha(...) and parent opacity < 1 into static contrast checks while exempting @state disabled', () => {
+  it('factors foreground | alpha(...) and parent opacity < 1 into static contrast checks while exempting @state disabled and ignoreSelectors', () => {
     const sfCss = `
       @theme {
         $color.fg: #111111;
@@ -527,6 +587,10 @@ describe('Issue #128: foreground alpha & container opacity contrast + noContaine
         }
       }
 
+      @template decorative-overlay {
+        opacity: 0.5;
+      }
+
       @template disabled-btn {
         color: $color.fg;
         background: $color.bg;
@@ -544,7 +608,10 @@ describe('Issue #128: foreground alpha & container opacity contrast + noContaine
     expect(contrastDiags.some((d) => d.message.includes('disabled-btn'))).toBe(false);
 
     const ast = parseStarfall(sfCss);
-    const opDiags = lintContainerOpacity(ast, true);
+    const opDiags = lintContainerOpacity(ast, {
+      enabled: true,
+      ignoreSelectors: ['decorative-*'],
+    });
     expect(opDiags.map((d) => d.code)).toEqual(['SF_CONTAINER_OPACITY']);
     expect(opDiags[0].message).toContain('opacity-parent');
   });
@@ -608,6 +675,113 @@ describe('Issue #129: external contrastThemes, luminance classification, @contra
     });
     expect(audit.ok).toBe(false);
     expect(audit.checks.some((c) => c.mode === 'Monokai' && !c.aaNormal)).toBe(true);
+  });
+
+  it('checks @contrast-bg and nested opacity inside @layer sf.utilities and registers contrastThemesFile as a watched dependency', () => {
+    const dir = makeTempDir('sf-layered-contrast-');
+    const themesPath = path.join(dir, 'palettes.json');
+    fs.writeFileSync(
+      themesPath,
+      JSON.stringify({
+        Monokai: {
+          '--host-bg': '#272822',
+          '--host-fg': '#f8f8f2',
+          '--host-muted': '#555550',
+        },
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'starfall.config.json'),
+      JSON.stringify({ contrastThemesFile: 'palettes.json', includeDefaultDarkTheme: false }),
+      'utf8'
+    );
+    const sfFile = path.join(dir, 'styles.sf.css');
+    const sfSource = `
+      @theme bridge {
+        $color.bg: var(--host-bg, #ffffff);
+        $color.fg: var(--host-fg, #111111);
+        $color.muted: var(--host-muted, #475569);
+      }
+
+      @layer sf.utilities {
+        .diff-deleted {
+          @contrast-bg $color.bg;
+          color: $color.muted;
+        }
+        .panel-tab {
+          background: $color.bg;
+          opacity: 0.35;
+          .tab-badge {
+            color: $color.fg;
+          }
+        }
+      }
+    `;
+    fs.writeFileSync(sfFile, sfSource, 'utf8');
+
+    const loaded = resolveContrastThemes({ contrastThemesFile: 'palettes.json' }, dir);
+    expect(getContrastThemesFilePath({ contrastThemesFile: 'palettes.json' }, dir)).toBe(
+      themesPath
+    );
+
+    const compiled = compileStarfall(sfSource, {
+      includeDefaultDarkTheme: false,
+      contrastThemes: loaded,
+    });
+    expect(compiled.css).not.toContain('@contrast-bg');
+    expect(
+      compiled.diagnostics.some(
+        (d) =>
+          d.code === 'SF_TEMPLATE_CONTRAST' &&
+          d.message.includes('.diff-deleted') &&
+          d.message.includes('Monokai')
+      )
+    ).toBe(true);
+    expect(
+      compiled.diagnostics.some(
+        (d) =>
+          d.code === 'SF_TEMPLATE_CONTRAST' &&
+          d.message.includes('.tab-badge') &&
+          d.message.includes('Monokai')
+      )
+    ).toBe(true);
+
+    // esbuild plugin watches contrastThemesFile
+    const esPlugin = starfallEsbuild({ root: dir });
+    let onLoadCb:
+      | ((args: {
+          path: string;
+          namespace: string;
+          pluginData?: unknown;
+        }) => { watchFiles?: string[] } | null | undefined)
+      | undefined;
+    esPlugin.setup({
+      onResolve() {},
+      onLoad(_opts, cb) {
+        onLoadCb = cb;
+      },
+    });
+    const loadRes = onLoadCb?.({
+      path: 'starfall.css',
+      namespace: 'starfall-css',
+      pluginData: { isVirtual: true },
+    });
+    expect(loadRes?.watchFiles).toContain(themesPath);
+
+    // PostCSS plugin registers contrastThemesFile as dependency
+    const postcssPlugin = starfallPostcss({ rootDir: dir });
+    const messages: Array<Record<string, unknown>> = [];
+    postcssPlugin.Once(
+      {
+        toString: () => '',
+        walkAtRules(name, cb) {
+          if (name === 'starfall') cb({ replaceWith() {} });
+        },
+      },
+      { result: { messages } }
+    );
+    expect(messages.some((m) => m.type === 'dependency' && m.file === themesPath)).toBe(true);
   });
 });
 

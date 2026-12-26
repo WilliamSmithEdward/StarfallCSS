@@ -80,6 +80,11 @@ export interface StarfallNoInlineStylesRule extends StarfallLintRuleToggle {
   forbidStaticColors?: boolean;
 }
 
+export interface StarfallNoContainerOpacityRule extends StarfallLintRuleToggle {
+  /** Exact rule/template/slot names or `*` glob patterns exempted from container opacity warnings (e.g. `[".overlay-*", "toast-backdrop"]`). */
+  ignoreSelectors?: string[];
+}
+
 export interface StarfallUnusedCssSelectorsRule extends StarfallLintRuleToggle {
   /** Selector prefixes to ignore (e.g. `["codicon-", "hljs-"]`). */
   ignorePrefixes?: string[];
@@ -123,7 +128,7 @@ export interface StarfallLintConfig {
   /** Generalized alias for `preferAlphaPipe` enforcing `alpha()`, `darken()`, `lighten()`, and `mix()` Starfall pipe syntax (`#123`). */
   preferColorPipe?: boolean | StarfallLintRuleToggle;
   /** Flag `opacity < 1` on non-disabled template/container blocks, suggesting `$color.fg | alpha(...)` instead (`#128`). */
-  noContainerOpacity?: boolean | StarfallLintRuleToggle;
+  noContainerOpacity?: boolean | StarfallNoContainerOpacityRule;
   /** Flag inline `style="..."` HTML/JSX attributes and imperative `.style.*` mutations (supports `'all'`, `'physical-only'`, and `'static-values'` modes, `#118`, `#124`). */
   noInlineStyles?: boolean | StarfallNoInlineStylesRule;
   /** Warn when imperative `dataset.sf` / `setAttribute("data-sf", ...)` expressions cannot be statically tracked under `--tree-shake` (`#117`). */
@@ -1564,6 +1569,9 @@ function simplifyColorMixToPipe(
 
   // 4. Mix (two Starfall color tokens)
   if (tok1 && tok2) {
+    if (op1.pct !== undefined && op2.pct === undefined) {
+      return { expr: `${tok2} | mix(${tok1}, ${formatPipePct(op1.pct)})`, kind: 'mix' };
+    }
     return { expr: `${tok1} | mix(${tok2}, ${formatPipePct(weights.w2)})`, kind: 'mix' };
   }
 
@@ -2817,16 +2825,31 @@ function parseOpacityDeclValue(raw: string): number | null {
  */
 export function lintContainerOpacity(
   ast: StarfallAST,
-  rule: boolean | StarfallLintRuleToggle
+  rule: boolean | StarfallNoContainerOpacityRule
 ): StarfallDiagnostic[] {
   const toggle = normalizeToggle(rule);
   if (!toggle.enabled) return [];
+
+  const ignoreSelectors =
+    typeof rule === 'object' && rule !== null ? (rule.ignoreSelectors ?? []) : [];
+  const matchesIgnoredSelector = (target: string): boolean => {
+    if (ignoreSelectors.length === 0) return false;
+    const clean = target.trim();
+    for (const rawPat of ignoreSelectors) {
+      const pat = rawPat.trim();
+      if (!pat) continue;
+      if (clean === pat || clean.includes(pat)) return true;
+      if (pat.includes('*') && matchSimpleGlob(clean, pat)) return true;
+    }
+    return false;
+  };
 
   const diagnostics: StarfallDiagnostic[] = [];
 
   const isExemptSelector = (sel: string): boolean => {
     const lower = sel.toLowerCase();
     return (
+      matchesIgnoredSelector(sel) ||
       lower.includes(':disabled') ||
       lower.includes('[disabled]') ||
       lower.includes('[aria-disabled') ||
@@ -2842,8 +2865,10 @@ export function lintContainerOpacity(
   const inspectStatements = (
     stmts: RuleStatement[],
     contextLabel: string,
+    targetKey: string,
     fallbackLoc?: { file?: string; line?: number; column?: number }
   ) => {
+    if (matchesIgnoredSelector(targetKey)) return;
     for (const stmt of stmts) {
       if (stmt.kind === 'declaration') {
         if (stmt.property.trim().toLowerCase() !== 'opacity') continue;
@@ -2866,7 +2891,12 @@ export function lintContainerOpacity(
       } else if (stmt.kind === 'nested') {
         if (isExemptSelector(stmt.selector)) continue;
         const nLoc = getAstLocation(stmt) ?? fallbackLoc;
-        inspectStatements(stmt.statements, `${contextLabel} (${stmt.selector})`, nLoc);
+        inspectStatements(
+          stmt.statements,
+          `${contextLabel} (${stmt.selector})`,
+          stmt.selector,
+          nLoc
+        );
       }
     }
   };
@@ -2876,22 +2906,30 @@ export function lintContainerOpacity(
     if (!tpl || tpl.isStdlib) continue;
     const tplLoc = getAstLocation(tpl);
     if (tplLoc?.file && matchesAllowFilePattern(tplLoc.file, toggle.allowFiles)) continue;
+    if (matchesIgnoredSelector(tpl.name)) continue;
 
-    inspectStatements(tpl.baseStatements, `Template "@template ${tpl.name}"`, tplLoc);
+    inspectStatements(tpl.baseStatements, `Template "@template ${tpl.name}"`, tpl.name, tplLoc);
     for (const blk of Object.values(tpl.blocks)) {
       inspectStatements(
         blk.statements,
         `Block "@block ${blk.name}" on "${tpl.name}"`,
+        `${tpl.name}.${blk.name}`,
         getAstLocation(blk) ?? tplLoc
       );
     }
     for (const v of tpl.variants) {
       const vLoc = getAstLocation(v) ?? tplLoc;
-      inspectStatements(v.statements, `Variant "@variant ${v.name}" on "${tpl.name}"`, vLoc);
+      inspectStatements(
+        v.statements,
+        `Variant "@variant ${v.name}" on "${tpl.name}"`,
+        `${tpl.name} ${v.name}`,
+        vLoc
+      );
       for (const sl of v.slots ?? []) {
         inspectStatements(
           sl.statements,
           `Slot "@slot ${sl.target}" in "@variant ${v.name}" on "${tpl.name}"`,
+          sl.target,
           getAstLocation(sl) ?? vLoc
         );
       }
@@ -2899,25 +2937,41 @@ export function lintContainerOpacity(
     for (const st of tpl.states) {
       if (st.name === 'disabled') continue;
       const stLoc = getAstLocation(st) ?? tplLoc;
-      inspectStatements(st.statements, `State "@state ${st.name}" on "${tpl.name}"`, stLoc);
+      inspectStatements(
+        st.statements,
+        `State "@state ${st.name}" on "${tpl.name}"`,
+        `${tpl.name}:${st.name}`,
+        stLoc
+      );
       for (const sl of st.slots ?? []) {
         inspectStatements(
           sl.statements,
           `Slot "@slot ${sl.target}" in "@state ${st.name}" on "${tpl.name}"`,
+          sl.target,
           getAstLocation(sl) ?? stLoc
         );
       }
     }
     for (const sl of tpl.slots) {
       const slLoc = getAstLocation(sl) ?? tplLoc;
-      inspectStatements(sl.statements, `Slot "@slot ${sl.target}" on "${tpl.name}"`, slLoc);
+      inspectStatements(
+        sl.statements,
+        `Slot "@slot ${sl.target}" on "${tpl.name}"`,
+        sl.target,
+        slLoc
+      );
     }
   }
 
   for (const layered of ast.layeredCss) {
     const lLoc = getAstLocation(layered);
     if (lLoc?.file && matchesAllowFilePattern(lLoc.file, toggle.allowFiles)) continue;
-    inspectStatements(layered.statements, `@layer sf.${layered.layer}`, lLoc);
+    inspectStatements(
+      layered.statements,
+      `@layer sf.${layered.layer}`,
+      `sf.${layered.layer}`,
+      lLoc
+    );
   }
 
   return diagnostics;

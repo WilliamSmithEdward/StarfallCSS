@@ -120,6 +120,7 @@ export {
   type StarfallLintConfig,
   type StarfallLintRuleToggle,
   type StarfallMaxFileLinesRule,
+  type StarfallNoContainerOpacityRule,
   type StarfallNoDeadClassesRule,
   type StarfallNoInlineStylesRule,
   type StarfallPreferAlphaPipeRule,

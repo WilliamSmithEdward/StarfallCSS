@@ -2,7 +2,7 @@ import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
-import { loadStarfallConfig, resolveContrastThemes } from './config.js';
+import { getContrastThemesFilePath, loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
   loadScannedMarkup,
@@ -65,7 +65,7 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
       if (targetRules.length === 0) return;
 
       const rootDir = options.rootDir ?? process.cwd();
-      const { config: fileConfig } = loadStarfallConfig(rootDir);
+      const { config: fileConfig, configPath } = loadStarfallConfig(rootDir);
       const mergedOptions: CompileOptions = {
         attribute: options.attribute ?? fileConfig.attribute,
         includeReset: options.includeReset ?? fileConfig.includeReset,
@@ -128,7 +128,24 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         }
       }
       const parentFile = root.source?.input?.file;
+      const contrastThemesFile = getContrastThemesFilePath(fileConfig, rootDir);
       if (messages) {
+        if (configPath) {
+          messages.push({
+            type: 'dependency',
+            plugin: 'postcss-starfallcss',
+            file: configPath,
+            parent: parentFile,
+          });
+        }
+        if (contrastThemesFile) {
+          messages.push({
+            type: 'dependency',
+            plugin: 'postcss-starfallcss',
+            file: contrastThemesFile,
+            parent: parentFile,
+          });
+        }
         for (const tf of templateFiles) {
           messages.push({
             type: 'dependency',

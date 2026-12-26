@@ -43,6 +43,7 @@ import type {
   AbstractMemberDecl,
   CompiledLayers,
   CompileOptions,
+  LayeredCssBlock,
   CompileResult,
   InterfaceMember,
   InterfaceRequirement,
@@ -4203,6 +4204,23 @@ function detectSlotHtmlTagCollision(tpl: TemplateNode, diagnostics: StarfallDiag
 
 const NON_TEXT_PSEUDO_ELEMENT_RE = /::(?:backdrop|-webkit-scrollbar|scrollbar|marker)\b/i;
 
+function findScopedOverrides(stmts: RuleStatement[]): {
+  dark?: ExtractedBlockVisuals;
+  light?: ExtractedBlockVisuals;
+} {
+  const out: { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals } = {};
+  for (const s of stmts) {
+    if (s.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(s.selector)) continue;
+    const trimmed = s.selector.trim();
+    if (trimmed === '@dark' || s.selector.includes('[data-theme="dark"]')) {
+      out.dark = extractTopLevelColorAndBg(s.statements);
+    } else if (trimmed === '@light' || s.selector.includes('[data-theme="light"]')) {
+      out.light = extractTopLevelColorAndBg(s.statements);
+    }
+  }
+  return out;
+}
+
 function detectTemplateContrastIssues(
   tpl: TemplateNode,
   resolved: ResolvedTemplate,
@@ -4219,21 +4237,6 @@ function detectTemplateContrastIssues(
   const baseColors = extractTopLevelColorAndBg(resolved.statements);
   const baseEffectiveBg = baseColors.bg ?? baseColors.contrastBg;
   const baseOpacity = baseColors.opacity ?? 1;
-
-  const findScopedOverrides = (
-    stmts: RuleStatement[]
-  ): { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals } => {
-    const out: { dark?: ExtractedBlockVisuals; light?: ExtractedBlockVisuals } = {};
-    for (const s of stmts) {
-      if (s.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(s.selector)) continue;
-      if (s.selector.includes('[data-theme="dark"]')) {
-        out.dark = extractTopLevelColorAndBg(s.statements);
-      } else if (s.selector.includes('[data-theme="light"]')) {
-        out.light = extractTopLevelColorAndBg(s.statements);
-      }
-    }
-    return out;
-  };
 
   const checkBlockPair = (
     fgRaw: string | undefined,
@@ -4538,6 +4541,130 @@ function detectTemplateContrastIssues(
       baseOpacity * (slotColors.opacity ?? 1)
     );
   }
+}
+
+function detectLayeredContrastIssues(
+  layeredBlk: LayeredCssBlock,
+  palettes: {
+    light: Record<string, string>;
+    dark: Record<string, string>;
+    custom?: Record<string, Record<string, string>>;
+  },
+  diagnostics: StarfallDiagnostic[],
+  contrastThemes?: Record<string, Record<string, string>>
+): void {
+  const blkLoc = getAstLocation(layeredBlk);
+
+  const isSkippedSelector = (sel: string): boolean => {
+    const lower = sel.toLowerCase();
+    return (
+      NON_TEXT_PSEUDO_ELEMENT_RE.test(sel) ||
+      lower.includes(':disabled') ||
+      lower.includes('[disabled]') ||
+      lower.includes('[aria-disabled') ||
+      lower.startsWith('@starting-style')
+    );
+  };
+
+  const walkNested = (
+    stmts: RuleStatement[],
+    parentLabel: string,
+    inheritedBg: string | undefined,
+    inheritedOpacity: number
+  ): void => {
+    for (const stmt of stmts) {
+      if (stmt.kind !== 'nested') continue;
+      const sel = stmt.selector.trim();
+      if (!sel || isSkippedSelector(sel)) continue;
+      if (sel === '@dark' || sel === '@light') continue;
+
+      const stmtLoc = getAstLocation(stmt) ?? blkLoc;
+      const colors = extractTopLevelColorAndBg(stmt.statements);
+      const scoped = findScopedOverrides(stmt.statements);
+      const effectiveBg = colors.bg ?? colors.contrastBg ?? inheritedBg;
+      const effectiveOpacity = inheritedOpacity * (colors.opacity ?? 1);
+      const label = parentLabel
+        ? `${parentLabel} > "${sel}"`
+        : `Rule "${sel}" in @layer sf.${layeredBlk.layer}`;
+
+      const isExplicitDark = sel.includes('[data-theme="dark"]');
+      const isExplicitLight = sel.includes('[data-theme="light"]');
+      if (isExplicitDark || isExplicitLight) {
+        const mode: 'dark' | 'light' = isExplicitDark ? 'dark' : 'light';
+        if (colors.fg && effectiveBg) {
+          evaluateLiteralBlockContrast(
+            colors.fg,
+            effectiveBg,
+            label,
+            sel,
+            stmtLoc,
+            diagnostics,
+            effectiveOpacity
+          );
+          evaluateTokenizedBlockContrast(
+            colors.fg,
+            effectiveBg,
+            palettes,
+            [mode],
+            label,
+            sel,
+            stmtLoc,
+            diagnostics,
+            contrastThemes,
+            effectiveOpacity
+          );
+        }
+        continue;
+      }
+
+      if (colors.fg && effectiveBg) {
+        evaluateLiteralBlockContrast(
+          colors.fg,
+          effectiveBg,
+          label,
+          sel,
+          stmtLoc,
+          diagnostics,
+          effectiveOpacity
+        );
+        const lightFg = scoped.light?.fg ?? colors.fg;
+        const lightBg = scoped.light?.bg ?? scoped.light?.contrastBg ?? effectiveBg;
+        const lightOp = (scoped.light?.opacity ?? 1) * effectiveOpacity;
+        const darkFg = scoped.dark?.fg ?? colors.fg;
+        const darkBg = scoped.dark?.bg ?? scoped.dark?.contrastBg ?? effectiveBg;
+        const darkOp = (scoped.dark?.opacity ?? 1) * effectiveOpacity;
+
+        evaluateTokenizedBlockContrast(
+          lightFg,
+          lightBg,
+          palettes,
+          ['light'],
+          label,
+          sel,
+          stmtLoc,
+          diagnostics,
+          contrastThemes,
+          lightOp
+        );
+        evaluateTokenizedBlockContrast(
+          darkFg,
+          darkBg,
+          palettes,
+          ['dark'],
+          label,
+          sel,
+          stmtLoc,
+          diagnostics,
+          contrastThemes,
+          darkOp
+        );
+      }
+
+      walkNested(stmt.statements, label, effectiveBg, effectiveOpacity);
+    }
+  };
+
+  walkNested(layeredBlk.statements, '', undefined, 1);
 }
 
 function emitTemplateRules(
@@ -5049,6 +5176,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     overrides: [],
   };
   for (const layeredBlk of ast.layeredCss) {
+    detectLayeredContrastIssues(layeredBlk, palettes, diagnostics, options.contrastThemes);
     const layeredLoc = getAstLocation(layeredBlk);
     const emittedLayered = emitStatementsForSelector(
       '',

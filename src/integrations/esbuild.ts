@@ -3,7 +3,7 @@ import { compileStarfallAst } from '../core/compiler.js';
 import { extractUtilityFirstLocations } from '../core/extractor.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
-import { loadStarfallConfig, resolveContrastThemes } from './config.js';
+import { getContrastThemesFilePath, loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
   loadScannedMarkup,
@@ -184,10 +184,12 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           writeStarfallTypesIfChanged(rootDir, dtsPath, ast, attribute);
         }
 
+        const contrastThemesFile = getContrastThemesFilePath(config, rootDir);
         const watchFiles = [
           ...templateFiles,
           ...scannedMarkup.map((m) => m.filePath),
           ...(configPath ? [configPath] : []),
+          ...(contrastThemesFile ? [contrastThemesFile] : []),
         ];
 
         return {

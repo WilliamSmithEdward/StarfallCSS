@@ -80,6 +80,7 @@ import {
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../helper/sf.js';
 import { startStarfallLspServer } from '../lsp/server.js';
 import {
+  getContrastThemesFilePath,
   loadStarfallConfig,
   resolveContrastThemes,
   type StarfallConfig,
@@ -2303,7 +2304,8 @@ function measureCompiledBudget(
 
 function runBuildCommand(flags: ParsedCliFlags): number {
   const { rootDir } = flags;
-  const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const { config, configPath } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const contrastThemesFile = getContrastThemesFilePath(config, rootDir);
   const baseCompileOpts = resolveCompileOptionsFromConfig(config, flags);
   const effectiveAttr = baseCompileOpts.attribute ?? 'data-sf';
   const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
@@ -2663,7 +2665,12 @@ function runBuildCommand(flags: ParsedCliFlags): number {
       }
       if (filename.endsWith('.d.ts')) return;
       const ext = path.extname(filename).toLowerCase();
-      if (!isStarfallTemplateFile(filename) && !MARKUP_EXTENSIONS.has(ext)) return;
+      const isWatchedConfig =
+        (configPath && absChanged === path.resolve(configPath)) ||
+        (contrastThemesFile && absChanged === path.resolve(contrastThemesFile));
+      if (!isStarfallTemplateFile(filename) && !MARKUP_EXTENSIONS.has(ext) && !isWatchedConfig) {
+        return;
+      }
 
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
