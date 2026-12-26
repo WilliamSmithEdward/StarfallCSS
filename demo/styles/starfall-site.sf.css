@@ -198,31 +198,6 @@
   }
 }
 
-@template showcase-dot extends tab-pill {
-  --dot-accent: $color.primary;
-  @apply font:mono;
-  background: $color.surface | alpha(75%);
-  border: 1px solid $color.border | alpha(75%);
-
-  @state pressed {
-    background: color-mix(in oklab, var(--dot-accent) 18%, $color.surface);
-    color: $color.fg;
-    border-color: var(--dot-accent);
-    box-shadow:
-      0 0 18px -2px color-mix(in oklab, var(--dot-accent) 68%, transparent),
-      0 0 0 1px color-mix(in oklab, var(--dot-accent) 55%, transparent);
-
-    @light {
-      background: color-mix(in oklab, var(--dot-accent) 16%, #ffffff);
-      color: #0f172a;
-      border-color: color-mix(in oklab, var(--dot-accent) 72%, #0f172a);
-      box-shadow:
-        0 0 14px -2px color-mix(in oklab, var(--dot-accent) 52%, transparent),
-        0 0 0 1px color-mix(in oklab, var(--dot-accent) 45%, transparent);
-    }
-  }
-}
-
 @template code-window {
   @apply col overflow:hidden radius:xl;
   min-width: 0;

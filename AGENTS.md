@@ -13,12 +13,16 @@ TypeScript compiler, parser, utility engine, CLI, and Vite plugin for StarfallCS
 - `npm run build` builds the Vite demo (`dist/`) and the TypeScript library (`dist-lib/`).
 - `npm audit --audit-level=low` checks production and dev dependencies.
 
+## Publishing note
+
+- Pushing a `vX.Y.Z` tag runs `publish.yml`, which also publishes the attested tarball to npm (`starfallcss`) via OIDC Trusted Publishing and reads release notes from `CHANGELOG.md`.
+
 <!-- repo-standards:begin. Copied from WilliamSmithEdward/repo-standards, templates/agents/AGENTS-block.md. Change it there; the weekly rescan fails a copy that differs. -->
 ## Releases, CI and security
 
 These rules are the same in every WilliamSmithEdward repository.
 
-- **How a release happens here:** publishing a GitHub release runs Publish, which attests the tarball and publishes to npm via OIDC Trusted Publishing.
+- **How a release happens here:** pushing a `vX.Y.Z` tag runs Publish, which builds the release files in CI and creates the GitHub release with them, their signed provenance and the security reports. Any other step, such as a marketplace upload, is described elsewhere in this file.
 - **Starting a workflow by hand never releases anything.** Publish and every
   release report are dry runs when started with `gh workflow run` or the Run
   workflow button. They build, scan and assemble the release files exactly
