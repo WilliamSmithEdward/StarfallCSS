@@ -6,7 +6,7 @@
     <title>StarfallCSS | Twig-Inspired Declarative CSS in One Attribute</title>
     <meta
       name="description"
-      content="Twig for CSS: block inheritance, @parent, reactive @vars, oklab pipe filters, and deterministic @layer overrides through a single standards-compliant HTML attribute."
+      content="Reusable CSS templates with predictable overrides in one HTML attribute. Compact markup and built-in CLI checks for humans and AI coding agents."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,6 +56,7 @@
             aria-label="Primary sections"
           >
             <a href="#showcase" data-sf="nav-link">Showcase</a>
+            <a href="#agents" data-sf="nav-link">AI Agents</a>
             <a href="#tutorial" data-sf="nav-link">Tutorial</a>
             <a href="#playground" data-sf="nav-link">Playground</a>
             <a href="#frameworks" data-sf="nav-link">Frameworks</a>
@@ -120,12 +121,11 @@
           </h1>
 
           <p
-            data-sf="m:0 text:base @md:text:xl text:muted max-w:2xl leading:relaxed animate:rise delay:150"
+            data-sf="m:0 text:base @md:text:xl text:muted max-w:3xl leading:relaxed animate:rise delay:150"
           >
-            StarfallCSS brings Twig's block inheritance, <code>@parent</code>, reactive
-            <code>@vars</code>, and oklab pipe filters to native CSS Cascade Layers. Style any
-            element across React, Vue, Svelte, Astro, Twig, or plain HTML in one declarative
-            attribute that always overrides cleanly.
+            Reusable CSS templates with predictable overrides in one <code>data-sf</code> attribute.
+            Fewer tokens and built-in checks help humans and AI agents ship clean UI/UX experiences
+            faster.
           </p>
 
           <!-- Quick Install Command -->
@@ -144,6 +144,77 @@
         <!-- Looping Accordion Sub-App Showcase Gallery -->
         <section id="showcase" data-reveal="pending" data-sf="col gap:4 w:full">
           <div id="showcase-gallery-root"></div>
+        </section>
+
+        <!-- Why StarfallCSS Works for Agentic AI -->
+        <section id="agents" data-reveal="pending" data-sf="col gap:5 mt:8 @md:mt:10">
+          <div data-sf="row wrap between end gap:4">
+            <div data-sf="col gap:1.5 max-w:2xl">
+              <h2 data-sf="m:0 text:2xl @md:text:3xl font:extrabold tracking:tight">
+                Built for AI Coding Agents
+              </h2>
+              <p data-sf="m:0 text:sm text:muted leading:relaxed">
+                A styling system agents can read, predict, and verify without guesswork.
+              </p>
+            </div>
+            <a
+              href="https://github.com/WilliamSmithEdward/StarfallCSS/blob/main/AgentImplementation.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-sf="btn sm accent | no-underline"
+            >
+              Agent Guide on GitHub &rarr;
+            </a>
+          </div>
+
+          <div data-sf="grid cols:1 @md:cols:3 gap:4 [grid-auto-rows:1fr]">
+            <article data-sf="glass-panel | col between gap:4 h:full">
+              <div data-sf="col gap:2.5">
+                <span data-sf="badge primary | self:start">Fewer Tokens</span>
+                <h3 data-sf="m:0 text:lg font:bold tracking:tight">
+                  Compact context, zero class soup
+                </h3>
+                <p data-sf="m:0 text:sm text:muted leading:relaxed">
+                  Reusable templates keep markup short and readable. One command summarizes your
+                  design tokens, templates, and lint rules in a tiny context budget.
+                </p>
+              </div>
+              <code
+                data-sf="block min-w:0 max-w:full px:3 py:2 radius:lg bg:surface-2 border mono text:xs text:accent truncate"
+                >npx starfall context --compact</code
+              >
+            </article>
+
+            <article data-sf="glass-panel | col between gap:4 h:full">
+              <div data-sf="col gap:2.5">
+                <span data-sf="badge accent | self:start">Deterministic</span>
+                <h3 data-sf="m:0 text:lg font:bold tracking:tight">Overrides that never fight</h3>
+                <p data-sf="m:0 text:sm text:muted leading:relaxed">
+                  Built-in cascade layers ensure inline tweaks always override templates, so agents
+                  never battle CSS specificity or duplicate existing rules.
+                </p>
+              </div>
+              <code
+                data-sf="block min-w:0 max-w:full px:3 py:2 radius:lg bg:surface-2 border mono text:xs text:accent truncate"
+                >data-sf="ui-card | pad:8"</code
+              >
+            </article>
+
+            <article data-sf="glass-panel | col between gap:4 h:full">
+              <div data-sf="col gap:2.5">
+                <span data-sf="badge primary | self:start">Self-Verifying</span>
+                <h3 data-sf="m:0 text:lg font:bold tracking:tight">Catch mistakes before review</h3>
+                <p data-sf="m:0 text:sm text:muted leading:relaxed">
+                  Structured JSON diagnostics flag typos, WCAG contrast failures, layout pitfalls,
+                  and style conflicts so agents fix issues automatically.
+                </p>
+              </div>
+              <code
+                data-sf="block min-w:0 max-w:full px:3 py:2 radius:lg bg:surface-2 border mono text:xs text:accent truncate"
+                >npx starfall check --strict --json</code
+              >
+            </article>
+          </div>
         </section>
 
         <!-- Guided 10-Chapter Zero-to-Master Walkthrough Tutorial -->
@@ -213,6 +284,14 @@
             <span>Twig-inspired declarative CSS. MIT Licensed.</span>
           </div>
           <div data-sf="row wrap center gap:4">
+            <a
+              href="https://github.com/WilliamSmithEdward/StarfallCSS/blob/main/AgentImplementation.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-sf="text:primary font:semibold no-underline hover:underline"
+            >
+              AgentImplementation.md
+            </a>
             <a
               href="https://github.com/WilliamSmithEdward/StarfallCSS/blob/main/Tutorial.md"
               target="_blank"
