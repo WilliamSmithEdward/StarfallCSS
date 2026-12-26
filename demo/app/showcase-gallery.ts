@@ -437,9 +437,31 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   const dotsEl = container.querySelector<HTMLElement>('#sc-dots')!;
 
   const slideEls = Array.from(trackEl.querySelectorAll<HTMLElement>('article[data-slide-idx]'));
+  const stageEls = slideEls.map((el) => el.querySelector<HTMLElement>('[data-sf="@stage"]'));
   const dotEls = Array.from(dotsEl.querySelectorAll<HTMLButtonElement>('button[data-sc-dot]'));
+  let lastMeasuredWidth = -1;
+
+  // Measure each slide's natural @stage height into `--sf-slide-open-h` so mobile/iOS Safari
+  // transitions concrete `height: 3.25rem <-> var(--sf-slide-open-h)` instead of snapping `height: auto`.
+  const syncMobileSlideHeights = (force: boolean = false): void => {
+    if (window.innerWidth >= 1120) return;
+    const trackWidth = Math.round(trackEl.getBoundingClientRect().width);
+    if (!force && trackWidth > 0 && trackWidth === lastMeasuredWidth) return;
+    if (trackWidth > 0) lastMeasuredWidth = trackWidth;
+
+    slideEls.forEach((slideEl, idx) => {
+      const stageEl = stageEls[idx];
+      if (!stageEl) return;
+      const measured = Math.max(
+        320,
+        Math.ceil(Math.max(stageEl.offsetHeight, stageEl.scrollHeight))
+      );
+      slideEl.style.setProperty('--sf-slide-open-h', `${measured}px`);
+    });
+  };
 
   const setActiveSlide = (nextIdx: number): void => {
+    syncMobileSlideHeights();
     const total = SHOWCASE_SLIDES.length;
     activeIndex = ((nextIdx % total) + total) % total;
     elapsedMs = 0;
@@ -579,22 +601,42 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     }
   };
 
+  const onResize = () => {
+    syncMobileSlideHeights(true);
+  };
+  const resizeObserver =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => syncMobileSlideHeights())
+      : null;
+  resizeObserver?.observe(trackEl);
+
   trackEl.addEventListener('pointerenter', onPointerEnter);
   trackEl.addEventListener('pointerleave', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('resize', onResize, { passive: true });
+  window.addEventListener('orientationchange', onResize);
+
+  syncMobileSlideHeights(true);
+  window.requestAnimationFrame(() => syncMobileSlideHeights(true));
+  if (document.fonts?.ready) {
+    void document.fonts.ready.then(() => syncMobileSlideHeights(true));
+  }
 
   startLoop();
 
   return {
     destroy() {
       stopLoop();
+      resizeObserver?.disconnect();
       trackEl.removeEventListener('pointerenter', onPointerEnter);
       trackEl.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
     },
   };
 }
