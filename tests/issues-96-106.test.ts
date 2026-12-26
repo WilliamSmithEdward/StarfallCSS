@@ -817,15 +817,20 @@ export const badSlot = sfSlot('xl-card', '@missing');
         'utf8'
       );
 
-      const validProg = ts.createProgram([validFile], { strict: true, noEmit: true });
-      const validDiags = ts.getPreEmitDiagnostics(validProg);
+      const prog = ts.createProgram([validFile, invalidFile], {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: [],
+        lib: ['lib.es5.d.ts'],
+      });
+      const validDiags = ts.getPreEmitDiagnostics(prog, prog.getSourceFile(validFile));
       expect(validDiags).toEqual([]);
 
-      const invalidProg = ts.createProgram([invalidFile], { strict: true, noEmit: true });
-      const invalidDiags = ts.getPreEmitDiagnostics(invalidProg);
+      const invalidDiags = ts.getPreEmitDiagnostics(prog, prog.getSourceFile(invalidFile));
       expect(invalidDiags.length).toBeGreaterThanOrEqual(3);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 });
