@@ -441,6 +441,14 @@ function bootstrap(): void {
       },
     },
     {
+      id: 'nav-agents',
+      group: 'Navigate',
+      title: 'Jump to Built for AI Coding Agents',
+      subtitle: '#agents (compact context, deterministic layers, JSON CLI verification)',
+      badge: 'Agents',
+      run: () => jumpTo('#agents'),
+    },
+    {
       id: 'nav-tut',
       group: 'Navigate',
       title: 'Start 10-Chapter Zero-to-Master Tutorial',
