@@ -45,7 +45,7 @@ export function formatDiagnosticsAsSarif(
   options: SarifRunOptions = {}
 ): SarifLog {
   const toolName = options.toolName ?? 'StarfallCSS';
-  const toolVersion = options.toolVersion ?? '1.6.0';
+  const toolVersion = options.toolVersion ?? '1.7.0';
   const informationUri =
     options.informationUri ?? 'https://github.com/WilliamSmithEdward/StarfallCSS';
 
