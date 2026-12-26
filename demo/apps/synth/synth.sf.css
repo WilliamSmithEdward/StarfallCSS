@@ -1,5 +1,4 @@
-// SYNTH — 1984 Industrial Braun / Dieter Rams Modular Synthesizer Faceplate
-// Architecture: Machined Chalk Aluminum Faceplate, Recessed Step-Sequencer Pads, Signal Orange Controls.
+// SYNTH-84: Kronberg Industrial Modular Synthesizer Rack (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -44,31 +43,74 @@
   $color.border-strong: #464c58;
 }
 
-@template syn-head {
-  font-family: $font.rack;
-  letter-spacing: -0.02em;
+// StarfallCSS 1.7 named theme: Braun Atelier Matte Slate
+@theme atelier-slate {
+  $color.primary: #ff7e42;
+  $color.brand: #b53a08;
+  $color.on-brand: #fff9f5;
+  $color.accent: #67d8eb;
+  $color.bg: #17191c;
+  $color.surface: #202328;
+  $color.surface-2: #292d34;
+  $color.surface-3: #333842;
+  $color.fg: #f0eee8;
+  $color.muted: #adb2ba;
+  $color.subtle: #8e949e;
+  $color.border: #363b45;
+  $color.border-strong: #505766;
 }
 
-// Recessed Eurorack Aluminum Faceplate Module with corner screw bosses
-@template rack-module {
-  @apply relative col gap:4 p:5 radius:lg;
-  background:
-    linear-gradient(180deg, ($color.fg | alpha(2.5%)), transparent 38%),
-    $color.surface;
-  background-clip: padding-box;
-  border: 1px solid $color.border-strong;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 8px 18px -12px rgba(0, 0, 0, 0.28);
+// StarfallCSS 1.7 structural interface + abstract base for Eurorack hardware faceplates
+@interface hardware-module {
+  @slot screw-bar;
+  @block surface;
+}
+
+@abstract template rack-chassis implements hardware-module {
+  @block layout {
+    @apply relative col gap:4 p:5 radius:md;
+    container-type: inline-size;
+    container-name: rack;
+  }
+
+  @abstract @block surface;
 
   @slot screw-bar {
     @apply row between center pb:2.5 text:xs mono uppercase tracking:wider;
     border-bottom: 1px solid $color.border;
     color: $color.muted;
   }
+
+  @cq(rack < 290px) {
+    padding: $space.3.5;
+  }
 }
 
-// Braun T3 / ET66 Perforated Circular Speaker Grille
+@template syn-head {
+  font-family: $font.rack;
+  letter-spacing: -0.02em;
+}
+
+@template rack-module extends rack-chassis {
+  @block surface {
+    background:
+      linear-gradient(180deg, ($color.fg | alpha(2.5%)), transparent 38%),
+      $color.surface;
+    background-clip: padding-box;
+    border: 1px solid $color.border-strong;
+    box-shadow:
+      inset 0 1px 0 (#ffffff | alpha(30%)),
+      0 8px 18px -12px (#000000 | alpha(26%));
+  }
+
+  @slot scope-screen {
+    @apply w:full radius:md border block;
+    height: 112px;
+    background: #101215;
+  }
+}
+
+// Braun T3 / ET66 Perforated Circular Monitor Grille
 @template speaker-grille {
   @apply relative circle shrink:0;
   width: 68px;
@@ -78,7 +120,7 @@
   background-size: 7px 7px;
   background-position: center;
   border: 1px solid $color.border-strong;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 2px 6px (#000000 | alpha(20%));
 }
 
 // Machined Aluminum Rotary Potentiometer driven by reactive @vars { $knob-deg }
@@ -88,16 +130,16 @@
   }
 
   @apply relative circle middle shrink:0;
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
   background: conic-gradient(from 135deg, $color.border-strong, $color.surface-3, $color.border-strong);
   border: 1px solid $color.border-strong;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 3px 8px (#000000 | alpha(22%));
 
   @slot cap {
     @apply relative circle;
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     background: radial-gradient(circle at 35% 30%, $color.surface, $color.surface-2 75%);
     border: 1px solid $color.border-strong;
     transform: rotate($knob-deg);
@@ -116,10 +158,27 @@
   }
 }
 
-// Playable Braun Tactile Mini-Keyboard Key
+// Authentic 1-Octave Overhanging Synthesizer Keybed (8 natural ivory keys + 5 recessed sharp keys)
+@template synth-keybed {
+  @apply relative w:full select:none;
+
+  @slot naturals {
+    @apply grid cols:8 gap:1.5 w:full;
+  }
+
+  @slot sharps {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 62%;
+    pointer-events: none;
+    z-index: $z.raised;
+  }
+}
+
 @template piano-key extends ui-focus {
-  @apply col justify:end center pb:2.5 pt:6 px:1.5 radius:md text:xs mono font:bold pointer select:none transition;
-  min-height: 76px;
+  @apply col justify:end center pb:2.5 pt:12 px:1 text:xs mono font:bold pointer select:none transition;
+  min-height: 108px;
+  border-radius: 0 0 6px 6px;
   background-color: $color.surface;
   color: $color.muted;
   border: 1px solid $color.border-strong;
@@ -133,16 +192,23 @@
   @state active {
     transform: translateY(2px);
     box-shadow: 0 1px 0 $color.border-strong;
-    background-color: $color.primary | alpha(16%);
+    background-color: $color.primary | alpha(14%);
     color: $color.primary;
   }
 
   @variant sharp {
-    background-color: #1f2228;
+    position: absolute;
+    top: 0;
+    width: 8.4%;
+    min-height: 0;
+    height: 100%;
+    padding: 0.35rem 0.15rem;
+    pointer-events: auto;
+    border-radius: 0 0 5px 5px;
+    background-color: #1c1e22;
     color: #c9cdd4;
-    border-color: #0e1013;
-    box-shadow: 0 3px 0 #0a0b0d;
-    min-height: 58px;
+    border-color: #0c0d10;
+    box-shadow: 0 3px 0 #090a0c, 0 6px 10px (#000000 | alpha(28%));
 
     &:hover {
       border-color: $color.primary;
@@ -172,11 +238,10 @@
   }
 }
 
-// Tactile Hardware Push-Key (Braun Braun-inspired bevelled keys!)
 @template syn-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 6px;
+    border-radius: 5px;
     font-family: $font.mono;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -187,7 +252,7 @@
     background-clip: padding-box;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    border-radius: 6px;
+    border-radius: 5px;
     box-shadow: 0 2px 0 $color.border-strong;
   }
 
@@ -197,17 +262,17 @@
 
   @variant xs {
     @parent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   @variant sm {
     @parent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   @variant lg {
     @parent;
-    border-radius: 6px;
+    border-radius: 5px;
   }
 
   @variant signal {
@@ -225,7 +290,7 @@
     &[aria-pressed="true"] {
       background-color: $color.brand | darken(10%);
       color: $color.on-brand;
-      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+      box-shadow: inset 0 2px 4px (#000000 | alpha(35%));
     }
   }
 
@@ -273,18 +338,17 @@
   }
 }
 
-// Physical 16-step Sequencer Pad with LED indicator
 @template seq-pad extends ui-focus {
-  @apply col middle gap:1.5 py:3 px:2 radius:md pointer transition;
+  @apply col middle gap:1.5 py:2.5 px:2 radius:sm pointer transition;
   background-color: $color.surface-2;
   background-clip: padding-box;
   color: $color.muted;
   border: 1px solid $color.border-strong;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 (#ffffff | alpha(24%));
 
   @slot led {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 9999px;
     background-color: $color.border-strong;
     transition: background-color 90ms ease, box-shadow 90ms ease;
@@ -313,7 +377,7 @@
 
 @template syn-code-window {
   color-scheme: dark;
-  @apply col overflow:hidden radius:lg;
+  @apply col overflow:hidden radius:md;
   background: #121316;
   color: #eceae4;
   border: 1px solid #353a44;
@@ -371,12 +435,14 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-primary);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.primary;
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-accent);
-  outline-offset: 2px;
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.accent;
+    outline-offset: 2px;
+  }
 }

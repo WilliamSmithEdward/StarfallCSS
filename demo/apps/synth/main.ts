@@ -203,10 +203,7 @@ function bootstrapSynth(): void {
     xrayIdleAttr: 'syn-btn xs ghost',
     xrayActiveAttr: 'syn-btn xs teal',
     sourceDialog: document.getElementById('syn-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('syn-view-source') as HTMLButtonElement | null,
-      document.getElementById('syn-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('syn-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('syn-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('syn-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('syn-source-stats')!,
@@ -331,20 +328,55 @@ function bootstrapSynth(): void {
       .join('');
   };
 
+  const SHARP_POSITIONS: Record<string, string> = {
+    'C#': '8.4%',
+    'D#': '21.1%',
+    'F#': '46.0%',
+    'G#': '58.6%',
+    'A#': '71.2%',
+  };
+
   const renderKeybed = () => {
-    keybedEl.innerHTML = KEYBED_NOTES.map(
-      (n, idx) => `
-        <button
-          type="button"
-          data-key-idx="${idx}"
-          data-sf="${n.sharp ? 'piano-key sharp' : 'piano-key'}"
-          aria-label="Play note ${n.name}"
-        >
-          <span>${n.name}</span>
-          <span data-sf="opacity:65">${n.key.toUpperCase()}</span>
-        </button>
-      `
-    ).join('');
+    const naturals = KEYBED_NOTES.map((n, idx) => ({ n, idx })).filter(({ n }) => !n.sharp);
+    const sharps = KEYBED_NOTES.map((n, idx) => ({ n, idx })).filter(({ n }) => n.sharp);
+
+    keybedEl.innerHTML = `
+      <div data-sf="@naturals">
+        ${naturals
+          .map(
+            ({ n, idx }) => `
+            <button
+              type="button"
+              data-key-idx="${idx}"
+              data-sf="piano-key"
+              aria-label="Play note ${n.name}"
+            >
+              <span>${n.name}</span>
+              <span data-sf="opacity:65">${n.key.toUpperCase()}</span>
+            </button>
+          `
+          )
+          .join('')}
+      </div>
+      <div data-sf="@sharps">
+        ${sharps
+          .map(
+            ({ n, idx }) => `
+            <button
+              type="button"
+              data-key-idx="${idx}"
+              data-sf="piano-key sharp"
+              style="left:${SHARP_POSITIONS[n.name] ?? '10%'}"
+              aria-label="Play note ${n.name}"
+            >
+              <span>${n.name}</span>
+              <span data-sf="opacity:65">${n.key.toUpperCase()}</span>
+            </button>
+          `
+          )
+          .join('')}
+      </div>
+    `;
   };
 
   const updatePlayheadVisual = () => {

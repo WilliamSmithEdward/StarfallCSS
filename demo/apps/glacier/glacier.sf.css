@@ -1,5 +1,4 @@
-// GLACIER — Nordic Arctic Cartography & Alpine Expedition Field Atlas
-// Architecture: Ice-White Topographic Field Instrument, Fjord Cobalt & Safety Coral Rescue Beacons, Live Elevation Telemetry.
+// GLACIER: Norwegian Polar Institute Topographic Field Sheet (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -12,15 +11,15 @@
   $color.success: #166549;
   $color.warning: #8a4b08;
   $color.danger: #b32d12;
-  $color.bg: #eef4f8;
-  $color.surface: #f9fcfe;
-  $color.surface-2: #dfe9f1;
-  $color.surface-3: #cedde9;
+  $color.bg: #eef2f5;
+  $color.surface: #fafcfe;
+  $color.surface-2: #e3eaf0;
+  $color.surface-3: #d4dfe8;
   $color.fg: #0c1f30;
   $color.muted: #3b5369;
   $color.subtle: #4a637a;
-  $color.border: #c5d6e4;
-  $color.border-strong: #9ab5ca;
+  $color.border: #c1d1de;
+  $color.border-strong: #89a3b8;
 }
 
 @theme dark {
@@ -34,9 +33,9 @@
   $color.warning: #fbbf24;
   $color.danger: #ff8566;
   $color.bg: #07111a;
-  $color.surface: #0d1c29;
-  $color.surface-2: #14283a;
-  $color.surface-3: #1d364d;
+  $color.surface: #0c1a26;
+  $color.surface-2: #132536;
+  $color.surface-3: #1b3348;
   $color.fg: #e8f3fa;
   $color.muted: #9eb9cf;
   $color.subtle: #83a2bc;
@@ -44,16 +43,60 @@
   $color.border-strong: #325573;
 }
 
+// StarfallCSS 1.7 named theme: Arctic Storm High-Visibility Amber
+@theme whiteout-amber {
+  $color.primary: #9e3514;
+  $color.brand: #b32d12;
+  $color.on-brand: #fff9f5;
+  $color.accent: #0b4f85;
+  $color.bg: #f4f1ec;
+  $color.surface: #fcfaf7;
+  $color.surface-2: #e9e3da;
+  $color.surface-3: #dbd3c6;
+  $color.fg: #181a1c;
+  $color.muted: #4b5057;
+  $color.subtle: #60666e;
+  $color.border: #cfc7ba;
+  $color.border-strong: #948b7c;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base for crisp 2px cartographic instruments
+@interface survey-sheet {
+  @block surface;
+}
+
+@abstract template field-instrument implements survey-sheet {
+  @block layout {
+    border-radius: 2px;
+    container-type: inline-size;
+    container-name: atlas;
+  }
+
+  @block surface {
+    background-color: $color.surface;
+    background-clip: padding-box;
+    border: 1px solid $color.border-strong;
+  }
+}
+
 @template gl-head {
   font-family: $font.nordic;
   letter-spacing: -0.025em;
 }
 
-// Crisp Nordic expedition button
+@template gl-stamp extends ui-badge {
+  border-radius: 2px;
+  font-family: $font.mono;
+  letter-spacing: 0.05em;
+}
+
 @template gl-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 8px;
+    border-radius: 2px;
+    font-family: $font.mono;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
 
   @block surface {
@@ -61,7 +104,7 @@
     background-clip: padding-box;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    border-radius: 8px;
+    border-radius: 2px;
   }
 
   @state hover {
@@ -71,17 +114,17 @@
 
   @variant xs {
     @parent;
-    border-radius: 8px;
+    border-radius: 2px;
   }
 
   @variant sm {
     @parent;
-    border-radius: 8px;
+    border-radius: 2px;
   }
 
   @variant lg {
     @parent;
-    border-radius: 8px;
+    border-radius: 2px;
   }
 
   @variant fjord {
@@ -143,48 +186,65 @@
   }
 }
 
-// Topographic Contour Field Map Canvas
-@template topo-map {
-  @apply relative overflow:hidden p:5 @md:p:7 radius:xl;
-  background-color: $color.surface;
-  background-clip: padding-box;
-  border: 1px solid $color.border-strong;
-  background-image:
-    radial-gradient(ellipse 65% 55% at 74% 34%, ($color.primary | alpha(11%)), transparent 70%),
-    linear-gradient(to right, ($color.border | alpha(45%)) 1px, transparent 1px),
-    linear-gradient(to bottom, ($color.border | alpha(45%)) 1px, transparent 1px);
-  background-size: 100% 100%, 36px 36px, 36px 36px;
+// Topographic Survey Map Sheet (crisp 2px corners, fine coordinate grid)
+@template topo-map extends field-instrument {
+  @block layout {
+    @parent;
+    @apply relative overflow:hidden p:5 @md:p:6;
+  }
+
+  @block surface {
+    @parent;
+    background-image:
+      linear-gradient(to right, ($color.border | alpha(42%)) 1px, transparent 1px),
+      linear-gradient(to bottom, ($color.border | alpha(42%)) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  @cq(atlas < 460px) {
+    padding: $space.4;
+  }
 }
 
-// Rotating Scandinavian Wind-Vector Compass driven by sf.spring() @vars { $wind-deg }
+@template survey-sidebar extends field-instrument {
+  @block layout {
+    @parent;
+    @apply col between gap:5 p:5;
+  }
+}
+
 @template compass-rose {
   @vars {
     $wind-deg: 315deg;
   }
 
   @apply relative circle middle shrink:0;
-  width: 96px;
-  height: 96px;
+  width: 98px;
+  height: 98px;
   background:
-    radial-gradient(circle at center, ($color.primary | alpha(9%)), transparent 65%),
+    repeating-conic-gradient(
+      from 0deg,
+      ($color.border-strong | alpha(48%)) 0deg 1deg,
+      transparent 1deg 15deg
+    ),
     $color.surface-2;
   border: 1.5px solid $color.border-strong;
-  box-shadow: inset 0 0 0 4px $color.surface;
+  box-shadow: inset 0 0 0 5px $color.surface;
 
   @slot needle {
     position: absolute;
     width: 3px;
     height: 58px;
-    border-radius: 99px;
+    border-radius: 2px;
     background: linear-gradient(to bottom, $color.accent 0% 52%, $color.primary 52% 100%);
     transform: rotate($wind-deg);
     will-change: transform;
   }
 }
 
-// Route Checkpoint Selector Chip
 @template waypoint-chip extends ui-focus {
-  @apply col gap:0.5 px:3 py:2 radius:lg border text:xs mono pointer transition align:left;
+  @apply col gap:0.5 px:3 py:2 border text:xs mono pointer transition align:left;
+  border-radius: 2px;
   background-color: $color.surface-2;
   color: $color.muted;
   border-color: $color.border;
@@ -201,9 +261,9 @@
   }
 }
 
-// Zero-JS :has(:checked) Expedition Gear Loadout Item
 @template gear-check extends ui-focus {
-  @apply row between center gap:3 px:3.5 py:2.5 radius:lg pointer transition;
+  @apply row between center gap:3 px:3 py:2.5 pointer transition;
+  border-radius: 2px;
   background-color: $color.surface;
   background-clip: padding-box;
   border: 1px solid $color.border;
@@ -220,7 +280,8 @@
 
 @template gl-code-window {
   color-scheme: dark;
-  @apply col overflow:hidden radius:xl;
+  @apply col overflow:hidden;
+  border-radius: 2px;
   background: #07111a;
   color: #e8f3fa;
   border: 1px solid #244059;
@@ -278,12 +339,14 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-primary);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.primary;
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-accent);
-  outline-offset: 2px;
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.accent;
+    outline-offset: 2px;
+  }
 }

@@ -1,5 +1,4 @@
-// SOLARIUM — Aegean Limestone Boutique Hotel & Thermal Spa
-// Architecture: Full-Bleed Panoramic Horizon Masthead + Floating Stay Bar + Luxury Suite Editorial Spreads.
+// SOLARIUM: Cycladic Limestone Sanctuary & Thermal Baths (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -44,22 +43,59 @@
   $color.border-strong: #34547d;
 }
 
+// StarfallCSS 1.7 named theme: Warm Terracotta Sunset
+@theme caldera {
+  $color.primary: #9c4a2b;
+  $color.brand: #9c4a2b;
+  $color.on-brand: #fff9f2;
+  $color.accent: #0b5b8a;
+  $color.bg: #f7efe5;
+  $color.surface: #fffcf7;
+  $color.surface-2: #ede1d1;
+  $color.surface-3: #dfd0bc;
+  $color.fg: #241914;
+  $color.muted: #5c4b41;
+  $color.subtle: #736055;
+  $color.border: #d8c8b6;
+  $color.border-strong: #bca893;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base eliminating duplicated inset-hairline card boilerplate
+@interface sanctuary-card {
+  @block surface;
+}
+
+@abstract template limestone-surface implements sanctuary-card {
+  @block layout {
+    border-radius: $radius.xl;
+  }
+
+  @block surface {
+    background: $color.surface;
+    background-clip: padding-box;
+    border: none;
+    box-shadow:
+      inset 0 0 0 1px $color.border,
+      0 14px 34px -22px ($color.fg | alpha(20%));
+  }
+}
+
 @template sol-serif {
   font-family: $font.luxury;
 }
 
-// Panoramic Sunlit Aegean Hero Banner with interactive GPU Time-of-Day Sun Arc!
+// Panoramic Cycladic Horizon Banner with interactive time-of-day solar arc
 @template horizon-banner {
   @vars {
-    $sun-x: 88%;
-    $sun-y: 44%;
+    $sun-x: 86%;
+    $sun-y: 42%;
   }
 
-  @apply relative overflow:hidden w:full px:4 @md:px:8 pt:8 pb:20 @md:pb:24;
+  @apply relative overflow:hidden w:full px:4 @md:px:8 pt:7 pb:20 @md:pb:24;
   background:
-    radial-gradient(ellipse 56% 64% at $sun-x $sun-y, rgba(251, 191, 36, 0.24), transparent 62%),
-    radial-gradient(ellipse 75% 70% at 16% 88%, rgba(168, 71, 34, 0.2), transparent 64%),
-    linear-gradient(155deg, #092c47 0%, #0d4b73 54%, #175c7a 100%);
+    radial-gradient(ellipse 56% 64% at $sun-x $sun-y, (#fbbf24 | alpha(22%)), transparent 62%),
+    radial-gradient(ellipse 75% 70% at 16% 88%, (#a84722 | alpha(18%)), transparent 64%),
+    linear-gradient(160deg, #092a44 0%, #0d4970 54%, #185c78 100%);
   color: #fffaf2;
   transition: background 700ms ease;
 
@@ -72,7 +108,7 @@
     border-radius: 9999px;
     pointer-events: none;
     opacity: 0.42;
-    background: radial-gradient(circle at 38% 36%, #fff8dc 0%, #fde68a 42%, rgba(251, 191, 36, 0) 74%);
+    background: radial-gradient(circle at 38% 36%, #fff8dc 0%, #fde68a 42%, (#fbbf24 | alpha(0%)) 74%);
     filter: blur(4px);
     transform: translate3d(-50%, -50%, 0);
     transition: left 950ms cubic-bezier(0.25, 0.1, 0.2, 1), top 950ms cubic-bezier(0.25, 0.1, 0.2, 1), opacity 600ms ease;
@@ -80,54 +116,57 @@
 
   @variant morning {
     background:
-      radial-gradient(ellipse 56% 62% at 12% 58%, rgba(254, 240, 138, 0.22), transparent 60%),
+      radial-gradient(ellipse 56% 62% at 12% 58%, (#fef08a | alpha(22%)), transparent 60%),
       linear-gradient(155deg, #0e3d5c 0%, #165a7d 54%, #1d6b85 100%);
   }
 
   @variant golden {
     background:
-      radial-gradient(ellipse 64% 66% at 86% 74%, rgba(251, 146, 60, 0.3), transparent 62%),
+      radial-gradient(ellipse 64% 66% at 86% 74%, (#fb923c | alpha(30%)), transparent 62%),
       linear-gradient(155deg, #16294a 0%, #5c2820 54%, #7a3e22 100%);
   }
 
   @variant dusk {
     background:
-      radial-gradient(ellipse 64% 64% at 88% 82%, rgba(244, 114, 182, 0.24), transparent 60%),
+      radial-gradient(ellipse 64% 64% at 88% 82%, (#f472b6 | alpha(24%)), transparent 60%),
       linear-gradient(155deg, #071224 0%, #132544 54%, #2d2a4a 100%);
   }
 
   @dark {
     background:
-      radial-gradient(ellipse 64% 68% at $sun-x $sun-y, rgba(242, 154, 114, 0.22), transparent 62%),
-      radial-gradient(ellipse 75% 70% at 16% 88%, rgba(99, 197, 245, 0.2), transparent 64%),
+      radial-gradient(ellipse 64% 68% at $sun-x $sun-y, (#f29a72 | alpha(22%)), transparent 62%),
+      radial-gradient(ellipse 75% 70% at 16% 88%, (#63c5f5 | alpha(20%)), transparent 64%),
       linear-gradient(155deg, #071221 0%, #0e2440 52%, #193a5c 100%);
   }
 }
 
-// Floating Stay & Season Bar overlapping the Horizon Hero
-@template stay-bar {
-  @apply relative z:10 row wrap between center gap:4 w:full max-w:72rem mx:auto px:5 @md:px:7 py:4 radius:2xl;
-  margin-top: -3.25rem;
-  background: $color.surface;
-  background-clip: padding-box;
-  border: none;
-  box-shadow:
-    inset 0 0 0 1px $color.border-strong,
-    0 24px 52px -24px ($color.fg | alpha(24%));
+@template stay-bar extends limestone-surface {
+  @block layout {
+    @parent;
+    @apply relative z:raised row wrap between center gap:4 w:full max-w:72rem mx:auto px:5 @md:px:7 py:4;
+    margin-top: -3.25rem;
+  }
+
+  @block surface {
+    @parent;
+    box-shadow:
+      inset 0 0 0 1px $color.border-strong,
+      0 22px 48px -24px ($color.fg | alpha(24%));
+  }
 }
 
 @template horizon-pill extends ui-focus {
   @apply inline-row center gap:1.5 px:3.5 py:1.5 pill text:xs font:semibold no-underline pointer transition;
-  background-color: rgba(8, 25, 44, 0.72);
-  backdrop-filter: blur(12px);
+  background-color: #08192c | alpha(72%);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   color: #fffaf2;
-  border: 1px solid rgba(255, 250, 242, 0.32);
-  box-shadow: 0 4px 14px rgba(5, 16, 30, 0.24);
+  border: 1px solid (#fffaf2 | alpha(30%));
+  box-shadow: 0 4px 14px (#05101e | alpha(22%));
 
   @state hover {
-    background-color: rgba(8, 25, 44, 0.86);
-    border-color: rgba(255, 250, 242, 0.58);
+    background-color: #08192c | alpha(86%);
+    border-color: #fffaf2 | alpha(58%);
   }
 
   @variant lit {
@@ -238,32 +277,37 @@
   }
 }
 
-// Wide Luxury Suite Editorial Spread Card (GPU-antialiased inset hairline avoids WebKit curved-border aliasing)
-@template suite-spread extends ui-focus {
-  @apply grid cols:1 @md:cols:12 overflow:hidden radius:2xl pointer transition;
-  background: $color.surface;
-  background-clip: padding-box;
-  border: none;
-  box-shadow:
-    inset 0 0 0 1px $color.border,
-    0 14px 36px -22px ($color.fg | alpha(20%));
+@template suite-spread extends limestone-surface, ui-focus {
+  container-type: inline-size;
+  container-name: suite;
+
+  @block layout {
+    @parent;
+    @apply grid cols:1 @md:cols:12 overflow:hidden pointer transition;
+  }
 
   @slot vista {
-    @apply relative middle overflow:hidden p:6 @md:span:5;
-    min-height: 210px;
+    @apply relative middle overflow:hidden @md:span:5;
+    min-height: 230px;
+
+    @cq(suite < 520px) {
+      min-height: 185px;
+    }
 
     & svg {
-      transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+      width: 100%;
+      height: 100%;
+      display: block;
+      transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
       will-change: transform;
     }
   }
 
   &:hover [data-sf~="@vista"] svg {
-    transform: scale(1.05);
+    transform: scale(1.03);
   }
 
   @state hover {
-    transform: translateY(-2px);
     box-shadow:
       inset 0 0 0 1px ($color.primary | alpha(55%)),
       0 18px 40px -22px ($color.fg | alpha(26%));
@@ -272,27 +316,27 @@
   @state pressed {
     box-shadow:
       inset 0 0 0 1.5px $color.primary,
-      0 0 0 2px ($color.primary | alpha(24%)),
-      0 20px 44px -22px ($color.primary | alpha(32%));
+      0 0 0 2px ($color.primary | alpha(22%)),
+      0 20px 44px -22px ($color.primary | alpha(30%));
   }
 }
 
-// Equal-height Thermal Spa Ritual Grid & Selectable Card (smooth GPU-antialiased rounded edges)
 @template ritual-grid {
   @apply grid cols:1 @sm:cols:2 gap:4;
   grid-auto-rows: 1fr;
 }
 
-@template ritual-tile extends ui-focus {
-  @apply col gap:2.5 p:5 radius:2xl h:full pointer transition;
-  background-color: $color.surface;
-  background-clip: padding-box;
-  color: $color.fg;
-  border: none;
-  box-shadow:
-    inset 0 0 0 1px $color.border,
-    0 4px 16px -12px ($color.fg | alpha(18%));
-  text-align: left;
+@template ritual-tile extends limestone-surface, ui-focus {
+  @block layout {
+    @parent;
+    @apply col gap:2.5 p:5 h:full pointer transition;
+    text-align: left;
+  }
+
+  @block surface {
+    @parent;
+    color: $color.fg;
+  }
 
   & > span:last-child {
     margin-top: auto;
@@ -300,7 +344,6 @@
   }
 
   @state hover {
-    transform: translateY(-2px);
     box-shadow:
       inset 0 0 0 1px ($color.accent | alpha(62%)),
       0 12px 26px -16px ($color.fg | alpha(22%));
@@ -314,20 +357,16 @@
   }
 }
 
-// Reservation Folio Summary Card (matching smooth anti-aliased edge treatment)
-@template sol-folio-card {
-  @apply col gap:5 p:6 radius:2xl;
-  background: $color.surface;
-  background-clip: padding-box;
-  border: none;
-  box-shadow:
-    inset 0 0 0 1px $color.border,
-    0 12px 32px -20px ($color.fg | alpha(20%));
+@template sol-folio-card extends limestone-surface {
+  @block layout {
+    @parent;
+    @apply col gap:5 p:6;
+  }
 }
 
 @template sol-code-window {
   color-scheme: dark;
-  @apply col overflow:hidden radius:2xl;
+  @apply col overflow:hidden radius:xl;
   background: #0b1626;
   color: #edf3fa;
   border: 1px solid #264060;
@@ -380,20 +419,22 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed color-mix(in oklab, var(--sf-color-accent) 78%, transparent);
-  outline-offset: 2px;
-}
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed ($color.accent | alpha(78%));
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-primary);
-  outline-offset: 2px;
-}
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
+  }
 
-html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline-color: rgba(253, 230, 138, 0.72);
-}
+  html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline-color: #fde68a | alpha(72%);
+  }
 
-html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline-color: #fde68a;
+  html[data-xray="on"] [data-sf~="horizon-banner"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline-color: #fde68a;
+  }
 }

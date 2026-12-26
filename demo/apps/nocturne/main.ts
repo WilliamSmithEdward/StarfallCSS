@@ -110,10 +110,7 @@ function bootstrapNocturne(): void {
     xrayIdleAttr: 'deco-btn xs ghost',
     xrayActiveAttr: 'deco-btn xs crimson',
     sourceDialog: document.getElementById('noc-source-dialog') as HTMLDialogElement,
-    sourceOpenButtons: [
-      document.getElementById('noc-view-source') as HTMLButtonElement | null,
-      document.getElementById('noc-callout-source') as HTMLButtonElement | null,
-    ],
+    sourceOpenButtons: [document.getElementById('noc-view-source') as HTMLButtonElement | null],
     sourceCloseBtn: document.getElementById('noc-close-source') as HTMLButtonElement,
     sourceCopyBtn: document.getElementById('noc-copy-source') as HTMLButtonElement,
     sourceStatsEl: document.getElementById('noc-source-stats')!,

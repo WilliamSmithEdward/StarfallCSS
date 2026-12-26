@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GLACIER | Nordic Alpine Expedition Field Atlas — StarfallCSS Showcase</title>
+    <title>GLACIER | Polar Institute Topographic Field Sheet</title>
     <meta
       name="description"
-      content="Standalone StarfallCSS showcase app: Nordic glacial ice topographic cartography atlas with live elevation profiles, wind-chill telemetry, and zero-JS gear checklist."
+      content="Norwegian polar survey topographic field sheet with elevation contour cross-sections, ridge wind compass, and alpine kit manifest."
     />
     <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,12 +19,12 @@
   <body data-sf="min-h:screen bg:bg text:fg font:sans">
     <a
       href="#glacier-main"
-      data-sf="gl-btn fjord sm | sr-only focus:(not-sr-only top:3 left:3 z:50 px:4 py:2) focus:!fixed"
+      data-sf="gl-btn fjord sm | sr-only focus:(not-sr-only top:3 left:3 z:modal px:4 py:2) focus:!fixed"
     >
       Skip to topographic atlas
     </a>
 
-    <header data-sf="sticky top:0 z:40 w:full bg:surface/95 border-b">
+    <header data-sf="sticky top:0 z:sticky w:full bg:surface/95 border-b">
       <div data-sf="row wrap between center gap:3 w:full max-w:78rem mx:auto px:4 @md:px:6 py:2.5">
         <div data-sf="row center gap:3">
           <a href="../../index.html#showcase" data-sf="gl-btn xs ghost | no-underline">
@@ -33,12 +33,12 @@
           <span
             data-sf="text:xs mono uppercase tracking:wider text:primary font:bold hidden @sm:inline"
           >
-            68.2342&deg;N &middot; LOFOTEN FIELD ATLAS
+            68&deg;14&prime;N &middot; 14&deg;33&prime;E &middot; SHEET 1:50,000
           </span>
         </div>
 
         <div data-sf="row center gap:2">
-          <button id="gl-view-source" type="button" data-sf="gl-btn xs beacon">
+          <button id="gl-view-source" type="button" data-sf="gl-btn xs ghost">
             glacier.sf.css
           </button>
           <button id="gl-xray-btn" type="button" aria-pressed="false" data-sf="gl-btn xs ghost">
@@ -49,61 +49,53 @@
       </div>
     </header>
 
-    <main id="glacier-main" data-sf="col gap:8 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8">
-      <!-- Nordic Field Header -->
+    <main id="glacier-main" data-sf="col gap:6 w:full max-w:78rem mx:auto px:4 @md:px:6 py:8">
+      <!-- Polar Survey Title Bar -->
       <section data-sf="row wrap between items:end gap:4 pb:4 border-b">
-        <div data-sf="col gap:1.5 max-w:2xl">
+        <div data-sf="col gap:1">
           <span data-sf="text:xs mono uppercase tracking:wider text:accent font:bold">
-            SUB-APP 10 &middot; ARCTIC CARTOGRAPHY &amp; ALPINE TELEMETRY
+            NORWEGIAN POLAR SURVEY &middot; WINTER TRAVERSE
           </span>
-          <h1 data-sf="gl-head | m:0 text:4xl @md:text:5xl font:extrabold leading:tight">
-            Glacier Ridge Expedition Atlas
+          <h1 data-sf="gl-head | m:0 text:4xl @md:text:5xl font:extrabold leading:none">
+            Glacier Field Atlas
           </h1>
-          <p data-sf="m:0 text:sm text:muted leading:relaxed">
-            Ice-white Nordic cartography, fjord-cobalt elevation profiles, live wind-chill altitude
-            telemetry, and zero-JS <code>@state has-checked</code> alpine gear packing.
-          </p>
         </div>
         <div
           id="gl-peaks"
-          data-sf="row wrap gap:2"
+          data-sf="row wrap gap:1.5"
           role="group"
           aria-label="Select alpine expedition route"
         ></div>
       </section>
 
-      <!-- Topographic Route Map + Elevation Telemetry -->
+      <!-- Topographic Sheet + Instrument Column -->
       <section data-sf="grid cols:1 @lg:cols:12 gap:6 items:stretch">
         <div data-sf="topo-map | col between gap:5 @lg:span:8">
-          <div data-sf="row wrap between center gap:2">
+          <div data-sf="row wrap between center gap:2 pb:3 border-b">
             <div data-sf="col gap:0.5">
               <span id="gl-sector" data-sf="text:xs mono uppercase text:primary font:bold"
-                >SECTOR 01 · NORWEGIAN SEA</span
+                >SECTOR 01 &middot; NORWEGIAN SEA</span
               >
               <h2 id="gl-peak-name" data-sf="gl-head | m:0 text:3xl font:bold">
                 Svolv&aelig;r North Couloir
               </h2>
             </div>
-            <span id="gl-avalanche" data-sf="ui-badge warning | mono"
-              >AVALANCHE: MODERATE (2/5)</span
-            >
+            <span id="gl-avalanche" data-sf="gl-stamp warning">AVALANCHE: MODERATE (2/5)</span>
           </div>
 
           <div id="gl-profile-svg" data-sf="w:full"></div>
 
-          <!-- Interactive Route Waypoints + Field Checkpoint Note -->
+          <!-- Waypoints & Survey Note -->
           <div data-sf="col gap:2.5">
             <div
               id="gl-waypoints"
-              data-sf="grid cols:1 @sm:cols:3 gap:2.5"
+              data-sf="grid cols:1 @sm:cols:3 gap:2"
               role="group"
               aria-label="Select route checkpoint"
             ></div>
-            <div
-              data-sf="row wrap between center gap:2 px:3.5 py:2.5 radius:lg bg:surface-2 border text:xs"
-            >
+            <div data-sf="row wrap between center gap:2 px:3.5 py:2.5 bg:surface-2 border text:xs">
               <span id="gl-wp-note" data-sf="text:muted"
-                >Select any checkpoint to inspect elevation gradient and wind exposure.</span
+                >Select any checkpoint to inspect elevation gradient and exposure.</span
               >
               <strong id="gl-wp-grade" data-sf="mono text:accent shrink:0 tabular-nums"
                 >GRADE 28%</strong
@@ -111,43 +103,42 @@
             </div>
           </div>
 
-          <div data-sf="grid cols:2 @sm:cols:4 gap:3">
-            <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
+          <!-- Unified Hairline Survey Readout Ruler (Zero SaaS KPI Box Grid!) -->
+          <div data-sf="grid cols:2 @sm:cols:4 border-t border-l bg:surface">
+            <div data-sf="col gap:0.5 p:3 border-r border-b">
               <span data-sf="text:xs mono text:subtle">CHECKPOINT ALT</span>
-              <strong id="gl-summit" data-sf="text:lg font:bold tabular-nums">1,146 M</strong>
+              <strong id="gl-summit" data-sf="mono text:lg font:bold tabular-nums">1,146 M</strong>
             </div>
-            <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
+            <div data-sf="col gap:0.5 p:3 border-r border-b">
               <span data-sf="text:xs mono text:subtle">DISTANCE</span>
-              <strong id="gl-dist" data-sf="text:lg font:bold tabular-nums">11.4 KM</strong>
+              <strong id="gl-dist" data-sf="mono text:lg font:bold tabular-nums">11.4 KM</strong>
             </div>
-            <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
+            <div data-sf="col gap:0.5 p:3 border-r border-b">
               <span data-sf="text:xs mono text:subtle">ALT WIND CHILL</span>
-              <strong id="gl-chill" data-sf="text:lg font:bold text:primary tabular-nums"
+              <strong id="gl-chill" data-sf="mono text:lg font:bold text:primary tabular-nums"
                 >-14&deg;C</strong
               >
             </div>
-            <div data-sf="col gap:0.5 p:3 radius:lg bg:surface-2 border">
+            <div data-sf="col gap:0.5 p:3 border-r border-b">
               <span data-sf="text:xs mono text:subtle">PACK WEIGHT</span>
-              <strong id="gl-pack-kg" data-sf="text:lg font:bold text:accent tabular-nums"
+              <strong id="gl-pack-kg" data-sf="mono text:lg font:bold text:accent tabular-nums"
                 >9.4 KG</strong
               >
             </div>
           </div>
 
-          <!-- Arctic Daylight & Wind Window Strip -->
+          <!-- Ruled Polar Daylight & Gust Strip -->
           <div
             id="gl-weather-strip"
-            data-sf="grid cols:2 @sm:cols:4 gap:2 pt:2 border-t text:xs mono"
+            data-sf="grid cols:2 @sm:cols:4 border-t border-l text:xs mono"
           ></div>
         </div>
 
-        <!-- Right Telemetry, Spring Compass Rose & Gear Loadout -->
-        <aside data-sf="col between gap:5 p:5 radius:xl bg:surface border @lg:span:4">
+        <!-- Wind Compass & Kit Manifest -->
+        <aside data-sf="survey-sidebar | @lg:span:4">
           <div data-sf="col gap:4">
-            <div data-sf="col gap:1 pb:3 border-b">
-              <span data-sf="text:xs mono uppercase text:primary font:bold"
-                >Weather &amp; Loadout</span
-              >
+            <div data-sf="col gap:0.5 pb:3 border-b">
+              <span data-sf="text:xs mono uppercase text:primary font:bold">Meteorology</span>
               <h3 data-sf="gl-head | m:0 text:xl font:bold">Ridge Wind Compass</h3>
             </div>
 
@@ -158,7 +149,7 @@
                 <span data-sf="absolute left:1.5 text:xs mono text:subtle">W</span>
                 <span data-sf="absolute right:1.5 text:xs mono text:subtle">E</span>
                 <div data-sf="@needle"></div>
-                <span data-sf="size:2.5 circle bg:fg relative z:2"></span>
+                <span data-sf="size:2.5 circle bg:fg relative z:raised"></span>
               </div>
 
               <div data-sf="col gap:2 grow min-w:0">
@@ -174,7 +165,7 @@
 
             <label data-sf="col gap:1.5 text:xs mono text:muted">
               <span data-sf="row between">
-                <span>RIDGE WIND SPEED</span>
+                <span>RIDGE WIND</span>
                 <strong id="gl-wind-val" data-sf="text:fg tabular-nums">32 KM/H</strong>
               </span>
               <input
@@ -192,37 +183,33 @@
               <div data-sf="col gap:0.5">
                 <strong data-sf="@title | text:xs">Transceiver Unpacked</strong>
                 <p data-sf="@body | text:xs">
-                  457 kHz avalanche beacon is mandatory on Nordic glacier crossings.
+                  457 kHz avalanche beacon is required on glacier crossings.
                 </p>
               </div>
             </div>
 
-            <div data-sf="col gap:2">
-              <span data-sf="text:xs mono uppercase text:subtle"
-                >Zero-JS @state has-checked Kit</span
-              >
-              <div id="gl-gear-list" data-sf="col gap:2"></div>
+            <div data-sf="col gap:2 pt:2 border-t">
+              <span data-sf="text:xs mono uppercase text:subtle">Expedition Loadout</span>
+              <div id="gl-gear-list" data-sf="col gap:1.5"></div>
             </div>
           </div>
 
-          <div data-sf="row wrap gap:2 pt:2 border-t">
-            <button id="gl-callout-source" type="button" data-sf="gl-btn xs fjord">
-              Inspect glacier.sf.css
-            </button>
-            <a href="../../index.html#showcase" data-sf="gl-btn xs ghost | no-underline"
-              >Back to Gallery</a
-            >
+          <div data-sf="row between center pt:3 border-t text:xs mono text:subtle">
+            <span>DATUM WGS84</span>
+            <span>DECLINATION +5.4&deg;E</span>
           </div>
         </aside>
       </section>
     </main>
 
-    <dialog id="gl-source-dialog" data-sf="ui-dialog xl" aria-labelledby="gl-source-title">
+    <dialog
+      id="gl-source-dialog"
+      data-sf="ui-dialog xl | allow-discrete"
+      aria-labelledby="gl-source-title"
+    >
       <div data-sf="@header">
         <div data-sf="col gap:0.5">
-          <h2 id="gl-source-title" data-sf="gl-head | m:0 text:2xl">
-            glacier.sf.css — Nordic Atlas Source
-          </h2>
+          <h2 id="gl-source-title" data-sf="gl-head | m:0 text:2xl">glacier.sf.css</h2>
           <span id="gl-source-stats" data-sf="text:xs mono text:muted">Loading...</span>
         </div>
         <div data-sf="row center gap:2">
@@ -241,7 +228,7 @@
         <div data-sf="gl-code-window">
           <div data-sf="@toolbar">
             <span>demo/apps/glacier/glacier.sf.css</span>
-            <span>Nordic Ice Cartography + Fjord Cobalt + Rescue Coral</span>
+            <span>@interface + @abstract template + @theme whiteout-amber + @cq</span>
           </div>
           <pre
             id="gl-source-code"

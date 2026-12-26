@@ -57,11 +57,40 @@
 
 @template nav-link extends ui-focus {
   @apply inline-row center px:3 py:1.5 radius:lg text:sm font:semibold no-underline nowrap-text transition;
+  --sf-btn-ring: $color.primary | alpha(44%);
+  --sf-btn-halo: $color.accent | alpha(22%);
   color: $color.muted;
+  border: 1px solid transparent;
 
   @state hover {
     color: $color.fg;
     background: $color.fg | alpha(6%);
+    border-color: $color.primary | alpha(38%);
+    animation: sf-btn-pulse 1.95s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+    @motion-reduce {
+      animation: none;
+      box-shadow: 0 0 0 1px ($color.primary | alpha(34%));
+    }
+  }
+}
+
+@template header-select extends ui-select {
+  --sf-btn-ring: $color.primary | alpha(52%);
+  --sf-btn-halo: $color.accent | alpha(28%);
+  transition:
+    background-color 180ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease;
+
+  @state hover {
+    border-color: $color.primary | alpha(56%);
+    animation: sf-btn-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+    @motion-reduce {
+      animation: none;
+      box-shadow: 0 0 0 2px ($color.primary | alpha(28%));
+    }
   }
 }
 
@@ -112,15 +141,75 @@
   color: transparent;
 }
 
-// Extends built-in ui-btn from starfall:ui, customizing only hover, glow, and xs/lg sizing!
+// Subtle outline pulse rollover across top-level buttons & interactive controls (zero lift jitter)
+@keyframes sf-btn-pulse {
+  0% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring, color-mix(in oklab, var(--sf-color-primary) 55%, transparent)),
+      0 0 0 0 var(--sf-btn-halo, color-mix(in oklab, var(--sf-color-accent) 32%, transparent));
+  }
+
+  70% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring, color-mix(in oklab, var(--sf-color-accent) 56%, transparent)),
+      0 0 0 7px transparent;
+  }
+
+  100% {
+    box-shadow:
+      0 0 0 1px var(--sf-btn-ring, color-mix(in oklab, var(--sf-color-primary) 55%, transparent)),
+      0 0 0 0 transparent;
+  }
+}
+
+@keyframes sf-card-pulse {
+  0% {
+    box-shadow:
+      0 26px 56px -20px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 40%, rgba(0, 0, 0, 0.72)),
+      0 0 0 1px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 74%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 36%, transparent);
+  }
+
+  70% {
+    box-shadow:
+      0 26px 56px -20px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 40%, rgba(0, 0, 0, 0.72)),
+      0 0 0 1px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 78%, transparent),
+      0 0 0 8px transparent;
+  }
+
+  100% {
+    box-shadow:
+      0 26px 56px -20px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 40%, rgba(0, 0, 0, 0.72)),
+      0 0 0 1px color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 74%, transparent),
+      0 0 0 0 transparent;
+  }
+}
+
 @template btn extends ui-btn {
+  --sf-btn-ring: $color.primary | alpha(56%);
+  --sf-btn-halo: $color.accent | alpha(32%);
+  transition:
+    background-color 180ms ease,
+    border-color 200ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease;
+
   @state hover {
     background-color: $color.surface-3;
+    border-color: $color.primary | alpha(58%);
+    animation: sf-btn-pulse 1.85s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+    @motion-reduce {
+      animation: none;
+      box-shadow: 0 0 0 2px ($color.primary | alpha(30%));
+    }
   }
 
   @variant primary {
     @parent;
     @include starlight-glow($color.primary, 26px);
+    --sf-btn-ring: $color.primary | alpha(72%);
+    --sf-btn-halo: $color.primary | alpha(38%);
 
     &:hover {
       background-color: $color.brand | lighten(7%);
@@ -130,21 +219,47 @@
 
   @variant accent {
     @parent;
+    --sf-btn-ring: $color.accent | alpha(68%);
+    --sf-btn-halo: $color.accent | alpha(34%);
+
     &:hover {
       background-color: $color.accent | alpha(21%);
+      border-color: $color.accent | alpha(68%);
     }
   }
 
   @variant ghost {
     @parent;
+    --sf-btn-ring: $color.border-strong | alpha(75%);
+    --sf-btn-halo: $color.primary | alpha(24%);
+
     &:hover {
       color: $color.fg;
       background-color: $color.fg | alpha(7%);
+      border-color: $color.border-strong;
     }
   }
 
   @variant lg {
     @apply px:6 py:3.5 text:base radius:xl;
+  }
+}
+
+@template showcase-cta extends btn {
+  --sf-btn-ring: color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 80%, transparent);
+  --sf-btn-halo: color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 44%, transparent);
+
+  @block surface {
+    background: var(--sf-slide-accent, #8f98fb);
+    color: #0a0c12;
+    border: 1px solid var(--sf-slide-accent, #8f98fb);
+  }
+
+  @state hover {
+    @parent;
+    background: color-mix(in oklab, var(--sf-slide-accent, #8f98fb) 88%, #ffffff);
+    border-color: var(--sf-slide-accent, #8f98fb);
+    color: #0a0c12;
   }
 }
 
@@ -175,6 +290,8 @@
 
 @template tab-pill extends ui-focus {
   @apply inline-row center gap:2 px:3 py:1.5 radius:lg text:xs font:semibold select:none nowrap-text shrink:0 transition;
+  --sf-btn-ring: $color.primary | alpha(46%);
+  --sf-btn-halo: $color.accent | alpha(22%);
   cursor: pointer;
   background: transparent;
   color: $color.muted;
@@ -183,6 +300,13 @@
   @state hover {
     color: $color.fg;
     background: $color.fg | alpha(5%);
+    border-color: $color.primary | alpha(38%);
+    animation: sf-btn-pulse 1.95s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+    @motion-reduce {
+      animation: none;
+      box-shadow: 0 0 0 1px ($color.primary | alpha(32%));
+    }
   }
 
   @state selected {
@@ -352,7 +476,7 @@
   }
 
   @state hover {
-    --sc-border: color-mix(in oklab, $slide-accent 58%, rgba(255, 255, 255, 0.2));
+    --sc-border: color-mix(in oklab, $slide-accent 84%, rgba(255, 255, 255, 0.26));
     --sc-backdrop-op: 0.78;
   }
 
@@ -529,7 +653,7 @@
   @variant active {
     height: $slide-open-h;
     min-height: 0;
-    cursor: default;
+    cursor: pointer;
     --sc-border: color-mix(in oklab, $slide-accent 66%, rgba(255, 255, 255, 0.22));
     --sc-backdrop-op: 1;
     --sc-backdrop-scale: 1;
@@ -542,6 +666,17 @@
     --sc-art-scale: 1;
     --sc-progress-op: 1;
     box-shadow: 0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72));
+
+    &:hover {
+      animation: sf-card-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+
+      @motion-reduce {
+        animation: none;
+        box-shadow:
+          0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72)),
+          0 0 0 2px color-mix(in oklab, $slide-accent 56%, transparent);
+      }
+    }
 
     @media (min-width: 1120px) {
       height: auto;

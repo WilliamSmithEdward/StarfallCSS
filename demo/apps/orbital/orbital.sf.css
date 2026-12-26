@@ -1,5 +1,4 @@
-// ORBITAL — Deep-Space Mission Control & Avionics Telemetry HUD
-// Architecture: Full-Viewport 3-Column Aerospace Console with Chamfered Corner Brackets & @state busy Lockouts.
+// ORBITAL: Flight Dynamics Telemetry & Avionics HUD (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -44,26 +43,73 @@
   $color.border-strong: #2d4d68;
 }
 
-@template hud-title {
-  font-family: $font.hud;
-  letter-spacing: 0.04em;
+// StarfallCSS 1.7 named theme: NVIS Amber Night-Vision Cockpit
+@theme nvis {
+  $color.primary: #fbbf24;
+  $color.brand: #92400e;
+  $color.on-brand: #fffbeb;
+  $color.accent: #f59e0b;
+  $color.secondary: #fb923c;
+  $color.bg: #090704;
+  $color.surface: #130f08;
+  $color.surface-2: #1c160c;
+  $color.surface-3: #281f11;
+  $color.fg: #fef3c7;
+  $color.muted: #c2a77d;
+  $color.subtle: #99805b;
+  $color.border: #3a2c16;
+  $color.border-strong: #5c4521;
 }
 
-// Chamfered Avionics Instrument Module (distinct aerospace HUD frame, zero glassmorphism blur!)
-@template hud-module {
-  @apply relative col gap:4 p:4;
-  background: $color.surface;
-  border: 1px solid $color.border;
-  clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+// StarfallCSS 1.7 structural interface + abstract base for chamfered avionics modules
+@interface avionics-panel {
+  @slot cap;
+  @block surface;
+}
+
+@abstract template hud-frame implements avionics-panel {
+  @block layout {
+    @apply relative col gap:4 p:4;
+    container-type: inline-size;
+    container-name: hud;
+    clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+  }
+
+  @abstract @block surface;
 
   @slot cap {
     @apply row between center gap:2 pb:2 text:xs mono uppercase tracking:wider;
     border-bottom: 1px solid $color.border;
     color: $color.accent;
   }
+
+  @cq(hud < 260px) {
+    padding: $space.3;
+  }
 }
 
-// Tactile Aerospace Console Switch (supports @state busy hardware burn lockout!)
+@template hud-title {
+  font-family: $font.hud;
+  letter-spacing: 0.04em;
+}
+
+@template hud-module extends hud-frame {
+  @block surface {
+    background: $color.surface;
+    border: 1px solid $color.border;
+  }
+
+  @slot scope-canvas {
+    @apply w:full bg:bg border block;
+    height: 48px;
+  }
+
+  @slot log-feed {
+    @apply col gap:1.5 text:xs overflow:auto;
+    max-height: 210px;
+  }
+}
+
 @template hud-btn extends ui-btn {
   @block layout {
     @parent;
@@ -191,7 +237,6 @@
   }
 }
 
-// Center Radar Trajectory Display driven by sf.spring() @vars { $pitch; $roll; } & 120fps phosphor sweep!
 @template radar-bay extends hud-module {
   @vars {
     $pitch: 0deg;
@@ -200,14 +245,14 @@
 
   @slot scope {
     @apply relative middle overflow:hidden p:4;
-    min-height: 310px;
+    min-height: 320px;
     background:
       repeating-linear-gradient(
         to bottom,
         transparent 0px,
         transparent 3px,
-        color-mix(in oklab, var(--sf-color-primary) 4%, transparent) 3px,
-        color-mix(in oklab, var(--sf-color-primary) 4%, transparent) 4px
+        ($color.primary | alpha(4%)) 3px,
+        ($color.primary | alpha(4%)) 4px
       ),
       radial-gradient(circle at center, ($color.primary | alpha(13%)), transparent 64%),
       linear-gradient(to right, ($color.border | alpha(35%)) 1px, transparent 1px),
@@ -224,7 +269,7 @@
     flex-direction: column;
     justify-content: space-between;
     pointer-events: none;
-    z-index: 3;
+    z-index: $z.raised;
     font-size: 0.65rem;
     font-family: $font.mono;
     color: $color.muted;
@@ -241,7 +286,7 @@
     border-radius: 9999px;
     background: conic-gradient(
         from 0deg,
-        color-mix(in oklab, var(--sf-color-primary) 26%, transparent) 0deg,
+        ($color.primary | alpha(26%)) 0deg,
         transparent 68deg,
         transparent 360deg
       );
@@ -257,7 +302,7 @@
 
   @slot reticle {
     position: relative;
-    z-index: 2;
+    z-index: $z.base;
     transform: rotate($roll) skewY($pitch);
     will-change: transform;
   }
@@ -273,7 +318,7 @@
     @slot radar-sweep {
       background: conic-gradient(
           from 0deg,
-          color-mix(in oklab, var(--sf-color-warning) 36%, transparent) 0deg,
+          ($color.warning | alpha(36%)) 0deg,
           transparent 74deg,
           transparent 360deg
         );
@@ -282,7 +327,6 @@
   }
 }
 
-// Artificial Horizon Attitude Navball driven by reactive @vars { $pitch-px; $roll; }
 @template navball {
   @vars {
     $pitch-px: 0px;
@@ -290,11 +334,11 @@
   }
 
   @apply relative circle middle overflow:hidden mx:auto;
-  width: 112px;
-  height: 112px;
+  width: 118px;
+  height: 118px;
   border: 2px solid $color.border-strong;
   box-shadow:
-    inset 0 0 18px rgba(0, 0, 0, 0.55),
+    inset 0 0 18px (#000000 | alpha(55%)),
     0 0 0 1px ($color.accent | alpha(30%));
   background: $color.bg;
 
@@ -304,10 +348,10 @@
     height: 180%;
     background: linear-gradient(
         to bottom,
-        color-mix(in oklab, var(--sf-color-accent) 44%, #082038) 0%,
-        color-mix(in oklab, var(--sf-color-accent) 26%, #0d2f4f) 49.4%,
-        var(--sf-color-primary) 49.5%,
-        var(--sf-color-primary) 50.5%,
+        ($color.accent | mix(#082038, 56%)) 0%,
+        ($color.accent | mix(#0d2f4f, 74%)) 49.4%,
+        $color.primary 49.5%,
+        $color.primary 50.5%,
         #2b1e14 50.6%,
         #140d09 100%
       );
@@ -315,16 +359,32 @@
     will-change: transform;
   }
 
+  @slot pitch-ladder {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: $z.base;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 13px,
+        (#ffffff | alpha(26%)) 13px,
+        (#ffffff | alpha(26%)) 14px
+      );
+    -webkit-mask: linear-gradient(to right, transparent 34%, #000 35%, #000 65%, transparent 66%);
+    mask: linear-gradient(to right, transparent 34%, #000 35%, #000 65%, transparent 66%);
+  }
+
   @slot wings {
     position: relative;
-    z-index: 2;
+    z-index: $z.raised;
     width: 68px;
     height: 14px;
     pointer-events: none;
   }
 }
 
-// Mission Stage Timeline Pill
 @template stage-pill {
   @apply col gap:0.5 px:2.5 py:2 border text:xs mono transition;
   background: $color.surface-2;
@@ -404,20 +464,6 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-accent);
-  outline-offset: 2px;
-}
-
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-warning);
-  outline-offset: 2px;
-}
-
-html[data-xray="on"] [data-sf~="hud-module"] {
-  outline-offset: -2px;
-}
-
 @keyframes orb-radar-spin {
   from {
     transform: rotate(0deg);
@@ -425,5 +471,21 @@ html[data-xray="on"] [data-sf~="hud-module"] {
 
   to {
     transform: rotate(360deg);
+  }
+}
+
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.accent;
+    outline-offset: 2px;
+  }
+
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.warning;
+    outline-offset: 2px;
+  }
+
+  html[data-xray="on"] [data-sf~="hud-module"] {
+    outline-offset: -2px;
   }
 }

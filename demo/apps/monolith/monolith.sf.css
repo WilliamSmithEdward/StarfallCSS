@@ -1,5 +1,4 @@
-// MONOLITH — Swiss International Style Brutalist Architectural Archive
-// Zero rounded corners, zero frosted glass, exposed 2px structural grid rules, Signal Red accent!
+// MONOLITH: Swiss International Brutalist Architectural Monograph (StarfallCSS 1.7)
 @import "starfall:ui";
 
 @theme {
@@ -12,13 +11,13 @@
   $color.success: #166534;
   $color.warning: #8a4b08;
   $color.danger: #c21d1d;
-  $color.bg: #f2f2ed;
-  $color.surface: #fafaf7;
-  $color.surface-2: #e6e6df;
-  $color.surface-3: #d8d8ce;
+  $color.bg: #f1f1ec;
+  $color.surface: #fafaf6;
+  $color.surface-2: #e5e5de;
+  $color.surface-3: #d7d7cd;
   $color.fg: #0d0d0d;
-  $color.muted: #474742;
-  $color.subtle: #595953;
+  $color.muted: #454540;
+  $color.subtle: #575751;
   $color.border: #0d0d0d;
   $color.border-strong: #0d0d0d;
 }
@@ -34,14 +33,52 @@
   $color.warning: #fbbf24;
   $color.danger: #ff6b6b;
   $color.bg: #0b0b0c;
-  $color.surface: #131316;
-  $color.surface-2: #1c1c21;
-  $color.surface-3: #27272e;
-  $color.fg: #f2f2ed;
+  $color.surface: #121215;
+  $color.surface-2: #1b1b20;
+  $color.surface-3: #26262d;
+  $color.fg: #f1f1ec;
   $color.muted: #b5b5ae;
   $color.subtle: #96968e;
   $color.border: #3c3c46;
-  $color.border-strong: #f2f2ed;
+  $color.border-strong: #f1f1ec;
+}
+
+// StarfallCSS 1.7 named theme: Prussian Blueprint Cyanotype
+@theme cyanotype {
+  $color.primary: #ff8585;
+  $color.brand: #1d4ed8;
+  $color.on-brand: #eef6ff;
+  $color.accent: #93c5fd;
+  $color.bg: #081e47;
+  $color.surface: #0d2b63;
+  $color.surface-2: #113476;
+  $color.surface-3: #184290;
+  $color.fg: #eef6ff;
+  $color.muted: #bfdbfe;
+  $color.subtle: #93c5fd;
+  $color.border: #3b82f6;
+  $color.border-strong: #93c5fd;
+}
+
+@theme density:compact {
+  $space.4: 0.75rem;
+  $space.6: 1.15rem;
+}
+
+// StarfallCSS 1.7 structural interface + abstract base
+@interface swiss-plate {
+  @slot grid-mesh;
+  @slot section-line;
+  @variant cyanotype;
+}
+
+@abstract template swiss-control extends ui-focus {
+  @block layout {
+    @apply pointer transition;
+    border-radius: 0;
+  }
+
+  @abstract @block surface;
 }
 
 @template mono-display {
@@ -49,7 +86,6 @@
   letter-spacing: -0.04em;
 }
 
-// Strict 0px brutalist buttons with hard offset shadow on hover
 @template mono-btn extends ui-btn {
   @block layout {
     @parent;
@@ -134,18 +170,32 @@
   }
 }
 
-// Exposed architectural blueprint viewer with pure-CSS @variant overlays & 120fps CAD crosshair!
-@template elevation-stage {
+@template mono-dossier {
+  container-type: inline-size;
+  container-name: dossier;
+
+  @cq(dossier < 340px) {
+    padding: $space.4;
+  }
+}
+
+// Architectural blueprint drafting stage implementing swiss-plate
+@template elevation-stage implements swiss-plate {
   @vars {
     $cx: 50%;
     $cy: 50%;
   }
 
-  @apply relative overflow:hidden p:6 @md:p:8;
+  @apply relative overflow:hidden p:5 @md:p:6;
   background: $color.surface;
   border: 2px solid $color.border-strong;
   cursor: crosshair;
   transition: background 320ms ease, color 320ms ease, border-color 320ms ease;
+
+  @slot svg-canvas {
+    @apply relative middle py:2;
+    min-height: 290px;
+  }
 
   @slot grid-mesh {
     position: absolute;
@@ -153,8 +203,8 @@
     pointer-events: none;
     opacity: 0;
     background-image:
-      linear-gradient(to right, ($color.accent | alpha(18%)) 1px, transparent 1px),
-      linear-gradient(to bottom, ($color.accent | alpha(18%)) 1px, transparent 1px);
+      linear-gradient(to right, ($color.accent | alpha(16%)) 1px, transparent 1px),
+      linear-gradient(to bottom, ($color.accent | alpha(16%)) 1px, transparent 1px);
     background-size: 28px 28px;
     transition: opacity 240ms ease;
   }
@@ -206,7 +256,7 @@
     padding: 0.2rem 0.45rem;
     font-family: $font.mono;
     font-size: 11px;
-    background: $color.bg | alpha(90%);
+    background: $color.bg | alpha(92%);
     color: $color.muted;
     border: 1px solid $color.border;
     pointer-events: none;
@@ -218,8 +268,8 @@
   }
 
   & svg * {
-    stroke-dasharray: 900;
-    animation: mn-draft-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    stroke-dasharray: 1200;
+    animation: mn-draft-in 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
     @motion-reduce {
       stroke-dasharray: none;
@@ -246,26 +296,31 @@
 
     @slot grid-mesh {
       background-image:
-        linear-gradient(to right, rgba(191, 219, 254, 0.2) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(191, 219, 254, 0.2) 1px, transparent 1px);
+        linear-gradient(to right, (#bfdbfe | alpha(20%)) 1px, transparent 1px),
+        linear-gradient(to bottom, (#bfdbfe | alpha(20%)) 1px, transparent 1px);
     }
 
     @slot cad-readout {
-      background: rgba(10, 32, 74, 0.92);
+      background: #0a204a | alpha(92%);
       color: #bfdbfe;
-      border-color: rgba(147, 197, 253, 0.45);
+      border-color: #93c5fd | alpha(45%);
     }
   }
 }
 
-// Exposed tabular Swiss index row (zero rounded borders, instant stark invert on selection!)
-@template archive-row extends ui-focus {
-  @apply grid cols:1 @md:cols:12 gap:2 items:center w:full px:4 py:3.5 pointer transition;
-  background: $color.surface;
-  color: $color.fg;
-  border: none;
-  border-bottom: 1px solid $color.border;
-  text-align: left;
+@template archive-row extends swiss-control {
+  @block layout {
+    @parent;
+    @apply grid cols:1 @md:cols:12 gap:2 items:center w:full px:4 py:3.5;
+    text-align: left;
+  }
+
+  @block surface {
+    background: $color.surface;
+    color: $color.fg;
+    border: none;
+    border-bottom: 1px solid $color.border;
+  }
 
   @state hover {
     background: $color.surface-2;
@@ -282,8 +337,8 @@
   @apply col overflow:hidden;
   border-radius: 0;
   background: #0b0b0c;
-  color: #f2f2ed;
-  border: 2px solid #f2f2ed;
+  color: #f1f1ec;
+  border: 2px solid #f1f1ec;
 
   @slot toolbar {
     @apply row wrap between center gap:2 px:4 py:3 text:xs mono uppercase;
@@ -333,22 +388,24 @@
   }
 }
 
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
-  outline: 1px dashed var(--sf-color-accent);
-  outline-offset: 2px;
-}
-
-html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
-  outline: 2px solid var(--sf-color-primary);
-  outline-offset: 2px;
-}
-
 @keyframes mn-draft-in {
   from {
-    stroke-dashoffset: 900;
+    stroke-dashoffset: 1200;
   }
 
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@layer sf.overrides {
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *) {
+    outline: 1px dashed $color.accent;
+    outline-offset: 2px;
+  }
+
+  html[data-xray="on"] [data-sf]:not(#sf-xray-hud):not(#sf-xray-hud *):hover {
+    outline: 2px solid $color.primary;
+    outline-offset: 2px;
   }
 }
