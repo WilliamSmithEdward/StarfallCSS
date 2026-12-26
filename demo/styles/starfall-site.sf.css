@@ -288,15 +288,18 @@
     $slide-accent: #f08b57;
     $slide-glow: #e5b25d;
     $progress: 0;
+    $slide-open-h: 24rem;
   }
 
   position: relative;
   overflow: hidden;
-  contain: layout style paint;
+  contain: style paint;
   border-radius: 1.25rem;
   height: 3.25rem;
+  min-height: 0;
   min-width: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   --sc-fg: #f8fafc;
   --sc-muted: #cbd5e1;
   --sc-accent-ink: $slide-accent;
@@ -308,13 +311,26 @@
   --sc-track-bg: rgba(255, 255, 255, 0.14);
   --sc-art-filter: none;
   --sc-border: color-mix(in oklab, $slide-accent 26%, rgba(255, 255, 255, 0.12));
+  --sc-backdrop-op: 0.55;
+  --sc-backdrop-scale: 1.06;
+  --sc-spine-op: 1;
+  --sc-spine-y: 0px;
+  --sc-stage-op: 0;
+  --sc-stage-y: 8px;
+  --sc-art-op: 0;
+  --sc-art-x: 12px;
+  --sc-art-scale: 0.96;
+  --sc-progress-op: 0;
   isolation: isolate;
   background: $slide-bg;
   background-clip: padding-box;
   color: var(--sc-fg);
   border: 0;
   box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.55);
-  transition: box-shadow 480ms ease;
+  will-change: height;
+  transition:
+    height 520ms cubic-bezier(0.26, 0.08, 0.16, 1),
+    box-shadow 480ms ease;
 
   &::after {
     content: "";
@@ -350,6 +366,7 @@
     height: auto;
     flex: 1 1 0%;
     min-width: 2.65rem;
+    will-change: flex-grow;
     transition:
       flex-grow 580ms cubic-bezier(0.26, 0.08, 0.16, 1),
       box-shadow 480ms ease;
@@ -361,10 +378,7 @@
 
   @state hover {
     --sc-border: color-mix(in oklab, $slide-accent 58%, rgba(255, 255, 255, 0.2));
-
-    @slot backdrop {
-      opacity: 0.78;
-    }
+    --sc-backdrop-op: 0.78;
   }
 
   @slot backdrop {
@@ -372,8 +386,8 @@
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    opacity: 0.55;
-    transform: scale(1.06);
+    opacity: var(--sc-backdrop-op);
+    transform: scale(var(--sc-backdrop-scale));
     transition:
       opacity 980ms ease,
       transform 1400ms cubic-bezier(0.25, 0.1, 0.2, 1);
@@ -395,7 +409,11 @@
 
   @slot spine {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    height: 3.25rem;
     z-index: 2;
     display: flex;
     flex-direction: row;
@@ -403,15 +421,20 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0 1.25rem;
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
+    opacity: var(--sc-spine-op);
+    transform: translate3d(0, var(--sc-spine-y), 0);
     transition:
-      opacity 280ms ease 440ms,
-      transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
+      opacity 260ms ease 180ms,
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
 
     @media (min-width: 1120px) {
+      inset: 0;
+      height: auto;
       flex-direction: column;
       padding: 1.25rem 0.35rem;
+      transition:
+        opacity 280ms ease 440ms,
+        transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 420ms;
     }
 
     @motion-reduce {
@@ -436,26 +459,36 @@
 
   @slot stage {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    min-height: 20rem;
     z-index: 3;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     gap: 1rem;
     padding: 1.35rem 1.4rem 1.65rem;
-    opacity: 0;
+    opacity: var(--sc-stage-op);
     visibility: hidden;
     pointer-events: none;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, var(--sc-stage-y), 0);
     transition:
-      opacity 90ms ease,
-      transform 120ms ease,
-      visibility 0ms linear 90ms;
+      opacity 180ms ease,
+      transform 220ms ease,
+      visibility 0ms linear 180ms;
     will-change: transform, opacity;
 
     @media (min-width: 1120px) {
+      inset: 0;
+      min-height: 0;
       min-width: 34rem;
       padding: 1.65rem 1.9rem 1.85rem;
+      transition:
+        opacity 90ms ease,
+        transform 120ms ease,
+        visibility 0ms linear 90ms;
     }
 
     @motion-reduce {
@@ -468,9 +501,9 @@
     display: none;
     pointer-events: none;
     filter: var(--sc-art-filter);
-    opacity: 0;
+    opacity: var(--sc-art-op);
     visibility: hidden;
-    transform: translate3d(12px, 0, 0) scale(0.96);
+    transform: translate3d(var(--sc-art-x), 0, 0) scale(var(--sc-art-scale));
     transition:
       opacity 80ms ease,
       transform 120ms ease,
@@ -504,7 +537,7 @@
     z-index: 4;
     height: 3px;
     background: var(--sc-track-bg);
-    opacity: 0;
+    opacity: var(--sc-progress-op);
     transition: opacity 260ms ease;
     pointer-events: none;
   }
@@ -519,10 +552,20 @@
   }
 
   @variant active {
-    height: auto;
-    min-height: 20rem;
+    height: $slide-open-h;
+    min-height: 0;
     cursor: default;
     --sc-border: color-mix(in oklab, $slide-accent 66%, rgba(255, 255, 255, 0.22));
+    --sc-backdrop-op: 1;
+    --sc-backdrop-scale: 1;
+    --sc-spine-op: 0;
+    --sc-spine-y: -6px;
+    --sc-stage-op: 1;
+    --sc-stage-y: 0px;
+    --sc-art-op: 0.94;
+    --sc-art-x: 0px;
+    --sc-art-scale: 1;
+    --sc-progress-op: 1;
     box-shadow: 0 26px 56px -20px color-mix(in oklab, $slide-accent 40%, rgba(0, 0, 0, 0.72));
 
     @media (min-width: 1120px) {
@@ -531,14 +574,7 @@
       flex-grow: 12;
     }
 
-    @slot backdrop {
-      opacity: 1;
-      transform: scale(1);
-    }
-
     @slot spine {
-      opacity: 0;
-      transform: translate3d(0, -6px, 0);
       pointer-events: none;
       transition: opacity 140ms ease, transform 180ms ease;
 
@@ -549,20 +585,14 @@
     }
 
     @slot stage {
-      position: relative;
-      inset: auto;
-      opacity: 1;
       visibility: visible;
       pointer-events: auto;
-      transform: translate3d(0, 0, 0);
       transition:
-        opacity 220ms ease 120ms,
-        transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
-        visibility 0ms linear 120ms;
+        opacity 260ms ease 100ms,
+        transform 320ms cubic-bezier(0.22, 1, 0.36, 1) 100ms,
+        visibility 0ms linear 100ms;
 
       @media (min-width: 1120px) {
-        position: absolute;
-        inset: 0;
         transition:
           opacity 280ms ease 470ms,
           transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 470ms,
@@ -576,22 +606,23 @@
     }
 
     @slot preview-art {
-      opacity: 0.94;
       visibility: visible;
-      transform: translate3d(0, 0, 0) scale(1);
       transition:
-        opacity 320ms ease 510ms,
-        transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 500ms,
-        visibility 0ms linear 500ms;
+        opacity 280ms ease 140ms,
+        transform 340ms cubic-bezier(0.22, 1, 0.36, 1) 140ms,
+        visibility 0ms linear 140ms;
+
+      @media (min-width: 1120px) {
+        transition:
+          opacity 320ms ease 510ms,
+          transform 380ms cubic-bezier(0.22, 1, 0.36, 1) 500ms,
+          visibility 0ms linear 500ms;
+      }
 
       @motion-reduce {
         transform: none;
         transition: opacity 100ms ease 0ms, visibility 0ms linear 0ms;
       }
-    }
-
-    @slot progress-track {
-      opacity: 1;
     }
   }
 }

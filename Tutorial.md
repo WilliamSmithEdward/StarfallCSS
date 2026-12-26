@@ -245,6 +245,50 @@ Need a small capability (like a focus ring or press animation) shared across unr
 }
 ```
 
+### Compile-Time `@interface` Contracts & `@abstract template` Base Classes
+
+As your component library grows, you can pair `extends` with two zero-CSS compile-time constructs:
+
+1. **`@interface` + `implements`** defines pure structural contracts (required/optional `@slot`s, `@variant`s, `@state`s, `@block`s, `@require focus-visible`, and `@require min-width: 0 on @slot <name>`) without emitting CSS.
+2. **`@abstract template`** shares concrete virtual defaults alongside required pure `@abstract` hooks (`@abstract @block`, `@abstract @slot`, `@abstract @variant`, `@abstract @state`). Abstract templates emit zero CSS of their own and cannot be applied directly in `data-sf`.
+
+```css
+@interface list-row {
+  @slot label;
+  @slot meta?;
+  @state selected;
+  @require focus-visible;
+  @require min-width: 0 on @slot label;
+}
+
+@abstract template base-row implements list-row {
+  @block layout {
+    @apply hstack between gap:2 px:3 py:1.5;
+  }
+  @abstract @block surface;
+  @slot label {
+    min-width: 0;
+    @apply truncate text:sm;
+  }
+  @state focus {
+    outline: 1px solid $color.primary;
+  }
+  @abstract @state selected;
+}
+
+@template file-row extends base-row {
+  @block surface {
+    background: $color.surface;
+    color: $color.fg;
+  }
+  @state selected {
+    background: $color.primary | alpha(16%);
+  }
+}
+```
+
+`starfall check --strict` verifies every concrete subclass implements all inherited abstract hooks and interface members, and `starfall types` emits `SfInterfaceName`, `SfImplements<I>`, `SfAbstractTemplateName`, and `SfSubclasses<A>` while keeping abstract bases out of concrete `SfTemplateName`.
+
 ---
 
 ## Chapter 4: Scoped `@variant`s, `@default`, Grouped Modifiers, and Zero-JS `@state`s

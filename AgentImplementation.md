@@ -1082,22 +1082,61 @@ After retiring legacy stylesheets, enable `noDeadClasses` in `starfall.config.js
    - **Semantic Z-Index Layering:** Use built-in `$z.base` (0), `$z.raised` (10), `$z.sticky` (20), `$z.dropdown` (30), `$z.overlay` (40), `$z.modal` (50), `$z.popover` (60), `$z.toast` (70), and `$z.tooltip` (80) tokens (plus `z:modal` utilities). Enforce with `lint.noRawZIndex: true` (`SF_NO_RAW_Z_INDEX`) and inspect the full stacking hierarchy with `npx starfall audit --z-index --json`.
    - **Nested `@macro` States & `@use` in `@layer`:** `@macro` blocks support nested `&:hover`, `&::before`, and `@state` sub-rules that expand cleanly at every `@include` site, and `@use` works inside `@layer sf.* { ... }` rules.
    - **Imperative `data-sf` Scanning & `safelist`:** The scanner extracts static tokens from `el.dataset.sf = "..."`, `el.setAttribute('data-sf', ...)`, `sf(...)`, and `sfSlot(...)`. Pin dynamically constructed template/keyframe/utility names under `--tree-shake` using `"safelist": ["badge-*"]` (or `--safelist`), and enable `lint.warnDynamicSf: true` (`SF_DYNAMIC_SF_UNTRACKED`) to flag non-static expressions.
-   - **Alpha-Pipe Hygiene:** Enable `lint.preferAlphaPipe: true` (`SF_PREFER_ALPHA_PIPE`) to flag verbose `color-mix(in srgb|oklab, var(--sf-color-...) 20%, transparent)` expressions and auto-rewrite them to `$color.* | alpha(20%)` with `npx starfall check --fix`.
+   - **Alpha & Color Pipe Hygiene:** Enable `lint.preferAlphaPipe: true` or `lint.preferColorPipe: true` (`--prefer-color-pipe`) to flag verbose `color-mix(in srgb|oklab|oklch, ...)` expressions for `alpha()`, `darken()`, `lighten()`, and `mix()` (`SF_PREFER_ALPHA_PIPE` / `SF_PREFER_COLOR_PIPE`) and safely auto-rewrite them with `npx starfall check --fix` (pass `preferAlphaPipe: { enabled: true, alphaOnly: true }` to check only `transparent` pairs).
 
 5. **Production Build, I18n, Motion, CSP, Migration & CI Workflows:**
    - **Zero-Drift CI Build Check & esbuild Plugin:** Run `npx starfall build --check` in CI to assert committed CSS, `.map`, and `.d.ts` artifacts match a fresh build. Use `starfallEsbuild()` from `starfallcss/esbuild` (supports `.css` output and `?raw` / `?inline` CSS string imports for webviews and Shadow DOM with zero external dependencies).
-   - **First-Class `@keyframes`, `@property` & `[hidden]` Reset:** `@keyframes` and `@property` parse as first-class AST nodes, participate in `--tree-shake`, and emit `SF_UNKNOWN_KEYFRAME` / `SF_UNUSED_KEYFRAME` diagnostics. `sf.reset` includes `[hidden] { display: none !important; }` by default (opt out via `includeHiddenReset: false` or `--no-hidden-reset`).
+   - **First-Class `@keyframes`, `@property`, `[hidden]` Reset & Opt-In Focus Reset:** `@keyframes` and `@property` parse as first-class AST nodes, participate in `--tree-shake`, and emit `SF_UNKNOWN_KEYFRAME` / `SF_UNUSED_KEYFRAME` diagnostics. `includeHiddenReset` defaults to `includeReset` and emits `[hidden] { display: none !important; }` independently when explicitly set `true` even with `includeReset: false`. Opt into zero-specificity focus outline normalization via `includeFocusReset: true` (CLI `--focus-reset`, emitting `:where(button, input, select, textarea, a, summary, [tabindex]):focus { outline: none; }` and `:focus-visible { outline: 1px solid var(--sf-color-focus, var(--sf-color-primary)); outline-offset: -1px; }` in `@layer sf.reset`).
    - **Multi-Script `@lang(...)` & Line-Height Guards:** Scope script-specific typography with `@lang(ur)` or `@lang(hi, mr, ar)` inside templates/macros (`:lang(ur)` and `:where(:lang(hi), :lang(mr), :lang(ar))`), and opt into built-in `:lang(...)` tall-script line-height rules with `includeScriptLineHeight: true` (`--script-line-height`).
-   - **Bridged WCAG Contrast Auditing:** `starfall contrast --theme` and `starfall check --strict` resolve `var(--sf-...)` aliases, `var(--host-token, #fallback)` host bridge fallbacks, `color-mix(...)` expressions, and named `contrastThemes` matrices in `starfall.config.json`.
-   - **Strict-CSP Inline Style Enforcement:** Enable `lint.noInlineStyles: true` (`--no-inline-styles`) to flag HTML `style="..."`, JSX `style={{ ... }}`, `el.style.* = ...`, and `setAttribute('style', ...)` (`SF_NO_INLINE_STYLE`).
+   - **Multi-Theme, Opacity-Aware & Declarative WCAG Contrast Auditing:** `starfall contrast --theme` and `starfall check --strict` resolve `var(--sf-...)` aliases, `var(--host-token, #fallback)` host bridge fallbacks, `color-mix(...)`, foreground `| alpha(...)` / `rgba()` / `oklch(... / alpha)` compositing, and element + enclosing parent `opacity < 1` (exempting `@state disabled`; also enforceable via `lint.noContainerOpacity` -> `SF_CONTAINER_OPACITY`). Load external JSON/JS/CJS/MJS palette sets via `contrastThemesFile` or `contrastThemes: "./palettes.json"`, classify light vs. dark palettes by background luminance (handling names like `"Monokai"` and `"Dracula"` without relying on `"dark"` in the name), inherit enclosing `@template` backgrounds into child `@slot`s, annotate surface context with `@contrast-bg $color.surface-2;`, and audit explicit `contrastPairs` across every theme.
+   - **Granular Inline Style & Logical Property Enforcement:** `lint.noInlineStyles` supports `mode: 'all'` (strict CSP default), `mode: 'physical-only'`, and `mode: 'static-values'`, plus `allowProperties`, `forbidPhysicalProperties`, and `forbidStaticColors`. `lint.preferLogicalProperties` supports `{ enabled: true, includeUtilities: true }` (`--prefer-logical-utilities`) to also audit `@layer sf.utilities` and raw CSS, with safe auto-rewriting via `npx starfall check --fix`.
+   - **Unused CSS Selector Detection:** Enable `lint.unusedCssSelectors: true` (or run `npx starfall audit --unused-selectors`) to flag orphaned `.class` and `#id` rules in `@layer sf.utilities` and raw CSS of `.sf.css` files (`SF_UNUSED_CSS_SELECTOR`), respecting `ignorePrefixes`, `ignoreSelectors`, `safelist`, DOM queries, and dynamic template prefixes.
    - **Config Schema, Vanilla CSS Codemod, SARIF & Headless Browser Probe:** Reference `"$schema": "./node_modules/starfallcss/starfall.config.schema.json"` in `starfall.config.json`; convert legacy CSS via `npx starfall migrate --css legacy.css --write`; emit GitHub Code Scanning SARIF v2.1.0 via `--sarif` on `starfall check` / `starfall audit`; and run zero-dependency headless Chrome/Edge overflow and surface checks with `npx starfall verify --themes light,dark --dirs ltr,rtl --json`.
 
-6. **Modern Native CSS Primitives & Bundle Size Budgets:**
+6. **Modern Native CSS Primitives, Bundle Budgets & Compile-Time Architecture (`@interface` & `@abstract template`):**
    - **Named Multi-Theme & Density Blocks:** Declare arbitrary named themes (`@theme sepia { ... }`, `@theme high-contrast { ... }`, emitting `[data-theme="<name>"], :host([data-theme="<name>"]), .theme-<name>`) and density scales (`@theme density:compact { ... }`, emitting `[data-density="compact"], :host([data-density="compact"]), .density-compact`). Every named theme is automatically audited by `starfall contrast --theme` (including `oklch()` / `oklab()` / `hsl()` tokens) and surfaced under `themeTokens.custom` in `starfall schema --json`.
    - **CSS Anchor Positioning:** Position popovers, menus, and tooltips without JS math using `anchor-name:menu`, `anchor:menu` (`position-anchor`), `anchor-area:bottom-start` (`position-area`), `anchor-try:flip-both` (`position-try-fallbacks`), and `anchor-visible:anchors-visible` (`position-visibility`).
    - **Scroll-Driven Animations:** Bind compositor-thread scroll progress and reveal timelines via `scroll-timeline:page/y`, `view-timeline:card`, `anim-timeline:scroll` / `anim-timeline:view` / `anim-timeline:page`, and `anim-range:entry` / `anim-range:cover` (automatically reset to `animation-timeline: auto` when `autoMotionReduce` is enabled).
    - **Discrete & Intrinsic Size Transitions:** Pair `@starting` with `allow-discrete` (`transition-behavior: allow-discrete`) for pure-CSS `<dialog>` exit animations, and `interpolate-size` (`interpolate-size: allow-keywords`) or `includeInterpolateSize: true` (`--interpolate-size`) for smooth `0 -> auto` `<details>` and accordion height transitions.
-   - **CSS Bundle Size & Selector Complexity Budgets:** Enforce uncompressed KB, gzip KB, selector count, and rule count caps per build or per entry via `"budget": { "maxKb": 60, "maxGzipKb": 12, "maxSelectors": 800 }` in `starfall.config.json`, CLI `starfall build --max-gzip-kb 12 --max-selectors 800`, or `starfall audit --budget --json` (`SF_BUDGET_EXCEEDED`).
+   - **CSS Bundle Size, Layer Ratio & Ratchet Budgets:** Enforce uncompressed KB, gzip KB, selector count, rule count, and `@layer sf.utilities` share/size ratchets via `"budget": { "maxKb": 60, "maxGzipKb": 12, "maxSelectors": 800, "maxUtilityPct": 35, "maxUtilityKb": 25 }` in `starfall.config.json`, CLI `--max-utility-pct` / `--max-utility-kb`, or `starfall audit --budget --json` (`layerSummary` reports `templateAndSlotPct`, `utilityPct`, and `templateToUtilityRatio`; violations emit `SF_BUDGET_EXCEEDED`).
+   - **Zero-Emission `@interface` Contracts & `@abstract template` Base Classes:**
+     - Define structural component contracts with `@interface <name> [extends ParentIface]` declaring required `@slot`, optional `@slot <name>?`, `@variant`, `@state`, `@block`, `@require focus-visible;`, and `@require min-width: 0 on @slot <name>;`. Implement them via `@template <name> [extends Base] implements I1, I2` (validated by `SF_UNKNOWN_INTERFACE`, `SF_MISSING_INTERFACE_MEMBER`, `SF_INVALID_INTERFACE_BODY`, and `SF_CIRCULAR_INTERFACE`).
+     - Define reusable abstract base templates with `@abstract template <name>` (or `@template abstract <name>`) containing concrete virtual defaults alongside pure abstract hooks (`@abstract @block <name>;`, `@abstract @slot <name>;`, `@abstract @variant <name>;`, `@abstract @state <name>;`). Abstract templates emit zero CSS directly, cannot be instantiated in `data-sf` (`SF_ABSTRACT_TEMPLATE_USAGE`), defer `@interface` fulfillment to concrete subclasses, and require concrete subclasses to implement every abstract hook (`SF_MISSING_ABSTRACT_MEMBER`).
+     - `starfall types` excludes abstract templates from concrete `SfTemplateName` and emits `SfAbstractTemplateName`, `SfSubclasses<A>`, `SfInterfaceName`, `SfImplements<I>`, `SfInterfaceSlots<I>`, and `SfInterfaceStates<I>`. `starfall refactor rename interface`, `starfall impact <iface>`, `starfall context`, `starfall schema`, `starfall format`, and `starfall lsp` all support interfaces and abstract templates natively:
+     ```css
+     @interface list-item {
+       @slot label;
+       @slot meta?;
+       @state selected;
+       @require focus-visible;
+       @require min-width: 0 on @slot label;
+     }
+
+     @abstract template base-row implements list-item {
+       @block layout {
+         @apply hstack between gap:2 px:3 py:1.5;
+       }
+       @abstract @block surface;
+       @slot label {
+         min-width: 0;
+         @apply truncate text:sm;
+       }
+       @state focus {
+         outline: 1px solid $color.primary;
+       }
+       @abstract @state selected;
+     }
+
+     @template file-row extends base-row {
+       @block surface {
+         background: $color.surface;
+         color: $color.fg;
+       }
+       @state selected {
+         background: $color.primary | alpha(16%);
+       }
+     }
+     ```
 
 ---
 
@@ -1143,7 +1182,7 @@ npx tsc --noEmit
 ```
 
 - `npx starfall check` (and `--json` / `--sarif`) compiles all `.sf.css` templates and validates static `data-sf="..."`, interpolated strings, JSX `data-sf={...}`, `el.dataset.sf`, `setAttribute("data-sf", ...)`, `sf(...)`, `sfSlot(...)`, and `sf.create(...)` recipes across `.html`, `.jsx`, `.tsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, `.php`, `.erb`, and `.twig` files with exact `file` and `line` metadata (plus same-scope property `conflicts` in `--json`). Every CLI command supports `--json` before or after positional arguments.
-- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_NO_RAW_Z_INDEX`, `SF_PREFER_ALPHA_PIPE`, `SF_NO_INLINE_STYLE`, `SF_DYNAMIC_SF_UNTRACKED`, `SF_UNKNOWN_KEYFRAME`, `SF_UNUSED_KEYFRAME`, `SF_BUDGET_EXCEEDED`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
+- Structured diagnostic codes include `SF_UNKNOWN_UTILITY`, `SF_MISMATCHED_VARIANT`, `SF_UNKNOWN_PARAM`, `SF_UNKNOWN_SLOT`, `SF_CONTRAST_FAILURE`, `SF_VARIANT_MASKS_STATE`, `SF_GRADIENT_BG_TRANSITION`, `SF_TEMPLATE_CONTRAST`, `SF_INHERITED_VARIANT_CLOBBER`, `SF_SLOT_HTML_TAG_COLLISION`, `SF_INTERACTIVE_A11Y`, `SF_UNKNOWN_TEMPLATE`, `SF_UNKNOWN_TOKEN`, `SF_UNKNOWN_PIPE`, `SF_INVALID_PIPE_ARG`, `SF_INVALID_MACRO_ARGS`, `SF_INVALID_LOOP`, `SF_UNKNOWN_STATE`, `SF_UNKNOWN_DEFAULT`, `SF_UNKNOWN_CONTAINS`, `SF_MISSING_REQUIRED_SLOT`, `SF_UNSTYLED_SLOT_SIBLING`, `SF_SUSPICIOUS_BLOCK`, `SF_SUSPICIOUS_SLOT`, `SF_ORPHAN_PARENT`, `SF_NESTED_SLOT`, `SF_UNKNOWN_LAYER`, `SF_FORBIDDEN_VAR_PREFIX`, `SF_NO_IMPORTANT`, `SF_NO_RAW_COLOR`, `SF_NO_RAW_Z_INDEX`, `SF_PREFER_ALPHA_PIPE`, `SF_PREFER_COLOR_PIPE`, `SF_NO_INLINE_STYLE`, `SF_CONTAINER_OPACITY`, `SF_DYNAMIC_SF_UNTRACKED`, `SF_UNKNOWN_KEYFRAME`, `SF_UNUSED_KEYFRAME`, `SF_UNUSED_CSS_SELECTOR`, `SF_UNKNOWN_INTERFACE`, `SF_MISSING_INTERFACE_MEMBER`, `SF_INVALID_INTERFACE_BODY`, `SF_CIRCULAR_INTERFACE`, `SF_ABSTRACT_TEMPLATE_USAGE`, `SF_MISSING_ABSTRACT_MEMBER`, `SF_ABSTRACT_IN_CONCRETE_TEMPLATE`, `SF_BUDGET_EXCEEDED`, `SF_MAX_FILE_LINES`, `SF_PREFER_LOGICAL_PROPERTY`, `SF_FORBIDDEN_CLASS_ON_DATA_SF`, `SF_DEAD_CLASS`, `SF_MACRO_MATCH`, `SF_DUPLICATE_BLOCK`, `SF_CASCADE_SHADOW`, `SF_FLEX_ZERO_BASIS_COLLAPSE`, `SF_FLEX_SCROLL_MIN_HEIGHT`, `SF_ELLIPSIS_MIN_WIDTH`, `SF_UNUSED_TOKEN`, `SF_UNUSED_TEMPLATE`, and `SF_UNUSED_MACRO`.
 
 ### Anti-Patterns to Avoid
 

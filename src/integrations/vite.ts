@@ -2,7 +2,7 @@ import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
 import { parseStarfall } from '../core/parser.js';
 import type { CompileOptions } from '../core/types.js';
-import { loadStarfallConfig } from './config.js';
+import { getContrastThemesFilePath, loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
   isStarfallTemplateFile,
@@ -58,6 +58,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       attribute: options.attribute ?? fileConfig.attribute,
       includeReset: options.includeReset ?? fileConfig.includeReset,
       includeHiddenReset: options.includeHiddenReset ?? fileConfig.includeHiddenReset,
+      includeFocusReset: options.includeFocusReset ?? fileConfig.includeFocusReset,
       includeScriptLineHeight:
         options.includeScriptLineHeight ?? fileConfig.includeScriptLineHeight,
       includeInterpolateSize: options.includeInterpolateSize ?? fileConfig.includeInterpolateSize,
@@ -75,7 +76,8 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       treeShakeStdlib: options.treeShakeStdlib ?? fileConfig.treeShakeStdlib,
       treeShakeTemplates: options.treeShakeTemplates ?? fileConfig.treeShakeTemplates,
       safelist: options.safelist ?? fileConfig.safelist,
-      contrastThemes: options.contrastThemes ?? fileConfig.contrastThemes,
+      contrastThemes: resolveContrastThemes(fileConfig, projectRoot, options.contrastThemes),
+      contrastPairs: options.contrastPairs ?? fileConfig.contrastPairs,
       ...options,
     };
     const ast = parseStarfall(source, { imports: mergedOptions.imports, file: mergedOptions.file });
@@ -134,7 +136,13 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     handleHotUpdate({ file, modules, server }) {
       if (file.endsWith('.d.ts')) return;
       const ext = path.extname(file).toLowerCase();
-      if (isStarfallTemplateFile(file) || MARKUP_EXTENSIONS.has(ext)) {
+      const { config: fileConfig, configPath } = loadStarfallConfig(projectRoot);
+      const contrastThemesFile = getContrastThemesFilePath(fileConfig, projectRoot);
+      const absFile = path.resolve(file);
+      const isWatchedMeta =
+        (configPath && absFile === path.resolve(configPath)) ||
+        (contrastThemesFile && absFile === path.resolve(contrastThemesFile));
+      if (isStarfallTemplateFile(file) || MARKUP_EXTENSIONS.has(ext) || isWatchedMeta) {
         const invalidated: unknown[] = [];
         const virtualMod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
         if (virtualMod) {
@@ -148,7 +156,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
             invalidated.push(sfMod);
           }
         }
-        if (invalidated.length > 0 && (isStarfallTemplateFile(file) || modules)) {
+        if (invalidated.length > 0 && (isStarfallTemplateFile(file) || isWatchedMeta || modules)) {
           return [...(modules ?? []), ...invalidated];
         }
       }

@@ -9,17 +9,34 @@ export interface StarfallBudgetLimits {
   maxSelectors?: number;
   /** Maximum total CSS style rules across the compiled output. */
   maxRules?: number;
+  /** Maximum percentage (`0` to `100`) of total CSS bytes allowed inside `@layer sf.utilities` (`#130`). */
+  maxUtilityPct?: number;
+  /** Maximum uncompressed size in kilobytes allowed inside `@layer sf.utilities` (`#130`). */
+  maxUtilityKb?: number;
 }
 
 export interface CssLayerBudgetBreakdown {
   bytes: number;
   kb: number;
+  /** Percentage of total uncompressed CSS bytes occupied by this layer (0 to 100). */
+  pct: number;
   rules: number;
   selectors: number;
 }
 
+export interface StarfallLayerSummary {
+  templateAndSlotBytes: number;
+  templateAndSlotKb: number;
+  templateAndSlotPct: number;
+  utilityBytes: number;
+  utilityKb: number;
+  utilityPct: number;
+  /** Ratio of template/slot/variant bytes to utility bytes (`null` when `@layer sf.utilities` is 0 bytes). */
+  templateToUtilityRatio: number | null;
+}
+
 export interface StarfallBudgetViolation {
-  metric: 'maxKb' | 'maxGzipKb' | 'maxSelectors' | 'maxRules';
+  metric: 'maxKb' | 'maxGzipKb' | 'maxSelectors' | 'maxRules' | 'maxUtilityPct' | 'maxUtilityKb';
   actual: number;
   limit: number;
   message: string;
@@ -37,6 +54,7 @@ export interface StarfallBudgetReport {
   atRuleCount: number;
   maxSelectorsInRule: number;
   layerBreakdown: Record<string, CssLayerBudgetBreakdown>;
+  layerSummary: StarfallLayerSummary;
   violations: StarfallBudgetViolation[];
   diagnostics: StarfallDiagnostic[];
 }
@@ -60,6 +78,11 @@ function measureUtf8Bytes(text: string): number {
 
 function roundKb(bytes: number): number {
   return Math.round((bytes / 1024) * 100) / 100;
+}
+
+function roundPct(partBytes: number, totalBytes: number): number {
+  if (totalBytes <= 0 || partBytes <= 0) return 0;
+  return Math.round((partBytes / totalBytes) * 1000) / 10;
 }
 
 function countSelectorsInHeader(header: string): number {
@@ -260,12 +283,31 @@ export function analyzeCssBudget(
     layerBreakdownMap.set(name, {
       bytes: data.bytes,
       kb: roundKb(data.bytes),
+      pct: roundPct(data.bytes, rawBytes),
       rules: data.rules,
       selectors: data.selectors,
     });
   }
   const layerBreakdown: Record<string, CssLayerBudgetBreakdown> =
     Object.fromEntries(layerBreakdownMap);
+
+  const templateAndSlotBytes =
+    (layerMap.get('sf.templates')?.bytes ?? 0) +
+    (layerMap.get('sf.slots')?.bytes ?? 0) +
+    (layerMap.get('sf.variants')?.bytes ?? 0);
+  const utilityBytes = layerMap.get('sf.utilities')?.bytes ?? 0;
+  const utilityKb = roundKb(utilityBytes);
+  const utilityPct = roundPct(utilityBytes, rawBytes);
+  const layerSummary: StarfallLayerSummary = {
+    templateAndSlotBytes,
+    templateAndSlotKb: roundKb(templateAndSlotBytes),
+    templateAndSlotPct: roundPct(templateAndSlotBytes, rawBytes),
+    utilityBytes,
+    utilityKb,
+    utilityPct,
+    templateToUtilityRatio:
+      utilityBytes > 0 ? Math.round((templateAndSlotBytes / utilityBytes) * 100) / 100 : null,
+  };
 
   const violations: StarfallBudgetViolation[] = [];
   const diagnostics: StarfallDiagnostic[] = [];
@@ -300,6 +342,12 @@ export function analyzeCssBudget(
   if (limits?.maxRules !== undefined && ruleCount > limits.maxRules) {
     pushViolation('maxRules', ruleCount, limits.maxRules, ' rules');
   }
+  if (limits?.maxUtilityPct !== undefined && utilityPct > limits.maxUtilityPct) {
+    pushViolation('maxUtilityPct', utilityPct, limits.maxUtilityPct, '%');
+  }
+  if (limits?.maxUtilityKb !== undefined && utilityKb > limits.maxUtilityKb) {
+    pushViolation('maxUtilityKb', utilityKb, limits.maxUtilityKb, ' KB');
+  }
 
   return {
     ok: violations.length === 0,
@@ -312,6 +360,7 @@ export function analyzeCssBudget(
     atRuleCount,
     maxSelectorsInRule,
     layerBreakdown,
+    layerSummary,
     violations,
     diagnostics,
   };

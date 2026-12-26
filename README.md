@@ -46,7 +46,7 @@ New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first H
     Deploy Release
   </button>
   ```
-- **Twig-style template inheritance:** Override just `@block surface` in a child template (or call `@parent;` to augment it) without risking breaking `@block layout` or focus accessibility.
+- **Twig-style template inheritance, `@interface` contracts & `@abstract template` bases:** Override just `@block surface` in a child template (or call `@parent;` to augment it) without risking breaking `@block layout` or focus accessibility. Enforce zero-emission structural contracts across component families with `@interface ... { @slot ...; @state ...; @require focus-visible; }` + `implements`, and share concrete virtual defaults with pure abstract hooks via `@abstract template`.
 - **Dynamic pipe filters (`|`) for color, fluid layout & depth:** Write `$color.primary | alpha(15%)`, `$text.base | fluid($text.3xl)` (`clamp()` viewport interpolation), `$color.primary | elevation(lg)`, or `$color.accent | glow(14px)`. Filters compile to native CSS (`clamp()`, `color-mix(in oklab, ...)`), reacting live to CSS custom properties and dark mode.
 - **Guaranteed overrides via native `@layer`:** Starfall emits rules into explicit Cascade Layers:
   ```css
@@ -236,26 +236,27 @@ npx starfall init
 
 # 2. Zero-flag build, watch, CI freshness check, bundle budgets, minification, precision source maps, and tree-shaking
 npx starfall build --types src/starfall-env.d.ts
-npx starfall build --minify --sourcemap --tree-shake --max-gzip-kb 15
+npx starfall build --minify --sourcemap --tree-shake --focus-reset --max-gzip-kb 15 --max-utility-pct 35
 npx starfall build --sourcemap=inline
 npx starfall build --check
 npx starfall build --watch
 
-# 3. Generate and CI-check strict TypeScript types (zero `any`)
+# 3. Generate and CI-check strict TypeScript types (zero `any`, including interfaces & abstract subclasses)
 npx starfall types --out src/starfall-types.d.ts
 npx starfall types --out src/starfall-types.d.ts --check
 
-# 4. Format, validate (JSON or SARIF v2.1.0), DRY/budget audit, search, refactor, inspect, migrate, or verify
+# 4. Format, validate (JSON or SARIF v2.1.0), DRY/budget/selector audit, search, refactor, inspect, migrate, or verify
 npx starfall format
 npx starfall format --check --json
 npx starfall format --diff
 npx starfall check --strict --json
 npx starfall check --strict --sarif
 npx starfall check --fix --json
-npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --budget --json
+npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --unused-selectors --budget --json
 npx starfall audit --tokens --fix
 npx starfall find "hstack gap:2 middle" --json
 npx starfall refactor rename template old-card new-card --write
+npx starfall refactor rename interface old-row new-row --write
 npx starfall impact ui-card --json
 npx starfall context --files src/Card.tsx --compact
 npx starfall schema --json
