@@ -35,7 +35,16 @@ GitHub Actions are pinned to full 40-character commit SHAs, runners to `ubuntu-2
 
 ## Releases
 
-StarfallCSS is currently developed on `main` and publishes its interactive demo to GitHub Pages via `deploy-pages.yml`.
+Releases are triggered by pushing a `vX.Y.Z` tag to `main`, which runs `.github/workflows/publish.yml`. The workflow verifies that the tag matches `package.json`, runs tests and builds the distribution tarball once, runs both the Security workflow and the Malware scan workflow (including ClamAV and YARA-X over both the packed tarball and its unpacked contents), signs GitHub build provenance with `actions/attest`, publishes that exact tarball to npm via OIDC Trusted Publishing (`--provenance`, with no stored npm token), and creates the GitHub release attaching the tarball, the offline Sigstore bundle (`starfallcss-<version>.sigstore.json`), the security and malware reports, and the SARIF files.
+
+Verify a downloaded release tarball online or offline with the GitHub CLI:
+
+```bash
+gh attestation verify starfallcss-<version>.tgz --owner WilliamSmithEdward
+gh attestation verify starfallcss-<version>.tgz --bundle starfallcss-<version>.sigstore.json
+```
+
+The interactive demo site is deployed separately to GitHub Pages from `main` via `deploy-pages.yml`.
 
 ## Repository settings
 

@@ -411,34 +411,13 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
           `;
         }).join('')}
       </div>
-
-      <!-- Compact Slide Scrubber Pills -->
-      <div id="sc-dots" data-sf="row wrap middle gap:1.5" role="group" aria-label="Choose showcase theme">
-        ${SHOWCASE_SLIDES.map(
-          (slide, idx) => `
-            <button
-              type="button"
-              data-sc-dot="${idx}"
-              data-sf="showcase-dot"
-              style="--dot-accent:${slide.accent};"
-              aria-pressed="${idx === 0}"
-            >
-              <span>${slide.indexLabel}</span>
-              <span>${escapeHtml(slide.name)}</span>
-              <span data-sf="circle" style="width:6px;height:6px;background:${slide.accent};"></span>
-            </button>
-          `
-        ).join('')}
-      </div>
     </div>
   `;
 
   const trackEl = container.querySelector<HTMLElement>('#sc-track')!;
-  const dotsEl = container.querySelector<HTMLElement>('#sc-dots')!;
 
   const slideEls = Array.from(trackEl.querySelectorAll<HTMLElement>('article[data-slide-idx]'));
   const stageEls = slideEls.map((el) => el.querySelector<HTMLElement>('[data-sf="@stage"]'));
-  const dotEls = Array.from(dotsEl.querySelectorAll<HTMLButtonElement>('button[data-sc-dot]'));
   let lastMeasuredWidth = -1;
 
   // Measure each slide's natural @stage height into `--sf-slide-open-h` so mobile/iOS Safari
@@ -471,10 +450,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       const active = idx === activeIndex;
       sf.set(el, { active });
       el.style.setProperty('--sf-progress', '0');
-    });
-
-    dotEls.forEach((btn, idx) => {
-      btn.setAttribute('aria-pressed', String(idx === activeIndex));
     });
   };
 
@@ -555,12 +530,6 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
         if (href) window.location.href = href;
       }
     }
-  });
-
-  dotsEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-sc-dot]');
-    if (!btn) return;
-    setActiveSlide(Number(btn.dataset.scDot));
   });
 
   // Only pause hover on actual desktop mouse pointers (never stick on touch taps!)
