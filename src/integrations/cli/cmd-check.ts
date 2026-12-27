@@ -604,7 +604,10 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
       templateFileSources.map((f) => ({ file: f.file, content: f.content })),
       scannedMarkup.map((m) => m.content),
       effectiveAttr,
-      { includeFocusReset: Boolean(compileOpts.includeFocusReset) }
+      {
+        includeReset: compileOpts.includeReset ?? true,
+        includeFocusReset: Boolean(compileOpts.includeFocusReset),
+      }
     );
 
     if (checkUnusedTokens) {

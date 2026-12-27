@@ -1,0 +1,590 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { compileStarfall } from '../src/core/compiler.js';
+import { auditFuzzyDuplicates, auditZIndexStacking } from '../src/core/dry-engine.js';
+import {
+  findUnusedStarfallSymbols,
+  lintDeadClasses,
+  lintUnusedCssSelectors,
+} from '../src/core/linter.js';
+import { parseStarfall } from '../src/core/parser.js';
+import { runCli } from '../src/integrations/cli.js';
+import {
+  buildVerifyFixtureHtml,
+  detectLocalBrowserPath,
+  runHeadlessVerifyProbe,
+} from '../src/integrations/verify.js';
+
+function captureConsole<T>(fn: () => T): { result: T; out: string; err: string } {
+  const outLines: string[] = [];
+  const errLines: string[] = [];
+  const origLog = console.log;
+  const origWarn = console.warn;
+  const origError = console.error;
+  console.log = (...args: unknown[]) => outLines.push(args.map(String).join(' '));
+  console.warn = (...args: unknown[]) => errLines.push(args.map(String).join(' '));
+  console.error = (...args: unknown[]) => errLines.push(args.map(String).join(' '));
+  try {
+    const result = fn();
+    return { result, out: outLines.join('\n'), err: errLines.join('\n') };
+  } finally {
+    console.log = origLog;
+    console.warn = origWarn;
+    console.error = origError;
+  }
+}
+
+describe('Issue #161: 1.8.2 follow-ups', () => {
+  it('#161.1: prunes unused inherited @slots and parent-only ui-* selectors under treeShakeTemplates / treeShakeStdlib', () => {
+    const sfSrc = `
+@import "starfall:ui";
+
+@template xlide-toast extends ui-toast {
+  padding: 6px 10px;
+}
+`;
+
+    // 1. Plain-text toast using none of ui-toast's 5 slots
+    const pruned = compileStarfall(sfSrc, {
+      treeShakeTemplates: true,
+      treeShakeStdlib: true,
+      autoMotionReduce: true,
+      content: ['<div data-sf="xlide-toast">Saved</div>'],
+    });
+    expect(pruned.layers.templates).toContain('[data-sf~="xlide-toast"]');
+    expect(pruned.layers.templates).not.toContain('[data-sf~="ui-toast"]');
+    expect(pruned.layers.slots).not.toContain('ui-toast');
+    expect(pruned.layers.slots).not.toContain('@icon');
+    expect(pruned.layers.slots).not.toContain('@title');
+    expect(pruned.layers.slots).not.toContain('@body');
+    expect(pruned.layers.slots).not.toContain('@action');
+    expect(pruned.layers.slots).not.toContain('@close');
+    expect(pruned.layers.slots.trim()).toBe('');
+
+    // 2. Only used slots (@title via data-sf and @close via data-sf-slot) are emitted
+    const partial = compileStarfall(sfSrc, {
+      treeShakeTemplates: true,
+      content: [
+        '<div data-sf="xlide-toast"><span data-sf="@title">Hi</span><button data-sf-slot="close">x</button></div>',
+      ],
+    });
+    expect(partial.layers.slots).toContain('[data-sf~="@title"]');
+    expect(partial.layers.slots).toContain('[data-sf-slot="close"]');
+    expect(partial.layers.slots).not.toContain('@icon');
+    expect(partial.layers.slots).not.toContain('@body');
+    expect(partial.layers.slots).not.toContain('@action');
+    expect(partial.layers.templates).not.toContain('[data-sf~="ui-toast"]');
+
+    // 3. Safelisted parent & slots are preserved
+    const safelisted = compileStarfall(sfSrc, {
+      treeShakeTemplates: true,
+      safelist: ['ui-toast', '@icon'],
+      content: ['<div data-sf="xlide-toast">Saved</div>'],
+    });
+    expect(safelisted.layers.templates).toContain('[data-sf~="ui-toast"]');
+    expect(safelisted.layers.slots).toContain('[data-sf~="@icon"]');
+    expect(safelisted.layers.slots).not.toContain('@close');
+
+    // 4. sf.toast(...) JS helper calls keep ui-toast and its runtime slots intact
+    const withToastHelper = compileStarfall(sfSrc, {
+      treeShakeTemplates: true,
+      content: [`import { sf } from 'starfallcss/helper'; sf.toast('Saved');`],
+    });
+    expect(withToastHelper.layers.templates).toContain('[data-sf~="ui-toast"]');
+    expect(withToastHelper.layers.slots).toContain('[data-sf~="@title"]');
+    expect(withToastHelper.layers.slots).toContain('[data-sf~="@close"]');
+
+    // 5. treeShakeStdlib alone (without treeShakeTemplates) prunes unused stdlib-inherited slots
+    // while keeping user-defined slots intact
+    const userSlotSrc = `
+@import "starfall:ui";
+@template custom-toast extends ui-toast {
+  @slot custom-badge { font-weight: 700; }
+}
+`;
+    const stdlibOnly = compileStarfall(userSlotSrc, {
+      treeShakeStdlib: true,
+      content: ['<div data-sf="custom-toast">Saved</div>'],
+    });
+    expect(stdlibOnly.layers.slots).toContain('[data-sf~="@custom-badge"]');
+    expect(stdlibOnly.layers.slots).not.toContain('@icon');
+    expect(stdlibOnly.layers.slots).not.toContain('@close');
+  });
+
+  it('#161.2: scans nested & .class and & #id selectors inside @template and @abstract template blocks', () => {
+    const sfSrc = `
+@abstract template base-panel {
+  display: flex;
+  & .abstractOrphan { color: red; }
+  & .liveBaseChild { color: green; }
+}
+
+@template vba-tests extends base-panel {
+  padding: 8px;
+
+  @block layout {
+    & .filterActions { display: flex; }
+    & > .liveItem { gap: 4px; }
+    & #deadPanelId { padding: 4px; }
+    & #livePanelId { padding: 4px; }
+    & .codicon-ignored { opacity: 0.8; }
+    & .tone-ok { color: green; }
+    &:hover { opacity: 1; }
+  }
+}
+`;
+    const markup = [
+      '<div data-sf="vba-tests"><div class="liveBaseChild liveItem" id="livePanelId"></div></div>',
+      'const cls = `tone-${status}`;',
+    ];
+
+    const diags = lintUnusedCssSelectors([{ file: 'vbaTests.sf.css', content: sfSrc }], markup, {
+      enabled: true,
+      ignorePrefixes: ['codicon-'],
+    });
+    const tokens = diags.map((d) => d.token);
+    expect(tokens).toContain('.abstractOrphan');
+    expect(tokens).toContain('.filterActions');
+    expect(tokens).toContain('#deadPanelId');
+    expect(tokens).not.toContain('.liveBaseChild');
+    expect(tokens).not.toContain('.liveItem');
+    expect(tokens).not.toContain('#livePanelId');
+    expect(tokens).not.toContain('.codicon-ignored');
+    expect(tokens).not.toContain('.tone-ok');
+
+    // Opt-out via includeTemplateDescendants: false
+    const optedOut = lintUnusedCssSelectors([{ file: 'vbaTests.sf.css', content: sfSrc }], markup, {
+      enabled: true,
+      includeTemplateDescendants: false,
+    });
+    expect(optedOut).toHaveLength(0);
+  });
+
+  it('#161.3: aligns ui-focus and sf.reset with $color.focus and marks sf.reset tokens used in unusedTokens', () => {
+    const bridgeSrc = `
+@import "starfall:ui";
+
+@theme bridge {
+  $font.sans: var(--vscode-font-family, sans-serif);
+  $color.fg: var(--vscode-foreground, #cccccc);
+  $color.bg: var(--vscode-editor-background, #1e1e1e);
+  $color.border-strong: var(--vscode-panel-border, #444444);
+  $color.focus: var(--vscode-focusBorder, #007fd4);
+  $color.orphan: #ff00ff;
+}
+
+@template my-btn extends ui-btn {
+  padding: 6px 12px;
+}
+`;
+    const compiled = compileStarfall(bridgeSrc, {
+      includeDefaultDarkTheme: false,
+      content: ['<button data-sf="my-btn">Go</button>'],
+    });
+    expect(compiled.layers.templates).toContain(
+      'outline: 2px solid var(--sf-color-focus, var(--sf-color-primary));'
+    );
+    expect(compiled.layers.reset).toContain('var(--sf-color-focus, var(--sf-color-primary))');
+    expect(compiled.layers.tokens).toContain('--sf-color-focus:');
+
+    const ast = parseStarfall(bridgeSrc);
+    const report = findUnusedStarfallSymbols(
+      ast,
+      [{ file: 'tokens.sf.css', content: bridgeSrc }],
+      ['<button data-sf="my-btn">Go</button>'],
+      'data-sf',
+      { includeReset: true }
+    );
+    const unusedNames = report.unusedTokens.map((t) => t.name);
+    expect(unusedNames).not.toContain('font.sans');
+    expect(unusedNames).not.toContain('color.fg');
+    expect(unusedNames).not.toContain('color.bg');
+    expect(unusedNames).not.toContain('color.border-strong');
+    expect(unusedNames).not.toContain('color.focus');
+    expect(unusedNames).toContain('color.orphan');
+
+    // End-to-end CLI check with default includeReset: true recognizes sf.reset-consumed bridge tokens
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-161-reset-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({
+          templates: ['app.sf.css'],
+          content: ['index.html'],
+          includeDefaultDarkTheme: false,
+          lint: { unusedTokens: true },
+        }),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'app.sf.css'),
+        `@theme bridge {
+  $font.sans: var(--vscode-font-family, sans-serif);
+  $color.border-strong: var(--vscode-panel-border, #444444);
+  $color.focus: var(--vscode-focusBorder, #007fd4);
+}
+@template panel { padding: 8px; }
+`,
+        'utf8'
+      );
+      fs.writeFileSync(path.join(tmp, 'index.html'), '<div data-sf="panel"></div>', 'utf8');
+      const { result, out } = captureConsole(() => runCli(['check', '--strict', '--json'], tmp));
+      expect(result).toBe(0);
+      const parsed = JSON.parse(out) as { ok: boolean; diagnostics: Array<{ code?: string }> };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.diagnostics.some((d) => d.code === 'SF_UNUSED_TOKEN')).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('#161.4: injects configured contrastThemes host variables in starfall verify', () => {
+    const sfSrc = `
+@theme bridge {
+  $color.bg: var(--vscode-editor-background, #1e1e1e);
+  $color.fg: var(--vscode-editor-foreground, #d4d4d4);
+}
+@template editor-box {
+  background: $color.bg;
+  color: $color.fg;
+  padding: 12px;
+}
+`;
+    const compiled = compileStarfall(sfSrc, { includeDefaultDarkTheme: false });
+    const contrastThemes = {
+      'Dark+': {
+        '--vscode-editor-background': '#1e1e1e',
+        '--vscode-editor-foreground': '#d4d4d4',
+      },
+      'Light+': {
+        '--vscode-editor-background': '#ffffff',
+        '--vscode-editor-foreground': '#1f1f1f',
+      },
+    };
+    const templates = [
+      {
+        name: 'editor-box',
+        blocks: [],
+        variants: [],
+        slots: [],
+        vars: [],
+        params: [],
+      },
+    ];
+
+    const lightHtml = buildVerifyFixtureHtml(compiled.css, templates, {
+      theme: 'Light+',
+      dir: 'ltr',
+      hostThemeVars: contrastThemes['Light+'],
+    });
+    expect(lightHtml).toContain('data-theme="light"');
+    expect(lightHtml).toContain('data-sf-host-theme="Light+"');
+    expect(lightHtml).toContain('--vscode-editor-background: #ffffff;');
+
+    const darkHtml = buildVerifyFixtureHtml(compiled.css, templates, {
+      theme: 'Dark+',
+      dir: 'ltr',
+      hostThemeVars: contrastThemes['Dark+'],
+    });
+    expect(darkHtml).toContain('data-theme="dark"');
+    expect(darkHtml).toContain('--vscode-editor-background: #1e1e1e;');
+
+    // When a local Chromium/Edge binary is installed, verify distinct computed backgrounds live
+    if (detectLocalBrowserPath()) {
+      const probe = runHeadlessVerifyProbe(compiled.css, templates, {
+        contrastThemes,
+        dirs: ['ltr'],
+        viewports: [{ name: 'desktop', width: 800, height: 600 }],
+      });
+      expect(probe.ok).toBe(true);
+      const darkScenario = probe.scenarios.find((s) => s.theme === 'Dark+');
+      const lightScenario = probe.scenarios.find((s) => s.theme === 'Light+');
+      expect(darkScenario?.bodyBackground).toBe('rgb(30, 30, 30)');
+      expect(lightScenario?.bodyBackground).toBe('rgb(255, 255, 255)');
+    }
+  });
+
+  it('#161.5: skips JS string concatenation inside class="..." in lintDeadClasses and exposes dual CJS helper exports', () => {
+    const jsMarkup = [
+      `const mkSpan = (cls, text) => '<span class="' + cls + '">' + mkEsc(text) + '</span>';`,
+      `const badge = '<span class="' +`,
+      `  badgeClass +`,
+      `  '">ok</span>';`,
+      `const dbl = "<span class='" + otherCls + "'>ok</span>";`,
+      `const realDead = '<span class="truly-dead-class">oops</span>';`,
+    ].join('\n');
+
+    const diags = lintDeadClasses(
+      jsMarkup,
+      'render.ts',
+      'data-sf',
+      new Set(['known-cls']),
+      new Set(),
+      { templates: ['ui-badge'], slots: [] },
+      true
+    );
+    const deadTokens = diags.map((d) => d.token);
+    expect(deadTokens).toContain('truly-dead-class');
+    expect(deadTokens).not.toContain('cls');
+    expect(deadTokens).not.toContain('badgeClass');
+    expect(deadTokens).not.toContain('otherCls');
+
+    // Verify package.json exports["./helper"] provides dual ESM import + CJS require entries
+    const repoRoot = path.resolve(import.meta.dirname, '..');
+    const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
+      exports: Record<string, Record<string, { types?: string; default?: string }>>;
+    };
+    const helperExp = pkg.exports['./helper'];
+    expect(helperExp.import?.types).toBe('./dist-lib/helper/sf.d.ts');
+    expect(helperExp.import?.default).toBe('./dist-lib/helper/sf.js');
+    expect(helperExp.require?.types).toBe('./dist-lib/helper/cjs/sf.d.ts');
+    expect(helperExp.require?.default).toBe('./dist-lib/helper/cjs/sf.js');
+
+    // When dist-lib/helper/cjs has been built, verify both Node CJS require() and TS Node16 CJS typecheck
+    const cjsSfPath = path.join(repoRoot, 'dist-lib', 'helper', 'cjs', 'sf.js');
+    if (fs.existsSync(cjsSfPath)) {
+      const req = createRequire(import.meta.url);
+      const cjsMod = req(cjsSfPath) as {
+        sf: ((...args: unknown[]) => string) & { template: (...args: string[]) => string };
+        sfTemplate: (...args: string[]) => string;
+        sfSlot: (...args: string[]) => string;
+      };
+      expect(cjsMod.sfTemplate('ui-btn', 'primary')).toBe('ui-btn primary');
+      expect(cjsMod.sfSlot('ui-btn', '@icon')).toBe('@icon');
+      expect(cjsMod.sf('ui-btn', { primary: true })).toBe('ui-btn primary');
+
+      // Verify a CommonJS TypeScript project with module: Node16 compiles with 0 TS1479 errors
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-node16-cjs-'));
+      try {
+        const nmStarfall = path.join(tmp, 'node_modules', 'starfallcss');
+        fs.mkdirSync(path.dirname(nmStarfall), { recursive: true });
+        fs.symlinkSync(repoRoot, nmStarfall, 'junction');
+        fs.writeFileSync(
+          path.join(tmp, 'package.json'),
+          JSON.stringify({ name: 'cjs-consumer', type: 'commonjs' }),
+          'utf8'
+        );
+        const entryFile = path.join(tmp, 'index.ts');
+        fs.writeFileSync(
+          entryFile,
+          `import { sf, sfTemplate, sfSlot } from 'starfallcss/helper';\nexport const a: string = sfTemplate('btn', 'primary') + sfSlot('btn', '@icon') + sf('btn');\n`,
+          'utf8'
+        );
+        const program = ts.createProgram([entryFile], {
+          module: ts.ModuleKind.Node16,
+          moduleResolution: ts.ModuleResolutionKind.Node16,
+          target: ts.ScriptTarget.ES2022,
+          strict: true,
+          noEmit: true,
+          skipLibCheck: true,
+        });
+        const tsDiags = ts.getPreEmitDiagnostics(program);
+        expect(
+          tsDiags.map((d) => `${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`)
+        ).toEqual([]);
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    }
+  });
+});
+
+describe('Issue #162: 1.8.2 audit and CLI follow-ups', () => {
+  it('#162.1: audit --z-index excludes CSS keywords like z-index: auto from rawCount', () => {
+    const sfSrc = `
+@theme {
+  $z.modal: 50;
+}
+@template xl-pq-shell {
+  @slot pq-head {
+    position: static;
+    z-index: auto;
+  }
+  @slot pq-reset {
+    z-index: inherit;
+  }
+  @slot pq-dialog {
+    z-index: $z.modal;
+  }
+}
+`;
+    const ast = parseStarfall(sfSrc);
+    const res = auditZIndexStacking(ast);
+    expect(res.rawCount).toBe(0);
+    expect(res.tokenCount).toBe(1);
+    expect(res.keywordCount).toBe(2);
+    expect(res.diagnostics).toHaveLength(0);
+
+    // End-to-end CLI audit --z-index --json returns exit code 0
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-162-z-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'shell.sf.css'), sfSrc, 'utf8');
+      const { result, out } = captureConsole(() => runCli(['audit', '--z-index', '--json'], tmp));
+      expect(result).toBe(0);
+      const parsed = JSON.parse(out) as {
+        ok: boolean;
+        zIndex: { rawCount: number; tokenCount: number; keywordCount: number };
+      };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.zIndex.rawCount).toBe(0);
+      expect(parsed.zIndex.tokenCount).toBe(1);
+      expect(parsed.zIndex.keywordCount).toBe(2);
+
+      // Raw numeric z-index still fails with rawCount: 1
+      fs.writeFileSync(
+        path.join(tmp, 'bad.sf.css'),
+        `@template bad-layer { z-index: 999; }\n`,
+        'utf8'
+      );
+      const badRun = captureConsole(() => runCli(['audit', '--z-index', '--json'], tmp));
+      expect(badRun.result).toBe(1);
+      const badJson = JSON.parse(badRun.out) as {
+        ok: boolean;
+        zIndex: { rawCount: number };
+      };
+      expect(badJson.ok).toBe(false);
+      expect(badJson.zIndex.rawCount).toBe(1);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('#162.2: handles --version / -v, rejects unknown flags without building, and aligns starfall build types with starfall types --check', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '..');
+    const pkgVersion = (
+      JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
+        version: string;
+      }
+    ).version;
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-162-cli-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({
+          templates: ['app.sf.css'],
+          content: ['index.html'],
+          out: 'dist/app.css',
+          types: 'src/starfall/types.d.ts',
+        }),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'app.sf.css'),
+        `@interface SurfaceContract {
+  @slot header;
+}
+@template app-card implements SurfaceContract {
+  padding: 12px;
+  @slot header { font-weight: 600; }
+  @variant compact { padding: 6px; }
+}
+`,
+        'utf8'
+      );
+      fs.writeFileSync(path.join(tmp, 'index.html'), '<div data-sf="app-card"></div>', 'utf8');
+
+      // 1. --version and -v print package version, exit 0, and write nothing to disk
+      const verLong = captureConsole(() => runCli(['--version'], tmp));
+      expect(verLong.result).toBe(0);
+      expect(verLong.out.trim()).toBe(pkgVersion);
+      expect(fs.existsSync(path.join(tmp, 'starfall.css'))).toBe(false);
+      expect(fs.existsSync(path.join(tmp, 'dist/app.css'))).toBe(false);
+
+      const verShort = captureConsole(() => runCli(['-v'], tmp));
+      expect(verShort.result).toBe(0);
+      expect(verShort.out.trim()).toBe(pkgVersion);
+      expect(fs.existsSync(path.join(tmp, 'dist/app.css'))).toBe(false);
+
+      // 2. Unknown flags fail with exit code 1 and write nothing to disk
+      const bogusTop = captureConsole(() => runCli(['--not-a-real-flag'], tmp));
+      expect(bogusTop.result).toBe(1);
+      expect(bogusTop.err).toContain('--not-a-real-flag');
+      expect(fs.existsSync(path.join(tmp, 'dist/app.css'))).toBe(false);
+
+      const bogusBuild = captureConsole(() => runCli(['build', '--bogus-opt'], tmp));
+      expect(bogusBuild.result).toBe(1);
+      expect(bogusBuild.err).toContain('--bogus-opt');
+      expect(fs.existsSync(path.join(tmp, 'dist/app.css'))).toBe(false);
+
+      // 3. starfall build writes strict TypeScript declarations identical to starfall types --check
+      const built = captureConsole(() => runCli(['build', '--json'], tmp));
+      expect(built.result).toBe(0);
+      const dts = fs.readFileSync(path.join(tmp, 'src/starfall/types.d.ts'), 'utf8');
+      expect(dts).toContain("export type SfTemplateName = 'app-card';");
+      expect(dts).toContain("export type SfInterfaceName = 'SurfaceContract';");
+      expect(dts).toContain("declare module 'starfallcss/helper'");
+
+      const typesCheck = captureConsole(() => runCli(['types', '--check', '--json'], tmp));
+      expect(typesCheck.result).toBe(0);
+      const typesJson = JSON.parse(typesCheck.out) as { ok: boolean; stale: boolean };
+      expect(typesJson.ok).toBe(true);
+      expect(typesJson.stale).toBe(false);
+
+      const buildCheck = captureConsole(() => runCli(['build', '--check', '--json'], tmp));
+      expect(buildCheck.result).toBe(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('#162.3: audit --fuzzy ignores declarations inherited via @include / @use macros', () => {
+    const drySrc = `
+@macro xl-truncate-rules() {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@template row-title {
+  @include xl-truncate-rules();
+  font-weight: 600;
+}
+
+@template row-subtitle {
+  @include xl-truncate-rules();
+  opacity: 0.75;
+}
+
+@template row-meta {
+  @include xl-truncate-rules();
+  font-size: 12px;
+}
+
+@template row-badge {
+  @include xl-truncate-rules();
+  letter-spacing: 0.02em;
+}
+`;
+    const dryResult = auditFuzzyDuplicates(parseStarfall(drySrc), { minDeclarations: 3 });
+    expect(dryResult.clusters).toHaveLength(0);
+
+    // Genuine un-extracted duplicate declarations are still reported
+    const dupSrc = `
+@template raw-a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+@template raw-b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+`;
+    const dupResult = auditFuzzyDuplicates(parseStarfall(dupSrc), { minDeclarations: 3 });
+    expect(dupResult.clusters.length).toBeGreaterThan(0);
+    expect(dupResult.clusters[0].sharedDeclarations.map((d) => d.property)).toContain(
+      'text-overflow'
+    );
+  });
+});

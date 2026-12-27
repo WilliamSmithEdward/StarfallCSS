@@ -34,7 +34,8 @@ export function expandStmtsToDecls(
   ast: StarfallAST,
   out: Map<string, string>,
   visitedMacros: Set<string> = new Set(),
-  visitedTemplates: Set<string> = new Set()
+  visitedTemplates: Set<string> = new Set(),
+  expandIncludes: boolean = true
 ): void {
   for (const stmt of stmts) {
     if (stmt.kind === 'declaration') {
@@ -55,7 +56,7 @@ export function expandStmtsToDecls(
           out.set(normProp(p), normVal(v));
         }
       }
-    } else if (stmt.kind === 'include') {
+    } else if (stmt.kind === 'include' && expandIncludes) {
       if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
         visitedMacros.add(stmt.name);
         expandStmtsToDecls(
@@ -63,11 +64,12 @@ export function expandStmtsToDecls(
           ast,
           out,
           visitedMacros,
-          visitedTemplates
+          visitedTemplates,
+          expandIncludes
         );
         visitedMacros.delete(stmt.name);
       }
-    } else if (stmt.kind === 'use') {
+    } else if (stmt.kind === 'use' && expandIncludes) {
       if (!visitedTemplates.has(stmt.name) && Object.hasOwn(ast.templates, stmt.name)) {
         visitedTemplates.add(stmt.name);
         const tpl = ast.templates[stmt.name];
@@ -75,7 +77,7 @@ export function expandStmtsToDecls(
           ...tpl.baseStatements,
           ...tpl.blockOrder.flatMap((b) => tpl.blocks[b]?.statements ?? []),
         ];
-        expandStmtsToDecls(allStmts, ast, out, visitedMacros, visitedTemplates);
+        expandStmtsToDecls(allStmts, ast, out, visitedMacros, visitedTemplates, expandIncludes);
         visitedTemplates.delete(stmt.name);
       } else if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
         visitedMacros.add(stmt.name);
@@ -84,7 +86,8 @@ export function expandStmtsToDecls(
           ast,
           out,
           visitedMacros,
-          visitedTemplates
+          visitedTemplates,
+          expandIncludes
         );
         visitedMacros.delete(stmt.name);
       }
@@ -94,8 +97,10 @@ export function expandStmtsToDecls(
 
 export function collectDryRecords(
   ast: StarfallAST,
-  includeMacros: boolean = false
+  includeMacros: boolean = false,
+  options: { expandIncludes?: boolean } = {}
 ): DryRuleRecord[] {
+  const expandIncludes = options.expandIncludes ?? true;
   const out: DryRuleRecord[] = [];
 
   const collectNested = (
@@ -110,7 +115,7 @@ export function collectDryRecords(
     }
   ) => {
     const decls = new Map<string, string>();
-    expandStmtsToDecls(stmts, ast, decls);
+    expandStmtsToDecls(stmts, ast, decls, new Set(), new Set(), expandIncludes);
     if (decls.size > 0) {
       out.push({
         kind: meta.kind,
@@ -198,7 +203,7 @@ export function collectDryRecords(
     for (const macro of Object.values(ast.macros) as MacroNode[]) {
       const mLoc = getAstLocation(macro);
       const decls = new Map<string, string>();
-      expandStmtsToDecls(macro.statements, ast, decls);
+      expandStmtsToDecls(macro.statements, ast, decls, new Set(), new Set(), expandIncludes);
       if (decls.size > 0) {
         out.push({
           kind: 'macro',

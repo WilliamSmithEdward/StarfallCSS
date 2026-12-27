@@ -398,6 +398,7 @@
                 "ignoreDomQueryHooks": { "type": "boolean" },
                 "safelist": { "type": "array", "items": { "type": "string" } },
                 "idPropertyNames": { "type": "array", "items": { "type": "string" } },
+                "includeTemplateDescendants": { "type": "boolean" },
                 "allowFiles": { "type": "array", "items": { "type": "string" } }
               }
             }

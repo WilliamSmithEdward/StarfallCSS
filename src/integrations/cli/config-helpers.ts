@@ -90,6 +90,8 @@ export interface ParsedCliFlags {
   unused: boolean;
   unusedKeyframes: boolean;
   allowFiles: string[];
+  contrastThemesFile?: string;
+  unknownFlags: string[];
   positionals: string[];
   rootDir: string;
 }
@@ -267,7 +269,12 @@ export function resolveCompileOptionsFromConfig(
     treeShakeStdlib: config.treeShakeStdlib,
     treeShakeTemplates: flags.treeShakeTemplates ?? config.treeShakeTemplates,
     safelist: mergedSafelist.length > 0 ? mergedSafelist : undefined,
-    contrastThemes: resolveContrastThemes(config, flags.rootDir),
+    contrastThemes: resolveContrastThemes(
+      flags.contrastThemesFile
+        ? { ...config, contrastThemesFile: flags.contrastThemesFile }
+        : config,
+      flags.rootDir
+    ),
     contrastPairs: config.contrastPairs,
     contrastIgnoreSelectors: config.contrastIgnoreSelectors,
   };

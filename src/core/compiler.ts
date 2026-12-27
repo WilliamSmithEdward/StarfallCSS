@@ -142,14 +142,22 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     referencedAnimationNames,
     contrastThemes: options.contrastThemes,
     contrastIgnoreSelectors: options.contrastIgnoreSelectors,
-    ...(shouldTreeShakeTemplates ? { usedVariantTokens: candidateTokens, isSafelisted } : {}),
+    ...(shouldTreeShakeTemplates
+      ? { usedVariantTokens: candidateTokens, usedSlotTokens: candidateTokens, isSafelisted }
+      : hasStdlibFilter && !onlyTemplateSet
+        ? { usedStdlibSlotTokens: candidateTokens, isSafelisted }
+        : {}),
     templateChunks,
     slotChunks,
     variantChunks,
   };
 
-  // Compute reachable template set when per-entry tree-shaking is enabled (or for nested @use into stdlib)
-  let reachableTemplates: Set<string> | null = null;
+  // Compute directly referenced templates when tree-shaking is enabled (#161.1).
+  // Parent templates only reached via `extends` / `@use` are still resolved in memory
+  // by `resolveTemplateGraph` so child templates inherit their declarations, but we
+  // omit standalone `[data-sf~="parent"]` and `@scope ([data-sf~="parent"])` selectors
+  // unless `parent` itself appears in markup, `safelist`, or a `@contains` child contract.
+  let directEmittedTemplates: Set<string> | null = null;
   if (shouldTreeShakeTemplates) {
     const seeds = new Set<string>();
     for (const tok of candidateTokens) {
@@ -167,16 +175,24 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
         if (isSafelisted(tplName)) seeds.add(tplName);
       }
     }
-    reachableTemplates = collectReachableTemplates(ast, seeds);
-  } else if (hasStdlibFilter) {
-    const userSeeds = new Set<string>();
-    for (const tplName of ast.templateOrder) {
-      const tpl = ast.templates[tplName];
-      if ((tpl && !tpl.isStdlib) || candidateTokens.has(tplName) || isSafelisted(tplName)) {
-        userSeeds.add(tplName);
+    const directWithContains = new Set<string>(seeds);
+    const containsQueue = [...seeds];
+    while (containsQueue.length > 0) {
+      const cur = containsQueue.shift()!;
+      const tpl = Object.hasOwn(ast.templates, cur) ? ast.templates[cur] : undefined;
+      if (!tpl) continue;
+      for (const c of tpl.contains ?? []) {
+        if (
+          c.kind === 'template' &&
+          Object.hasOwn(ast.templates, c.target) &&
+          !directWithContains.has(c.target)
+        ) {
+          directWithContains.add(c.target);
+          containsQueue.push(c.target);
+        }
       }
     }
-    reachableTemplates = collectReachableTemplates(ast, userSeeds);
+    directEmittedTemplates = directWithContains;
   }
 
   const emittedTemplateNames: string[] = [];
@@ -190,7 +206,11 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     if (onlyTemplateSet && !onlyTemplateSet.has(tplName)) {
       continue;
     }
-    if (shouldTreeShakeTemplates && reachableTemplates && !reachableTemplates.has(tplName)) {
+    if (
+      shouldTreeShakeTemplates &&
+      directEmittedTemplates &&
+      !directEmittedTemplates.has(tplName)
+    ) {
       continue;
     }
     if (

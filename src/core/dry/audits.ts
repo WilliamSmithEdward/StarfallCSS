@@ -33,6 +33,7 @@ export interface ZIndexAuditResult {
   entries: ZIndexAuditEntry[];
   rawCount: number;
   tokenCount: number;
+  keywordCount: number;
   collisions: Array<{ zIndex: number; selectors: string[] }>;
   diagnostics: StarfallDiagnostic[];
 }
@@ -117,8 +118,9 @@ export function auditZIndexStacking(
 
   return {
     entries,
-    rawCount: entries.filter((e) => !e.usesToken).length,
+    rawCount: entries.filter((e) => !e.usesToken && e.resolvedValue !== null).length,
     tokenCount: entries.filter((e) => e.usesToken).length,
+    keywordCount: entries.filter((e) => !e.usesToken && e.resolvedValue === null).length,
     collisions,
     diagnostics,
   };
@@ -280,7 +282,7 @@ export function auditFuzzyDuplicates(
 ): FuzzyDryAuditResult {
   const minDecls = Math.max(2, options.minDeclarations ?? 3);
   const allowFiles = options.allowFiles ?? [];
-  const records = collectDryRecords(ast, false).filter(
+  const records = collectDryRecords(ast, false, { expandIncludes: false }).filter(
     (r) => r.decls.size >= minDecls && (!r.file || !matchesAllowFilePattern(r.file, allowFiles))
   );
 

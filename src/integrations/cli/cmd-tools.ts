@@ -475,6 +475,7 @@ export function runVerifyCommand(flags: ParsedCliFlags): number {
 
   const probe = runHeadlessVerifyProbe(compiled.css, projectTemplates, {
     themes: flags.themesFilter.length > 0 ? flags.themesFilter : undefined,
+    contrastThemes: compileOpts.contrastThemes,
     dirs: flags.dirsFilter.length > 0 ? flags.dirsFilter : undefined,
     attribute: effectiveAttr,
     browserPath: flags.browserPath || undefined,

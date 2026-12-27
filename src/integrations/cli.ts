@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import path from 'node:path';
 import { runAuditCommand } from './cli/cmd-audit.js';
 import { runBuildCommand, runInitCommand } from './cli/cmd-build.js';
@@ -21,12 +22,33 @@ import {
 } from './cli/cmd-tools.js';
 import { parseFlags, printHelp } from './cli/flags.js';
 
+function readCliPackageVersion(): string {
+  try {
+    const pkgUrl = new URL('../../package.json', import.meta.url);
+    const parsed = JSON.parse(fs.readFileSync(pkgUrl, 'utf8')) as { version?: string };
+    if (typeof parsed.version === 'string' && parsed.version.trim()) {
+      return parsed.version.trim();
+    }
+  } catch {
+    // Fallback if package.json cannot be read
+  }
+  return '1.8.2';
+}
+
 export function runCli(
   argv: string[] = process.argv.slice(2),
   rootDir: string = process.cwd()
 ): number {
   if (argv.includes('-h') || argv.includes('--help')) {
     printHelp();
+    return 0;
+  }
+
+  if (
+    argv.length > 0 &&
+    (argv[0] === '-v' || argv[0] === '--version' || argv.includes('--version'))
+  ) {
+    console.log(readCliPackageVersion());
     return 0;
   }
 

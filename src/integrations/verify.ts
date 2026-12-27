@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { classifyThemePaletteMode } from '../core/compiler/contrast.js';
+import { tokenToCssVarName } from '../core/theme.js';
 import type { TemplateSchemaEntry } from '../core/typegen.js';
 
 export interface VerifyViewport {
@@ -92,17 +94,51 @@ function escapeHtmlAttr(val: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function inferVerifyDataTheme(themeName: string, hostVars?: Record<string, string>): string {
+  const lower = themeName.trim().toLowerCase();
+  if (lower === 'light' || lower === 'dark') return lower;
+  if (hostVars) {
+    return classifyThemePaletteMode(themeName, { light: {}, dark: {} }, hostVars);
+  }
+  if (lower.includes('light')) return 'light';
+  if (lower.includes('dark')) return 'dark';
+  return themeName;
+}
+
+function buildHostThemeVarsCss(hostVars: Record<string, string>): string {
+  const decls: string[] = [];
+  for (const [rawKey, rawVal] of Object.entries(hostVars)) {
+    const k = rawKey.trim();
+    const v = rawVal.trim();
+    if (!k || !v) continue;
+    const cssVar = k.startsWith('--') ? k : tokenToCssVarName(k);
+    decls.push(`  ${cssVar}: ${v};`);
+  }
+  if (decls.length === 0) return '';
+  return `:root, :host {\n${decls.join('\n')}\n}`;
+}
+
 /**
  * Generates a self-contained HTML fixture rendering every project `@template` (and its declared
  * `@slot`s) under a specific `theme` and `dir`, with an inline layout/surface probe script.
+ * When `hostThemeVars` is supplied (from `contrastThemes` / `contrastThemesFile`, `#161.4`),
+ * injects those host CSS custom properties on `:root` before the compiled stylesheet.
  */
 export function buildVerifyFixtureHtml(
   compiledCss: string,
   templates: ReadonlyArray<TemplateSchemaEntry>,
-  options: { theme: string; dir: 'ltr' | 'rtl'; attribute?: string }
+  options: {
+    theme: string;
+    dir: 'ltr' | 'rtl';
+    attribute?: string;
+    hostThemeVars?: Record<string, string>;
+  }
 ): string {
   const attr = options.attribute ?? 'data-sf';
   const safeCss = compiledCss.split('</').join('<\\/');
+  const hostThemeCss = options.hostThemeVars ? buildHostThemeVarsCss(options.hostThemeVars) : '';
+  const safeHostCss = hostThemeCss ? hostThemeCss.split('</').join('<\\/') : '';
+  const effectiveDataTheme = inferVerifyDataTheme(options.theme, options.hostThemeVars);
 
   const templateHtmlBlocks = templates.map((tpl) => {
     const slotChildren = tpl.slots
@@ -149,10 +185,11 @@ export function buildVerifyFixtureHtml(
 
   return [
     '<!doctype html>',
-    `<html lang="en" dir="${options.dir}" data-theme="${escapeHtmlAttr(options.theme)}">`,
+    `<html lang="en" dir="${options.dir}" data-theme="${escapeHtmlAttr(effectiveDataTheme)}"${options.hostThemeVars ? ` data-sf-host-theme="${escapeHtmlAttr(options.theme)}"` : ''}>`,
     '<head>',
     '  <meta charset="utf-8">',
     '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+    ...(safeHostCss ? [`  <style data-sf-verify-host-theme>${safeHostCss}</style>`] : []),
     `  <style>${safeCss}</style>`,
     '</head>',
     '<body>',
@@ -216,6 +253,7 @@ export function runHeadlessVerifyProbe(
   templates: ReadonlyArray<TemplateSchemaEntry>,
   options: {
     themes?: string[];
+    contrastThemes?: Record<string, Record<string, string>>;
     dirs?: Array<'ltr' | 'rtl'>;
     viewports?: VerifyViewport[];
     attribute?: string;
@@ -234,7 +272,23 @@ export function runHeadlessVerifyProbe(
     };
   }
 
-  const themes = options.themes && options.themes.length > 0 ? options.themes : ['light', 'dark'];
+  const contrastThemes = options.contrastThemes;
+  const contrastThemeNames = contrastThemes ? Object.keys(contrastThemes) : [];
+  const themes =
+    options.themes && options.themes.length > 0
+      ? options.themes
+      : contrastThemeNames.length > 0
+        ? contrastThemeNames
+        : ['light', 'dark'];
+  const lookupHostVars = (name: string): Record<string, string> | undefined => {
+    if (!contrastThemes) return undefined;
+    if (Object.hasOwn(contrastThemes, name)) return contrastThemes[name];
+    const lower = name.trim().toLowerCase();
+    for (const [k, v] of Object.entries(contrastThemes)) {
+      if (k.trim().toLowerCase() === lower) return v;
+    }
+    return undefined;
+  };
   const dirs: Array<'ltr' | 'rtl'> =
     options.dirs && options.dirs.length > 0 ? options.dirs : ['ltr', 'rtl'];
   const viewports =
@@ -247,13 +301,22 @@ export function runHeadlessVerifyProbe(
   const scenarios: VerifyScenarioResult[] = [];
 
   try {
-    for (const theme of themes) {
+    for (let themeIdx = 0; themeIdx < themes.length; themeIdx++) {
+      const theme = themes[themeIdx];
+      const hostThemeVars = lookupHostVars(theme);
+      const rawSlug = theme.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      let slugStart = 0;
+      let slugEnd = rawSlug.length;
+      while (slugStart < slugEnd && rawSlug[slugStart] === '_') slugStart++;
+      while (slugEnd > slugStart && rawSlug[slugEnd - 1] === '_') slugEnd--;
+      const safeThemeSlug = rawSlug.slice(slugStart, slugEnd) || 'theme';
       for (const dir of dirs) {
-        const htmlPath = path.join(tmpDir, `fixture-${theme}-${dir}.html`);
+        const htmlPath = path.join(tmpDir, `fixture-${themeIdx}-${safeThemeSlug}-${dir}.html`);
         const html = buildVerifyFixtureHtml(compiledCss, templates, {
           theme,
           dir,
           attribute: options.attribute,
+          hostThemeVars,
         });
         fs.writeFileSync(htmlPath, html, 'utf8');
         const fileUrl = pathToFileURL(htmlPath).href;

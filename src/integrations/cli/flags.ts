@@ -55,6 +55,8 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   const ignoreClassPrefixes: string[] = [];
   const ignoreClasses: string[] = [];
   const allowFiles: string[] = [];
+  const unknownFlags: string[] = [];
+  let contrastThemesFile: string | undefined;
   const safelist: string[] = [];
   const filesFilter: string[] = [];
   const themesFilter: string[] = [];
@@ -396,6 +398,12 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '--allow-file' && next !== undefined) {
       allowFiles.push(next);
       i++;
+    } else if (arg === '--contrast-themes' && next !== undefined) {
+      contrastThemesFile = next;
+      i++;
+    } else if (arg.startsWith('-') && arg.length > 1) {
+      unknownFlags.push(arg);
+      positionals.push(arg);
     } else {
       positionals.push(arg);
     }
@@ -487,6 +495,8 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     unused,
     unusedKeyframes,
     allowFiles,
+    contrastThemesFile,
+    unknownFlags,
     positionals,
     rootDir,
   };

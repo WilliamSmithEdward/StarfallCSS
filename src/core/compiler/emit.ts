@@ -30,6 +30,7 @@ import {
 import {
   attrTokenSelector,
   expandSlotSelector,
+  filterReachableSlotTarget,
   makeValueDiagHandler,
   wrapChunksInAtRule,
   type EmittedDecl,
@@ -66,6 +67,10 @@ export interface TemplateEmissionContext {
   contrastIgnoreSelectors?: ReadonlyArray<string>;
   /** When per-entry tree-shaking is enabled, contains the active candidate token set for variant pruning. */
   usedVariantTokens?: ReadonlySet<string>;
+  /** When per-entry tree-shaking is enabled, contains the active candidate token set for pruning unused named `@slot`s (`#161.1`). */
+  usedSlotTokens?: ReadonlySet<string>;
+  /** When `treeShakeStdlib` is active without `treeShakeTemplates`, prunes unused stdlib-inherited `@slot`s (`#161.1`). */
+  usedStdlibSlotTokens?: ReadonlySet<string>;
   isSafelisted?: (name: string) => boolean;
   templateChunks: EmittedRuleChunk[];
   slotChunks: EmittedRuleChunk[];
@@ -141,6 +146,9 @@ export function emitTemplateRules(
     inMotionReduce: false,
     loopBudget: { remaining: MAX_LOOP_ITERATIONS * 8 },
     scopeBaseSelector: baseSelector,
+    ownerTemplateName: resolved.name,
+    usedSlotTokens: ctx.usedSlotTokens,
+    isSafelisted: ctx.isSafelisted,
     ...(extra ?? {}),
   });
 
@@ -201,7 +209,13 @@ export function emitTemplateRules(
     if (!slots || slots.length === 0) return null;
     const blocks: EmittedRuleChunk[] = [];
     for (const slot of slots) {
-      const slotSel = expandSlotSelector(slot.target, attribute);
+      const slotTokenFilter =
+        ctx.usedSlotTokens ?? (slot.isStdlib ? ctx.usedStdlibSlotTokens : undefined);
+      const effectiveTarget = slotTokenFilter
+        ? filterReachableSlotTarget(slot.target, slotTokenFilter, resolved.name, ctx.isSafelisted)
+        : slot.target;
+      if (!effectiveTarget) continue;
+      const slotSel = expandSlotSelector(effectiveTarget, attribute);
       const slotLoc = getAstLocation(slot) ?? ownerLoc;
       blocks.push(
         ...emitStatementsForSelector(
@@ -213,7 +227,7 @@ export function emitTemplateRules(
           [],
           templateKnownTokens,
           slotLoc,
-          `@slot ${slot.target}`
+          `@slot ${effectiveTarget}`
         )
       );
     }

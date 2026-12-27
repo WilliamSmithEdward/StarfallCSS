@@ -291,7 +291,16 @@ export function parseStarfall(
     ) {
       const tpl = parseTemplateNode(header, body, diagnostics, ctx, item.line, bodyStart);
       if (tpl && !isUnsafeKey(tpl.name)) {
-        if (inStdlib) tpl.isStdlib = true;
+        if (inStdlib) {
+          tpl.isStdlib = true;
+          for (const sl of tpl.slots) sl.isStdlib = true;
+          for (const v of tpl.variants) {
+            for (const sl of v.slots ?? []) sl.isStdlib = true;
+          }
+          for (const st of tpl.states) {
+            for (const sl of st.slots ?? []) sl.isStdlib = true;
+          }
+        }
         if (!templatesMap.has(tpl.name)) {
           ast.templateOrder.push(tpl.name);
         }

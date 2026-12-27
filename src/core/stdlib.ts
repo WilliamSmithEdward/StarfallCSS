@@ -6,7 +6,7 @@
 export const STARFALL_UI_STDLIB = `
 @template ui-focus {
   &:focus-visible {
-    outline: 2px solid $color.primary;
+    outline: 2px solid var(--sf-color-focus, $color.primary);
     outline-offset: 2px;
   }
 }

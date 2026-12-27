@@ -443,12 +443,13 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
 
   if (zIndexResult) {
     console.log(
-      `Z-index stacking table (${zIndexResult.entries.length} rules: ${zIndexResult.tokenCount} tokenized, ${zIndexResult.rawCount} raw):`
+      `Z-index stacking table (${zIndexResult.entries.length} rules: ${zIndexResult.tokenCount} tokenized, ${zIndexResult.rawCount} raw${zIndexResult.keywordCount > 0 ? `, ${zIndexResult.keywordCount} keyword` : ''}):`
     );
     for (const entry of zIndexResult.entries) {
       const loc = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ''}` : '';
+      const badge = entry.usesToken ? '' : entry.resolvedValue === null ? ' [KEYWORD]' : ' [RAW]';
       console.log(
-        `  z=${entry.resolvedValue ?? '?'}  ${entry.rawValue}  ${entry.selector}${loc ? ` (${loc})` : ''}${entry.usesToken ? '' : ' [RAW]'}`
+        `  z=${entry.resolvedValue ?? '?'}  ${entry.rawValue}  ${entry.selector}${loc ? ` (${loc})` : ''}${badge}`
       );
     }
     for (const col of zIndexResult.collisions) {

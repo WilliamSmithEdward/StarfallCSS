@@ -123,6 +123,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
   const merged = existing.map((s) => ({
     target: s.target,
     ...(s.required ? { required: true } : {}),
+    ...(s.isStdlib ? { isStdlib: true } : {}),
     statements: [...s.statements],
     ...cloneSlotBlocks(s.blockOrder, s.blocks),
   }));
@@ -132,6 +133,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
     if (idx >= 0) {
       const prev = merged[idx];
       const isRequired = Boolean(prev.required || sl.required);
+      const isStdlibSlot = Boolean(prev.isStdlib && sl.isStdlib);
       const incomingHasBlocks = Boolean(sl.blockOrder && sl.blockOrder.length > 0);
       const incomingHasParent = sl.statements.some((s) => s.kind === 'parent');
 
@@ -140,6 +142,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
         merged[idx] = {
           target: sl.target,
           ...(isRequired ? { required: true } : {}),
+          ...(isStdlibSlot ? { isStdlib: true } : {}),
           statements: prev.statements,
           ...mergeSlotBlocks(prev.blockOrder, prev.blocks, sl.blockOrder, sl.blocks),
         };
@@ -147,6 +150,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
         merged[idx] = {
           target: sl.target,
           ...(isRequired ? { required: true } : {}),
+          ...(isStdlibSlot ? { isStdlib: true } : {}),
           statements: spliceParentStatements(sl.statements, prev.statements),
           ...mergeSlotBlocks(prev.blockOrder, prev.blocks, sl.blockOrder, sl.blocks),
         };
@@ -155,6 +159,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
         merged[idx] = {
           target: sl.target,
           ...(isRequired ? { required: true } : {}),
+          ...(sl.isStdlib ? { isStdlib: true } : {}),
           statements: sl.statements.filter((s) => s.kind !== 'parent'),
         };
       }
@@ -162,6 +167,7 @@ export function mergeSlotLists(existing: SlotNode[] = [], incoming: SlotNode[] =
       merged.push({
         target: sl.target,
         ...(sl.required ? { required: true } : {}),
+        ...(sl.isStdlib ? { isStdlib: true } : {}),
         statements: sl.statements.filter((s) => s.kind !== 'parent'),
         ...cloneSlotBlocks(sl.blockOrder, sl.blocks),
       });

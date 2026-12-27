@@ -35,7 +35,7 @@ export function printHelp(): void {
       '  starfall schema [name] [--json] [--ts] [--stdlib] [--capabilities] Inspect templates, CSS, or compiler vocabulary',
       '  starfall migrate [path] [--css <file.css>] [--write] [--json] [--template <name> "<classes>"] Convert Tailwind or vanilla CSS',
       '  starfall contrast <fg> <bg> | --brand <hex> | --theme [--json] Check WCAG 2.1 contrast or audit @theme tokens',
-      '  starfall verify [--themes <list>] [--dirs <list>] [--browser <path>] [--json] Headless browser layout/overflow probe',
+      '  starfall verify [--themes <list>] [--contrast-themes <file>] [--dirs <list>] [--browser <path>] [--json] Headless browser layout/overflow probe',
       '  starfall lsp [--root <dir>]          Start the StarfallCSS Language Server over stdio (JSON-RPC 2.0)',
       '',
       'Options:',
@@ -117,6 +117,7 @@ export function printHelp(): void {
       '      --capabilities       Emit built-in layers, breakpoints, states, pipes & utility keys (`starfall schema`)',
       '      --template <name>    Refactor a Tailwind class string into a Twig-style `@template` (`starfall migrate`)',
       '      --css                Print compiled CSS output in `starfall explain`',
+      '  -v, --version            Print the installed StarfallCSS version',
       '  -h, --help               Display this help message',
     ].join('\n')
   );

@@ -53,6 +53,8 @@ export interface SlotNode {
   target: string;
   /** True when declared as `@slot required <target> { ... }`. */
   required?: boolean;
+  /** True when defined by the built-in `@import "starfall:ui"` standard library. */
+  isStdlib?: boolean;
   statements: RuleStatement[];
   blockOrder?: string[];
   blocks?: Record<string, BlockNode>;

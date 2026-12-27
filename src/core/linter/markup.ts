@@ -226,8 +226,17 @@ export function lintDeadClasses(
   const diagnostics: StarfallDiagnostic[] = [];
   const seenKey = new Set<string>();
 
+  const hasJsStringConcatenation = (raw: string): boolean =>
+    /'\s*\+|\+\s*'|"\s*\+|\+\s*"|`\s*\+|\+\s*`/.test(raw);
+
   const checkClassList = (rawList: string, literalOffset: number) => {
-    if (!rawList || rawList.includes('{') || rawList.includes('${') || rawList.includes('<%')) {
+    if (
+      !rawList ||
+      rawList.includes('{') ||
+      rawList.includes('${') ||
+      rawList.includes('<%') ||
+      hasJsStringConcatenation(rawList)
+    ) {
       return;
     }
     let cursor = 0;

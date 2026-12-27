@@ -38,7 +38,7 @@ export const RESET_CSS = [
   '  background-clip: content-box;',
   '}',
   '::-webkit-scrollbar-thumb:hover {',
-  '  background: color-mix(in oklab, var(--sf-color-primary) 52%, var(--sf-color-border-strong));',
+  '  background: color-mix(in oklab, var(--sf-color-focus, var(--sf-color-primary)) 52%, var(--sf-color-border-strong));',
   '  border: 2px solid transparent;',
   '  background-clip: content-box;',
   '}',

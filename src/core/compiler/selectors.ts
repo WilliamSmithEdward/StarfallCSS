@@ -345,6 +345,42 @@ export const SEMANTIC_SLOT_ATTR_TAGS = new Set([
 
 export const PARAM_TEMPLATE_CALL_RE = /^([a-zA-Z_][a-zA-Z0-9_-]*)\(([\s\S]*)\)$/;
 
+export function filterReachableSlotTarget(
+  rawTarget: string,
+  usedSlotTokens: ReadonlySet<string>,
+  ownerTemplate: string,
+  isSafelisted?: (name: string) => boolean
+): string | null {
+  const parts = rawTarget
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const kept: string[] = [];
+  for (const part of parts) {
+    const leadMatch = /^(@?[a-zA-Z][a-zA-Z0-9_-]*)/.exec(part);
+    if (!leadMatch) {
+      kept.push(part);
+      continue;
+    }
+    const rawName = leadMatch[1];
+    if (!rawName.startsWith('@') && STANDARD_HTML_TAGS.has(rawName)) {
+      kept.push(part);
+      continue;
+    }
+    const cleanName = rawName.startsWith('@') ? rawName.slice(1) : rawName;
+    const atName = `@${cleanName}`;
+    if (
+      usedSlotTokens.has(atName) ||
+      Boolean(isSafelisted?.(atName)) ||
+      Boolean(isSafelisted?.(cleanName)) ||
+      Boolean(isSafelisted?.(`${ownerTemplate}:${atName}`))
+    ) {
+      kept.push(part);
+    }
+  }
+  return kept.length > 0 ? kept.join(', ') : null;
+}
+
 export function expandSlotSelector(rawTarget: string, attribute: string = 'data-sf'): string {
   const parts = rawTarget
     .split(',')
