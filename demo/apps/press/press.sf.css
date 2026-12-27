@@ -163,7 +163,7 @@
 @template pr-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 0;
+    --sf-btn-radius: 0;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     font-size: 0.72rem;
@@ -173,26 +173,10 @@
     background-color: transparent;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    border-radius: 0;
   }
 
   @state hover {
     background-color: $color.surface-2;
-  }
-
-  @variant xs {
-    @parent;
-    border-radius: 0;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 0;
-  }
-
-  @variant lg {
-    @parent;
-    border-radius: 0;
   }
 
   @variant crimson {

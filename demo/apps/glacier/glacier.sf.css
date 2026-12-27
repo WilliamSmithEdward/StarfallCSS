@@ -93,7 +93,7 @@
 @template gl-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 2px;
+    --sf-btn-radius: 2px;
     font-family: $font.mono;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -104,27 +104,11 @@
     background-clip: padding-box;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    border-radius: 2px;
   }
 
   @state hover {
     background-color: $color.surface-2;
     border-color: $color.primary;
-  }
-
-  @variant xs {
-    @parent;
-    border-radius: 2px;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 2px;
-  }
-
-  @variant lg {
-    @parent;
-    border-radius: 2px;
   }
 
   @variant fjord {

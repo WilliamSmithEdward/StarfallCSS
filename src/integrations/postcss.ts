@@ -90,6 +90,8 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         safelist: options.safelist ?? fileConfig.safelist,
         contrastThemes: resolveContrastThemes(fileConfig, rootDir, options.contrastThemes),
         contrastPairs: options.contrastPairs ?? fileConfig.contrastPairs,
+        contrastIgnoreSelectors:
+          options.contrastIgnoreSelectors ?? fileConfig.contrastIgnoreSelectors,
         ...options,
       };
       const { files: templateFiles, source } = loadStarfallTemplates(

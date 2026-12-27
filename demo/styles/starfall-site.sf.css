@@ -1,4 +1,4 @@
-// StarfallCSS Demo Site Design System (StarfallCSS 1.7)
+// StarfallCSS Demo Site Design System (StarfallCSS 1.8)
 // Dogfooded with @interface, @abstract template, @macro, @vars, semantic $z tokens, and oklab pipe filters.
 @import "starfall:ui";
 
@@ -42,7 +42,7 @@
   $color.border-strong: #2b3c63;
 }
 
-// StarfallCSS 1.7 structural contracts & shared abstractions
+// StarfallCSS 1.8 structural contracts & shared abstractions
 @interface interactive-control {
   @state hover;
   @require focus-visible;

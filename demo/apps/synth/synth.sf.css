@@ -241,7 +241,7 @@
 @template syn-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 5px;
+    --sf-btn-radius: 5px;
     font-family: $font.mono;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -252,27 +252,11 @@
     background-clip: padding-box;
     color: $color.fg;
     border: 1px solid $color.border-strong;
-    border-radius: 5px;
     box-shadow: 0 2px 0 $color.border-strong;
   }
 
   @state hover {
     background-color: $color.surface-3;
-  }
-
-  @variant xs {
-    @parent;
-    border-radius: 5px;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 5px;
-  }
-
-  @variant lg {
-    @parent;
-    border-radius: 5px;
   }
 
   @variant signal {

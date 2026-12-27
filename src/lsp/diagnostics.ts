@@ -61,6 +61,7 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
       rtlSelector: config.rtlSelector,
       contrastThemes: resolvedContrastThemes,
       contrastPairs: config.contrastPairs,
+      contrastIgnoreSelectors: config.contrastIgnoreSelectors,
     });
     const absTarget = path.resolve(doc.filePath);
 
@@ -151,7 +152,8 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
         index.ast,
         index.templateFiles,
         scannedMarkup,
-        attribute
+        attribute,
+        { includeFocusReset: Boolean(config.includeFocusReset) }
       );
       if (lintCfg.unusedTokens) {
         for (const tok of unused.unusedTokens) {

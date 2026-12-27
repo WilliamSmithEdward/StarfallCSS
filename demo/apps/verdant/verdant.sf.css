@@ -133,12 +133,11 @@
 @template vd-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 0.5rem;
+    --sf-btn-radius: 0.5rem;
   }
 
   @block surface {
     @parent;
-    border-radius: 0.5rem;
     border-color: $color.border-strong;
   }
 
@@ -149,11 +148,6 @@
   @variant xs {
     @parent;
     border-radius: 0.45rem;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 0.5rem;
   }
 
   @variant lg {

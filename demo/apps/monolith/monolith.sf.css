@@ -89,7 +89,7 @@
 @template mono-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 0;
+    --sf-btn-radius: 0;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     font-family: $font.mono;
@@ -99,28 +99,12 @@
     background: $color.surface;
     color: $color.fg;
     border: 2px solid $color.border-strong;
-    border-radius: 0;
     box-shadow: 3px 3px 0 $color.border-strong;
   }
 
   @state hover {
     transform: translate(-1px, -1px);
     box-shadow: 5px 5px 0 $color.border-strong;
-  }
-
-  @variant xs {
-    @parent;
-    border-radius: 0;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 0;
-  }
-
-  @variant lg {
-    @parent;
-    border-radius: 0;
   }
 
   @variant signal {

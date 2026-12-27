@@ -168,6 +168,8 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           safelist: options.safelist ?? config.safelist,
           contrastThemes: resolveContrastThemes(config, rootDir, options.contrastThemes),
           contrastPairs: options.contrastPairs ?? config.contrastPairs,
+          contrastIgnoreSelectors:
+            options.contrastIgnoreSelectors ?? config.contrastIgnoreSelectors,
           warnDynamicSf: options.warnDynamicSf,
           themeOverrides: options.themeOverrides,
           utilityLocations,

@@ -6,8 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- Align `publish.yml`, `security.yml`, `malware-scan.yml`, `AGENTS.md`, and `SECURITY.md` with tag-triggered releases, in-pipeline tarball malware scanning, offline Sigstore provenance bundles, and attached release reports.
-- Remove the redundant `#sc-dots` scrubber bar beneath the demo showcase accordion.
+## [1.8.0] - 2026-12-26
+
+### Added
+- Typed `starfallcss/helper` project augmentation (`SfHelperRegistry`) emitted automatically by `starfall types` (configurable via `augmentHelper` / `--no-augment-helper`), alongside runtime `sf.template`, `sf.slot`, `sfSlot`, and typed `sf.set` / `sf.state` overloads (`#150`).
+- Support for `@slot` blocks nested inside `@cq(...)`, `@container`, `@md`..`@2xl`, and `@media`, emitting donut `@scope` rules into the matching cascade layer (`#144`).
+- Post-emit unexpanded syntax guard (`SF_UNEXPANDED_SYNTAX`) catching leaked `$token` references or `|` pipe operators in compiled CSS declarations (`#144`).
+- Inheritance and contrast diagnostics: `SF_SUBCLASS_BLOCK_SHADOW` for subclass root properties shadowed by inherited `@block` rules, `SF_DROPPED_STATE_HOOK` for `@state` overrides dropping `@motion-reduce` or parent declarations without `@parent;`, and `(via var() fallback)` annotations in `SF_TEMPLATE_CONTRAST` (`#145`).
+- Generalized `@interface` `@require` constraints supporting `min-height: 0` and arbitrary `<property>: <value>` or `<property>` checks on `@slot`s and template roots (`#154`).
+- `@contrast-ignore;` and `@contrast-role non-text;` directives plus `contrastIgnoreSelectors` config option across CLI, Vite, esbuild, PostCSS, and LSP to exempt non-text decorative elements from `SF_TEMPLATE_CONTRAST` (`#155`).
+- Per-variant tree-shaking under `treeShakeTemplates: true` (pruning unused inherited stdlib/template `@variant`s) and a `--sf-btn-radius` custom property hook on `ui-btn` (`#146`, `#156`).
+- `SF_FLEX_CLIP_SHRINK` (`requireFlexShrinkOnClippedColumnItem`) check in `lint.layoutSafety` for `overflow: hidden` children inside scrolling flex columns (`#141`).
+- `--exact-only`, `--token-categories <color,space,radius,text>`, `audit.tokens` config block, `lint.noRawColors.allowFiles` integration, and category-accurate codes (`SF_NO_RAW_COLOR`, `SF_RAW_SPACE_TOKEN`, `SF_RAW_RADIUS_TOKEN`, `SF_RAW_TEXT_TOKEN`) in `starfall audit --tokens` (`#153`).
+
+### Fixed
+- Evaluate `$token` references and `|` pipe filters inside multi-frame `@keyframes` bodies (`#144`).
+- Accumulate and deterministically merge ASTs across multi-entry `.sf.css` modules in `starfallVite({ dts })` with optional `dtsScope` filtering and `buildEnd()` emission (`#144`).
+- Treat `$color.focus` (and fallback `$color.primary`) as consumed when `includeFocusReset: true` is active under `unusedTokens` in both CLI and LSP (`#140`).
+- Ignore empty-string style resets (`""`, `''`, `` `` ``) by default in `lint.noInlineStyles` `mode: "static-values"` via `ignoreEmptyResets: true` (`#143`).
+- Skip JS/TS ternary condition literals (left of `?`) and comparison `&&` guards during static `data-sf` scanning (`#146`).
+- Normalize vendor-prefixed properties (`-webkit-backdrop-filter`, `-webkit-background-clip`, `-webkit-appearance`, `-webkit-user-select`, `-webkit-mask-image`) before unprefixed counterparts in both `starfall format` and compiled CSS (`#146`).
+- Expand `@include` macros and `@use` traits when resolving enclosing `@variant` colors for nested pseudo-rule contrast auditing (`#147`).
+- Track ternary/array `.className` assignments, multi-token dynamic prefixes and suffixes, and factory object-literal ID properties (`id`, `*Id`, `*_id`, `idPropertyNames`) in `lint.unusedCssSelectors` (`#148`).
+- Allow balanced TypeScript generic type arguments (`<...>`) on `sf`, `sfSlot`, `sf.template`, and `sf.slot` in `warnDynamicSf` and static token extraction (`#149`).
+- Scan `@macro` default parameter expressions for reachable macros in `unusedTokens` (`#151`).
+- Forward `entries[].safelist` per entry and emit/`--check` top-level `config.types` in multi-entry `starfall build` (`#152`).
+- Make `ui-btn` `hover`, `busy`, and `danger` styles derive cleanly from semantic bridge tokens so extending `ui-btn` passes WCAG AA across Dark+, Light+, and High Contrast themes (`#156`).
+
+### Changed
+- Upgraded all 10 showcase subsites and the main demo site to StarfallCSS 1.8 syntax (`--sf-btn-radius`, nested `@slot` inside `@cq(...)`, clean `@block motion`), removing 170+ lines of boilerplate variant overrides.
+- Aligned `publish.yml`, `security.yml`, `malware-scan.yml`, `AGENTS.md`, and `SECURITY.md` with tag-triggered releases, in-pipeline tarball malware scanning, offline Sigstore provenance bundles, and attached release reports.
+- Removed the redundant `#sc-dots` scrubber bar beneath the demo showcase accordion.
 
 ## [1.7.0] - 2026-12-26
 
