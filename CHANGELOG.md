@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-26
+
+### Fixed
+- Allow `readJsAssignmentExpr` to skip leading line breaks and comments and continue across multi-line `+`, `?`, `:`, `&&`, `||`, `??`, and `.` chains so Prettier-wrapped `.className =` and `.dataset.sf =` assignments are scanned accurately (`#159`).
+- Stop `SF_FLEX_CLIP_SHRINK` (and `SF_FLEX_ZERO_BASIS_COLLAPSE`) from flagging horizontal flex-row grandchildren inside scrolling flex columns when an intermediate flex-row combinator/parent or a sibling non-shrinking flex-row wrapper owns the flex-column item role (`#159`).
+- Declare `sideEffects` in `package.json` (marking all non-global modules, including `starfallcss/helper`, side-effect-free) and annotate `sf`, `sfToast`, and WeakMap initializers with `/*#__PURE__*/` so esbuild and Vite tree-shake `import { sfTemplate, sfSlot } from 'starfallcss/helper'` without pulling in motion, overlay, or color helpers (`#159`).
+
 ## [1.8.1] - 2026-12-26
 
 Supersedes unpublished tag `v1.8.0` (blocked at the CI security gate by two CodeQL polynomial-regex findings in the slot target parser).

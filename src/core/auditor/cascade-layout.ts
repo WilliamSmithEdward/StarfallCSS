@@ -419,6 +419,236 @@ function hasNonShrinkingFlex(decls: Map<string, string>): boolean {
   return false;
 }
 
+function isHorizontalFlexRow(decls: Map<string, string>): boolean {
+  const display = (decls.get('display') ?? '').toLowerCase().trim();
+  if (display !== 'flex' && display !== 'inline-flex') return false;
+  const dir = (decls.get('flex-direction') ?? '').toLowerCase().trim();
+  return !dir || dir === 'row' || dir === 'row-reverse';
+}
+
+function isNonFlexColumnLayout(decls: Map<string, string>): boolean {
+  const display = (decls.get('display') ?? '').toLowerCase().trim();
+  if (!display) return false;
+  if (
+    display === 'grid' ||
+    display === 'inline-grid' ||
+    display === 'block' ||
+    display === 'inline-block' ||
+    display === 'table'
+  ) {
+    return true;
+  }
+  return isHorizontalFlexRow(decls);
+}
+
+function hasZeroMinWidth(decls: Map<string, string>): boolean {
+  const minW = (decls.get('min-width') ?? '').toLowerCase().trim();
+  return /^0(?:px|rem|em|%)?$/.test(minW);
+}
+
+function hasHorizontalFlexItemCue(decls: Map<string, string>): boolean {
+  return hasFlexGrowPositive(decls) || hasZeroMinWidth(decls);
+}
+
+function hasHorizontalTruncationCue(decls: Map<string, string>): boolean {
+  if (hasVerticalScrollOverflow(decls)) return false;
+  return (
+    hasZeroMinWidth(decls) && (decls.get('text-overflow') ?? '').toLowerCase().trim() === 'ellipsis'
+  );
+}
+
+interface SelectorCombinatorPart {
+  segment: string;
+  combinatorBefore: '>' | ' ' | '+' | '~' | null;
+}
+
+function splitSelectorCombinators(branch: string): SelectorCombinatorPart[] {
+  const result: SelectorCombinatorPart[] = [];
+  const trimmed = branch.trim();
+  let i = 0;
+  let cur = '';
+  let depthParen = 0;
+  let depthBracket = 0;
+  let quote: '"' | "'" | null = null;
+  let pendingCombinator: '>' | ' ' | '+' | '~' | null = null;
+
+  const flush = () => {
+    const seg = cur.trim();
+    if (seg) {
+      result.push({ segment: seg, combinatorBefore: pendingCombinator });
+      pendingCombinator = null;
+    }
+    cur = '';
+  };
+
+  while (i < trimmed.length) {
+    const ch = trimmed[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote && !isEscapedAt(trimmed, i)) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (ch === '(') {
+      depthParen++;
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      depthParen = Math.max(0, depthParen - 1);
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (ch === '[') {
+      depthBracket++;
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (ch === ']') {
+      depthBracket = Math.max(0, depthBracket - 1);
+      cur += ch;
+      i++;
+      continue;
+    }
+    if (depthParen === 0 && depthBracket === 0) {
+      if (ch === '>' || ch === '+' || ch === '~') {
+        flush();
+        pendingCombinator = ch;
+        i++;
+        while (i < trimmed.length && trimmed[i].trim() === '') i++;
+        continue;
+      }
+      if (ch.trim() === '') {
+        flush();
+        while (i < trimmed.length && trimmed[i].trim() === '') i++;
+        if (
+          i < trimmed.length &&
+          (trimmed[i] === '>' || trimmed[i] === '+' || trimmed[i] === '~')
+        ) {
+          pendingCombinator = trimmed[i] as '>' | '+' | '~';
+          i++;
+          while (i < trimmed.length && trimmed[i].trim() === '') i++;
+        } else {
+          pendingCombinator = ' ';
+        }
+        continue;
+      }
+    }
+    cur += ch;
+    i++;
+  }
+  flush();
+  return result;
+}
+
+function extractCompoundClasses(segment: string): string[] {
+  const classes: string[] = [];
+  let i = 0;
+  let depthParen = 0;
+  let depthBracket = 0;
+  let quote: '"' | "'" | null = null;
+
+  while (i < segment.length) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(segment, i)) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      i++;
+      continue;
+    }
+    if (ch === '(') {
+      depthParen++;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      depthParen = Math.max(0, depthParen - 1);
+      i++;
+      continue;
+    }
+    if (ch === '[') {
+      depthBracket++;
+      i++;
+      continue;
+    }
+    if (ch === ']') {
+      depthBracket = Math.max(0, depthBracket - 1);
+      i++;
+      continue;
+    }
+    if (depthParen === 0 && depthBracket === 0 && ch === '.') {
+      let j = i + 1;
+      while (j < segment.length && /[a-zA-Z0-9_-]/.test(segment[j])) j++;
+      if (j > i + 1) {
+        classes.push(segment.slice(i + 1, j));
+      }
+      i = j;
+      continue;
+    }
+    i++;
+  }
+  return classes;
+}
+
+function matchesFlexColumnParentSelector(
+  rec: ExtractedRuleRecord,
+  flexColClassPrefixes: ReadonlySet<string>,
+  flexColHasRowWrapper: ReadonlySet<string>,
+  isLikelyRowGrandchild: boolean
+): boolean {
+  if (flexColClassPrefixes.size === 0) return false;
+  for (const branch of splitTopLevel(rec.selector, ',')) {
+    const parts = splitSelectorCombinators(branch);
+    if (parts.length === 0) continue;
+
+    if (parts.length >= 2) {
+      const targetPart = parts[parts.length - 1];
+      const comb = targetPart.combinatorBefore;
+      if (comb !== '>' && comb !== ' ') continue;
+      const parentClasses = extractCompoundClasses(parts[parts.length - 2].segment);
+      for (const parentCls of parentClasses) {
+        if (!flexColClassPrefixes.has(parentCls)) continue;
+        // Direct child combinator `>` always targets an immediate flex-column item.
+        // Loose descendant combinator ` ` skips grandchildren inside a sibling row wrapper.
+        if (comb === ' ' && flexColHasRowWrapper.has(parentCls) && isLikelyRowGrandchild) {
+          continue;
+        }
+        return true;
+      }
+      continue;
+    }
+
+    // Single compound selector (no combinators): apply BEM prefix heuristic unless
+    // a sibling non-shrinking horizontal flex-row wrapper owns the column-child role
+    // and this rule carries horizontal flex-item cues (`#159`).
+    const targetClasses = extractCompoundClasses(parts[0].segment);
+    for (const cls of targetClasses) {
+      for (const prefix of flexColClassPrefixes) {
+        if (cls !== prefix && (cls.startsWith(`${prefix}-`) || cls.startsWith(`${prefix}__`))) {
+          if (flexColHasRowWrapper.has(prefix) && isLikelyRowGrandchild) {
+            continue;
+          }
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Opt-in flexbox and truncation layout-safety lint pack (`#111`, `#141`):
  * 1. `noZeroBasisInAutoFlexColumn`: catches `flex: 1` / `flex: 1 1 0` inside auto-height (`max-height`, no `height`) flex columns.
@@ -459,6 +689,7 @@ export function lintLayoutSafety(
   const autoFlexClassPrefixes = new Set<string>();
   const scrollFlexColTemplates = new Set<string>();
   const scrollFlexColClassPrefixes = new Set<string>();
+  const nonShrinkingFlexRowClasses = new Set<string>();
   const templateToContains = new Map<string, Set<string>>();
 
   for (const tpl of Object.values(ast.templates)) {
@@ -493,6 +724,38 @@ export function lintLayoutSafety(
         }
       }
     }
+    if (isHorizontalFlexRow(rec.effectiveDecls) && hasNonShrinkingFlex(rec.effectiveDecls)) {
+      for (const branch of splitTopLevel(rec.selector, ',')) {
+        const parsed = extractLeadingClassAndTail(branch.trim());
+        if (parsed && !parsed.tail) {
+          nonShrinkingFlexRowClasses.add(parsed.className);
+        }
+      }
+    }
+  }
+
+  // Track flex-column BEM prefixes that already have a sibling non-shrinking horizontal flex-row wrapper
+  // (e.g. `.settings-list-item { flex: 0 0 auto; display: flex; }`), so grandchildren like `.settings-list-value`
+  // aren't misclassified as direct column items (`#159`).
+  const autoFlexHasRowWrapper = new Set<string>();
+  const scrollFlexColHasRowWrapper = new Set<string>();
+  for (const rowCls of nonShrinkingFlexRowClasses) {
+    for (const prefix of autoFlexClassPrefixes) {
+      if (
+        rowCls !== prefix &&
+        (rowCls.startsWith(`${prefix}-`) || rowCls.startsWith(`${prefix}__`))
+      ) {
+        autoFlexHasRowWrapper.add(prefix);
+      }
+    }
+    for (const prefix of scrollFlexColClassPrefixes) {
+      if (
+        rowCls !== prefix &&
+        (rowCls.startsWith(`${prefix}-`) || rowCls.startsWith(`${prefix}__`))
+      ) {
+        scrollFlexColHasRowWrapper.add(prefix);
+      }
+    }
   }
 
   // Templates declared via `@contains` inside an auto-height or scrolling flex column parent
@@ -521,28 +784,21 @@ export function lintLayoutSafety(
           hasAutoFlexParent = true;
           break;
         }
+        if (isNonFlexColumnLayout(parentCursor.effectiveDecls)) {
+          break;
+        }
         parentCursor = parentCursor.parentRule;
       }
       if (!hasAutoFlexParent && rec.ownerTemplate && containedByAutoFlex.has(rec.ownerTemplate)) {
         hasAutoFlexParent = true;
       }
-      if (!hasAutoFlexParent && autoFlexClassPrefixes.size > 0) {
-        for (const branch of splitTopLevel(rec.selector, ',')) {
-          const parsed = extractLeadingClassAndTail(branch.trim());
-          if (!parsed) continue;
-          for (const prefix of autoFlexClassPrefixes) {
-            if (
-              (parsed.className !== prefix &&
-                (parsed.className.startsWith(`${prefix}-`) ||
-                  parsed.className.startsWith(`${prefix}__`))) ||
-              (parsed.className === prefix && parsed.tail.length > 0)
-            ) {
-              hasAutoFlexParent = true;
-              break;
-            }
-          }
-          if (hasAutoFlexParent) break;
-        }
+      if (!hasAutoFlexParent) {
+        hasAutoFlexParent = matchesFlexColumnParentSelector(
+          rec,
+          autoFlexClassPrefixes,
+          autoFlexHasRowWrapper,
+          hasHorizontalTruncationCue(rec.effectiveDecls)
+        );
       }
 
       if (hasAutoFlexParent) {
@@ -596,7 +852,7 @@ export function lintLayoutSafety(
       }
     }
 
-    // 4. requireFlexShrinkOnClippedColumnItem (#141)
+    // 4. requireFlexShrinkOnClippedColumnItem (#141, #159)
     if (
       checkClippedShrink &&
       hasClippingOverflowHidden(rec.effectiveDecls) &&
@@ -609,6 +865,9 @@ export function lintLayoutSafety(
           hasScrollFlexColParent = true;
           break;
         }
+        if (isNonFlexColumnLayout(parentCursor.effectiveDecls)) {
+          break;
+        }
         parentCursor = parentCursor.parentRule;
       }
       if (
@@ -619,23 +878,13 @@ export function lintLayoutSafety(
       ) {
         hasScrollFlexColParent = true;
       }
-      if (!hasScrollFlexColParent && scrollFlexColClassPrefixes.size > 0) {
-        for (const branch of splitTopLevel(rec.selector, ',')) {
-          const parsed = extractLeadingClassAndTail(branch.trim());
-          if (!parsed) continue;
-          for (const prefix of scrollFlexColClassPrefixes) {
-            if (
-              (parsed.className !== prefix &&
-                (parsed.className.startsWith(`${prefix}-`) ||
-                  parsed.className.startsWith(`${prefix}__`))) ||
-              (parsed.className === prefix && parsed.tail.length > 0)
-            ) {
-              hasScrollFlexColParent = true;
-              break;
-            }
-          }
-          if (hasScrollFlexColParent) break;
-        }
+      if (!hasScrollFlexColParent) {
+        hasScrollFlexColParent = matchesFlexColumnParentSelector(
+          rec,
+          scrollFlexColClassPrefixes,
+          scrollFlexColHasRowWrapper,
+          hasHorizontalFlexItemCue(rec.effectiveDecls)
+        );
       }
 
       if (hasScrollFlexColParent) {
