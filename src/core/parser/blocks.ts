@@ -258,6 +258,37 @@ export function parseTemplateHeader(
   };
 }
 
+function splitTrailingOnSlot(text: string): { head: string; targetSlot: string } | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  let end = trimmed.length;
+  let i = end;
+  while (i > 0 && trimmed[i - 1].trim() !== '') i--;
+  const slotTok = trimmed.slice(i, end);
+  if (!/^@?[a-zA-Z_][a-zA-Z0-9_-]*$/.test(slotTok)) return null;
+
+  end = i;
+  while (end > 0 && trimmed[end - 1].trim() === '') end--;
+  if (end === i || end === 0) return null;
+
+  i = end;
+  while (i > 0 && trimmed[i - 1].trim() !== '') i--;
+  let prevTok = trimmed.slice(i, end).toLowerCase();
+  if (prevTok === '@slot') {
+    end = i;
+    while (end > 0 && trimmed[end - 1].trim() === '') end--;
+    if (end === i || end === 0) return null;
+    i = end;
+    while (i > 0 && trimmed[i - 1].trim() !== '') i--;
+    prevTok = trimmed.slice(i, end).toLowerCase();
+  }
+  if (prevTok !== 'on' || i === 0) return null;
+
+  const head = trimmed.slice(0, i).trim();
+  if (!head) return null;
+  return { head, targetSlot: slotTok.replace(/^@/, '') };
+}
+
 export function parseInterfaceNode(
   header: string,
   body: string,
@@ -333,61 +364,47 @@ export function parseInterfaceNode(
         requirements.push(setAstLocation({ kind: 'focus-visible' }, itemLoc));
         continue;
       }
-      const minWMatch = /^min-width\s*:\s*0\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
-        trimmedReq
-      );
-      if (minWMatch) {
-        requirements.push(
-          setAstLocation(
-            { kind: 'min-width-zero', targetSlot: minWMatch[1].replace(/^@/, '') },
-            itemLoc
-          )
-        );
-        continue;
+      const colonIdx = trimmedReq.indexOf(':');
+      if (colonIdx > 0 && !trimmedReq.includes(';')) {
+        const propName = trimmedReq.slice(0, colonIdx).trim();
+        const rhs = trimmedReq.slice(colonIdx + 1).trim();
+        if (/^[a-zA-Z-][a-zA-Z0-9-]*$/.test(propName) && rhs.length > 0) {
+          const normalizedProp = propName.toLowerCase();
+          const onSlot = splitTrailingOnSlot(rhs);
+          if (onSlot) {
+            if (normalizedProp === 'min-width' && onSlot.head === '0') {
+              requirements.push(
+                setAstLocation({ kind: 'min-width-zero', targetSlot: onSlot.targetSlot }, itemLoc)
+              );
+            } else {
+              requirements.push(
+                setAstLocation(
+                  {
+                    kind: 'property',
+                    property: normalizedProp,
+                    value: onSlot.head,
+                    targetSlot: onSlot.targetSlot,
+                  },
+                  itemLoc
+                )
+              );
+            }
+            continue;
+          }
+          requirements.push(
+            setAstLocation({ kind: 'property', property: normalizedProp, value: rhs }, itemLoc)
+          );
+          continue;
+        }
       }
-      const slotPropValMatch =
-        /^([a-zA-Z-][a-zA-Z0-9-]*)\s*:\s*([^;]+?)\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
-          trimmedReq
-        );
-      if (slotPropValMatch) {
+      const propOnlyOnSlot = splitTrailingOnSlot(trimmedReq);
+      if (propOnlyOnSlot && /^[a-zA-Z-][a-zA-Z0-9-]*$/.test(propOnlyOnSlot.head)) {
         requirements.push(
           setAstLocation(
             {
               kind: 'property',
-              property: slotPropValMatch[1].toLowerCase(),
-              value: slotPropValMatch[2].trim(),
-              targetSlot: slotPropValMatch[3].replace(/^@/, ''),
-            },
-            itemLoc
-          )
-        );
-        continue;
-      }
-      const slotPropOnlyMatch =
-        /^([a-zA-Z-][a-zA-Z0-9-]*)\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
-          trimmedReq
-        );
-      if (slotPropOnlyMatch) {
-        requirements.push(
-          setAstLocation(
-            {
-              kind: 'property',
-              property: slotPropOnlyMatch[1].toLowerCase(),
-              targetSlot: slotPropOnlyMatch[2].replace(/^@/, ''),
-            },
-            itemLoc
-          )
-        );
-        continue;
-      }
-      const rootPropValMatch = /^([a-zA-Z-][a-zA-Z0-9-]*)\s*:\s*([^;]+)$/.exec(trimmedReq);
-      if (rootPropValMatch) {
-        requirements.push(
-          setAstLocation(
-            {
-              kind: 'property',
-              property: rootPropValMatch[1].toLowerCase(),
-              value: rootPropValMatch[2].trim(),
+              property: propOnlyOnSlot.head.toLowerCase(),
+              targetSlot: propOnlyOnSlot.targetSlot,
             },
             itemLoc
           )
@@ -614,9 +631,14 @@ export function parseTemplateNode(
 
       const containsArg = extractDirectiveArg(item.header, '@contains');
       if (containsArg !== null) {
-        const reqMatch = /^required\s+([\s\S]+)$/i.exec(containsArg.trim());
-        const groupRequired = Boolean(reqMatch);
-        const listStr = reqMatch ? reqMatch[1] : containsArg;
+        const trimmedContains = containsArg.trim();
+        const hasGroupRequired =
+          trimmedContains.toLowerCase().startsWith('required') &&
+          trimmedContains.length > 8 &&
+          trimmedContains[8].trim() === '' &&
+          trimmedContains.slice(8).trim().length > 0;
+        const groupRequired = hasGroupRequired;
+        const listStr = hasGroupRequired ? trimmedContains.slice(8).trim() : containsArg;
         const parsedContracts: ContainsContract[] = [];
         for (const rawEntry of listStr.split(',')) {
           let clean = rawEntry.trim();

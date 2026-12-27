@@ -15,6 +15,7 @@ import {
   tokenizeAttributeValue,
   validateStarfallAttribute,
 } from '../src/index.js';
+import { parseSlotTargetAndRequired } from '../src/core/parser/statements.js';
 
 const RUNS = Math.max(100, Number(process.env.STARFALL_PROPERTY_RUNS ?? 200) || 200);
 
@@ -65,4 +66,64 @@ describe('Property-based parser and compiler fuzzing', () => {
       { numRuns: RUNS }
     );
   }, 120_000);
+
+  it('handles adversarial whitespace in slot targets, @contains, and @interface @require in linear time', () => {
+    expect(parseSlotTargetAndRequired('required title')).toEqual({
+      target: 'title',
+      required: true,
+    });
+    expect(parseSlotTargetAndRequired('title required')).toEqual({
+      target: 'title',
+      required: true,
+    });
+    expect(parseSlotTargetAndRequired('REQUIRED   header > span')).toEqual({
+      target: 'header > span',
+      required: true,
+    });
+    expect(parseSlotTargetAndRequired('required')).toEqual({
+      target: 'required',
+      required: false,
+    });
+    expect(parseSlotTargetAndRequired('required-icon')).toEqual({
+      target: 'required-icon',
+      required: false,
+    });
+    expect(parseSlotTargetAndRequired('is-required')).toEqual({
+      target: 'is-required',
+      required: false,
+    });
+
+    const spaces = ' '.repeat(50_000);
+    const start = performance.now();
+    expect(parseSlotTargetAndRequired(`required ${spaces}a`)).toEqual({
+      target: 'a',
+      required: true,
+    });
+    expect(parseSlotTargetAndRequired(`a${spaces}b`)).toEqual({
+      target: `a${spaces}b`,
+      required: false,
+    });
+    expect(parseSlotTargetAndRequired(`a${spaces}required`)).toEqual({
+      target: 'a',
+      required: true,
+    });
+
+    const source = `
+      @interface Panel {
+        @slot body;
+        @require min-height: 0${spaces}on @slot body;
+        @require overflow:${spaces}hidden${spaces}x;
+      }
+      @template card implements Panel {
+        @contains required${spaces}@body;
+        @cq(min-width: 20rem) {
+          @slot required${spaces}body { min-height: 0; }
+        }
+      }
+    `;
+    const compiled = compileStarfall(source);
+    expect(typeof compiled.css).toBe('string');
+    const elapsedMs = performance.now() - start;
+    expect(elapsedMs).toBeLessThan(2000);
+  });
 });

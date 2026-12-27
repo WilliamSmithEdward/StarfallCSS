@@ -49,7 +49,7 @@ export function normalizeContainerQueryCondition(rawCond: string): string {
   const trimmed = rawCond.trim();
   const inner =
     trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed;
-  const cmpMatch = /^(<=|>=|<|>)\s*(.+)$/.exec(inner);
+  const cmpMatch = /^(<=|>=|<|>)\s*(\S.*)$/.exec(inner);
   if (cmpMatch) {
     return `(width ${cmpMatch[1]} ${cmpMatch[2].trim()})`;
   }
@@ -83,7 +83,7 @@ export function expandBlockNestedHeader(header: string): string {
   const cqCallMatch = /^@cq\(([^)]+)\)$/.exec(header);
   if (cqCallMatch) {
     const inside = cqCallMatch[1].trim();
-    const namedCmp = /^([a-zA-Z_][a-zA-Z0-9_-]*)\s+(<=|>=|<|>)\s+(.+)$/.exec(inside);
+    const namedCmp = /^([a-zA-Z_][a-zA-Z0-9_-]*)\s+(<=|>=|<|>)\s+(\S.*)$/.exec(inside);
     if (namedCmp) {
       return `@container ${namedCmp[1]} (width ${namedCmp[2]} ${namedCmp[3].trim()})`;
     }
@@ -94,7 +94,7 @@ export function expandBlockNestedHeader(header: string): string {
     }
     return `@container ${normalizeContainerQueryCondition(inside)}`;
   }
-  const cqSpaceMatch = /^@(?:cq|container)\s+([\s\S]+)$/.exec(header);
+  const cqSpaceMatch = /^@(?:cq|container)\s+(\S[\s\S]*)$/.exec(header);
   if (cqSpaceMatch) {
     const rest = cqSpaceMatch[1].trim();
     const namedParen = /^([a-zA-Z_][a-zA-Z0-9_-]*)\s+(\([\s\S]+\))$/.exec(rest);
@@ -223,7 +223,7 @@ export function evaluateForLoopBounds(
 const FOR_FROM_RE =
   /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+from\s+(\S+)\s+(to|through|until)\s+(\S+)(?:\s+step\s+(\S+))?$/;
 const FOR_RANGE_RE = /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+in\s+([^\s.]+)\.\.(\S+)(?:\s+step\s+(\S+))?$/;
-const EACH_IN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+in\s+([\s\S]+)$/;
+const EACH_IN_RE = /^\$([a-zA-Z_][a-zA-Z0-9_-]*)\s+in\s+(\S[\s\S]*)$/;
 
 export function parseNestedBlockStatement(
   item: SegmentItem,
@@ -490,13 +490,22 @@ export function parseSlotTargetAndRequired(rawTarget: string): {
   required: boolean;
 } {
   const trimmed = rawTarget.trim();
-  const leadReq = /^required\s+([\s\S]+)$/i.exec(trimmed);
-  if (leadReq) {
-    return { target: leadReq[1].trim(), required: true };
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('required') && trimmed.length > 8 && trimmed[8].trim() === '') {
+    const rest = trimmed.slice(8).trim();
+    if (rest.length > 0) {
+      return { target: rest, required: true };
+    }
   }
-  const trailReq = /^([\s\S]+?)\s+required$/i.exec(trimmed);
-  if (trailReq) {
-    return { target: trailReq[1].trim(), required: true };
+  if (
+    lower.endsWith('required') &&
+    trimmed.length > 8 &&
+    trimmed[trimmed.length - 9].trim() === ''
+  ) {
+    const rest = trimmed.slice(0, -8).trim();
+    if (rest.length > 0) {
+      return { target: rest, required: true };
+    }
   }
   return { target: trimmed, required: false };
 }
