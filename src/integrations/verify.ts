@@ -322,6 +322,7 @@ export function runHeadlessVerifyProbe(
         const fileUrl = pathToFileURL(htmlPath).href;
 
         for (const viewport of viewports) {
+          const profileDir = path.join(tmpDir, `profile-${themeIdx}-${dir}-${viewport.name}`);
           const proc = spawnSync(
             browserPath,
             [
@@ -329,6 +330,7 @@ export function runHeadlessVerifyProbe(
               '--disable-gpu',
               '--no-sandbox',
               '--disable-dev-shm-usage',
+              `--user-data-dir=${profileDir}`,
               `--window-size=${viewport.width},${viewport.height}`,
               '--virtual-time-budget=1500',
               '--dump-dom',

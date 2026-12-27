@@ -67,6 +67,9 @@
     "./lsp": {
       "types": "./dist-lib/lsp/server.d.ts",
       "import": "./dist-lib/lsp/server.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     }
   },
   "bin": {
@@ -74,6 +77,7 @@
   },
   "files": [
     "dist-lib",
+    "client.d.ts",
     "starfall.config.schema.json"
   ],
   "scripts": {

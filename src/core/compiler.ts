@@ -145,7 +145,11 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     ...(shouldTreeShakeTemplates
       ? { usedVariantTokens: candidateTokens, usedSlotTokens: candidateTokens, isSafelisted }
       : hasStdlibFilter && !onlyTemplateSet
-        ? { usedStdlibSlotTokens: candidateTokens, isSafelisted }
+        ? {
+            usedStdlibVariantTokens: candidateTokens,
+            usedStdlibSlotTokens: candidateTokens,
+            isSafelisted,
+          }
         : {}),
     templateChunks,
     slotChunks,

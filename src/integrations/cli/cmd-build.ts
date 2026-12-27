@@ -20,6 +20,7 @@ import {
 import {
   measureCompiledBudget,
   parseFlags,
+  rejectUnknownCliFlags,
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   STARTER_TEMPLATE,
@@ -28,6 +29,7 @@ import {
 
 export function runInitCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownCliFlags(flags)) return 1;
   const relTarget = flags.positionals[0] || 'starfall.sf.css';
   const absTarget = path.resolve(rootDir, relTarget);
   fs.mkdirSync(path.dirname(absTarget), { recursive: true });
@@ -108,12 +110,7 @@ function checkCompiledOutputMatchesDisk(
 }
 
 export function runBuildCommand(flags: ParsedCliFlags): number {
-  if (flags.unknownFlags.length > 0) {
-    console.error(
-      `Unknown option(s): ${flags.unknownFlags.join(', ')}. Run "starfall --help" for usage.`
-    );
-    return 1;
-  }
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config, configPath } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const strictTypesOpts = {

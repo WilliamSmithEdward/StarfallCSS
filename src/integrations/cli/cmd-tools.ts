@@ -20,7 +20,12 @@ import {
   loadStarfallTemplates,
 } from '../fs-scan.js';
 import { runHeadlessVerifyProbe } from '../verify.js';
-import { parseFlags, resolveCompileOptionsFromConfig, type ParsedCliFlags } from './flags.js';
+import {
+  parseFlags,
+  rejectUnknownCliFlags,
+  resolveCompileOptionsFromConfig,
+  type ParsedCliFlags,
+} from './flags.js';
 
 export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   const writeInPlace = flagArgs.includes('--write') || flagArgs.includes('-w');
@@ -452,6 +457,7 @@ export function runRefactorCommand(flagArgs: string[], rootDir: string): number 
 }
 
 export function runVerifyCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const compileOpts = resolveCompileOptionsFromConfig(config, flags);

@@ -67,6 +67,8 @@ export interface TemplateEmissionContext {
   contrastIgnoreSelectors?: ReadonlyArray<string>;
   /** When per-entry tree-shaking is enabled, contains the active candidate token set for variant pruning. */
   usedVariantTokens?: ReadonlySet<string>;
+  /** When `treeShakeStdlib` is active without `treeShakeTemplates`, prunes unused stdlib-inherited `@variant`s. */
+  usedStdlibVariantTokens?: ReadonlySet<string>;
   /** When per-entry tree-shaking is enabled, contains the active candidate token set for pruning unused named `@slot`s (`#161.1`). */
   usedSlotTokens?: ReadonlySet<string>;
   /** When `treeShakeStdlib` is active without `treeShakeTemplates`, prunes unused stdlib-inherited `@slot`s (`#161.1`). */
@@ -278,9 +280,11 @@ export function emitTemplateRules(
   if (scopedBaseSlots) slotChunks.push(scopedBaseSlots);
   if (deferredBaseMediaSlots.length > 0) slotChunks.push(...deferredBaseMediaSlots);
 
-  const isVariantPartUsed = (part: string, group?: string): boolean => {
-    const used = ctx.usedVariantTokens;
-    if (!used) return true;
+  const isVariantPartUsed = (
+    part: string,
+    group: string | undefined,
+    used: ReadonlySet<string>
+  ): boolean => {
     const safelistCheck = ctx.isSafelisted;
     const colonIdx = part.indexOf(':');
     if (colonIdx > 0) {
@@ -304,7 +308,9 @@ export function emitTemplateRules(
   };
 
   const isVariantReachable = (variant: VariantNode): boolean => {
-    if (!ctx.usedVariantTokens) return true;
+    const used =
+      ctx.usedVariantTokens ?? (variant.isStdlib ? ctx.usedStdlibVariantTokens : undefined);
+    if (!used) return true;
     if (resolved.defaults.some((defTok) => findMatchingVariant(defTok, [variant]) !== undefined)) {
       return true;
     }
@@ -313,9 +319,9 @@ export function emitTemplateRules(
         .split('+')
         .map((p) => p.trim())
         .filter(Boolean)
-        .every((p) => isVariantPartUsed(p));
+        .every((p) => isVariantPartUsed(p, undefined, used));
     }
-    return isVariantPartUsed(variant.name, variant.group);
+    return isVariantPartUsed(variant.name, variant.group, used);
   };
 
   for (const variant of resolved.variants) {

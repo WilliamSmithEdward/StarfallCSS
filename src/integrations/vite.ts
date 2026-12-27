@@ -11,7 +11,7 @@ import {
   loadStarfallTemplates,
   MARKUP_EXTENSIONS,
   readTemplateWithLocalImports,
-  writeStarfallTypesIfChanged,
+  writeStrictStarfallTypesIfChanged,
 } from './fs-scan.js';
 
 export interface StarfallViteOptions extends Omit<CompileOptions, 'content'> {
@@ -23,6 +23,10 @@ export interface StarfallViteOptions extends Omit<CompileOptions, 'content'> {
   dts?: string | boolean;
   /** Optional path/glob filter selecting which `.sf.css` modules contribute to the merged `dts` file in multi-entry builds. */
   dtsScope?: string[];
+  /** Include built-in `starfall:ui` templates in generated strict `.d.ts` output. Defaults to false. */
+  includeStdlib?: boolean;
+  /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentHelper?: boolean;
 }
 
 export interface MinimalVitePlugin<M = any> {
@@ -106,9 +110,14 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
   let projectRoot = process.cwd();
   const loadedSfModules = new Set<string>();
   const moduleAsts = new Map<string, StarfallAST>();
-  let lastDtsConfig: { target: string | boolean | undefined; attribute: string | undefined } = {
+  let lastDtsConfig: {
+    target: string | boolean | undefined;
+    includeStdlib?: boolean;
+    augmentHelper?: boolean;
+  } = {
     target: options.dts,
-    attribute: options.attribute,
+    includeStdlib: options.includeStdlib,
+    augmentHelper: options.augmentHelper,
   };
 
   const emitMergedDts = () => {
@@ -129,12 +138,12 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     }
     if (selected.length === 0) return;
     const mergedAst = selected.length === 1 ? selected[0] : mergeStarfallAsts(selected);
-    writeStarfallTypesIfChanged(
-      projectRoot,
-      lastDtsConfig.target,
-      mergedAst,
-      lastDtsConfig.attribute
-    );
+    const dtsPath =
+      typeof lastDtsConfig.target === 'string' ? lastDtsConfig.target : 'starfall-env.d.ts';
+    writeStrictStarfallTypesIfChanged(projectRoot, dtsPath, mergedAst, {
+      includeStdlib: lastDtsConfig.includeStdlib,
+      augmentHelper: lastDtsConfig.augmentHelper,
+    });
   };
 
   const compileAndEmit = (source: string, moduleKey: string): string => {
@@ -171,7 +180,8 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     moduleAsts.set(moduleKey, ast);
     lastDtsConfig = {
       target: options.dts ?? fileConfig.types,
-      attribute: mergedOptions.attribute,
+      includeStdlib: options.includeStdlib,
+      augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
     };
     emitMergedDts();
     const scanDirs = options.scanDirs ?? fileConfig.content;

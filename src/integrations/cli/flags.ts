@@ -6,6 +6,7 @@ export {
   createLineColCounter,
   measureCompiledBudget,
   mergeLintConfig,
+  rejectUnknownCliFlags,
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   type ParsedCliFlags,
@@ -369,7 +370,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
           .filter(Boolean)
       );
       i++;
-    } else if (arg === '--themes' && next !== undefined) {
+    } else if ((arg === '--themes' || arg === '--theme') && next !== undefined) {
       themesFilter.push(
         ...next
           .split(',')
@@ -377,7 +378,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
           .filter(Boolean)
       );
       i++;
-    } else if (arg === '--dirs' && next !== undefined) {
+    } else if ((arg === '--dirs' || arg === '--dir') && next !== undefined) {
       for (const d of next.split(',').map((s) => s.trim())) {
         if (d === 'ltr' || d === 'rtl') dirsFilter.push(d);
       }

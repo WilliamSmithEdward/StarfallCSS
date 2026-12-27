@@ -21,7 +21,7 @@ import {
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../../helper/sf.js';
 import { loadStarfallConfig, resolveContrastThemes } from '../config.js';
 import { loadScannedMarkup, loadStarfallTemplates, normalizeDiagnosticFile } from '../fs-scan.js';
-import { parseFlags, type ParsedCliFlags } from './flags.js';
+import { parseFlags, rejectUnknownCliFlags, type ParsedCliFlags } from './flags.js';
 
 function parseAtLocationFlag(raw: string): { file: string; line: number } | null {
   const trimmed = raw.trim();
@@ -152,6 +152,7 @@ export function runExplainCommand(flagArgs: string[], rootDir: string): number {
 
 export function runTypesCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
   const { source } = loadStarfallTemplates(rootDir, templatePaths);

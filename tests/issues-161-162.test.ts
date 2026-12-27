@@ -9,15 +9,20 @@ import { auditFuzzyDuplicates, auditZIndexStacking } from '../src/core/dry-engin
 import {
   findUnusedStarfallSymbols,
   lintDeadClasses,
+  lintMarkupForbiddenClasses,
   lintUnusedCssSelectors,
 } from '../src/core/linter.js';
 import { parseStarfall } from '../src/core/parser.js';
 import { runCli } from '../src/integrations/cli.js';
+import { starfallPostcss } from '../src/integrations/postcss.js';
+import { getStarfallPackageVersion } from '../src/integrations/version.js';
 import {
   buildVerifyFixtureHtml,
   detectLocalBrowserPath,
   runHeadlessVerifyProbe,
 } from '../src/integrations/verify.js';
+import { starfallVite } from '../src/integrations/vite.js';
+import { StarfallLspServer } from '../src/lsp/server.js';
 
 function captureConsole<T>(fn: () => T): { result: T; out: string; err: string } {
   const outLines: string[] = [];
@@ -293,8 +298,9 @@ describe('Issue #161: 1.8.2 follow-ups', () => {
     expect(darkHtml).toContain('data-theme="dark"');
     expect(darkHtml).toContain('--vscode-editor-background: #1e1e1e;');
 
-    // When a local Chromium/Edge binary is installed, verify distinct computed backgrounds live
-    if (detectLocalBrowserPath()) {
+    // When a local Chromium/Edge binary is installed (outside headless-restricted CI containers),
+    // verify distinct computed backgrounds live
+    if (!process.env.CI && detectLocalBrowserPath()) {
       const probe = runHeadlessVerifyProbe(compiled.css, templates, {
         contrastThemes,
         dirs: ['ltr'],
@@ -306,7 +312,7 @@ describe('Issue #161: 1.8.2 follow-ups', () => {
       expect(darkScenario?.bodyBackground).toBe('rgb(30, 30, 30)');
       expect(lightScenario?.bodyBackground).toBe('rgb(255, 255, 255)');
     }
-  });
+  }, 30_000);
 
   it('#161.5: skips JS string concatenation inside class="..." in lintDeadClasses and exposes dual CJS helper exports', () => {
     const jsMarkup = [
@@ -586,5 +592,142 @@ describe('Issue #162: 1.8.2 audit and CLI follow-ups', () => {
     expect(dupResult.clusters[0].sharedDeclarations.map((d) => d.property)).toContain(
       'text-overflow'
     );
+  });
+
+  it('adjacent parity: bundler dts strict types, stdlib variant pruning, CLI unknown flags, markup linter concat/multi-line, and dynamic version sync', () => {
+    // 1. Bundler plugins (Vite + PostCSS) emit strict types matching `starfall types --check`
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-adj-'));
+    try {
+      const sfPath = path.join(tmp, 'app.sf.css');
+      fs.writeFileSync(
+        sfPath,
+        `@interface PanelContract { @slot body; }
+@template adj-panel implements PanelContract {
+  padding: 8px;
+  @slot body { display: block; }
+  @variant dense { padding: 4px; }
+}
+`,
+        'utf8'
+      );
+      fs.writeFileSync(path.join(tmp, 'index.html'), '<div data-sf="adj-panel"></div>', 'utf8');
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({
+          templates: ['app.sf.css'],
+          content: ['index.html'],
+          types: 'starfall-env.d.ts',
+        }),
+        'utf8'
+      );
+
+      const vitePlugin = starfallVite({ dts: 'starfall-env.d.ts' });
+      vitePlugin.configResolved?.({ root: tmp });
+      const resolvedId = vitePlugin.resolveId?.('./app.sf.css', path.join(tmp, 'main.ts'));
+      expect(resolvedId).toBeTruthy();
+      vitePlugin.load?.(resolvedId!);
+      vitePlugin.buildEnd?.();
+
+      const viteDts = fs.readFileSync(path.join(tmp, 'starfall-env.d.ts'), 'utf8');
+      expect(viteDts).toContain("export type SfTemplateName = 'adj-panel';");
+      expect(viteDts).toContain("export type SfInterfaceName = 'PanelContract';");
+      expect(viteDts).toContain("declare module 'starfallcss/helper'");
+
+      // Matches `starfall types --check` byte-for-byte
+      const typesCheckAfterVite = captureConsole(() => runCli(['types', '--check', '--json'], tmp));
+      expect(typesCheckAfterVite.result).toBe(0);
+
+      // PostCSS plugin also emits identical strict types
+      const postcssPlugin = starfallPostcss({ rootDir: tmp, dts: 'postcss-types.d.ts' });
+      postcssPlugin.Once(
+        {
+          source: { input: { file: path.join(tmp, 'app.css') } },
+          toString: () => '@import "starfall.css";',
+          walkAtRules(name, cb) {
+            if (name === 'import') {
+              cb({ params: '"starfall.css"', replaceWith() {} });
+            }
+          },
+        },
+        { result: { messages: [] } }
+      );
+      expect(fs.readFileSync(path.join(tmp, 'postcss-types.d.ts'), 'utf8')).toBe(viteDts);
+
+      // 2. CLI unknown flags rejected across check, audit, types, verify, and init
+      for (const badArgs of [
+        ['check', '--bogus-check'],
+        ['audit', '--zindex'],
+        ['types', '--chekc'],
+        ['verify', '--bogus-verify'],
+        ['init', '--bogus-init'],
+      ]) {
+        const res = captureConsole(() => runCli(badArgs, tmp));
+        expect(res.result).toBe(1);
+        expect(res.err).toContain('Unknown option(s)');
+      }
+
+      // 3. Dynamic package version syncs CLI SARIF and LSP initialize serverInfo.version
+      const pkgVer = getStarfallPackageVersion();
+      const sarifCheck = captureConsole(() => runCli(['check', '--sarif'], tmp));
+      const sarifJson = JSON.parse(sarifCheck.out) as {
+        runs: Array<{ tool: { driver: { version: string } } }>;
+      };
+      expect(sarifJson.runs[0].tool.driver.version).toBe(pkgVer);
+
+      const lsp = new StarfallLspServer(tmp);
+      const initResp = lsp.handleMessage({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {},
+      });
+      expect((initResp?.result as { serverInfo?: { version?: string } })?.serverInfo?.version).toBe(
+        pkgVer
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+
+    // 4. treeShakeStdlib alone prunes unused stdlib-inherited @variants while preserving user @variants
+    const btnSrc = `
+@import "starfall:ui";
+@template adj-btn extends ui-btn {
+  @variant custom-tone { font-weight: 800; }
+}
+`;
+    const stdlibShaken = compileStarfall(btnSrc, {
+      treeShakeStdlib: true,
+      content: ['<button data-sf="adj-btn primary">Save</button>'],
+    });
+    expect(stdlibShaken.layers.variants).toContain('[data-sf~="adj-btn"][data-sf~="primary"]');
+    expect(stdlibShaken.layers.variants).toContain('[data-sf~="adj-btn"][data-sf~="custom-tone"]');
+    expect(stdlibShaken.layers.variants).not.toContain('[data-sf~="danger"]');
+    expect(stdlibShaken.layers.variants).not.toContain('[data-sf~="ghost"]');
+    expect(stdlibShaken.layers.variants).not.toContain('[data-sf~="icon"]');
+
+    // 5. Markup linter parity: lintMarkupForbiddenClasses skips JS concat; lintDeadClasses scans multi-line .className =
+    const concatTag = `const html = '<span data-sf="adj-btn" class="' + codiconCls + '">Hi</span>';`;
+    expect(lintMarkupForbiddenClasses(concatTag, 'ui.ts', 'data-sf', ['codicon*'])).toHaveLength(0);
+
+    const multiDeadJs = [
+      'el.className =',
+      '  "multi-dead-a" +',
+      '  (flag ? " multi-dead-b" : " known-cls");',
+      'dyn.className = "prefix-" + variant;',
+    ].join('\n');
+    const multiDead = lintDeadClasses(
+      multiDeadJs,
+      'ui.ts',
+      'data-sf',
+      new Set(['known-cls']),
+      new Set(),
+      { templates: [], slots: [] },
+      true
+    );
+    const deadTokens = multiDead.map((d) => d.token);
+    expect(deadTokens).toContain('multi-dead-a');
+    expect(deadTokens).toContain('multi-dead-b');
+    expect(deadTokens).not.toContain('known-cls');
+    expect(deadTokens).not.toContain('prefix-');
   });
 });

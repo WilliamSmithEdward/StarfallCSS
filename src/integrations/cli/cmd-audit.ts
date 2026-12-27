@@ -16,14 +16,17 @@ import { formatDiagnosticsAsSarif } from '../../core/sarif.js';
 import type { StarfallDiagnostic } from '../../core/types.js';
 import { loadStarfallConfig } from '../config.js';
 import { loadScannedMarkup, loadStarfallTemplates, normalizeDiagnosticFile } from '../fs-scan.js';
+import { getStarfallPackageVersion } from '../version.js';
 import {
   measureCompiledBudget,
+  rejectUnknownCliFlags,
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   type ParsedCliFlags,
 } from './flags.js';
 
 export function runAuditCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const effectiveAttr = flags.attributeSpecified
@@ -350,7 +353,13 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
     (budgetResult?.ok ?? true);
 
   if (flags.sarif) {
-    console.log(JSON.stringify(formatDiagnosticsAsSarif(allDiagnostics), null, 2));
+    console.log(
+      JSON.stringify(
+        formatDiagnosticsAsSarif(allDiagnostics, { toolVersion: getStarfallPackageVersion() }),
+        null,
+        2
+      )
+    );
     return ok ? 0 : 1;
   }
 

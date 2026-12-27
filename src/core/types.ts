@@ -38,6 +38,8 @@ export interface VariantNode {
   group?: string;
   /** Variant value name, e.g. 'primary' or 'lg' */
   name: string;
+  /** True when defined by the built-in `@import "starfall:ui"` standard library. */
+  isStdlib?: boolean;
   statements: RuleStatement[];
   slots?: SlotNode[];
 }

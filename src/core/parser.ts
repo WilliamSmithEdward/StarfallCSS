@@ -295,6 +295,7 @@ export function parseStarfall(
           tpl.isStdlib = true;
           for (const sl of tpl.slots) sl.isStdlib = true;
           for (const v of tpl.variants) {
+            v.isStdlib = true;
             for (const sl of v.slots ?? []) sl.isStdlib = true;
           }
           for (const st of tpl.states) {

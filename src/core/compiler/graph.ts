@@ -459,9 +459,11 @@ export function mergeVariantLists(target: VariantNode[], incomingVariants: Varia
     const existingIdx = target.findIndex((ev) => ev.name === v.name && ev.group === v.group);
     if (existingIdx >= 0) {
       const mergedSlots = mergeSlotLists(target[existingIdx].slots, v.slots);
+      const isStdlibVariant = Boolean(target[existingIdx].isStdlib && v.isStdlib);
       target[existingIdx] = {
         group: v.group,
         name: v.name,
+        ...(isStdlibVariant ? { isStdlib: true } : {}),
         statements: spliceParentStatements(v.statements, target[existingIdx].statements),
         slots: mergedSlots.length > 0 ? mergedSlots : undefined,
       };

@@ -1,4 +1,9 @@
 import { expandGroupedTokens, tokenizeAttributeValue } from '../extractor.js';
+import {
+  findTopLevelTernary,
+  readBalancedSlice,
+  readJsAssignmentExpr,
+} from '../extractor/js-scan.js';
 import { isEscapedAt } from '../filters.js';
 import { suggestClosest } from '../theme.js';
 import type { TemplateSchemaEntry } from '../typegen.js';
@@ -13,6 +18,10 @@ import {
   type StarfallNoDeadClassesRule,
   type StarfallSlotContractsRule,
 } from './shared.js';
+
+function hasJsStringConcatenation(raw: string): boolean {
+  return /'\s*\+|\+\s*'|"\s*\+|\+\s*"|`\s*\+|\+\s*`/.test(raw);
+}
 
 /**
  * Scans HTML, JSX, TSX, Vue, Svelte, Twig, and PHP markup for elements carrying both
@@ -73,6 +82,7 @@ export function lintMarkupForbiddenClasses(
         let cm: RegExpExecArray | null;
         while ((cm = classRe.exec(tagText)) !== null) {
           const rawClassVal = cm[1] ?? cm[2] ?? '';
+          if (hasJsStringConcatenation(rawClassVal)) continue;
           const classTokens = rawClassVal.split(/\s+/).filter(Boolean);
           for (const forbidden of classes) {
             const matchedClass = forbidden.endsWith('*')
@@ -226,9 +236,6 @@ export function lintDeadClasses(
   const diagnostics: StarfallDiagnostic[] = [];
   const seenKey = new Set<string>();
 
-  const hasJsStringConcatenation = (raw: string): boolean =>
-    /'\s*\+|\+\s*'|"\s*\+|\+\s*"|`\s*\+|\+\s*`/.test(raw);
-
   const checkClassList = (rawList: string, literalOffset: number) => {
     if (
       !rawList ||
@@ -318,17 +325,101 @@ export function lintDeadClasses(
     i = j + 1;
   }
 
-  // 2. Scan JS/TS `.className = "..."`, `.classList.add(...)`, `.classList.toggle(...)`, `.setAttribute("class", "...")`
-  const classNameAssignRe =
-    /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.className\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  // 2. Scan JS/TS `.className = ...` (single-line and Prettier-wrapped multi-line),
+  // `.classList.add(...)`, `.classList.toggle(...)`, `.setAttribute("class", "...")`
+  const scanStaticClassExprLiterals = (expr: string, baseOffset: number) => {
+    const trimmed = expr.trim();
+    if (!trimmed) return;
+    const leadWs = expr.length - expr.trimStart().length;
+    const ternary = findTopLevelTernary(expr);
+    if (ternary) {
+      scanStaticClassExprLiterals(
+        expr.slice(ternary.qIdx + 1, ternary.cIdx),
+        baseOffset + ternary.qIdx + 1
+      );
+      scanStaticClassExprLiterals(expr.slice(ternary.cIdx + 1), baseOffset + ternary.cIdx + 1);
+      return;
+    }
+    let idx = leadWs;
+    while (idx < expr.length) {
+      const ch = expr[idx];
+      if (ch === "'" || ch === '"') {
+        const q = ch;
+        const litStart = idx + 1;
+        idx++;
+        while (idx < expr.length) {
+          if (expr[idx] === '\\') {
+            idx += 2;
+            continue;
+          }
+          if (expr[idx] === q) {
+            const rawVal = expr.slice(litStart, idx);
+            // Skip dynamic prefix/suffix concatenation fragments like `"badge-" + kind`
+            let afterIdx = idx + 1;
+            while (afterIdx < expr.length && /\s/.test(expr[afterIdx])) afterIdx++;
+            const followedByPlus = expr[afterIdx] === '+';
+            let beforeIdx = litStart - 2;
+            while (beforeIdx >= 0 && /\s/.test(expr[beforeIdx])) beforeIdx--;
+            const precededByPlus = beforeIdx >= 0 && expr[beforeIdx] === '+';
+            if (
+              !(followedByPlus && rawVal.endsWith('-')) &&
+              !(precededByPlus && rawVal.startsWith('-'))
+            ) {
+              checkClassList(rawVal, baseOffset + litStart);
+            }
+            idx++;
+            break;
+          }
+          idx++;
+        }
+        continue;
+      }
+      if (ch === '`') {
+        idx++;
+        while (idx < expr.length) {
+          if (expr[idx] === '\\') {
+            idx += 2;
+            continue;
+          }
+          if (expr[idx] === '$' && expr[idx + 1] === '{') {
+            const interp = readBalancedSlice(expr, idx + 1, '{', '}');
+            if (interp) {
+              idx = interp.endIndex;
+              continue;
+            }
+          }
+          if (expr[idx] === '`') {
+            idx++;
+            break;
+          }
+          idx++;
+        }
+        continue;
+      }
+      if (ch === '(' || ch === '[') {
+        const slice = readBalancedSlice(expr, idx, ch, ch === '(' ? ')' : ']');
+        if (slice) {
+          scanStaticClassExprLiterals(slice.content, baseOffset + idx + 1);
+          idx = slice.endIndex;
+          continue;
+        }
+      }
+      idx++;
+    }
+  };
+
+  const classNameAssignRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.className\s*\+?=(?!=)/g;
   let jm: RegExpExecArray | null;
   while ((jm = classNameAssignRe.exec(scanSrc)) !== null) {
     const varName = jm[1];
     if (nearbyWindowSetsDataSf(scanSrc, jm.index, varName, attribute)) continue;
-    const val = jm[2] ?? jm[3] ?? '';
-    const quoteChar = jm[2] !== undefined ? '"' : "'";
-    const valStart = jm.index + jm[0].indexOf(quoteChar) + 1;
-    checkClassList(val, valStart);
+    const rhsStart = jm.index + jm[0].length;
+    const { expr } = readJsAssignmentExpr(scanSrc, rhsStart);
+    if (!expr) continue;
+    const exprOffset = scanSrc.indexOf(expr, rhsStart);
+    if (exprOffset >= 0) {
+      scanStaticClassExprLiterals(expr, exprOffset);
+    }
   }
 
   const classListAddRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\.classList\.add\s*\(([^)\n]{1,240})\)/g;

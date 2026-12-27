@@ -8,17 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - Dual CommonJS `"require"` export (`dist-lib/helper/cjs/sf.js` + declarations) for `starfallcss/helper` so CommonJS TypeScript projects using `"module": "Node16"` resolve `starfallcss/helper` cleanly without `TS1479` (`#161`).
-- CLI `-v` / `--version` flag printing the installed package version, plus rejection of unrecognized CLI flags on `build` (`#162`).
+- CLI `-v` / `--version` flag printing the installed package version, `--theme` / `--dir` singular flag aliases for `starfall verify`, and unknown-flag rejection across `init`, `build`, `check`, `audit`, `types`, and `verify` (`#162`).
 - `keywordCount` metric on `auditZIndexStacking` (`starfall audit --z-index`) and `includeTemplateDescendants` option on `lint.unusedCssSelectors` (`#161`, `#162`).
 
 ### Fixed
-- Prune unused inherited `@slot` rules (and their `@media (prefers-reduced-motion: reduce)` fallbacks) and parent-only `extends` selectors under `treeShakeTemplates` / `treeShakeStdlib`, while extracting `data-sf-slot` attributes and `sf.toast()` slot tokens (`#161`).
+- Prune unused inherited `@slot` rules (and reduced-motion fallbacks), unused stdlib-inherited `@variant` rules, and parent-only `extends` selectors under `treeShakeTemplates` / `treeShakeStdlib`, while extracting `data-sf-slot` attributes and `sf.toast()` slot tokens (`#161`).
 - Scan nested `& .class` and `& #id` descendant selectors inside `@template` and `@abstract template` blocks in `lint.unusedCssSelectors` (`#161`).
 - Honor `var(--sf-color-focus, $color.primary)` in `ui-focus` and `sf.reset` scrollbar hover, and treat `sf.reset`-consumed tokens (`font.sans`, `color.fg`, `color.bg`, `color.border-strong`, `color.focus`) as used in `unusedTokens` (`#161`).
 - Load and inject configured `contrastThemes` / `contrastThemesFile` (or `--contrast-themes`) host custom properties onto `:root` during `starfall verify` (`#161`).
-- Skip dynamic JS string-concatenation fragments (single-line and Prettier-wrapped multi-line) inside `class="..."` during `lintDeadClasses` (`#161`).
+- Skip dynamic JS string-concatenation fragments (single-line and Prettier-wrapped multi-line) inside `class="..."` during `lintDeadClasses` and `lintMarkupForbiddenClasses`, and scan Prettier-wrapped multi-line `.className =` assignments in `lintDeadClasses` (`#161`).
 - Exclude non-numeric CSS `z-index` keywords (`auto`, `inherit`, `initial`, `unset`, `revert`) from `rawCount` in `starfall audit --z-index` so it agrees with `lint.noRawZIndex` (`#162`).
-- Emit strict TypeScript declarations (`generateStrictStarfallTypes` + `SfHelperRegistry` augmentation) from `starfall build` and `starfall build --check` so `build` matches `starfall types --check` (`#162`).
+- Emit strict TypeScript declarations (`generateStrictStarfallTypes` + `SfHelperRegistry` augmentation) from `starfall build`, `starfallVite({ dts })`, `starfallEsbuild({ dts })`, and `starfallPostcss({ dts })` so bundler builds, `starfall build`, and `starfall types --check` match byte-for-byte, and read package version dynamically across CLI, SARIF, and LSP (`#162`).
 - Cluster only direct (unexpanded) declarations in `starfall audit --fuzzy` rather than declarations expanded through `@include` / `@use` macros (`#162`).
 
 ## [1.8.2] - 2026-12-26
