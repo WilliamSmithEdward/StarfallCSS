@@ -395,7 +395,11 @@ export function formatSingleDeclaration(code: string, lowercaseHex: boolean): st
     return `@use ${normalizeValueText(rest, lowercaseHex)}${suffix}`;
   }
 
-  if (/^@(?:default|contains|abstract|require|contrast-bg|slot|variant|state|block)\b/.test(body)) {
+  if (
+    /^@(?:default|contains|abstract|require|contrast-bg|contrast-ignore|contrast-role|slot|variant|state|block)\b/.test(
+      body
+    )
+  ) {
     return `${normalizeValueText(body, lowercaseHex)}${suffix}`;
   }
 

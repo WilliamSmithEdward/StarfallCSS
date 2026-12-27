@@ -1,7 +1,13 @@
 import { wcagContrastRatio, type SfRgbTuple } from '../../helper/sf.js';
 import { splitTopLevel } from '../filters.js';
 import { getAstLocation, type AstLocation } from '../parser.js';
-import type { LayeredCssBlock, RuleStatement, StarfallDiagnostic, TemplateNode } from '../types.js';
+import type {
+  LayeredCssBlock,
+  RuleStatement,
+  StarfallAST,
+  StarfallDiagnostic,
+  TemplateNode,
+} from '../types.js';
 import {
   classifyThemePaletteMode,
   compositeRgbOver,
@@ -15,6 +21,7 @@ import {
   type ParsedRgbaColor,
 } from './color.js';
 import { flattenSlotStatements, type ResolvedTemplate } from './graph.js';
+import { matchSafelistPattern } from './selectors.js';
 
 export {
   classifyThemePaletteMode,
@@ -97,12 +104,13 @@ export function evaluateTokenizedBlockContrast(
 
     if (ratio < threshold) {
       const opacityNote = clampedOpacity < 1 ? ` at opacity ${clampedOpacity}` : '';
+      const fallbackNote = fg.usedVarFallback || bg.usedVarFallback ? ' (via var() fallback)' : '';
       diagnostics.push({
         level: 'warning',
         code: 'SF_TEMPLATE_CONTRAST',
         token,
         ...(loc ?? {}),
-        message: `${ownerLabel} fails WCAG AA contrast in ${themeLabel} ("${fgRaw}" on "${baseLayer}"${opacityNote}: ${ratio}:1 < ${threshold}:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or avoid dimming text with opacity.`,
+        message: `${ownerLabel} fails WCAG AA contrast in ${themeLabel} ("${fgRaw}" on "${baseLayer}"${opacityNote}${fallbackNote}: ${ratio}:1 < ${threshold}:1). Adjust token brightness (e.g. "| darken(12%)" in light mode with "@dark { color: ... }") or avoid dimming text with opacity.`,
       });
       return true;
     }
@@ -162,7 +170,33 @@ export function evaluateTokenizedBlockContrast(
 
 export const NON_TEXT_PSEUDO_ELEMENT_RE = /::(?:backdrop|-webkit-scrollbar|scrollbar|marker)\b/i;
 
-export function findScopedOverrides(stmts: RuleStatement[]): {
+export function matchesContrastIgnoreSelectors(
+  selectorOrName: string,
+  ignorePatterns?: ReadonlyArray<string>
+): boolean {
+  if (!ignorePatterns || ignorePatterns.length === 0) return false;
+  const trimmed = selectorOrName.trim();
+  const cleanTokens = trimmed
+    .split(/[\s,+>~]+/)
+    .map((t) => t.replace(/^&/, '').trim())
+    .filter(Boolean);
+  for (const rawPat of ignorePatterns) {
+    const pat = rawPat.trim();
+    if (!pat) continue;
+    if (matchSafelistPattern(trimmed, pat)) return true;
+    for (const tok of cleanTokens) {
+      if (matchSafelistPattern(tok, pat)) return true;
+      if (tok.startsWith('.') && matchSafelistPattern(tok.slice(1), pat)) return true;
+    }
+    if (!pat.includes('*') && trimmed.includes(pat)) return true;
+  }
+  return false;
+}
+
+export function findScopedOverrides(
+  stmts: RuleStatement[],
+  ast?: StarfallAST
+): {
   dark?: ExtractedBlockVisuals;
   light?: ExtractedBlockVisuals;
 } {
@@ -171,9 +205,9 @@ export function findScopedOverrides(stmts: RuleStatement[]): {
     if (s.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(s.selector)) continue;
     const trimmed = s.selector.trim();
     if (trimmed === '@dark' || s.selector.includes('[data-theme="dark"]')) {
-      out.dark = extractTopLevelColorAndBg(s.statements);
+      out.dark = extractTopLevelColorAndBg(s.statements, ast);
     } else if (trimmed === '@light' || s.selector.includes('[data-theme="light"]')) {
-      out.light = extractTopLevelColorAndBg(s.statements);
+      out.light = extractTopLevelColorAndBg(s.statements, ast);
     }
   }
   return out;
@@ -188,11 +222,14 @@ export function detectTemplateContrastIssues(
     custom?: Record<string, Record<string, string>>;
   },
   diagnostics: StarfallDiagnostic[],
-  contrastThemes?: Record<string, Record<string, string>>
+  contrastThemes?: Record<string, Record<string, string>>,
+  ast?: StarfallAST,
+  contrastIgnoreSelectors?: ReadonlyArray<string>
 ): void {
   if (tpl.isStdlib) return;
+  if (matchesContrastIgnoreSelectors(tpl.name, contrastIgnoreSelectors)) return;
   const tplLoc = getAstLocation(tpl);
-  const baseColors = extractTopLevelColorAndBg(resolved.statements);
+  const baseColors = extractTopLevelColorAndBg(resolved.statements, ast);
   const baseEffectiveBg = baseColors.bg ?? baseColors.contrastBg;
   const baseOpacity = baseColors.opacity ?? 1;
 
@@ -246,21 +283,24 @@ export function detectTemplateContrastIssues(
     );
   };
 
-  const baseScoped = findScopedOverrides(resolved.statements);
-  checkBlockPair(
-    baseColors.fg,
-    baseEffectiveBg,
-    baseScoped,
-    `Template "${tpl.name}"`,
-    tpl.name,
-    tplLoc,
-    baseOpacity
-  );
+  const baseScoped = findScopedOverrides(resolved.statements, ast);
+  if (!baseColors.contrastIgnore) {
+    checkBlockPair(
+      baseColors.fg,
+      baseEffectiveBg,
+      baseScoped,
+      `Template "${tpl.name}"`,
+      tpl.name,
+      tplLoc,
+      baseOpacity
+    );
+  }
 
   for (const stmt of resolved.statements) {
     if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
     const selTrim = stmt.selector.trim();
     if (selTrim === '@dark' || selTrim === '@light') continue;
+    if (matchesContrastIgnoreSelectors(stmt.selector, contrastIgnoreSelectors)) continue;
     if (
       stmt.selector.includes('[data-theme="dark"]') ||
       stmt.selector.includes('[data-theme="light"]')
@@ -268,7 +308,8 @@ export function detectTemplateContrastIssues(
       const mode: 'dark' | 'light' = stmt.selector.includes('[data-theme="dark"]')
         ? 'dark'
         : 'light';
-      const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+      const nestedColors = extractTopLevelColorAndBg(stmt.statements, ast);
+      if (nestedColors.contrastIgnore) continue;
       if (
         !nestedColors.fg &&
         !nestedColors.bg &&
@@ -303,7 +344,8 @@ export function detectTemplateContrastIssues(
       );
       continue;
     }
-    const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+    const nestedColors = extractTopLevelColorAndBg(stmt.statements, ast);
+    if (nestedColors.contrastIgnore) continue;
     if (
       !nestedColors.fg &&
       !nestedColors.bg &&
@@ -326,11 +368,14 @@ export function detectTemplateContrastIssues(
   for (const st of resolved.states) {
     // WCAG 2.1 SC 1.4.3 exempts disabled user-interface components
     if (st.name === 'disabled') continue;
-    const stColors = extractTopLevelColorAndBg(st.statements);
+    const stColors = extractTopLevelColorAndBg(st.statements, ast);
     const stOp = stColors.opacity ?? 1;
     const effStBg = stColors.bg ?? stColors.contrastBg ?? baseEffectiveBg;
-    if (stColors.fg || stColors.bg || stColors.contrastBg || stColors.opacity !== undefined) {
-      const stScoped = findScopedOverrides(st.statements);
+    if (
+      !stColors.contrastIgnore &&
+      (stColors.fg || stColors.bg || stColors.contrastBg || stColors.opacity !== undefined)
+    ) {
+      const stScoped = findScopedOverrides(st.statements, ast);
       checkBlockPair(
         stColors.fg ?? baseColors.fg,
         effStBg,
@@ -353,13 +398,15 @@ export function detectTemplateContrastIssues(
       );
     }
     for (const slot of st.slots ?? []) {
+      if (matchesContrastIgnoreSelectors(slot.target, contrastIgnoreSelectors)) continue;
       const slotStmts = flattenSlotStatements(slot);
-      const slotColors = extractTopLevelColorAndBg(slotStmts);
+      const slotColors = extractTopLevelColorAndBg(slotStmts, ast);
+      if (slotColors.contrastIgnore) continue;
       if (!slotColors.fg && !slotColors.bg && !slotColors.contrastBg) continue;
       checkBlockPair(
         slotColors.fg,
         slotColors.bg ?? slotColors.contrastBg ?? effStBg,
-        findScopedOverrides(slotStmts),
+        findScopedOverrides(slotStmts, ast),
         `Slot "@slot ${slot.target}" in "@state ${st.name}" on "${tpl.name}"`,
         slot.target,
         getAstLocation(st) ?? tplLoc,
@@ -371,13 +418,17 @@ export function detectTemplateContrastIssues(
   const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
   for (const variant of resolved.variants) {
     if (!ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
+    if (matchesContrastIgnoreSelectors(variant.name, contrastIgnoreSelectors)) continue;
     const varLoc = getAstLocation(variant) ?? tplLoc;
-    const varColors = extractTopLevelColorAndBg(variant.statements);
-    const varScoped = findScopedOverrides(variant.statements);
+    const varColors = extractTopLevelColorAndBg(variant.statements, ast);
+    const varScoped = findScopedOverrides(variant.statements, ast);
     const varOp = varColors.opacity ?? 1;
     const effectiveVarFg = varColors.fg ?? baseColors.fg;
     const effectiveVarBg = varColors.bg ?? varColors.contrastBg ?? baseEffectiveBg;
-    if (varColors.fg || varColors.bg || varColors.contrastBg || varColors.opacity !== undefined) {
+    if (
+      !varColors.contrastIgnore &&
+      (varColors.fg || varColors.bg || varColors.contrastBg || varColors.opacity !== undefined)
+    ) {
       checkBlockPair(
         effectiveVarFg,
         effectiveVarBg,
@@ -392,13 +443,15 @@ export function detectTemplateContrastIssues(
       if (stmt.kind !== 'nested' || NON_TEXT_PSEUDO_ELEMENT_RE.test(stmt.selector)) continue;
       const varSelTrim = stmt.selector.trim();
       if (varSelTrim === '@dark' || varSelTrim === '@light') continue;
+      if (matchesContrastIgnoreSelectors(stmt.selector, contrastIgnoreSelectors)) continue;
       if (
         stmt.selector.includes('[data-theme="dark"]') ||
         stmt.selector.includes('[data-theme="light"]')
       ) {
         continue;
       }
-      const nestedColors = extractTopLevelColorAndBg(stmt.statements);
+      const nestedColors = extractTopLevelColorAndBg(stmt.statements, ast);
+      if (nestedColors.contrastIgnore) continue;
       if (
         !nestedColors.fg &&
         !nestedColors.bg &&
@@ -407,7 +460,7 @@ export function detectTemplateContrastIssues(
       ) {
         continue;
       }
-      const nestedScoped = findScopedOverrides(stmt.statements);
+      const nestedScoped = findScopedOverrides(stmt.statements, ast);
       checkBlockPair(
         nestedColors.fg ?? effectiveVarFg,
         nestedColors.bg ?? nestedColors.contrastBg ?? effectiveVarBg,
@@ -428,8 +481,10 @@ export function detectTemplateContrastIssues(
       );
     }
     for (const slot of variant.slots ?? []) {
+      if (matchesContrastIgnoreSelectors(slot.target, contrastIgnoreSelectors)) continue;
       const slotStmts = flattenSlotStatements(slot);
-      const slotColors = extractTopLevelColorAndBg(slotStmts);
+      const slotColors = extractTopLevelColorAndBg(slotStmts, ast);
+      if (slotColors.contrastIgnore) continue;
       if (
         !slotColors.fg &&
         !slotColors.bg &&
@@ -438,7 +493,7 @@ export function detectTemplateContrastIssues(
       ) {
         continue;
       }
-      const slotScoped = findScopedOverrides(slotStmts);
+      const slotScoped = findScopedOverrides(slotStmts, ast);
       checkBlockPair(
         slotColors.fg,
         slotColors.bg ?? slotColors.contrastBg ?? effectiveVarBg,
@@ -469,8 +524,10 @@ export function detectTemplateContrastIssues(
   }
 
   for (const slot of tpl.slots) {
+    if (matchesContrastIgnoreSelectors(slot.target, contrastIgnoreSelectors)) continue;
     const slotStmts = flattenSlotStatements(slot);
-    const slotColors = extractTopLevelColorAndBg(slotStmts);
+    const slotColors = extractTopLevelColorAndBg(slotStmts, ast);
+    if (slotColors.contrastIgnore) continue;
     if (
       !slotColors.fg &&
       !slotColors.bg &&
@@ -479,7 +536,7 @@ export function detectTemplateContrastIssues(
     ) {
       continue;
     }
-    const slotScoped = findScopedOverrides(slotStmts);
+    const slotScoped = findScopedOverrides(slotStmts, ast);
     checkBlockPair(
       slotColors.fg,
       slotColors.bg ?? slotColors.contrastBg ?? baseEffectiveBg,
@@ -509,7 +566,9 @@ export function detectLayeredContrastIssues(
     custom?: Record<string, Record<string, string>>;
   },
   diagnostics: StarfallDiagnostic[],
-  contrastThemes?: Record<string, Record<string, string>>
+  contrastThemes?: Record<string, Record<string, string>>,
+  ast?: StarfallAST,
+  contrastIgnoreSelectors?: ReadonlyArray<string>
 ): void {
   const blkLoc = getAstLocation(layeredBlk);
 
@@ -520,7 +579,8 @@ export function detectLayeredContrastIssues(
       lower.includes(':disabled') ||
       lower.includes('[disabled]') ||
       lower.includes('[aria-disabled') ||
-      lower.startsWith('@starting-style')
+      lower.startsWith('@starting-style') ||
+      matchesContrastIgnoreSelectors(sel, contrastIgnoreSelectors)
     );
   };
 
@@ -537,13 +597,18 @@ export function detectLayeredContrastIssues(
       if (sel === '@dark' || sel === '@light') continue;
 
       const stmtLoc = getAstLocation(stmt) ?? blkLoc;
-      const colors = extractTopLevelColorAndBg(stmt.statements);
-      const scoped = findScopedOverrides(stmt.statements);
+      const colors = extractTopLevelColorAndBg(stmt.statements, ast);
+      const scoped = findScopedOverrides(stmt.statements, ast);
       const effectiveBg = colors.bg ?? colors.contrastBg ?? inheritedBg;
       const effectiveOpacity = inheritedOpacity * (colors.opacity ?? 1);
       const label = parentLabel
         ? `${parentLabel} > "${sel}"`
         : `Rule "${sel}" in @layer sf.${layeredBlk.layer}`;
+
+      if (colors.contrastIgnore) {
+        walkNested(stmt.statements, label, effectiveBg, effectiveOpacity);
+        continue;
+      }
 
       const isExplicitDark = sel.includes('[data-theme="dark"]');
       const isExplicitLight = sel.includes('[data-theme="light"]');

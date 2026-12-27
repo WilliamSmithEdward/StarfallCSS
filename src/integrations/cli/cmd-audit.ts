@@ -175,9 +175,30 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  // 4. Auto-tokenization reverse lookup (#115.4)
+  // 4. Auto-tokenization reverse lookup (#115.4, #153)
   let tokenAuditResult: ReturnType<typeof auditTokenization> | undefined;
   if (runTokens) {
+    const noRawColorsAllowFiles =
+      typeof config.lint?.noRawColors === 'object' && config.lint.noRawColors
+        ? (config.lint.noRawColors.allowFiles ?? [])
+        : [];
+    const auditTokensCfg = config.audit?.tokens;
+    const tokenAllowFiles = [
+      ...new Set([
+        ...noRawColorsAllowFiles,
+        ...(auditTokensCfg?.allowFiles ?? []),
+        ...flags.allowFiles,
+      ]),
+    ];
+    const tokenExactOnly = flags.exactOnly || Boolean(auditTokensCfg?.exactOnly);
+    const tokenCategories =
+      flags.tokenCategories.length > 0 ? flags.tokenCategories : auditTokensCfg?.categories;
+    const tokenAuditOpts = {
+      allowFiles: tokenAllowFiles,
+      exactOnly: tokenExactOnly,
+      categories: tokenCategories,
+    };
+
     const readTemplateFiles = () =>
       templateFiles
         .map((absPath) => {
@@ -194,7 +215,7 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
         .filter((x): x is { absPath: string; file: string; content: string } => x !== null);
 
     let fileEntries = readTemplateFiles();
-    tokenAuditResult = auditTokenization(ast, fileEntries, { allowFiles });
+    tokenAuditResult = auditTokenization(ast, fileEntries, tokenAuditOpts);
 
     if (flags.fix && tokenAuditResult.exactCount > 0) {
       const byFile = new Map<string, typeof tokenAuditResult.findings>();
@@ -218,14 +239,29 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
       }
       if (tokenFixed > 0) {
         fileEntries = readTemplateFiles();
-        tokenAuditResult = auditTokenization(ast, fileEntries, { allowFiles });
+        tokenAuditResult = auditTokenization(ast, fileEntries, tokenAuditOpts);
       }
     }
+
+    const tokenCategoryToCode = (
+      category: 'color' | 'space' | 'radius' | 'text'
+    ): StarfallDiagnostic['code'] => {
+      switch (category) {
+        case 'space':
+          return 'SF_RAW_SPACE_TOKEN';
+        case 'radius':
+          return 'SF_RAW_RADIUS_TOKEN';
+        case 'text':
+          return 'SF_RAW_TEXT_TOKEN';
+        default:
+          return 'SF_NO_RAW_COLOR';
+      }
+    };
 
     for (const f of tokenAuditResult.findings) {
       allDiagnostics.push({
         level: 'warning',
-        code: 'SF_NO_RAW_COLOR',
+        code: tokenCategoryToCode(f.category),
         file: f.file,
         line: f.line,
         column: f.column,

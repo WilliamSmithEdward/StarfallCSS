@@ -12,6 +12,7 @@ import {
   parseNamedAssignment,
   type AstLocation,
 } from '../parser.js';
+import { parseSlotTargetAndRequired } from '../parser/statements.js';
 import { isUnsafeKey, suggestClosest, tokenToCssVarName } from '../theme.js';
 import type {
   MacroNode,
@@ -33,6 +34,7 @@ import {
   applyDirScopeSelector,
   buildRuleChunkFromDecls,
   combineNestedSelector,
+  expandSlotSelector,
   formatExtraUtilityRules,
   formatSingleResolvedUtility,
   hasMotionDeclaration,
@@ -219,6 +221,12 @@ export interface StatementEmitOptions {
   activeTemplates: Set<string>;
   inMotionReduce: boolean;
   loopBudget: { remaining: number };
+  /** Enclosing template base selector (for donut `@scope` when `@slot` is nested inside `@cq`/`@media`). */
+  scopeBaseSelector?: string;
+  /** True when currently emitting statements inside a `@slot` body (disallows nested `@slot`). */
+  inSlot?: boolean;
+  /** Optional sink collecting donut-scoped `@slot` chunks nested inside `@media`/`@container`/`@supports` so they land in the proper cascade layer. */
+  slotOutputChunks?: EmittedRuleChunk[];
 }
 
 export function expandStatementsInto(
@@ -253,7 +261,9 @@ export function expandStatementsInto(
   }
 
   for (const stmt of statements) {
-    if (stmt.kind === 'parent' || stmt.kind === 'contrast-bg') continue;
+    if (stmt.kind === 'parent' || stmt.kind === 'contrast-bg' || stmt.kind === 'contrast-ignore') {
+      continue;
+    }
     const stmtLoc = getAstLocation(stmt);
     const diagHandler = makeValueDiagHandler(diagnostics, stmtLoc);
 
@@ -656,7 +666,53 @@ export function expandStatementsInto(
       if (nestedSel.startsWith('@container') && palettes) {
         nestedSel = resolveContainerThemeTokens(nestedSel, palettes.light);
       }
-      if (nestedSel.startsWith('@state ')) {
+      if (nestedSel === '@slot' || nestedSel.startsWith('@slot ')) {
+        const rawSlotTarget = nestedSel.slice('@slot'.length).trim();
+        const { target: slotTarget } = parseSlotTargetAndRequired(rawSlotTarget);
+        if (!emitOpts.scopeBaseSelector || emitOpts.inSlot || !slotTarget) {
+          diagnostics.push({
+            level: 'error',
+            code: 'SF_NESTED_SLOT',
+            token: slotTarget || '@slot',
+            ...(stmtLoc ?? {}),
+            message: emitOpts.inSlot
+              ? `Nested "@slot ${slotTarget || 'child'}" inside another @slot is not supported. Declare "@slot ${slotTarget || 'child'}" inside the enclosing @template or at-rule instead.`
+              : `"@slot ${slotTarget || ''}" cannot be used outside a @template block.`,
+          });
+          continue;
+        }
+        const slotSel = expandSlotSelector(slotTarget, attribute);
+        const slotEmitOpts: StatementEmitOptions = {
+          ...emitOpts,
+          inSlot: true,
+          slotOutputChunks: undefined,
+        };
+        const slotBlocks = emitStatementsForSelector(
+          slotSel,
+          stmt.statements,
+          params,
+          slotEmitOpts,
+          `${indent}  `,
+          [],
+          knownTokens,
+          stmtLoc,
+          `@slot ${slotTarget}`
+        );
+        if (slotBlocks.length > 0) {
+          const scopeRoot = selector || emitOpts.scopeBaseSelector;
+          const scopedChunk = wrapChunksInAtRule(
+            `@scope (${scopeRoot}) to (${emitOpts.scopeBaseSelector})`,
+            slotBlocks,
+            indent,
+            stmtLoc
+          );
+          if (emitOpts.slotOutputChunks) {
+            emitOpts.slotOutputChunks.push(scopedChunk);
+          } else {
+            subRules.push(scopedChunk);
+          }
+        }
+      } else if (nestedSel.startsWith('@state ')) {
         const stateName = nestedSel.slice('@state '.length).trim();
         const stateSuffix = resolveStateSelector(stateName) ?? `:${stateName}`;
         const stateSel = appendSelectorSuffix(selector || ':root', stateSuffix);
@@ -691,9 +747,14 @@ export function expandStatementsInto(
         nestedSel.startsWith('@container') ||
         nestedSel.startsWith('@starting-style')
       ) {
-        const childOpts: StatementEmitOptions = nestedSel.includes('prefers-reduced-motion: reduce')
-          ? { ...emitOpts, inMotionReduce: true }
-          : emitOpts;
+        const nestedSlotChunks: EmittedRuleChunk[] | undefined = emitOpts.slotOutputChunks
+          ? []
+          : undefined;
+        const childOpts: StatementEmitOptions = {
+          ...emitOpts,
+          ...(nestedSel.includes('prefers-reduced-motion: reduce') ? { inMotionReduce: true } : {}),
+          slotOutputChunks: nestedSlotChunks,
+        };
         const inner = emitStatementsForSelector(
           selector,
           stmt.statements,
@@ -706,6 +767,11 @@ export function expandStatementsInto(
         );
         if (inner.length > 0) {
           subRules.push(wrapChunksInAtRule(nestedSel, inner, indent, stmtLoc));
+        }
+        if (nestedSlotChunks && nestedSlotChunks.length > 0 && emitOpts.slotOutputChunks) {
+          emitOpts.slotOutputChunks.push(
+            wrapChunksInAtRule(nestedSel, nestedSlotChunks, indent, stmtLoc)
+          );
         }
       } else {
         const combinedSelector = combineNestedSelector(selector, nestedSel);

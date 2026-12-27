@@ -107,6 +107,9 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let fuzzy = false;
   let markupDuplicates = false;
   let tokensAudit = false;
+  let exactOnly = false;
+  const tokenCategories: Array<'color' | 'space' | 'radius' | 'text'> = [];
+  let augmentHelper: boolean | undefined;
   let zIndexAudit = false;
   let budgetAudit = false;
   let maxKb: number | undefined;
@@ -294,6 +297,19 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       markupDuplicates = true;
     } else if (arg === '--tokens') {
       tokensAudit = true;
+    } else if (arg === '--exact-only') {
+      exactOnly = true;
+    } else if (arg === '--token-categories' && next !== undefined) {
+      for (const rawCat of next.split(',').map((s) => s.trim().toLowerCase())) {
+        if (rawCat === 'color' || rawCat === 'space' || rawCat === 'radius' || rawCat === 'text') {
+          tokenCategories.push(rawCat);
+        }
+      }
+      i++;
+    } else if (arg === '--augment-helper') {
+      augmentHelper = true;
+    } else if (arg === '--no-augment-helper') {
+      augmentHelper = false;
     } else if (arg === '--z-index') {
       zIndexAudit = true;
     } else if (arg === '--budget') {
@@ -444,6 +460,9 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     fuzzy,
     markupDuplicates,
     tokensAudit,
+    exactOnly,
+    tokenCategories,
+    augmentHelper,
     zIndexAudit,
     budgetAudit,
     maxKb,

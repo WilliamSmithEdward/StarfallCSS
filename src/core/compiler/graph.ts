@@ -10,7 +10,7 @@ import type {
   TemplateNode,
   VariantNode,
 } from '../types.js';
-import { resolveStateSelector, STATE_PSEUDO_MAP } from '../utilities.js';
+import { resolveStateSelector, resolveUtilityToken, STATE_PSEUDO_MAP } from '../utilities.js';
 import {
   collectChainImplements,
   collectNestedUsesFromStatements,
@@ -176,7 +176,8 @@ export function validateLeafOverrides(
   slots: SlotNode[],
   variants: VariantNode[],
   states: StateNode[],
-  diagnostics: StarfallDiagnostic[]
+  diagnostics: StarfallDiagnostic[],
+  ancestorChain: ReadonlyArray<TemplateNode> = []
 ): void {
   const pushOrphanParent = (
     token: string,
@@ -339,18 +340,71 @@ export function validateLeafOverrides(
     }
   }
 
+  const stateHasMotionReduce = (stmts: ReadonlyArray<RuleStatement>): boolean =>
+    stmts.some((s) => s.kind === 'nested' && s.selector.includes('prefers-reduced-motion: reduce'));
+
+  const collectTopLevelPropNames = (stmts: ReadonlyArray<RuleStatement>): Set<string> => {
+    const out = new Set<string>();
+    for (const s of stmts) {
+      if (s.kind === 'declaration') {
+        out.add(s.property.trim().toLowerCase());
+      } else if (s.kind === 'apply') {
+        for (const tok of s.tokens) {
+          const util = resolveUtilityToken(tok);
+          if (util && !util.pseudoSuffix && !util.mediaQuery && !util.themeScope) {
+            for (const [p] of util.declarations) out.add(p.toLowerCase());
+          }
+        }
+      }
+    }
+    return out;
+  };
+
   for (const st of node.states) {
-    if (!st.statements.some((s) => s.kind === 'parent')) continue;
-    const exists = states.some((es) => es.name === st.name);
-    if (!exists) {
-      pushOrphanParent(
-        st.name,
-        st,
-        node,
-        states.map((es) => es.name),
-        (hint) =>
-          `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`
-      );
+    const hasParent = st.statements.some((s) => s.kind === 'parent');
+    const parentState = states.find((es) => es.name === st.name);
+    if (hasParent) {
+      if (!parentState) {
+        pushOrphanParent(
+          st.name,
+          st,
+          node,
+          states.map((es) => es.name),
+          (hint) =>
+            `"@parent;" in "@state ${st.name}" of template "${node.name}" has no matching parent @state.${hint ? ` Did you mean "${hint}"?` : ''}`
+        );
+      }
+      continue;
+    }
+
+    if (parentState) {
+      const droppedMotionReduce =
+        stateHasMotionReduce(parentState.statements) && !stateHasMotionReduce(st.statements);
+      const definingAncestor = [...ancestorChain]
+        .reverse()
+        .find((anc) => anc.states.some((as) => as.name === st.name));
+      const parentIsStdlib = Boolean(definingAncestor?.isStdlib);
+      const parentProps = collectTopLevelPropNames(parentState.statements);
+      const childProps = collectTopLevelPropNames(st.statements);
+      const droppedProps = [...parentProps].filter((p) => !childProps.has(p));
+
+      if (droppedMotionReduce || (!parentIsStdlib && droppedProps.length > 0)) {
+        const parts: string[] = [];
+        if (droppedMotionReduce) {
+          parts.push('"@motion-reduce" accessibility guard');
+        }
+        if (droppedProps.length > 0) {
+          parts.push(`parent declaration(s) (${droppedProps.join(', ')})`);
+        }
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_DROPPED_STATE_HOOK',
+          token: st.name,
+          suggestion: '@parent;',
+          ...(getAstLocation(st) ?? getAstLocation(node) ?? {}),
+          message: `Subclass "${node.name}" redeclares "@state ${st.name}" without "@parent;", dropping inherited ${parts.join(' and ')} from "${node.extends}". Add "@parent;" to preserve inherited state hooks.`,
+        });
+      }
     }
   }
 }
@@ -543,7 +597,15 @@ export function resolveTemplateGraph(
 
     // Validate leaf override targets (orphaned @parent; and near-miss @block / @slot names) against accumulated ancestors
     if (chainNode === node && !node.isStdlib) {
-      validateLeafOverrides(node, resolvedBlocks, slots, variants, states, diagnostics);
+      validateLeafOverrides(
+        node,
+        resolvedBlocks,
+        slots,
+        variants,
+        states,
+        diagnostics,
+        chain.slice(0, -1)
+      );
     }
 
     for (const p of chainNode.params) {

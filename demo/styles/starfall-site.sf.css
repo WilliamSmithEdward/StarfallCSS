@@ -206,11 +206,14 @@
 @template btn extends ui-btn implements interactive-control {
   --sf-btn-ring: $color.primary | alpha(56%);
   --sf-btn-halo: $color.accent | alpha(32%);
-  transition:
-    background-color 180ms ease,
-    border-color 200ms ease,
-    color 180ms ease,
-    box-shadow 220ms ease;
+
+  @block motion {
+    transition:
+      background-color 180ms ease,
+      border-color 200ms ease,
+      color 180ms ease,
+      box-shadow 220ms ease;
+  }
 
   @state hover {
     background-color: $color.surface-3;
@@ -889,8 +892,8 @@
   }
 
   input[type="color"] {
-    appearance: none;
     -webkit-appearance: none;
+    appearance: none;
     width: 30px;
     height: 24px;
     padding: $space.0.5;

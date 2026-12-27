@@ -423,6 +423,14 @@ export function parseRuleStatementItems(
     ];
   }
 
+  if (text === '@contrast-ignore') {
+    return [setAstLocation<RuleStatement>({ kind: 'contrast-ignore' }, loc)];
+  }
+  const contrastRoleArg = extractDirectiveArg(text, '@contrast-role');
+  if (contrastRoleArg !== null && /^non-text$/i.test(contrastRoleArg.trim())) {
+    return [setAstLocation<RuleStatement>({ kind: 'contrast-ignore' }, loc)];
+  }
+
   const applyArg = extractDirectiveArg(text, '@apply');
   if (applyArg !== null) {
     const rawTokens = tokenizeAttributeValue(applyArg).flatMap(expandGroupedTokens);

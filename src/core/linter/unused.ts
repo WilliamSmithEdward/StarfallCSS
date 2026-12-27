@@ -1,4 +1,9 @@
-import { isEscapedAt } from '../filters.js';
+import {
+  findTopLevelTernary,
+  readBalancedSlice,
+  readJsAssignmentExpr,
+} from '../extractor/js-scan.js';
+import { isEscapedAt, splitTopLevel } from '../filters.js';
 import { getAstLocation } from '../parser.js';
 import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../types.js';
 import {
@@ -17,20 +22,24 @@ import {
 export {
   findUnusedStarfallSymbols,
   removeUnusedThemeTokens,
+  type FindUnusedSymbolsOptions,
   type UnusedSymbolsReport,
 } from './unused-symbols.js';
 
 function collectMarkupClassAndIdRefs(
   markupContents: readonly string[],
-  includeDomQueries: boolean
+  includeDomQueries: boolean,
+  extraIdPropertyNames: readonly string[] = []
 ): {
   classes: Set<string>;
   ids: Set<string>;
   dynamicPrefixes: Set<string>;
+  dynamicSuffixes: Set<string>;
 } {
   const classes = new Set<string>();
   const ids = new Set<string>();
   const dynamicPrefixes = new Set<string>();
+  const dynamicSuffixes = new Set<string>();
 
   const addClassTokens = (raw: string) => {
     for (const tok of raw.split(/\s+/)) {
@@ -44,6 +53,147 @@ function collectMarkupClassAndIdRefs(
     if (m) dynamicPrefixes.add(m[1]);
   };
 
+  const addDynamicSuffix = (raw: string) => {
+    const m = /^(-[a-zA-Z0-9_-]+)/.exec(raw.trim());
+    if (m) dynamicSuffixes.add(m[1]);
+  };
+
+  const scanTemplateLiteralBody = (tplBody: string, intoClasses: boolean) => {
+    let i = 0;
+    let chunk = '';
+    let afterInterp = false;
+
+    const flushChunk = (followedByInterp: boolean) => {
+      if (!chunk) {
+        afterInterp = false;
+        return;
+      }
+      if (afterInterp) {
+        const leadingMatch = /^(-[a-zA-Z0-9_-]+)/.exec(chunk);
+        if (leadingMatch) {
+          dynamicSuffixes.add(leadingMatch[1]);
+        }
+      }
+      if (followedByInterp) {
+        const trailingMatch = /(?:^|\s)([a-zA-Z_-][a-zA-Z0-9_-]*-)$/.exec(chunk);
+        if (trailingMatch) {
+          dynamicPrefixes.add(trailingMatch[1]);
+        }
+      }
+      if (intoClasses) {
+        const tokens = chunk.split(/\s+/);
+        for (let idx = 0; idx < tokens.length; idx++) {
+          const tok = tokens[idx].trim();
+          if (!tok) continue;
+          if (idx === 0 && afterInterp && !/^\s/.test(chunk)) continue;
+          if (idx === tokens.length - 1 && followedByInterp && !/\s$/.test(chunk)) continue;
+          if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(tok)) classes.add(tok);
+        }
+      }
+      chunk = '';
+    };
+
+    while (i < tplBody.length) {
+      if (tplBody[i] === '\\') {
+        chunk += tplBody[i + 1] ?? '';
+        i += 2;
+        continue;
+      }
+      if (tplBody[i] === '$' && tplBody[i + 1] === '{') {
+        flushChunk(true);
+        const interp = readBalancedSlice(tplBody, i + 1, '{', '}');
+        if (interp) {
+          if (intoClasses) scanJsClassExpr(interp.content);
+          i = interp.endIndex;
+          afterInterp = true;
+          continue;
+        }
+      }
+      chunk += tplBody[i];
+      i++;
+    }
+    flushChunk(false);
+  };
+
+  const scanJsClassExpr = (rawExpr: string) => {
+    const expr = rawExpr.trim();
+    if (!expr) return;
+    const commaParts = splitTopLevel(expr, ',');
+    if (commaParts.length > 1) {
+      for (const p of commaParts) scanJsClassExpr(p);
+      return;
+    }
+    const ternary = findTopLevelTernary(expr);
+    if (ternary) {
+      scanJsClassExpr(expr.slice(ternary.qIdx + 1, ternary.cIdx));
+      scanJsClassExpr(expr.slice(ternary.cIdx + 1));
+      return;
+    }
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (ch === "'" || ch === '"') {
+        const q = ch;
+        let buf = '';
+        i++;
+        while (i < expr.length) {
+          if (expr[i] === '\\') {
+            buf += expr[i + 1] ?? '';
+            i += 2;
+            continue;
+          }
+          if (expr[i] === q) {
+            i++;
+            break;
+          }
+          buf += expr[i];
+          i++;
+        }
+        addClassTokens(buf);
+        continue;
+      }
+      if (ch === '`') {
+        const start = i + 1;
+        i++;
+        while (i < expr.length) {
+          if (expr[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (expr[i] === '$' && expr[i + 1] === '{') {
+            const interp = readBalancedSlice(expr, i + 1, '{', '}');
+            if (interp) {
+              i = interp.endIndex;
+              continue;
+            }
+          }
+          if (expr[i] === '`') {
+            scanTemplateLiteralBody(expr.slice(start, i), true);
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (ch === '(' || ch === '[') {
+        const slice = readBalancedSlice(expr, i, ch, ch === '(' ? ')' : ']');
+        if (slice) {
+          scanJsClassExpr(slice.content);
+          i = slice.endIndex;
+          continue;
+        }
+      }
+      i++;
+    }
+  };
+
+  const customIdPropSet = new Set(extraIdPropertyNames.map((p) => p.trim()).filter(Boolean));
+  const isIdPropName = (propName: string): boolean => {
+    if (propName === 'id' || customIdPropSet.has(propName)) return true;
+    return /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:Id|_id)$/.test(propName);
+  };
+
   for (const rawContent of markupContents) {
     const norm = rawContent.replace(/\r\n?/g, '\n');
     const masked = maskCommentsPreservingOffsets(norm);
@@ -53,32 +203,22 @@ function collectMarkupClassAndIdRefs(
     let m: RegExpExecArray | null;
     while ((m = htmlClassRe.exec(masked)) !== null) {
       const val = m[1] ?? m[2] ?? '';
-      if (val.includes('${') || val.includes('{{')) {
+      if (val.includes('${')) {
+        scanTemplateLiteralBody(val, true);
+      } else if (val.includes('{{')) {
         for (const chunk of val.split(/\s+/)) {
-          const dynIdx = chunk.indexOf('${');
-          if (dynIdx > 0) addDynamicPrefix(chunk.slice(0, dynIdx));
-          else if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(chunk)) classes.add(chunk);
+          if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(chunk)) classes.add(chunk);
         }
       } else {
         addClassTokens(val);
       }
     }
 
-    const jsxClassExprRe = /(?:^|\s)(?:class|className)\s*=\s*\{([^{}\n]{1,300})\}/g;
+    const jsxClassExprRe = /(?:^|\s)(?:class|className)\s*=\s*\{/g;
     while ((m = jsxClassExprRe.exec(masked)) !== null) {
-      const expr = m[1];
-      const strRe = /"([^"]*)"|'([^']*)'|`([^`]*)`/g;
-      let sm: RegExpExecArray | null;
-      while ((sm = strRe.exec(expr)) !== null) {
-        const s = sm[1] ?? sm[2] ?? sm[3] ?? '';
-        if (s.includes('${')) {
-          const idx = s.indexOf('${');
-          addDynamicPrefix(s.slice(0, idx));
-          addClassTokens(s.slice(0, idx));
-        } else {
-          addClassTokens(s);
-        }
-      }
+      const openBrace = m.index + m[0].length - 1;
+      const slice = readBalancedSlice(masked, openBrace, '{', '}');
+      if (slice) scanJsClassExpr(slice.content);
     }
 
     const htmlIdRe = /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -86,63 +226,115 @@ function collectMarkupClassAndIdRefs(
       const val = (m[1] ?? m[2] ?? '').trim();
       if (val.includes('${')) {
         addDynamicPrefix(val.slice(0, val.indexOf('${')));
+        const closeBrace = val.indexOf('}', val.indexOf('${') + 2);
+        if (closeBrace >= 0) addDynamicSuffix(val.slice(closeBrace + 1));
       } else if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(val)) {
         ids.add(val);
       }
     }
 
-    // Imperative className / classList / setAttribute('class'|'id') / getElementById / .id =
-    const impClassNameRe = /\.className\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
+    // Imperative `.className = ...` / `.className += ...` (supports ternaries, array joins, and multi-token template literals, #148)
+    const impClassNameRe = /\.className\s*\+?=(?!=)/g;
     while ((m = impClassNameRe.exec(masked)) !== null) {
-      const val = m[1] ?? m[2] ?? m[3] ?? '';
-      if (val.includes('${')) {
-        addDynamicPrefix(val.slice(0, val.indexOf('${')));
-        addClassTokens(val.slice(0, val.indexOf('${')));
-      } else {
-        addClassTokens(val);
-      }
+      const { expr } = readJsAssignmentExpr(masked, m.index + m[0].length);
+      if (expr) scanJsClassExpr(expr);
     }
 
-    const impClassListRe =
-      /\.classList\.(?:add|remove|toggle|replace|contains)\s*\(([^)\n]{1,300})\)/g;
+    const impClassListRe = /\.classList\.(?:add|remove|toggle|replace|contains)\s*\(/g;
     while ((m = impClassListRe.exec(masked)) !== null) {
-      const args = m[1];
-      const strRe = /"([^"]*)"|'([^']*)'|`([^`]*)`/g;
-      let sm: RegExpExecArray | null;
-      while ((sm = strRe.exec(args)) !== null) {
-        const s = sm[1] ?? sm[2] ?? sm[3] ?? '';
-        if (s.includes('${')) {
-          addDynamicPrefix(s.slice(0, s.indexOf('${')));
-        } else {
-          addClassTokens(s);
-        }
-      }
+      const slice = readBalancedSlice(masked, m.index + m[0].length - 1, '(', ')');
+      if (slice) scanJsClassExpr(slice.content);
     }
 
-    const setClassAttrRe =
-      /\.setAttribute\s*\(\s*['"]class['"]\s*,\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
+    const setClassAttrRe = /\.setAttribute\s*\(\s*['"]class['"]\s*,/g;
     while ((m = setClassAttrRe.exec(masked)) !== null) {
-      const val = m[1] ?? m[2] ?? m[3] ?? '';
-      if (val.includes('${')) addDynamicPrefix(val.slice(0, val.indexOf('${')));
-      else addClassTokens(val);
+      const openParen = masked.indexOf('(', m.index);
+      const slice = readBalancedSlice(masked, openParen, '(', ')');
+      if (slice) {
+        const comma = slice.content.indexOf(',');
+        if (comma >= 0) scanJsClassExpr(slice.content.slice(comma + 1));
+      }
     }
 
     const idAssignRe =
       /(?:\.id\s*=\s*|\.setAttribute\s*\(\s*['"]id['"]\s*,\s*|\.getElementById\s*\(\s*)(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
     while ((m = idAssignRe.exec(masked)) !== null) {
       const val = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-      if (val.includes('${')) addDynamicPrefix(val.slice(0, val.indexOf('${')));
-      else if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(val)) ids.add(val);
+      if (val.includes('${')) {
+        addDynamicPrefix(val.slice(0, val.indexOf('${')));
+      } else if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(val)) {
+        ids.add(val);
+      }
     }
 
-    // Dynamic prefix builders like `` `badge-${kind}` `` or `'badge-' + kind`
-    const dynTplRe = /`([a-zA-Z_-][a-zA-Z0-9_-]*-)\$\{/g;
-    while ((m = dynTplRe.exec(masked)) !== null) {
-      dynamicPrefixes.add(m[1]);
+    // Factory object-literal ID properties like `{ backdropId: "settings-backdrop", cardId: "settings-card" }` (#148)
+    const objIdPropRe = /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:\s*(?:"([^"]*)"|'([^']*)')/g;
+    while ((m = objIdPropRe.exec(masked)) !== null) {
+      const propName = m[1];
+      const val = (m[2] ?? m[3] ?? '').trim();
+      if (isIdPropName(propName) && /^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(val)) {
+        ids.add(val);
+      }
     }
+
+    // Scan all template literals across the file for dynamic class prefixes & suffixes
+    // (e.g. `` `codicon member-tone-${tone}` ``, `` `${prefix}-inline-del` ``) (#148)
+    let ti = 0;
+    while (ti < masked.length) {
+      const ch = masked[ti];
+      if (ch === "'" || ch === '"') {
+        const q = ch;
+        ti++;
+        while (ti < masked.length) {
+          if (masked[ti] === '\\') {
+            ti += 2;
+            continue;
+          }
+          if (masked[ti] === q) {
+            ti++;
+            break;
+          }
+          ti++;
+        }
+        continue;
+      }
+      if (ch === '`') {
+        const start = ti + 1;
+        ti++;
+        while (ti < masked.length) {
+          if (masked[ti] === '\\') {
+            ti += 2;
+            continue;
+          }
+          if (masked[ti] === '$' && masked[ti + 1] === '{') {
+            const interp = readBalancedSlice(masked, ti + 1, '{', '}');
+            if (interp) {
+              ti = interp.endIndex;
+              continue;
+            }
+          }
+          if (masked[ti] === '`') {
+            const body = masked.slice(start, ti);
+            if (body.includes('${')) {
+              scanTemplateLiteralBody(body, false);
+            }
+            ti++;
+            break;
+          }
+          ti++;
+        }
+        continue;
+      }
+      ti++;
+    }
+
     const dynConcatRe = /['"]([a-zA-Z_-][a-zA-Z0-9_-]*-)['"]\s*\+/g;
     while ((m = dynConcatRe.exec(masked)) !== null) {
       dynamicPrefixes.add(m[1]);
+    }
+    const dynSuffixConcatRe = /\+\s*['"](-[a-zA-Z0-9_-]+)['"]/g;
+    while ((m = dynSuffixConcatRe.exec(masked)) !== null) {
+      dynamicSuffixes.add(m[1]);
     }
 
     if (includeDomQueries) {
@@ -164,7 +356,7 @@ function collectMarkupClassAndIdRefs(
     }
   }
 
-  return { classes, ids, dynamicPrefixes };
+  return { classes, ids, dynamicPrefixes, dynamicSuffixes };
 }
 
 function extractClassAndIdOccurrences(
@@ -249,7 +441,7 @@ export function lintUnusedCssSelectors(
   ];
   const includeDomQueries = cfg.ignoreDomQueryHooks !== false;
 
-  const refs = collectMarkupClassAndIdRefs(markupContents, includeDomQueries);
+  const refs = collectMarkupClassAndIdRefs(markupContents, includeDomQueries, cfg.idPropertyNames);
   const diagnostics: StarfallDiagnostic[] = [];
 
   const isIgnored = (kind: 'class' | 'id', name: string, token: string): boolean => {
@@ -259,6 +451,9 @@ export function lintUnusedCssSelectors(
     }
     for (const dynPref of refs.dynamicPrefixes) {
       if (name.startsWith(dynPref)) return true;
+    }
+    for (const dynSuf of refs.dynamicSuffixes) {
+      if (name.endsWith(dynSuf)) return true;
     }
     for (const rawPat of ignoreSelectors) {
       const pat = rawPat.trim();

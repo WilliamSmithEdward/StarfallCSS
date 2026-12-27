@@ -15,7 +15,8 @@ export const STARFALL_UI_STDLIB = `
   @use ui-focus;
 
   @block layout {
-    @apply inline-row middle gap:2 px:4 py:2.5 radius:lg text:sm font:semibold select:none no-underline nowrap-text shrink:0;
+    @apply inline-row middle gap:2 px:4 py:2.5 text:sm font:semibold select:none no-underline nowrap-text shrink:0;
+    border-radius: var(--sf-btn-radius, $radius.lg);
     cursor: pointer;
     line-height: 1.2;
   }
@@ -31,7 +32,7 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @state hover {
-    background: $color.surface-3;
+    background: $color.surface-2 | mix($color.fg, 8%);
     transform: translateY(-1px);
   }
 
@@ -45,7 +46,6 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @state busy {
-    opacity: 0.75;
     cursor: progress;
   }
 
@@ -88,25 +88,34 @@ export const STARFALL_UI_STDLIB = `
   }
 
   @variant danger {
-    background: $color.danger | darken(24%);
-    color: #f8e8ea;
+    background: $color.danger | mix($color.surface, 82%);
+    color: $color.fg;
     border-color: $color.danger | alpha(55%);
+
+    &:hover {
+      background: $color.danger | mix($color.surface, 72%);
+      border-color: $color.danger;
+    }
   }
 
   @variant xs {
-    @apply px:2.5 py:1 text:xs radius:md;
+    @apply px:2.5 py:1 text:xs;
+    border-radius: var(--sf-btn-radius, $radius.md);
   }
 
   @variant sm {
-    @apply px:3 py:1.5 text:xs radius:md;
+    @apply px:3 py:1.5 text:xs;
+    border-radius: var(--sf-btn-radius, $radius.md);
   }
 
   @variant lg {
-    @apply px:6 py:3 text:base radius:xl;
+    @apply px:6 py:3 text:base;
+    border-radius: var(--sf-btn-radius, $radius.xl);
   }
 
   @variant icon {
-    @apply square:9 !p:0 radius:lg;
+    @apply square:9 !p:0;
+    border-radius: var(--sf-btn-radius, $radius.lg);
   }
 }
 
@@ -140,8 +149,8 @@ export const STARFALL_UI_STDLIB = `
 
   @variant glass {
     background: $color.surface | alpha(75%);
-    backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
     border-color: $color.border-strong | alpha(60%);
   }
 
@@ -231,8 +240,8 @@ export const STARFALL_UI_STDLIB = `
 }
 
 @template ui-select extends ui-input {
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   padding-right: 2.25rem;
   cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, $color.muted 50%),
@@ -254,8 +263,8 @@ export const STARFALL_UI_STDLIB = `
 
 @template ui-checkbox {
   @use ui-focus;
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   width: 18px;
   height: 18px;
   margin: 0;
@@ -321,8 +330,8 @@ export const STARFALL_UI_STDLIB = `
       radial-gradient(260px circle at $mx $my, ($color.accent | alpha(20%)), transparent 70%),
       radial-gradient(340px circle at $mx $my, ($color.primary | alpha(15%)), transparent 80%),
       ($color.surface | alpha(84%));
-    backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
 }
 
@@ -547,8 +556,8 @@ export const STARFALL_UI_STDLIB = `
 
 @template ui-switch {
   @use ui-focus;
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   width: 38px;
   height: 22px;
   margin: 0;
@@ -644,8 +653,8 @@ export const STARFALL_UI_STDLIB = `
   &::backdrop {
     opacity: 0;
     background: rgb(0 0 0 / 0.58);
-    backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
     transition: opacity 180ms $ease.out, display 180ms allow-discrete, overlay 180ms allow-discrete;
   }
 
@@ -750,8 +759,8 @@ export const STARFALL_UI_STDLIB = `
 
   @variant glass {
     background: $color.surface | alpha(84%);
-    backdrop-filter: blur(22px);
     -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     border-color: $color.border-strong | alpha(70%);
   }
 

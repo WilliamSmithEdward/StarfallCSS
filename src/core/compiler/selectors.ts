@@ -215,6 +215,49 @@ export function statementsHaveExplicitMotionReduce(statements: RuleStatement[]):
   );
 }
 
+const VENDOR_PREFIX_BEFORE_STANDARD = new Map<string, string>([
+  ['backdrop-filter', '-webkit-backdrop-filter'],
+  ['background-clip', '-webkit-background-clip'],
+  ['appearance', '-webkit-appearance'],
+  ['user-select', '-webkit-user-select'],
+  ['mask-image', '-webkit-mask-image'],
+]);
+
+function declPropName(decl: EmittedDecl): string {
+  const colonIdx = decl.css.indexOf(':');
+  return colonIdx > 0 ? decl.css.slice(0, colonIdx).trim().toLowerCase() : '';
+}
+
+/**
+ * Ensures vendor-prefixed properties (e.g. `-webkit-backdrop-filter`, `-webkit-background-clip`)
+ * appear immediately before their standard unprefixed counterparts so bundlers like LightningCSS
+ * preserve the standard property.
+ */
+export function normalizeVendorPrefixedDeclOrder(decls: EmittedDecl[]): EmittedDecl[] {
+  if (decls.length < 2) return decls;
+  const out = [...decls];
+  let changed = true;
+  let guard = 0;
+  while (changed && guard < out.length * 2) {
+    changed = false;
+    guard++;
+    for (let i = 0; i < out.length; i++) {
+      const prop = declPropName(out[i]);
+      const prefixed = VENDOR_PREFIX_BEFORE_STANDARD.get(prop);
+      if (!prefixed) continue;
+      // Look ahead for the vendor-prefixed twin appearing after the standard property
+      const twinIdx = out.findIndex((d, idx) => idx > i && declPropName(d) === prefixed);
+      if (twinIdx > i) {
+        const [twin] = out.splice(twinIdx, 1);
+        out.splice(i, 0, twin);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function buildRuleChunkFromDecls(
   selector: string,
   decls: EmittedDecl[],
@@ -222,7 +265,8 @@ export function buildRuleChunkFromDecls(
   ownerLoc?: AstLocation,
   ownerName?: string
 ): EmittedRuleChunk {
-  const body = decls.map((d) => `${indent}  ${d.css}`).join('\n');
+  const orderedDecls = normalizeVendorPrefixedDeclOrder(decls);
+  const body = orderedDecls.map((d) => `${indent}  ${d.css}`).join('\n');
   const css = `${indent}${selector} {\n${body}\n${indent}}`;
   const minSel = minifyCss(selector);
   const segments: EmittedCssSegment[] = [
@@ -233,10 +277,10 @@ export function buildRuleChunkFromDecls(
       name: ownerName,
     },
   ];
-  decls.forEach((d, idx) => {
+  orderedDecls.forEach((d, idx) => {
     const minDecl = minifyCss(d.css);
     const trimmedMin =
-      idx === decls.length - 1 && minDecl.endsWith(';') ? minDecl.slice(0, -1) : minDecl;
+      idx === orderedDecls.length - 1 && minDecl.endsWith(';') ? minDecl.slice(0, -1) : minDecl;
     segments.push({
       text: `${indent}  ${d.css}\n`,
       minText: trimmedMin,
@@ -594,7 +638,8 @@ export function evaluateRawCssBody(
   body: string,
   knownTokens: ReadonlySet<string>,
   diagnostics: StarfallDiagnostic[],
-  indent: string = '  '
+  indent: string = '  ',
+  loc?: AstLocation
 ): string {
   const items = splitBlockItems(body, 1);
   const lines: string[] = [];
@@ -607,7 +652,7 @@ export function evaluateRawCssBody(
         const evaluated = evaluateValueExpression(
           rawVal,
           {},
-          makeValueDiagHandler(diagnostics),
+          makeValueDiagHandler(diagnostics, loc),
           new Set(),
           knownTokens
         );
@@ -616,7 +661,13 @@ export function evaluateRawCssBody(
         lines.push(`${indent}${item.header};`);
       }
     } else {
-      const inner = evaluateRawCssBody(item.body ?? '', knownTokens, diagnostics, `${indent}  `);
+      const inner = evaluateRawCssBody(
+        item.body ?? '',
+        knownTokens,
+        diagnostics,
+        `${indent}  `,
+        loc
+      );
       lines.push(`${indent}${item.header} {\n${inner}\n${indent}}`);
     }
   }
@@ -626,17 +677,195 @@ export function evaluateRawCssBody(
 export function evaluateRawCssChunk(
   chunk: string,
   knownTokens: ReadonlySet<string>,
-  diagnostics: StarfallDiagnostic[]
+  diagnostics: StarfallDiagnostic[],
+  loc?: AstLocation
 ): string {
   if (!chunk.includes('$') && !chunk.includes('|')) {
     return chunk;
   }
   const top = splitBlockItems(chunk, 1);
-  if (top.length !== 1 || top[0].type !== 'block') {
+  if (top.length === 0) {
     return chunk;
   }
-  const inner = evaluateRawCssBody(top[0].body ?? '', knownTokens, diagnostics, '  ');
-  return `${top[0].header} {\n${inner}\n}`;
+  if (top.length === 1 && top[0].type === 'block') {
+    const inner = evaluateRawCssBody(top[0].body ?? '', knownTokens, diagnostics, '  ', loc);
+    return `${top[0].header} {\n${inner}\n}`;
+  }
+  return evaluateRawCssBody(chunk, knownTokens, diagnostics, '', loc);
+}
+
+function stripQuotedAndUrls(value: string): string {
+  let out = '';
+  let i = 0;
+  while (i < value.length) {
+    const ch = value[i];
+    if (ch === '"' || ch === "'") {
+      const q = ch;
+      i++;
+      while (i < value.length) {
+        if (value[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (value[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out += ' ';
+      continue;
+    }
+    if (
+      (ch === 'u' || ch === 'U') &&
+      value.slice(i, i + 4).toLowerCase() === 'url(' &&
+      (i === 0 || !/[a-zA-Z0-9_-]/.test(value[i - 1]))
+    ) {
+      let depth = 1;
+      i += 4;
+      while (i < value.length && depth > 0) {
+        const uc = value[i];
+        if (uc === '"' || uc === "'") {
+          const q = uc;
+          i++;
+          while (i < value.length) {
+            if (value[i] === '\\') {
+              i += 2;
+              continue;
+            }
+            if (value[i] === q) {
+              i++;
+              break;
+            }
+            i++;
+          }
+          continue;
+        }
+        if (uc === '(') depth++;
+        else if (uc === ')') depth--;
+        i++;
+      }
+      out += ' ';
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+const UNEXPANDED_TOKEN_RE = /(?:^|[\s(,/:+-])\$([a-zA-Z_][a-zA-Z0-9_.-]*)/;
+const UNEXPANDED_PIPE_RE = /\s\|\s([a-zA-Z_][a-zA-Z0-9_-]*)\s*(?:\(|$)/;
+
+/**
+ * Post-emit sanity guard that inspects compiled CSS declaration values (excluding selectors,
+ * comments, strings, and `url(...)`) for leaked Starfall `$token` or `|` pipe syntax.
+ */
+export function detectUnexpandedSyntaxInCss(
+  css: string,
+  diagnostics: StarfallDiagnostic[],
+  defaultFile?: string
+): void {
+  if (!css.includes('$') && !css.includes('|')) return;
+
+  const reported = new Set<string>();
+  let i = 0;
+  let braceDepth = 0;
+  let stmtBuf = '';
+
+  const inspectStatement = (rawStmt: string) => {
+    const trimmed = rawStmt.trim();
+    if (!trimmed || trimmed.startsWith('@')) return;
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx <= 0) return;
+    const prop = trimmed.slice(0, colonIdx).trim();
+    // Skip anything that looks like a selector pseudo-class rather than a CSS property
+    if (!/^(?:--)?[a-zA-Z-][a-zA-Z0-9_-]*$/.test(prop)) return;
+    const val = trimmed.slice(colonIdx + 1).trim();
+    if (!val || (!val.includes('$') && !val.includes('|'))) return;
+
+    const cleanVal = stripQuotedAndUrls(val);
+    const tokMatch = UNEXPANDED_TOKEN_RE.exec(cleanVal);
+    if (tokMatch) {
+      const token = `$${tokMatch[1]}`;
+      const key = `tok:${prop}:${token}`;
+      if (!reported.has(key)) {
+        reported.add(key);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_UNEXPANDED_SYNTAX',
+          token,
+          ...(defaultFile ? { file: defaultFile } : {}),
+          message: `Unexpanded Starfall token "${token}" leaked into compiled CSS declaration "${prop}: ${val}".`,
+        });
+      }
+      return;
+    }
+    const pipeMatch = UNEXPANDED_PIPE_RE.exec(cleanVal);
+    if (pipeMatch) {
+      const pipe = `| ${pipeMatch[1]}`;
+      const key = `pipe:${prop}:${pipe}`;
+      if (!reported.has(key)) {
+        reported.add(key);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_UNEXPANDED_SYNTAX',
+          token: pipe,
+          ...(defaultFile ? { file: defaultFile } : {}),
+          message: `Unexpanded Starfall pipe expression "${pipe}" leaked into compiled CSS declaration "${prop}: ${val}".`,
+        });
+      }
+    }
+  };
+
+  while (i < css.length) {
+    const ch = css[i];
+    const next = css[i + 1];
+    if (ch === '/' && next === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end === -1 ? css.length : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const q = ch;
+      stmtBuf += ch;
+      i++;
+      while (i < css.length) {
+        const sc = css[i];
+        stmtBuf += sc;
+        if (sc === '\\' && i + 1 < css.length) {
+          stmtBuf += css[i + 1];
+          i += 2;
+          continue;
+        }
+        i++;
+        if (sc === q) break;
+      }
+      continue;
+    }
+    if (ch === '{') {
+      // Everything before `{` was a selector or at-rule header, not a declaration
+      stmtBuf = '';
+      braceDepth++;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      if (braceDepth > 0) inspectStatement(stmtBuf);
+      stmtBuf = '';
+      braceDepth = Math.max(0, braceDepth - 1);
+      i++;
+      continue;
+    }
+    if (ch === ';') {
+      if (braceDepth > 0) inspectStatement(stmtBuf);
+      stmtBuf = '';
+      i++;
+      continue;
+    }
+    stmtBuf += ch;
+    i++;
+  }
 }
 
 export function advanceGenPos(text: string, state: { line: number; col: number }): void {

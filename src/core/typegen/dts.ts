@@ -445,6 +445,8 @@ export function generateStarfallTypes(
 export interface StrictStarfallTypesOptions {
   /** Include built-in `starfall:ui` stdlib templates in generated declarations. Defaults to false. */
   includeStdlib?: boolean;
+  /** Emit `declare module 'starfallcss/helper'` augmentation connecting `sf.template`, `sf.slot`, `sfSlot`, `sf.set`, and `sf.state` (`#150`). Defaults to true. */
+  augmentHelper?: boolean;
   /** Optional virtual file map or resolver for `@import "./other.sf.css";`. */
   imports?: StarfallImportResolver;
 }
@@ -519,6 +521,9 @@ export function resolveInterfaceEntries(
       if (req.kind === 'focus-visible') requires.add('focus-visible');
       else if (req.kind === 'min-width-zero') {
         requires.add(`min-width: 0 on @slot ${req.targetSlot ?? ''}`.trim());
+      } else if (req.kind === 'property' && req.property) {
+        const propText = req.value !== undefined ? `${req.property}: ${req.value}` : req.property;
+        requires.add(req.targetSlot ? `${propText} on @slot ${req.targetSlot}` : propText);
       }
     }
 
@@ -741,6 +746,25 @@ export function generateStrictStarfallTypes(
     '  slot: SfSlotFor<T>',
     '): SfSlotFor<T>;'
   );
+
+  if (options.augmentHelper !== false) {
+    lines.push(
+      '',
+      'type _SfProjectTemplates = SfTemplateName;',
+      'type _SfProjectVariants = SfVariantMap;',
+      'type _SfProjectSlots = SfSlotMap;',
+      'type _SfProjectStates = SfStateMap;',
+      '',
+      "declare module 'starfallcss/helper' {",
+      '  interface SfHelperRegistry {',
+      '    templates: _SfProjectTemplates;',
+      '    variants: _SfProjectVariants;',
+      '    slots: _SfProjectSlots;',
+      '    states: _SfProjectStates;',
+      '  }',
+      '}'
+    );
+  }
 
   return {
     dts: `${lines.join('\n')}\n`,
