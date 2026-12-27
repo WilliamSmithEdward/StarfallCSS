@@ -278,7 +278,7 @@ function toSafeParamName(prop: string): string {
  */
 export function auditFuzzyDuplicates(
   ast: StarfallAST,
-  options: { minDeclarations?: number; allowFiles?: string[] } = {}
+  options: { minDeclarations?: number; allowFiles?: string[]; limit?: number } = {}
 ): FuzzyDryAuditResult {
   const minDecls = Math.max(2, options.minDeclarations ?? 3);
   const allowFiles = options.allowFiles ?? [];
@@ -291,7 +291,7 @@ export function auditFuzzyDuplicates(
     string,
     {
       shared: Array<{ property: string; value: string }>;
-      records: DryRuleRecord[];
+      sharedKeys: Set<string>;
     }
   >();
 
@@ -311,20 +311,36 @@ export function auditFuzzyDuplicates(
 
       shared.sort((x, y) => x.property.localeCompare(y.property));
       const sig = shared.map((s) => `${s.property}:${s.value}`).join(';');
-      const existing = subsetClusters.get(sig);
-      if (existing) {
-        if (!existing.records.includes(a)) existing.records.push(a);
-        if (!existing.records.includes(b)) existing.records.push(b);
-      } else {
-        subsetClusters.set(sig, { shared, records: [a, b] });
+      if (!subsetClusters.has(sig)) {
+        subsetClusters.set(sig, {
+          shared,
+          sharedKeys: new Set(shared.map((s) => `${s.property}:${s.value}`)),
+        });
       }
     }
   }
 
-  const clusters: FuzzyDuplicateCluster[] = [];
-  let clusterIdx = 1;
+  interface CandidateCluster {
+    shared: Array<{ property: string; value: string }>;
+    sharedKeys: Set<string>;
+    records: DryRuleRecord[];
+    recordSet: Set<DryRuleRecord>;
+    varyingProperties: Array<{ property: string; values: string[] }>;
+    isParameterized: boolean;
+    estimatedLinesSaved: number;
+  }
 
-  for (const { shared, records: groupRecs } of subsetClusters.values()) {
+  const candidates: CandidateCluster[] = [];
+
+  for (const { shared, sharedKeys } of subsetClusters.values()) {
+    // Expand to the full closed set of rules containing every shared declaration
+    const groupRecs = records.filter((r) =>
+      shared.every((s) => r.decls.get(s.property) === s.value)
+    );
+    if (groupRecs.length < 2) continue;
+    // Skip clusters where every rule is an exact match of `shared` (handled by exact audit)
+    if (groupRecs.every((r) => r.decls.size === shared.length)) continue;
+
     const sharedPropSet = new Set(shared.map((s) => s.property));
 
     // Find properties present across ALL rules in the cluster with differing values (parameter candidates)
@@ -337,34 +353,77 @@ export function auditFuzzyDuplicates(
     }));
 
     const isParameterized = varyingProperties.length >= 1 && varyingProperties.length <= 2;
-    const macroName = `shared-pattern-${clusterIdx++}`;
-    const paramSig = isParameterized
-      ? `(${varyingProperties.map((vp) => `$${toSafeParamName(vp.property)}`).join(', ')})`
-      : '';
-    const macroLines = [
-      `@macro ${macroName}${paramSig} {`,
-      ...shared.map((d) => `  ${d.property}: ${d.value};`),
-      ...(isParameterized
-        ? varyingProperties.map((vp) => `  ${vp.property}: $${toSafeParamName(vp.property)};`)
-        : []),
-      '}',
-    ];
     const declsPerRule = shared.length + (isParameterized ? varyingProperties.length : 0);
     const estimatedLinesSaved = Math.max(0, (groupRecs.length - 1) * declsPerRule - 2);
 
-    clusters.push({
-      kind: isParameterized ? 'parameterized' : 'subset',
-      sharedDeclarations: shared,
+    candidates.push({
+      shared,
+      sharedKeys,
+      records: groupRecs,
+      recordSet: new Set(groupRecs),
       varyingProperties,
-      rules: groupRecs.map((r) => ({ selector: r.selector, file: r.file, line: r.line })),
+      isParameterized,
       estimatedLinesSaved,
-      suggestion: macroLines.join('\n'),
     });
   }
 
-  clusters.sort(
-    (a, b) => b.estimatedLinesSaved - a.estimatedLinesSaved || b.rules.length - a.rules.length
+  candidates.sort(
+    (a, b) =>
+      b.estimatedLinesSaved - a.estimatedLinesSaved ||
+      b.records.length - a.records.length ||
+      b.shared.length - a.shared.length
   );
+
+  const isSubset = <T>(sub: Set<T>, sup: Set<T>): boolean => {
+    if (sub.size > sup.size) return false;
+    for (const item of sub) {
+      if (!sup.has(item)) return false;
+    }
+    return true;
+  };
+
+  // Prune clusters strictly subsumed by higher-impact clusters (same/subset rules with
+  // subset declarations, or subset rules adding fewer than `minDecls` extra declarations).
+  const kept: CandidateCluster[] = [];
+  for (const cand of candidates) {
+    const subsumed = kept.some((k) => {
+      if (!isSubset(cand.recordSet, k.recordSet)) return false;
+      if (isSubset(cand.sharedKeys, k.sharedKeys)) return true;
+      if (isSubset(k.sharedKeys, cand.sharedKeys)) {
+        return cand.sharedKeys.size - k.sharedKeys.size < minDecls;
+      }
+      return false;
+    });
+    if (!subsumed) {
+      kept.push(cand);
+    }
+  }
+
+  const limited = options.limit !== undefined ? kept.slice(0, Math.max(1, options.limit)) : kept;
+
+  const clusters: FuzzyDuplicateCluster[] = limited.map((entry, idx) => {
+    const macroName = `shared-pattern-${idx + 1}`;
+    const paramSig = entry.isParameterized
+      ? `(${entry.varyingProperties.map((vp) => `$${toSafeParamName(vp.property)}`).join(', ')})`
+      : '';
+    const macroLines = [
+      `@macro ${macroName}${paramSig} {`,
+      ...entry.shared.map((d) => `  ${d.property}: ${d.value};`),
+      ...(entry.isParameterized
+        ? entry.varyingProperties.map((vp) => `  ${vp.property}: $${toSafeParamName(vp.property)};`)
+        : []),
+      '}',
+    ];
+    return {
+      kind: entry.isParameterized ? 'parameterized' : 'subset',
+      sharedDeclarations: entry.shared,
+      varyingProperties: entry.varyingProperties,
+      rules: entry.records.map((r) => ({ selector: r.selector, file: r.file, line: r.line })),
+      estimatedLinesSaved: entry.estimatedLinesSaved,
+      suggestion: macroLines.join('\n'),
+    };
+  });
+
   return { clusters };
 }
 

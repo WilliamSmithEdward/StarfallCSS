@@ -7,6 +7,7 @@ export {
   measureCompiledBudget,
   mergeLintConfig,
   rejectUnknownCliFlags,
+  rejectUnknownOptionList,
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   type ParsedCliFlags,

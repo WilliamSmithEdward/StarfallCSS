@@ -96,12 +96,14 @@ export interface ParsedCliFlags {
   rootDir: string;
 }
 
-export function rejectUnknownCliFlags(flags: ParsedCliFlags): boolean {
-  if (flags.unknownFlags.length === 0) return false;
-  console.error(
-    `Unknown option(s): ${flags.unknownFlags.join(', ')}. Run "starfall --help" for usage.`
-  );
+export function rejectUnknownOptionList(unknownFlags: readonly string[]): boolean {
+  if (unknownFlags.length === 0) return false;
+  console.error(`Unknown option(s): ${unknownFlags.join(', ')}. Run "starfall --help" for usage.`);
   return true;
+}
+
+export function rejectUnknownCliFlags(flags: ParsedCliFlags): boolean {
+  return rejectUnknownOptionList(flags.unknownFlags);
 }
 
 export function mergeLintConfig(

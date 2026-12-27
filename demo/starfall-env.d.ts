@@ -417,3 +417,24 @@ export declare function sfSlot<T extends SfTemplateName>(
   template: T,
   slot: SfSlotFor<T>
 ): SfSlotFor<T>;
+
+/** Suggested attribute value union providing JSX autocomplete while allowing inline utilities. */
+export type SfSuggestedAttribute = SfTemplateUsage | SfSlotName | (string & {});
+
+declare global {
+  namespace React {
+    interface HTMLAttributes<T> {
+      'data-sf'?: SfSuggestedAttribute;
+    }
+  }
+  namespace JSX {
+    interface HTMLAttributes {
+      'data-sf'?: SfSuggestedAttribute;
+    }
+  }
+  namespace svelteHTML {
+    interface HTMLProps {
+      'data-sf'?: SfSuggestedAttribute;
+    }
+  }
+}

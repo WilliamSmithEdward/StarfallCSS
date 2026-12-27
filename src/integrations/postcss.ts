@@ -21,6 +21,8 @@ export interface StarfallPostcssOptions extends CompileOptions {
   includeStdlib?: boolean;
   /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
   augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentJsx?: boolean;
   /** Project root directory override. Defaults to `process.cwd()`. */
   rootDir?: string;
 }
@@ -112,6 +114,8 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
           includeStdlib: options.includeStdlib,
           augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
+          augmentJsx: options.augmentJsx,
+          attribute: mergedOptions.attribute,
         });
       }
 

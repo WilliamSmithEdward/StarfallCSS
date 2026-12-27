@@ -71,6 +71,8 @@ export interface StarfallEsbuildOptions extends Omit<CompileOptions, 'content' |
   includeStdlib?: boolean;
   /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
   augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentJsx?: boolean;
 }
 
 const VIRTUAL_NS = 'starfall-css';
@@ -190,6 +192,8 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
             includeStdlib: options.includeStdlib,
             augmentHelper: options.augmentHelper ?? config.augmentHelper,
+            augmentJsx: options.augmentJsx,
+            attribute,
           });
         }
 

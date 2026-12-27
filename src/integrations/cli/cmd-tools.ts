@@ -23,6 +23,7 @@ import { runHeadlessVerifyProbe } from '../verify.js';
 import {
   parseFlags,
   rejectUnknownCliFlags,
+  rejectUnknownOptionList,
   resolveCompileOptionsFromConfig,
   type ParsedCliFlags,
 } from './flags.js';
@@ -34,6 +35,18 @@ export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   // Vanilla CSS -> Starfall `.sf.css` starter codemod (`starfall migrate --css <file.css>`, #118.7)
   const cssFlagIdx = flagArgs.indexOf('--css');
   if (cssFlagIdx !== -1) {
+    const unknownFlags: string[] = [];
+    for (let i = 0; i < flagArgs.length; i++) {
+      const arg = flagArgs[i];
+      if (arg === '--css' || arg === '-o' || arg === '--out') {
+        if (flagArgs[i + 1] !== undefined) i++;
+      } else if (arg === '--write' || arg === '-w' || arg === '--json') {
+        continue;
+      } else if (arg.startsWith('-')) {
+        unknownFlags.push(arg);
+      }
+    }
+    if (rejectUnknownOptionList(unknownFlags)) return 1;
     const cssInput = flagArgs[cssFlagIdx + 1] ?? '';
     if (!cssInput || cssInput.startsWith('-')) {
       console.error(
@@ -88,6 +101,19 @@ export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
 
   const tplFlagIdx = flagArgs.indexOf('--template');
   if (tplFlagIdx !== -1) {
+    const unknownFlags: string[] = [];
+    for (let i = 0; i < flagArgs.length; i++) {
+      const arg = flagArgs[i];
+      if (arg === '--template') {
+        if (flagArgs[i + 1] !== undefined) i++;
+      } else if (arg === '--write' || arg === '-w' || arg === '--json') {
+        continue;
+      } else if (arg.startsWith('--')) {
+        // Reject unknown long CLI flags while still allowing Tailwind negative classes (e.g. `-mt-4`).
+        unknownFlags.push(arg);
+      }
+    }
+    if (rejectUnknownOptionList(unknownFlags)) return 1;
     const tplName = flagArgs[tplFlagIdx + 1] ?? '';
     const rawClasses = flagArgs
       .filter(
@@ -124,6 +150,11 @@ export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
     }
     return 0;
   }
+
+  const unknownFlags = flagArgs.filter(
+    (a) => a.startsWith('-') && a !== '--write' && a !== '-w' && a !== '--json'
+  );
+  if (rejectUnknownOptionList(unknownFlags)) return 1;
 
   const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
   const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
@@ -202,6 +233,7 @@ export function runFormatCommand(flagArgs: string[], rootDir: string): number {
   let indentSize = 2;
   let lineEnding: 'lf' | 'crlf' = 'lf';
   const targets: string[] = [];
+  const unknownFlags: string[] = [];
 
   for (let i = 0; i < flagArgs.length; i++) {
     const arg = flagArgs[i];
@@ -222,10 +254,13 @@ export function runFormatCommand(flagArgs: string[], rootDir: string): number {
         indentSize = parsed;
       }
       i++;
-    } else if (!arg.startsWith('-')) {
+    } else if (arg.startsWith('-')) {
+      unknownFlags.push(arg);
+    } else {
       targets.push(path.resolve(rootDir, arg));
     }
   }
+  if (rejectUnknownOptionList(unknownFlags)) return 1;
 
   const scanTargets = targets.length > 0 ? targets : [rootDir];
   const files = collectProjectFiles(scanTargets, isStarfallTemplateFile).sort();
@@ -339,6 +374,7 @@ export function runFormatCommand(flagArgs: string[], rootDir: string): number {
 
 export function runRefactorCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const effectiveAttr = flags.attributeSpecified
     ? flags.attribute

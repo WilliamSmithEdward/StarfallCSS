@@ -13,6 +13,7 @@ import {
   lintUnusedCssSelectors,
 } from '../src/core/linter.js';
 import { parseStarfall } from '../src/core/parser.js';
+import { generateStrictStarfallTypes } from '../src/core/typegen.js';
 import { runCli } from '../src/integrations/cli.js';
 import { starfallPostcss } from '../src/integrations/postcss.js';
 import { getStarfallPackageVersion } from '../src/integrations/version.js';
@@ -729,5 +730,300 @@ describe('Issue #162: 1.8.2 audit and CLI follow-ups', () => {
     expect(deadTokens).toContain('multi-dead-b');
     expect(deadTokens).not.toContain('known-cls');
     expect(deadTokens).not.toContain('prefix-');
+  });
+
+  it('supports multi-entry audit --budget, fuzzy subsumption + --limit, remaining CLI unknown-flag checks, and strict JSX augmentation', () => {
+    // 1. Multi-entry `starfall audit --budget` parity with `starfall build`
+    const budgetTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-multi-budget-'));
+    try {
+      fs.writeFileSync(
+        path.join(budgetTmp, 'styles.sf.css'),
+        `
+@template hero-panel {
+  display: flex;
+  padding: 16px;
+  color: $color.fg;
+}
+@template extra-badge {
+  padding: 4px 8px;
+  border-radius: 9999px;
+}
+@template settings-form {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+`,
+        'utf8'
+      );
+      fs.writeFileSync(path.join(budgetTmp, 'panel.html'), '<div data-sf="hero-panel">A</div>\n');
+      fs.writeFileSync(
+        path.join(budgetTmp, 'settings.html'),
+        '<form data-sf="settings-form">B</form>\n'
+      );
+      fs.writeFileSync(
+        path.join(budgetTmp, 'starfall.config.json'),
+        JSON.stringify(
+          {
+            templates: ['styles.sf.css'],
+            includeReset: false,
+            includeTheme: false,
+            entries: [
+              {
+                name: 'panel',
+                content: ['panel.html'],
+                out: 'dist/panel.css',
+                safelist: ['extra-badge'],
+                budget: { maxGzipKb: 20 },
+              },
+              {
+                name: 'settings',
+                content: ['settings.html'],
+                out: 'dist/settings.css',
+                budget: { maxGzipKb: 20 },
+              },
+            ],
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const passRun = captureConsole(() => runCli(['audit', '--budget', '--json'], budgetTmp));
+      expect(passRun.result).toBe(0);
+      const passJson = JSON.parse(passRun.out) as {
+        ok: boolean;
+        budgetEntries: Array<{
+          name?: string;
+          out: string;
+          budget: { ok: boolean; ruleCount: number };
+        }>;
+      };
+      expect(passJson.ok).toBe(true);
+      expect(passJson.budgetEntries).toHaveLength(2);
+      expect(passJson.budgetEntries[0].name).toBe('panel');
+      expect(passJson.budgetEntries[0].out).toBe('dist/panel.css');
+      // Safelisted `extra-badge` + `hero-panel` -> 2 rules vs 1 rule in settings
+      expect(passJson.budgetEntries[0].budget.ruleCount).toBe(2);
+      expect(passJson.budgetEntries[1].budget.ruleCount).toBe(1);
+
+      // Tighten only the second entry's budget so entry 1 passes and entry 2 fails
+      fs.writeFileSync(
+        path.join(budgetTmp, 'starfall.config.json'),
+        JSON.stringify(
+          {
+            templates: ['styles.sf.css'],
+            includeReset: false,
+            includeTheme: false,
+            entries: [
+              {
+                name: 'panel',
+                content: ['panel.html'],
+                out: 'dist/panel.css',
+                budget: { maxGzipKb: 20 },
+              },
+              {
+                name: 'settings',
+                content: ['settings.html'],
+                out: 'dist/settings.css',
+                budget: { maxRules: 0 },
+              },
+            ],
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const failRun = captureConsole(() => runCli(['audit', '--budget', '--json'], budgetTmp));
+      expect(failRun.result).toBe(1);
+      const failJson = JSON.parse(failRun.out) as {
+        ok: boolean;
+        budgetEntries: Array<{ out: string; budget: { ok: boolean } }>;
+        diagnostics: Array<{ code: string; file?: string }>;
+      };
+      expect(failJson.ok).toBe(false);
+      expect(failJson.budgetEntries[0].budget.ok).toBe(true);
+      expect(failJson.budgetEntries[1].budget.ok).toBe(false);
+      expect(
+        failJson.diagnostics.some(
+          (d) => d.code === 'SF_BUDGET_EXCEEDED' && d.file === 'dist/settings.css'
+        )
+      ).toBe(true);
+    } finally {
+      fs.rmSync(budgetTmp, { recursive: true, force: true });
+    }
+
+    // 2. Fuzzy duplicate subsumed-cluster pruning + `--limit`
+    const fuzzyTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-fuzzy-dedup-'));
+    try {
+      const fuzzySrc = `
+@template row-a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  color: #111111;
+}
+@template row-b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  color: #222222;
+}
+@template row-c {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px;
+}
+@template row-d {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
+}
+@template tag-x {
+  border-radius: 6px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: #101010;
+}
+@template tag-y {
+  border-radius: 6px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: #202020;
+}
+`;
+      const fuzzyAst = parseStarfall(fuzzySrc);
+      const deduped = auditFuzzyDuplicates(fuzzyAst, { minDeclarations: 3 });
+      // The 2-rule `[row-a, row-b]` cluster (+1 extra prop `padding`) is subsumed by the 4-rule cluster
+      expect(deduped.clusters).toHaveLength(2);
+      expect(deduped.clusters[0].rules).toHaveLength(4);
+      expect(deduped.clusters[0].suggestion).toContain('@macro shared-pattern-1');
+      expect(deduped.clusters[1].rules).toHaveLength(2);
+      expect(deduped.clusters[1].suggestion).toContain('@macro shared-pattern-2');
+
+      const limitedApi = auditFuzzyDuplicates(fuzzyAst, { minDeclarations: 3, limit: 1 });
+      expect(limitedApi.clusters).toHaveLength(1);
+      expect(limitedApi.clusters[0].rules).toHaveLength(4);
+
+      fs.writeFileSync(path.join(fuzzyTmp, 'styles.sf.css'), fuzzySrc, 'utf8');
+      const limitedCli = captureConsole(() =>
+        runCli(['audit', '--fuzzy', '--limit', '1', '--json'], fuzzyTmp)
+      );
+      expect(limitedCli.result).toBe(1);
+      const limitedJson = JSON.parse(limitedCli.out) as { fuzzyClusters: unknown[] };
+      expect(limitedJson.fuzzyClusters).toHaveLength(1);
+    } finally {
+      fs.rmSync(fuzzyTmp, { recursive: true, force: true });
+    }
+
+    // 3. Unknown CLI flag rejection on schema, context, impact, refactor, format, and migrate
+    const flagTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-flags-2-'));
+    try {
+      fs.writeFileSync(path.join(flagTmp, 'styles.sf.css'), '@template box { padding: 8px; }\n');
+      fs.writeFileSync(path.join(flagTmp, 'legacy.css'), '.box { padding: 8px; }\n');
+      for (const argv of [
+        ['schema', '--bogus-flag'],
+        ['context', '--bogus-flag'],
+        ['impact', 'box', '--bogus-flag'],
+        ['refactor', 'rename', 'template', 'box', 'card', '--bogus-flag'],
+        ['format', '--bogus-flag'],
+        ['migrate', '--bogus-flag'],
+        ['migrate', '--css', 'legacy.css', '--bogus-flag'],
+        ['migrate', '--template', 'card', '--bogus-flag', 'p-4'],
+      ]) {
+        const res = captureConsole(() => runCli(argv, flagTmp));
+        expect(res.result).toBe(1);
+        expect(res.err).toContain('Unknown option(s)');
+      }
+
+      // Negative Tailwind utility classes in `migrate --template` must still work
+      const negTw = captureConsole(() =>
+        runCli(['migrate', '--template', 'offset-box', '-mt-4 p-4', '--json'], flagTmp)
+      );
+      expect(negTw.result).toBe(0);
+      const negJson = JSON.parse(negTw.out) as { name: string; templateCss: string };
+      expect(negJson.name).toBe('offset-box');
+      expect(negJson.templateCss).toContain('@template offset-box');
+    } finally {
+      fs.rmSync(flagTmp, { recursive: true, force: true });
+    }
+
+    // 4. Strict `.d.ts` global JSX `HTMLAttributes` augmentation + bundler/CLI parity
+    const jsxSrc = `
+@template card {
+  @variant featured { border-color: $color.brand; }
+  @slot @title { font-weight: 700; }
+}
+`;
+    const withJsx = generateStrictStarfallTypes(jsxSrc);
+    expect(withJsx.dts).not.toMatch(/\bany\b/);
+    expect(withJsx.dts).toContain('export type SfSuggestedAttribute =');
+    expect(withJsx.dts).toContain('declare global {');
+    expect(withJsx.dts).toContain("'data-sf'?: SfSuggestedAttribute;");
+
+    const withoutJsx = generateStrictStarfallTypes(jsxSrc, { augmentJsx: false });
+    expect(withoutJsx.dts).not.toContain('declare global {');
+
+    const customAttr = generateStrictStarfallTypes(jsxSrc, { attribute: 'sf' });
+    expect(customAttr.dts).toContain("'sf'?: SfSuggestedAttribute;");
+
+    const jsxTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-strict-jsx-'));
+    try {
+      fs.writeFileSync(path.join(jsxTmp, 'styles.sf.css'), jsxSrc, 'utf8');
+      fs.writeFileSync(path.join(jsxTmp, 'index.html'), '<div sf="card featured"></div>\n');
+
+      // Vite plugin, `starfall build`, and `starfall types --check` must agree on custom attribute
+      const vitePlugin = starfallVite({ dts: 'vite.d.ts', attribute: 'sf' });
+      vitePlugin.configResolved?.({ root: jsxTmp });
+      vitePlugin.load?.('\0virtual:starfall.css');
+      vitePlugin.buildEnd?.();
+
+      const buildRes = captureConsole(() =>
+        runCli(['build', '--attr', 'sf', '--types', 'build.d.ts', '-o', 'out.css'], jsxTmp)
+      );
+      expect(buildRes.result).toBe(0);
+      expect(fs.readFileSync(path.join(jsxTmp, 'vite.d.ts'), 'utf8')).toBe(
+        fs.readFileSync(path.join(jsxTmp, 'build.d.ts'), 'utf8')
+      );
+
+      const typesCheck = captureConsole(() =>
+        runCli(['types', '--attr', 'sf', '--out', 'vite.d.ts', '--check'], jsxTmp)
+      );
+      expect(typesCheck.result).toBe(0);
+
+      // TypeScript compiler verifies `declare global` React/JSX HTMLAttributes merges cleanly
+      const consumerPath = path.join(jsxTmp, 'consumer.ts');
+      fs.writeFileSync(
+        consumerPath,
+        `import type { SfSuggestedAttribute } from './vite';
+const attrs: React.HTMLAttributes<HTMLDivElement> = { sf: 'card featured' };
+const slotAttr: SfSuggestedAttribute = '@title';
+const svelteProps: svelteHTML.HTMLProps = { sf: slotAttr };
+export { attrs, svelteProps };
+`,
+        'utf8'
+      );
+      const prog = ts.createProgram([path.join(jsxTmp, 'vite.d.ts'), consumerPath], {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        paths: {
+          'starfallcss/helper': [path.resolve(process.cwd(), 'src/helper/sf.ts')],
+        },
+        types: [],
+        lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
+      });
+      expect(ts.getPreEmitDiagnostics(prog, prog.getSourceFile(consumerPath))).toEqual([]);
+    } finally {
+      fs.rmSync(jsxTmp, { recursive: true, force: true });
+    }
   });
 });

@@ -54,7 +54,7 @@ New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first H
   ```
   An inline utility like `pad:8` always overrides a template's `pad:4` in pure CSS.
 - **Compound single-attribute `@slot` children:** Style semantic child elements (`<header>`, `<footer>`, `<th>`, `<td>`) or named compound parts (`data-sf="@nav-item | bold"`, `data-sf="@label"`) from a single parent attribute using donut-scoped `@scope` without bleeding into nested components. Parent `@variant` and `@state` blocks can restyle inner `@slot`s directly and inherit cleanly through `extends`.
-- **Auto-generated TypeScript `.d.ts` IDE Autocomplete & Typed `starfallcss/helper`:** Pass `dts: 'src/starfall-env.d.ts'` to `starfallVite()` (accumulating all multi-entry `.sf.css` modules automatically) or run `starfall types` to emit strict `.d.ts` definitions that automatically augment `starfallcss/helper` (`sf.template`, `sf.slot`, `sfSlot`, `sf.set`, and `sf.state`) with project-specific template, variant, slot, and state checking.
+- **Auto-generated TypeScript `.d.ts` IDE Autocomplete & Typed `starfallcss/helper`:** Pass `dts: 'src/starfall-env.d.ts'` to `starfallVite()`, `starfallEsbuild()`, or `starfallPostcss()`, or run `starfall types` / `starfall build --types`, to emit identical strict `.d.ts` definitions that augment both JSX `HTMLAttributes` (`data-sf`) and `starfallcss/helper` (`sf.template`, `sf.slot`, `sfSlot`, `sf.set`, and `sf.state`) with project-specific template, variant, slot, and state checking. `starfallcss/helper` ships dual ESM and CommonJS exports (safe for `"module": "Node16"` CJS projects and bundler tree-shaking).
 - **Dual-mode delivery:**
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
@@ -226,7 +226,7 @@ export default defineConfig({
 });
 ```
 
-Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. For esbuild pipelines, Electron apps, or webviews, use `starfallEsbuild()` from `starfallcss/esbuild` (supporting both `.css` outputs and `?raw` / `?inline` CSS string imports with zero extra dependencies). Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
+Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` files across your project) or import a specific `./styles.sf.css` file directly. For TypeScript projects importing `.sf.css`, `.sf`, `?raw`, `?inline`, or `starfall.css` modules, add `"types": ["starfallcss/client"]` to `tsconfig.json` (or `/// <reference types="starfallcss/client" />` in a `.d.ts` file). For Next.js, Nuxt, Astro, or Webpack, add `starfallPostcss({ dts: true })` from `starfallcss/postcss` and place `@import "starfall.css";` (or `@starfall;`) in your global stylesheet. For esbuild pipelines, Electron apps, or webviews, use `starfallEsbuild()` from `starfallcss/esbuild` (supporting both `.css` outputs and `?raw` / `?inline` CSS string imports with zero extra dependencies). Inside any `.sf.css` file, split templates across separate files using `@import "./tokens.sf.css";` or extensionless `@import "./components/buttons";` (or load external files in zero-build HTML via `<link rel="starfall" href="./styles.sf.css" />`).
 
 ### Standalone CLI (`init`, `build`, `check`, `audit`, `find`, `refactor`, `impact`, `context`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `verify`, `lsp`)
 
@@ -253,6 +253,7 @@ npx starfall check --strict --json
 npx starfall check --strict --sarif
 npx starfall check --fix --json
 npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --unused-selectors --budget --json
+npx starfall audit --fuzzy --limit 10 --json
 npx starfall audit --tokens --exact-only --token-categories space,radius,text --json
 npx starfall audit --tokens --fix
 npx starfall find "hstack gap:2 middle" --json

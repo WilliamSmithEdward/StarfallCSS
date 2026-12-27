@@ -133,7 +133,11 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
 
   // 2. Fuzzy / subset & parameterized DRY clusters (#115.2)
   const fuzzyResult = runFuzzy
-    ? auditFuzzyDuplicates(ast, { minDeclarations, allowFiles })
+    ? auditFuzzyDuplicates(ast, {
+        minDeclarations,
+        allowFiles,
+        ...(flags.limit !== undefined ? { limit: flags.limit } : {}),
+      })
     : undefined;
   if (fuzzyResult) {
     for (const cl of fuzzyResult.clusters) {
@@ -316,22 +320,73 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
 
   // 7. CSS bundle size, layer ratio & selector complexity budget audit (#130)
   let budgetResult: ReturnType<typeof analyzeCssBudget> | undefined;
+  let budgetEntries:
+    | Array<{
+        name?: string;
+        out: string;
+        budget: ReturnType<typeof analyzeCssBudget>;
+      }>
+    | undefined;
   if (runBudget) {
     const compileOpts = resolveCompileOptionsFromConfig(config, flags);
-    const scanned = loadScannedMarkup(rootDir, contentPaths);
-    const compiledForBudget = compileStarfallAst(ast, {
-      ...compileOpts,
-      attribute: effectiveAttr,
-      content: scanned.map((m) => m.content),
-    });
-    const budgetLimits = resolveBudgetLimits(config.budget, flags);
-    budgetResult = measureCompiledBudget(
-      compiledForBudget.css,
-      budgetLimits,
-      flags.outSpecified ? flags.out : (config.out ?? 'starfall.css')
-    );
-    for (const d of budgetResult.diagnostics) {
-      allDiagnostics.push(d);
+    const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
+    if (configuredEntries.length > 0) {
+      budgetEntries = [];
+      for (const entry of configuredEntries) {
+        const entryTplPaths =
+          entry.templates && entry.templates.length > 0
+            ? entry.templates
+            : flags.templates.length > 0
+              ? flags.templates
+              : config.templates;
+        const entryContentPaths =
+          entry.content && entry.content.length > 0
+            ? entry.content
+            : flags.content.length > 0
+              ? flags.content
+              : config.content;
+        const { source: entrySource } = loadStarfallTemplates(rootDir, entryTplPaths);
+        const entryAst = parseStarfall(entrySource);
+        const entryScanned = loadScannedMarkup(rootDir, entryContentPaths);
+        const entrySafelist =
+          entry.safelist && entry.safelist.length > 0
+            ? [...new Set([...(compileOpts.safelist ?? []), ...entry.safelist])]
+            : compileOpts.safelist;
+        const compiledEntry = compileStarfallAst(entryAst, {
+          ...compileOpts,
+          attribute: effectiveAttr,
+          minify: entry.minify ?? compileOpts.minify,
+          treeShakeTemplates: entry.treeShakeTemplates ?? compileOpts.treeShakeTemplates ?? true,
+          ...(entrySafelist ? { safelist: entrySafelist } : {}),
+          content: entryScanned.map((m) => m.content),
+        });
+        const entryLimits = resolveBudgetLimits(config.budget, flags, entry.budget);
+        const entryBudget = measureCompiledBudget(compiledEntry.css, entryLimits, entry.out);
+        for (const d of entryBudget.diagnostics) {
+          allDiagnostics.push(d);
+        }
+        budgetEntries.push({
+          ...(entry.name ? { name: entry.name } : {}),
+          out: entry.out,
+          budget: entryBudget,
+        });
+      }
+    } else {
+      const scanned = loadScannedMarkup(rootDir, contentPaths);
+      const compiledForBudget = compileStarfallAst(ast, {
+        ...compileOpts,
+        attribute: effectiveAttr,
+        content: scanned.map((m) => m.content),
+      });
+      const budgetLimits = resolveBudgetLimits(config.budget, flags);
+      budgetResult = measureCompiledBudget(
+        compiledForBudget.css,
+        budgetLimits,
+        flags.outSpecified ? flags.out : (config.out ?? 'starfall.css')
+      );
+      for (const d of budgetResult.diagnostics) {
+        allDiagnostics.push(d);
+      }
     }
   }
 
@@ -350,7 +405,8 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
     (tokenAuditResult?.findings.length ?? 0) === 0 &&
     (zIndexResult?.rawCount ?? 0) === 0 &&
     (unusedSelectorsResult?.length ?? 0) === 0 &&
-    (budgetResult?.ok ?? true);
+    (budgetResult?.ok ?? true) &&
+    (!budgetEntries || budgetEntries.every((e) => e.budget.ok));
 
   if (flags.sarif) {
     console.log(
@@ -381,6 +437,7 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
           ...(zIndexResult ? { zIndex: zIndexResult } : {}),
           ...(unusedSelectorsResult ? { unusedSelectors: unusedSelectorsResult } : {}),
           ...(budgetResult ? { budget: budgetResult } : {}),
+          ...(budgetEntries ? { budgetEntries } : {}),
           diagnostics: normalizedDiags,
         },
         null,
@@ -473,21 +530,31 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  if (budgetResult) {
+  const printBudgetReport = (report: ReturnType<typeof analyzeCssBudget>, entryLabel?: string) => {
+    const labelSuffix = entryLabel ? ` [${entryLabel}]` : '';
     console.log(
-      `CSS bundle budget (${budgetResult.rawKb} KB raw${budgetResult.gzipKb !== undefined ? `, ${budgetResult.gzipKb} KB gzip` : ''}; ${budgetResult.ruleCount} rules, ${budgetResult.selectorCount} selectors, ${budgetResult.declarationCount} declarations):`
+      `CSS bundle budget${labelSuffix} (${report.rawKb} KB raw${report.gzipKb !== undefined ? `, ${report.gzipKb} KB gzip` : ''}; ${report.ruleCount} rules, ${report.selectorCount} selectors, ${report.declarationCount} declarations):`
     );
-    for (const [layer, stats] of Object.entries(budgetResult.layerBreakdown)) {
+    for (const [layer, stats] of Object.entries(report.layerBreakdown)) {
       console.log(
         `  - ${layer}: ${stats.kb} KB (${stats.pct}%, ${stats.rules} rules, ${stats.selectors} selectors)`
       );
     }
-    const ls = budgetResult.layerSummary;
+    const ls = report.layerSummary;
     console.log(
       `  Layer summary: templates+slots+variants ${ls.templateAndSlotKb} KB (${ls.templateAndSlotPct}%) vs utilities ${ls.utilityKb} KB (${ls.utilityPct}%)${ls.templateToUtilityRatio !== null ? ` [ratio ${ls.templateToUtilityRatio}:1]` : ''}`
     );
-    for (const v of budgetResult.violations) {
+    for (const v of report.violations) {
       console.error(`  [exceeded] ${v.message}`);
+    }
+  };
+
+  if (budgetResult) {
+    printBudgetReport(budgetResult);
+  }
+  if (budgetEntries) {
+    for (const item of budgetEntries) {
+      printBudgetReport(item.budget, item.name ? `${item.name}: ${item.out}` : item.out);
     }
   }
 

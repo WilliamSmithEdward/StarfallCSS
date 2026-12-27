@@ -154,12 +154,16 @@ export function runTypesCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
   if (rejectUnknownCliFlags(flags)) return 1;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
+  const effectiveAttr = flags.attributeSpecified
+    ? flags.attribute
+    : (config.attribute ?? flags.attribute);
   const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
   const { source } = loadStarfallTemplates(rootDir, templatePaths);
   const ast = parseStarfall(source);
   const generated = generateStrictStarfallTypes(ast, {
     includeStdlib: flags.stdlib,
     augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+    attribute: effectiveAttr,
   });
 
   const relOut = flags.outSpecified
@@ -230,7 +234,11 @@ export function runTypesCommand(flagArgs: string[], rootDir: string): number {
 
 export function runSchemaCommand(flagArgs: string[], rootDir: string): number {
   const schemaFlags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownCliFlags(schemaFlags)) return 1;
   const { config } = loadStarfallConfig(rootDir, schemaFlags.configPath || undefined);
+  const effectiveAttr = schemaFlags.attributeSpecified
+    ? schemaFlags.attribute
+    : (config.attribute ?? schemaFlags.attribute);
   const templatePaths = schemaFlags.templates.length > 0 ? schemaFlags.templates : config.templates;
   const targetName = schemaFlags.positionals[0] ?? '';
 
@@ -239,6 +247,7 @@ export function runSchemaCommand(flagArgs: string[], rootDir: string): number {
     const generated = generateStrictStarfallTypes(source, {
       includeStdlib: schemaFlags.stdlib,
       augmentHelper: schemaFlags.augmentHelper ?? config.augmentHelper,
+      attribute: effectiveAttr,
     });
     if (schemaFlags.outSpecified) {
       const absOut = path.resolve(rootDir, schemaFlags.out);
@@ -509,6 +518,7 @@ export function runFindCommand(flags: ParsedCliFlags): number {
 }
 
 export function runImpactCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const effectiveAttr = flags.attributeSpecified
@@ -584,6 +594,7 @@ export function runImpactCommand(flags: ParsedCliFlags): number {
 }
 
 export function runContextCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const effectiveAttr = flags.attributeSpecified

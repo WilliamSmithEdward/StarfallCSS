@@ -27,6 +27,8 @@ export interface StarfallViteOptions extends Omit<CompileOptions, 'content'> {
   includeStdlib?: boolean;
   /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
   augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentJsx?: boolean;
 }
 
 export interface MinimalVitePlugin<M = any> {
@@ -114,10 +116,14 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     target: string | boolean | undefined;
     includeStdlib?: boolean;
     augmentHelper?: boolean;
+    augmentJsx?: boolean;
+    attribute?: string;
   } = {
     target: options.dts,
     includeStdlib: options.includeStdlib,
     augmentHelper: options.augmentHelper,
+    augmentJsx: options.augmentJsx,
+    attribute: options.attribute,
   };
 
   const emitMergedDts = () => {
@@ -143,6 +149,8 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     writeStrictStarfallTypesIfChanged(projectRoot, dtsPath, mergedAst, {
       includeStdlib: lastDtsConfig.includeStdlib,
       augmentHelper: lastDtsConfig.augmentHelper,
+      augmentJsx: lastDtsConfig.augmentJsx,
+      attribute: lastDtsConfig.attribute,
     });
   };
 
@@ -182,6 +190,8 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       target: options.dts ?? fileConfig.types,
       includeStdlib: options.includeStdlib,
       augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
+      augmentJsx: options.augmentJsx,
+      attribute: mergedOptions.attribute,
     };
     emitMergedDts();
     const scanDirs = options.scanDirs ?? fileConfig.content;

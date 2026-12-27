@@ -113,13 +113,14 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
   if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config, configPath } = loadStarfallConfig(rootDir, flags.configPath || undefined);
-  const strictTypesOpts = {
-    includeStdlib: flags.stdlib,
-    augmentHelper: flags.augmentHelper ?? config.augmentHelper,
-  };
   const contrastThemesFile = getContrastThemesFilePath(config, rootDir);
   const baseCompileOpts = resolveCompileOptionsFromConfig(config, flags);
   const effectiveAttr = baseCompileOpts.attribute ?? 'data-sf';
+  const strictTypesOpts = {
+    includeStdlib: flags.stdlib,
+    augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+    attribute: effectiveAttr,
+  };
   const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
 
   const defaultOutRel = flags.outSpecified ? flags.out : (config.out ?? flags.out);

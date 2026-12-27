@@ -7,8 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- Dual CommonJS `"require"` export (`dist-lib/helper/cjs/sf.js` + declarations) for `starfallcss/helper` so CommonJS TypeScript projects using `"module": "Node16"` resolve `starfallcss/helper` cleanly without `TS1479` (`#161`).
-- CLI `-v` / `--version` flag printing the installed package version, `--theme` / `--dir` singular flag aliases for `starfall verify`, and unknown-flag rejection across `init`, `build`, `check`, `audit`, `types`, and `verify` (`#162`).
+- Dual CommonJS `"require"` export (`dist-lib/helper/cjs/sf.js` + declarations) for `starfallcss/helper` so CommonJS TypeScript projects using `"module": "Node16"` resolve `starfallcss/helper` cleanly without `TS1479`, plus ambient module declarations via `starfallcss/client` (`#161`).
+- CLI `-v` / `--version` flag printing the installed package version, `--theme` / `--dir` singular flag aliases for `starfall verify`, `--limit` support on `starfall audit --fuzzy`, and unknown-flag rejection across `init`, `build`, `check`, `audit`, `types`, `verify`, `schema`, `context`, `impact`, `refactor`, `format`, and `migrate` (`#162`).
+- Multi-entry support for `starfall audit --budget` (`config.entries` and `--entry`), emitting per-entry `budgetEntries` reports with `entries[].budget`, `entries[].safelist`, and `entries[].treeShakeTemplates` matching `starfall build`.
 - `keywordCount` metric on `auditZIndexStacking` (`starfall audit --z-index`) and `includeTemplateDescendants` option on `lint.unusedCssSelectors` (`#161`, `#162`).
 
 ### Fixed
@@ -18,8 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Load and inject configured `contrastThemes` / `contrastThemesFile` (or `--contrast-themes`) host custom properties onto `:root` during `starfall verify` (`#161`).
 - Skip dynamic JS string-concatenation fragments (single-line and Prettier-wrapped multi-line) inside `class="..."` during `lintDeadClasses` and `lintMarkupForbiddenClasses`, and scan Prettier-wrapped multi-line `.className =` assignments in `lintDeadClasses` (`#161`).
 - Exclude non-numeric CSS `z-index` keywords (`auto`, `inherit`, `initial`, `unset`, `revert`) from `rawCount` in `starfall audit --z-index` so it agrees with `lint.noRawZIndex` (`#162`).
-- Emit strict TypeScript declarations (`generateStrictStarfallTypes` + `SfHelperRegistry` augmentation) from `starfall build`, `starfallVite({ dts })`, `starfallEsbuild({ dts })`, and `starfallPostcss({ dts })` so bundler builds, `starfall build`, and `starfall types --check` match byte-for-byte, and read package version dynamically across CLI, SARIF, and LSP (`#162`).
-- Cluster only direct (unexpanded) declarations in `starfall audit --fuzzy` rather than declarations expanded through `@include` / `@use` macros (`#162`).
+- Emit unified strict TypeScript declarations (`generateStrictStarfallTypes`, including `SfHelperRegistry` and `declare global` React/JSX/Svelte `HTMLAttributes` augmentation for the configured attribute) across `starfall build`, `starfall types`, `starfall schema --ts`, `starfallVite({ dts })`, `starfallEsbuild({ dts })`, and `starfallPostcss({ dts })` so all tools match byte-for-byte, and read package version dynamically across CLI, SARIF, and LSP (`#162`).
+- Cluster only direct (unexpanded) declarations in `starfall audit --fuzzy`, expand each cluster to its full closed rule set, and prune strictly subsumed sub-clusters (`#162`).
 
 ## [1.8.2] - 2026-12-26
 
