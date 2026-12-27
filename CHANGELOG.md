@@ -4,7 +4,7 @@ All notable changes to StarfallCSS are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and StarfallCSS adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.3] - 2026-12-27
 
 ### Added
 - Dual CommonJS `"require"` export (`dist-lib/helper/cjs/sf.js` + declarations) for `starfallcss/helper` so CommonJS TypeScript projects using `"module": "Node16"` resolve `starfallcss/helper` cleanly without `TS1479`, plus ambient module declarations via `starfallcss/client` (`#161`).
