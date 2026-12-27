@@ -153,7 +153,10 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
         index.templateFiles,
         scannedMarkup,
         attribute,
-        { includeFocusReset: Boolean(config.includeFocusReset) }
+        {
+          includeReset: config.includeReset ?? true,
+          includeFocusReset: Boolean(config.includeFocusReset),
+        }
       );
       if (lintCfg.unusedTokens) {
         for (const tok of unused.unusedTokens) {

@@ -5,7 +5,7 @@ import { compileStarfallAst } from '../../core/compiler.js';
 import { extractUtilityFirstLocations } from '../../core/extractor.js';
 import { parseStarfall } from '../../core/parser.js';
 import type { StarfallDiagnostic } from '../../core/types.js';
-import { generateTypesFromAst } from '../../core/typegen.js';
+import { generateStrictStarfallTypes } from '../../core/typegen.js';
 import { getContrastThemesFilePath, loadStarfallConfig } from '../config.js';
 import {
   formatDiagnostic,
@@ -15,11 +15,12 @@ import {
   loadStarfallTemplates,
   MARKUP_EXTENSIONS,
   normalizeDiagnosticFile,
-  writeStarfallTypesIfChanged,
+  writeStrictStarfallTypesIfChanged,
 } from '../fs-scan.js';
 import {
   measureCompiledBudget,
   parseFlags,
+  rejectUnknownCliFlags,
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   STARTER_TEMPLATE,
@@ -28,6 +29,7 @@ import {
 
 export function runInitCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownCliFlags(flags)) return 1;
   const relTarget = flags.positionals[0] || 'starfall.sf.css';
   const absTarget = path.resolve(rootDir, relTarget);
   fs.mkdirSync(path.dirname(absTarget), { recursive: true });
@@ -108,11 +110,18 @@ function checkCompiledOutputMatchesDisk(
 }
 
 export function runBuildCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config, configPath } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const contrastThemesFile = getContrastThemesFilePath(config, rootDir);
   const baseCompileOpts = resolveCompileOptionsFromConfig(config, flags);
   const effectiveAttr = baseCompileOpts.attribute ?? 'data-sf';
+  const strictTypesOpts = {
+    includeStdlib: flags.stdlib,
+    augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+    augmentJsx: flags.augmentJsx ?? config.augmentJsx,
+    attribute: effectiveAttr,
+  };
   const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
 
   const defaultOutRel = flags.outSpecified ? flags.out : (config.out ?? flags.out);
@@ -177,6 +186,15 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           entry.safelist && entry.safelist.length > 0
             ? [...new Set([...(baseCompileOpts.safelist ?? []), ...entry.safelist])]
             : baseCompileOpts.safelist;
+        const entryContrastIgnore =
+          entry.contrastIgnoreSelectors && entry.contrastIgnoreSelectors.length > 0
+            ? [
+                ...new Set([
+                  ...(baseCompileOpts.contrastIgnoreSelectors ?? []),
+                  ...entry.contrastIgnoreSelectors,
+                ]),
+              ]
+            : baseCompileOpts.contrastIgnoreSelectors;
         const compiled = compileStarfallAst(ast, {
           ...baseCompileOpts,
           attribute: effectiveAttr,
@@ -188,6 +206,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           treeShakeTemplates:
             entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
           ...(entrySafelist ? { safelist: entrySafelist } : {}),
+          ...(entryContrastIgnore ? { contrastIgnoreSelectors: entryContrastIgnore } : {}),
           content: scanned.map((m) => m.content),
         });
 
@@ -222,7 +241,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
             isInlineMap
           );
           if (entry.types) {
-            const expectedDts = generateTypesFromAst(ast, { attribute: effectiveAttr }).dts;
+            const expectedDts = generateStrictStarfallTypes(ast, strictTypesOpts).dts;
             const absTypes = path.resolve(rootDir, entry.types);
             const existingDts = readFileUtf8OrNull(absTypes);
             if (existingDts !== expectedDts) {
@@ -241,7 +260,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
             isInlineMap
           );
           if (entry.types) {
-            writeStarfallTypesIfChanged(rootDir, entry.types, ast, effectiveAttr);
+            writeStrictStarfallTypesIfChanged(rootDir, entry.types, ast, strictTypesOpts);
           }
         }
 
@@ -270,24 +289,24 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
         const { source: topTplSource } = loadStarfallTemplates(rootDir, topTemplatePaths);
         const topAst = parseStarfall(topTplSource);
         if (flags.check) {
-          const expectedDts = generateTypesFromAst(topAst, { attribute: effectiveAttr }).dts;
+          const expectedDts = generateStrictStarfallTypes(topAst, strictTypesOpts).dts;
           const existingDts = readFileUtf8OrNull(resolvedDts);
           if (existingDts !== expectedDts) {
             allOk = false;
             allStaleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
           }
         } else {
-          const topTypegen = writeStarfallTypesIfChanged(
+          const topTypegen = writeStrictStarfallTypesIfChanged(
             rootDir,
             defaultTypesRel,
             topAst,
-            effectiveAttr
+            strictTypesOpts
           );
           if (topTypegen) {
-            topTypesTemplateCount = topTypegen.schema.length;
+            topTypesTemplateCount = topTypegen.templates.length;
             if (!isRebuild && !flags.json) {
               console.log(
-                `Generated TypeScript definitions for ${topTypegen.schema.length} template(s) -> ${defaultTypesRel}`
+                `Generated TypeScript definitions for ${topTypegen.templates.length} template(s) -> ${defaultTypesRel}`
               );
             }
           }
@@ -383,7 +402,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
         isInlineMap
       );
       if (defaultTypesRel) {
-        const expectedDts = generateTypesFromAst(templateAst, { attribute: effectiveAttr }).dts;
+        const expectedDts = generateStrictStarfallTypes(templateAst, strictTypesOpts).dts;
         const existingDts = readFileUtf8OrNull(resolvedDts);
         if (existingDts !== expectedDts) {
           staleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
@@ -433,17 +452,17 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
 
     let typegenCount = 0;
     if (defaultTypesRel) {
-      const typegen = writeStarfallTypesIfChanged(
+      const typegen = writeStrictStarfallTypesIfChanged(
         rootDir,
         defaultTypesRel,
         templateAst,
-        effectiveAttr
+        strictTypesOpts
       );
       if (typegen) {
-        typegenCount = typegen.schema.length;
+        typegenCount = typegen.templates.length;
         if (!isRebuild && !flags.json) {
           console.log(
-            `Generated TypeScript definitions for ${typegen.schema.length} template(s) -> ${defaultTypesRel}`
+            `Generated TypeScript definitions for ${typegen.templates.length} template(s) -> ${defaultTypesRel}`
           );
         }
       }

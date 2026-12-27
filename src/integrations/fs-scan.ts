@@ -4,8 +4,11 @@ import { stripComments } from '../core/parser.js';
 import type { StarfallAST, StarfallDiagnostic } from '../core/types.js';
 import {
   generateStarfallTypes,
+  generateStrictStarfallTypes,
   generateTypesFromAst,
   type StarfallTypegenResult,
+  type StrictStarfallTypesOptions,
+  type StrictStarfallTypesResult,
 } from '../core/typegen.js';
 
 export const MARKUP_EXTENSIONS = new Set([
@@ -214,6 +217,33 @@ export function writeStarfallTypesIfChanged(
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, typegen.dts, 'utf8');
   return typegen;
+}
+
+/**
+ * Generates strict TypeScript `.d.ts` declarations (`SfTemplateName`, `SfInterfaceName`,
+ * `SfHelperRegistry` augmentation) matching `starfall types` and writes to disk only when changed.
+ */
+export function writeStrictStarfallTypesIfChanged(
+  rootDir: string,
+  dtsPath: string | undefined,
+  ast: StarfallAST,
+  options: StrictStarfallTypesOptions = {}
+): StrictStarfallTypesResult | null {
+  if (!dtsPath) return null;
+  const outPath = path.resolve(rootDir, dtsPath);
+  const generated = generateStrictStarfallTypes(ast, options);
+  try {
+    if (fs.readFileSync(outPath, 'utf8') === generated.dts) {
+      return generated;
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
+    }
+  }
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, generated.dts, 'utf8');
+  return generated;
 }
 
 export function normalizeDiagnosticFile(

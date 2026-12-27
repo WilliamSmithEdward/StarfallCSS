@@ -8,7 +8,7 @@ import {
   formatDiagnostic,
   loadScannedMarkup,
   loadStarfallTemplates,
-  writeStarfallTypesIfChanged,
+  writeStrictStarfallTypesIfChanged,
 } from './fs-scan.js';
 
 export interface EsbuildOnResolveArgs {
@@ -67,6 +67,12 @@ export interface StarfallEsbuildOptions extends Omit<CompileOptions, 'content' |
   mode?: 'css' | 'inline';
   /** Optional `.d.ts` output path (or `true` for `starfall-env.d.ts`). */
   dts?: boolean | string;
+  /** Include built-in `starfall:ui` templates in generated strict `.d.ts` output. Defaults to false. */
+  includeStdlib?: boolean;
+  /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentJsx?: boolean;
 }
 
 const VIRTUAL_NS = 'starfall-css';
@@ -183,7 +189,12 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
 
         if (options.dts) {
           const dtsPath = typeof options.dts === 'string' ? options.dts : 'starfall-env.d.ts';
-          writeStarfallTypesIfChanged(rootDir, dtsPath, ast, attribute);
+          writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
+            includeStdlib: options.includeStdlib,
+            augmentHelper: options.augmentHelper ?? config.augmentHelper,
+            augmentJsx: options.augmentJsx ?? config.augmentJsx,
+            attribute,
+          });
         }
 
         const contrastThemesFile = getContrastThemesFilePath(config, rootDir);

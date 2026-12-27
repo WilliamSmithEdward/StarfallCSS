@@ -34,6 +34,7 @@ export default defineConfig({
   plugins: [
     starfallVite({
       dts: true,
+      augmentHelper: false,
     }),
   ],
   test: {

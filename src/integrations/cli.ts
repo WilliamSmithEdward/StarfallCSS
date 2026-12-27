@@ -20,6 +20,7 @@ import {
   runVerifyCommand,
 } from './cli/cmd-tools.js';
 import { parseFlags, printHelp } from './cli/flags.js';
+import { getStarfallPackageVersion } from './version.js';
 
 export function runCli(
   argv: string[] = process.argv.slice(2),
@@ -27,6 +28,14 @@ export function runCli(
 ): number {
   if (argv.includes('-h') || argv.includes('--help')) {
     printHelp();
+    return 0;
+  }
+
+  if (
+    argv.length > 0 &&
+    (argv[0] === '-v' || argv[0] === '--version' || argv.includes('--version'))
+  ) {
+    console.log(getStarfallPackageVersion());
     return 0;
   }
 

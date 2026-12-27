@@ -66,6 +66,7 @@ export interface ParsedCliFlags {
   exactOnly: boolean;
   tokenCategories: Array<'color' | 'space' | 'radius' | 'text'>;
   augmentHelper?: boolean;
+  augmentJsx?: boolean;
   zIndexAudit: boolean;
   budgetAudit: boolean;
   maxKb?: number;
@@ -90,8 +91,20 @@ export interface ParsedCliFlags {
   unused: boolean;
   unusedKeyframes: boolean;
   allowFiles: string[];
+  contrastThemesFile?: string;
+  unknownFlags: string[];
   positionals: string[];
   rootDir: string;
+}
+
+export function rejectUnknownOptionList(unknownFlags: readonly string[]): boolean {
+  if (unknownFlags.length === 0) return false;
+  console.error(`Unknown option(s): ${unknownFlags.join(', ')}. Run "starfall --help" for usage.`);
+  return true;
+}
+
+export function rejectUnknownCliFlags(flags: ParsedCliFlags): boolean {
+  return rejectUnknownOptionList(flags.unknownFlags);
 }
 
 export function mergeLintConfig(
@@ -267,7 +280,12 @@ export function resolveCompileOptionsFromConfig(
     treeShakeStdlib: config.treeShakeStdlib,
     treeShakeTemplates: flags.treeShakeTemplates ?? config.treeShakeTemplates,
     safelist: mergedSafelist.length > 0 ? mergedSafelist : undefined,
-    contrastThemes: resolveContrastThemes(config, flags.rootDir),
+    contrastThemes: resolveContrastThemes(
+      flags.contrastThemesFile
+        ? { ...config, contrastThemesFile: flags.contrastThemesFile }
+        : config,
+      flags.rootDir
+    ),
     contrastPairs: config.contrastPairs,
     contrastIgnoreSelectors: config.contrastIgnoreSelectors,
   };

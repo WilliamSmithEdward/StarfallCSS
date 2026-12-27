@@ -440,6 +440,7 @@ export function lintUnusedCssSelectors(
     ...(options.safelist ?? []),
   ];
   const includeDomQueries = cfg.ignoreDomQueryHooks !== false;
+  const includeTemplateDescendants = cfg.includeTemplateDescendants !== false;
 
   const refs = collectMarkupClassAndIdRefs(markupContents, includeDomQueries, cfg.idPropertyNames);
   const diagnostics: StarfallDiagnostic[] = [];
@@ -545,13 +546,19 @@ export function lintUnusedCssSelectors(
         const leadWs = headerBuf.length - headerBuf.trimStart().length;
         const headerActualStart = headerStartOffset + leadWs;
 
+        const isTemplateBlock =
+          lower.startsWith('@template ') ||
+          lower.startsWith('@template(') ||
+          lower.startsWith('@abstract template ') ||
+          lower.startsWith('@abstract template(') ||
+          lower.startsWith('@blueprint ') ||
+          lower.startsWith('@blueprint(');
         const isNonCss =
           lower === '@theme' ||
           lower.startsWith('@theme ') ||
-          lower.startsWith('@template ') ||
-          lower.startsWith('@abstract template ') ||
-          lower.startsWith('@blueprint ') ||
+          (!includeTemplateDescendants && isTemplateBlock) ||
           lower.startsWith('@macro ') ||
+          lower.startsWith('@macro(') ||
           lower.startsWith('@interface ') ||
           lower.startsWith('@keyframes ') ||
           lower.startsWith('@property ');

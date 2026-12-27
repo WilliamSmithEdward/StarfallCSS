@@ -82,6 +82,11 @@ export function extractTokensFromContent(
       tokens.add('ui-toast-stack');
       tokens.add('ui-toast');
       tokens.add('glass');
+      tokens.add('@icon');
+      tokens.add('@title');
+      tokens.add('@body');
+      tokens.add('@action');
+      tokens.add('@close');
       if (callHead.includes('.promise')) {
         tokens.add('primary');
         tokens.add('success');
@@ -117,6 +122,53 @@ export function extractTokensFromContent(
         extractFromJsExpression(expr, tokens);
       }
     }
+  }
+
+  // 6. Explicit `data-sf-slot="..."` attributes and imperative DOM slot setters (`#161.1`)
+  const slotRawTokens = new Set<string>();
+  const slotBundle = getAttrRegexBundle('data-sf-slot');
+  slotBundle.plainAttr.lastIndex = 0;
+  while ((match = slotBundle.plainAttr.exec(content)) !== null) {
+    const raw = match[1] ?? match[2] ?? '';
+    if (hasInterpolatedTemplateSyntax(raw)) {
+      extractInterpolatedAttribute(raw, slotRawTokens, 'loose');
+    } else {
+      for (const tok of tokenizeAttributeValue(raw)) slotRawTokens.add(tok);
+    }
+  }
+  slotBundle.boundAttr.lastIndex = 0;
+  while ((match = slotBundle.boundAttr.exec(content)) !== null) {
+    extractFromJsExpression(match[1] ?? match[2] ?? '', slotRawTokens);
+  }
+  slotBundle.attrBracePrefix.lastIndex = 0;
+  while ((match = slotBundle.attrBracePrefix.exec(content)) !== null) {
+    const slice = readBalancedSlice(content, match.index + match[0].length - 1, '{', '}');
+    if (slice) extractFromJsExpression(slice.content, slotRawTokens);
+  }
+  slotBundle.setAttrPrefix.lastIndex = 0;
+  while ((match = slotBundle.setAttrPrefix.exec(content)) !== null) {
+    const openParenIdx = content.indexOf('(', match.index);
+    if (openParenIdx >= 0) {
+      const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+      if (slice) {
+        const commaIdx = slice.content.indexOf(',');
+        if (commaIdx >= 0) {
+          extractFromJsExpression(slice.content.slice(commaIdx + 1), slotRawTokens);
+        }
+      }
+    }
+  }
+  if (slotBundle.datasetAssign) {
+    slotBundle.datasetAssign.lastIndex = 0;
+    while ((match = slotBundle.datasetAssign.exec(content)) !== null) {
+      const { expr } = readJsAssignmentExpr(content, match.index + match[0].length);
+      if (expr) extractFromJsExpression(expr, slotRawTokens);
+    }
+  }
+  for (const rawSlot of slotRawTokens) {
+    const clean = rawSlot.trim();
+    if (!clean) continue;
+    tokens.add(clean.startsWith('@') ? clean : `@${clean}`);
   }
 
   return tokens;

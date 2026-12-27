@@ -69,6 +69,8 @@ export interface UnusedSymbolsReport {
 }
 
 export interface FindUnusedSymbolsOptions {
+  /** Treat tokens consumed by `sf.reset` (`font.sans`, `color.fg`, `color.bg`, `color.border-strong`, `color.focus` / fallback `color.primary`) as used (`#161.3`). */
+  includeReset?: boolean;
   /** Treat `$color.focus` (and `$color.primary` when `$color.focus` is omitted) as consumed by `includeFocusReset`. */
   includeFocusReset?: boolean;
 }
@@ -89,10 +91,28 @@ export function findUnusedStarfallSymbols(
   const usedMacros = new Set<string>();
   const usedTokens = new Set<string>();
 
+  const declaresFocusColor = ast.themes.some((blk) => Object.hasOwn(blk.tokens, 'color.focus'));
+
+  if (options.includeReset) {
+    for (const resetTok of [
+      'font.sans',
+      'color.fg',
+      'color.bg',
+      'color.border-strong',
+      'color.focus',
+    ]) {
+      usedTokens.add(resetTok);
+      usedTokens.add(`var:${tokenToCssVarName(resetTok)}`);
+    }
+    if (!declaresFocusColor) {
+      usedTokens.add('color.primary');
+      usedTokens.add('var:--sf-color-primary');
+    }
+  }
+
   if (options.includeFocusReset) {
     usedTokens.add('color.focus');
     usedTokens.add('var:--sf-color-focus');
-    const declaresFocusColor = ast.themes.some((blk) => Object.hasOwn(blk.tokens, 'color.focus'));
     if (!declaresFocusColor) {
       usedTokens.add('color.primary');
       usedTokens.add('var:--sf-color-primary');

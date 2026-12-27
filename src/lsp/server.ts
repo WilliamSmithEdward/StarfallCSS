@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { loadStarfallConfig } from '../integrations/config.js';
 import { isStarfallTemplateFile } from '../integrations/fs-scan.js';
+import { getStarfallPackageVersion } from '../integrations/version.js';
 import { computeLspDiagnostics } from './diagnostics.js';
 import {
   computeLspCompletions,
@@ -165,7 +166,7 @@ export class StarfallLspServer {
           },
           serverInfo: {
             name: 'starfallcss-lsp',
-            version: '1.8.2',
+            version: getStarfallPackageVersion(),
           },
         });
       case 'initialized':

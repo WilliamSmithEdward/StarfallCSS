@@ -47,14 +47,17 @@ import {
   loadStarfallTemplates,
   normalizeDiagnosticFile,
 } from '../fs-scan.js';
+import { getStarfallPackageVersion } from '../version.js';
 import {
   createLineColCounter,
   mergeLintConfig,
+  rejectUnknownCliFlags,
   resolveCompileOptionsFromConfig,
   type ParsedCliFlags,
 } from './flags.js';
 
 export function runCheckCommand(flags: ParsedCliFlags): number {
+  if (rejectUnknownCliFlags(flags)) return 1;
   const { rootDir } = flags;
   const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
   const effectiveAttr = flags.attributeSpecified
@@ -604,7 +607,10 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
       templateFileSources.map((f) => ({ file: f.file, content: f.content })),
       scannedMarkup.map((m) => m.content),
       effectiveAttr,
-      { includeFocusReset: Boolean(compileOpts.includeFocusReset) }
+      {
+        includeReset: compileOpts.includeReset ?? true,
+        includeFocusReset: Boolean(compileOpts.includeFocusReset),
+      }
     );
 
     if (checkUnusedTokens) {
@@ -718,7 +724,15 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
   const ok = issueCount === 0 && !failedStrict;
 
   if (flags.sarif) {
-    console.log(JSON.stringify(formatDiagnosticsAsSarif(collectedDiagnostics), null, 2));
+    console.log(
+      JSON.stringify(
+        formatDiagnosticsAsSarif(collectedDiagnostics, {
+          toolVersion: getStarfallPackageVersion(),
+        }),
+        null,
+        2
+      )
+    );
     return ok ? 0 : 1;
   }
 

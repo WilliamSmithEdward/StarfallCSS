@@ -35,6 +35,7 @@ import {
   buildRuleChunkFromDecls,
   combineNestedSelector,
   expandSlotSelector,
+  filterReachableSlotTarget,
   formatExtraUtilityRules,
   formatSingleResolvedUtility,
   hasMotionDeclaration,
@@ -223,6 +224,11 @@ export interface StatementEmitOptions {
   loopBudget: { remaining: number };
   /** Enclosing template base selector (for donut `@scope` when `@slot` is nested inside `@cq`/`@media`). */
   scopeBaseSelector?: string;
+  /** Enclosing template name (for slot tree-shaking safelist matching). */
+  ownerTemplateName?: string;
+  /** Active candidate token set for pruning unused nested `@slot`s under `treeShakeTemplates`. */
+  usedSlotTokens?: ReadonlySet<string>;
+  isSafelisted?: (name: string) => boolean;
   /** True when currently emitting statements inside a `@slot` body (disallows nested `@slot`). */
   inSlot?: boolean;
   /** Optional sink collecting donut-scoped `@slot` chunks nested inside `@media`/`@container`/`@supports` so they land in the proper cascade layer. */
@@ -681,7 +687,18 @@ export function expandStatementsInto(
           });
           continue;
         }
-        const slotSel = expandSlotSelector(slotTarget, attribute);
+        const effectiveSlotTarget = emitOpts.usedSlotTokens
+          ? filterReachableSlotTarget(
+              slotTarget,
+              emitOpts.usedSlotTokens,
+              emitOpts.ownerTemplateName ?? '',
+              emitOpts.isSafelisted
+            )
+          : slotTarget;
+        if (!effectiveSlotTarget) {
+          continue;
+        }
+        const slotSel = expandSlotSelector(effectiveSlotTarget, attribute);
         const slotEmitOpts: StatementEmitOptions = {
           ...emitOpts,
           inSlot: true,
@@ -696,7 +713,7 @@ export function expandStatementsInto(
           [],
           knownTokens,
           stmtLoc,
-          `@slot ${slotTarget}`
+          `@slot ${effectiveSlotTarget}`
         );
         if (slotBlocks.length > 0) {
           const scopeRoot = selector || emitOpts.scopeBaseSelector;

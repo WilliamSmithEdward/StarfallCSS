@@ -7,7 +7,7 @@ import {
   formatDiagnostic,
   loadScannedMarkup,
   loadStarfallTemplates,
-  writeStarfallTypesIfChanged,
+  writeStrictStarfallTypesIfChanged,
 } from './fs-scan.js';
 
 export interface StarfallPostcssOptions extends CompileOptions {
@@ -17,6 +17,12 @@ export interface StarfallPostcssOptions extends CompileOptions {
   scanDirs?: string[];
   /** Optional output path for auto-generated `.d.ts` autocomplete declarations (e.g. 'src/starfall-env.d.ts'). */
   dts?: string | boolean;
+  /** Include built-in `starfall:ui` templates in generated strict `.d.ts` output. Defaults to false. */
+  includeStdlib?: boolean;
+  /** Emit `declare module 'starfallcss/helper'` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation in generated `.d.ts` output. Defaults to true. */
+  augmentJsx?: boolean;
   /** Project root directory override. Defaults to `process.cwd()`. */
   rootDir?: string;
 }
@@ -102,12 +108,16 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         imports: mergedOptions.imports,
         file: mergedOptions.file,
       });
-      writeStarfallTypesIfChanged(
-        rootDir,
-        options.dts ?? fileConfig.types,
-        ast,
-        mergedOptions.attribute
-      );
+      const dtsTarget = options.dts ?? fileConfig.types;
+      if (dtsTarget) {
+        const dtsPath = typeof dtsTarget === 'string' ? dtsTarget : 'starfall-env.d.ts';
+        writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
+          includeStdlib: options.includeStdlib,
+          augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
+          augmentJsx: options.augmentJsx ?? fileConfig.augmentJsx,
+          attribute: mergedOptions.attribute,
+        });
+      }
 
       const scanDirs = options.scanDirs ?? fileConfig.content;
       const scanned = options.content ? [] : loadScannedMarkup(rootDir, scanDirs);

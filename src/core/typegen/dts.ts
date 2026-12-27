@@ -447,6 +447,10 @@ export interface StrictStarfallTypesOptions {
   includeStdlib?: boolean;
   /** Emit `declare module 'starfallcss/helper'` augmentation connecting `sf.template`, `sf.slot`, `sfSlot`, `sf.set`, and `sf.state` (`#150`). Defaults to true. */
   augmentHelper?: boolean;
+  /** HTML attribute name to augment in global JSX `HTMLAttributes`. Defaults to `'data-sf'`. */
+  attribute?: string;
+  /** Emit `declare global` React/JSX/Svelte `HTMLAttributes` augmentation for the Starfall attribute. Defaults to true. */
+  augmentJsx?: boolean;
   /** Optional virtual file map or resolver for `@import "./other.sf.css";`. */
   imports?: StarfallImportResolver;
 }
@@ -746,6 +750,33 @@ export function generateStrictStarfallTypes(
     '  slot: SfSlotFor<T>',
     '): SfSlotFor<T>;'
   );
+
+  if (options.augmentJsx !== false) {
+    const escapedAttr = escapeTsString(options.attribute ?? 'data-sf');
+    lines.push(
+      '',
+      '/** Suggested attribute value union providing JSX autocomplete while allowing inline utilities. */',
+      'export type SfSuggestedAttribute = SfTemplateUsage | SfSlotName | (string & {});',
+      '',
+      'declare global {',
+      '  namespace React {',
+      '    interface HTMLAttributes<T> {',
+      `      '${escapedAttr}'?: SfSuggestedAttribute;`,
+      '    }',
+      '  }',
+      '  namespace JSX {',
+      '    interface HTMLAttributes {',
+      `      '${escapedAttr}'?: SfSuggestedAttribute;`,
+      '    }',
+      '  }',
+      '  namespace svelteHTML {',
+      '    interface HTMLProps {',
+      `      '${escapedAttr}'?: SfSuggestedAttribute;`,
+      '    }',
+      '  }',
+      '}'
+    );
+  }
 
   if (options.augmentHelper !== false) {
     lines.push(
