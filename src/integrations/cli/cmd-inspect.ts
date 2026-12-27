@@ -20,7 +20,12 @@ import {
 } from '../../core/typegen.js';
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../../helper/sf.js';
 import { loadStarfallConfig, resolveContrastThemes } from '../config.js';
-import { loadScannedMarkup, loadStarfallTemplates, normalizeDiagnosticFile } from '../fs-scan.js';
+import {
+  loadScannedMarkup,
+  loadStarfallTemplates,
+  normalizeDiagnosticFile,
+  normalizeLineEndings,
+} from '../fs-scan.js';
 import {
   parseFlags,
   rejectUnknownCliFlags,
@@ -188,7 +193,8 @@ export function runTypesCommand(flagArgs: string[], rootDir: string): number {
     } catch {
       exists = false;
     }
-    const upToDate = exists && existing === generated.dts;
+    const upToDate =
+      exists && normalizeLineEndings(existing) === normalizeLineEndings(generated.dts);
     if (flags.json) {
       console.log(
         JSON.stringify(

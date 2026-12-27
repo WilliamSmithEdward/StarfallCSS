@@ -188,6 +188,11 @@ export function loadScannedMarkup(
   }));
 }
 
+/** Normalizes CRLF line endings to LF for cross-platform `--check` and disk-diff parity (`#164.3`). */
+export function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n/g, '\n');
+}
+
 /**
  * Generates TypeScript `.d.ts` declarations from template source or a pre-parsed `StarfallAST`
  * and writes to disk only when the contents change (prevents HMR/watch rebuild loops).
@@ -206,7 +211,9 @@ export function writeStarfallTypesIfChanged(
       ? generateStarfallTypes(sourceOrAst, { attribute })
       : generateTypesFromAst(sourceOrAst, { attribute });
   try {
-    if (fs.readFileSync(outPath, 'utf8') === typegen.dts) {
+    if (
+      normalizeLineEndings(fs.readFileSync(outPath, 'utf8')) === normalizeLineEndings(typegen.dts)
+    ) {
       return typegen;
     }
   } catch (err) {
@@ -233,7 +240,9 @@ export function writeStrictStarfallTypesIfChanged(
   const outPath = path.resolve(rootDir, dtsPath);
   const generated = generateStrictStarfallTypes(ast, options);
   try {
-    if (fs.readFileSync(outPath, 'utf8') === generated.dts) {
+    if (
+      normalizeLineEndings(fs.readFileSync(outPath, 'utf8')) === normalizeLineEndings(generated.dts)
+    ) {
       return generated;
     }
   } catch (err) {

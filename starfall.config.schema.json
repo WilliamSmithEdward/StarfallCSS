@@ -189,6 +189,23 @@
         }
       }
     },
+    "verify": {
+      "type": "object",
+      "description": "Configuration defaults for `starfall verify` headless browser checks.",
+      "additionalProperties": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "default": 30000,
+          "description": "Per-scenario headless browser timeout in milliseconds."
+        },
+        "browser": {
+          "type": "string",
+          "description": "Explicit path to a Chrome, Edge, or Chromium binary."
+        }
+      }
+    },
     "budget": {
       "type": "object",
       "description": "CSS size, layer ratio, and selector complexity budget thresholds enforced by starfall build and starfall audit --budget.",

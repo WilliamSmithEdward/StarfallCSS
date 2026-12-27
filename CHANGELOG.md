@@ -4,6 +4,17 @@ All notable changes to StarfallCSS are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and StarfallCSS adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.4] - 2026-12-27
+
+### Added
+- CLI `--timeout <ms>` flag and `verify` config block (`verify.timeoutMs`, `verify.browser`) in `starfall.config.json` and `starfall.config.schema.json` for `starfall verify` (`#164`).
+
+### Fixed
+- Probe native `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`, and `/usr/bin/microsoft-edge` ahead of Snap `/usr/bin/chromium` on Linux, reuse a single temporary `--user-data-dir` profile with fast cold-start flags per `starfall verify` run, raise default timeout from `15000` ms to `30000` ms, and retry a single cold `ETIMEDOUT` once (`#164`).
+- Retain static CSS class names immediately preceding (or following) template-literal `${...}` interpolations in `lint.unusedCssSelectors` unless they end (or start) with a dynamic prefix/suffix delimiter (`-` or `_`), and step over balanced `${...}` expressions inside quoted HTML `class="..."` attributes (`#164`).
+- Normalize CRLF (`\r\n`) to LF (`\n`) when comparing on-disk artifacts against generated output in `starfall types --check`, `starfall build --check`, and `writeStrictStarfallTypesIfChanged` to prevent false stale errors on Windows checkouts (`#164`).
+- Audit the root `config.out` master bundle alongside `config.entries` in `starfall audit --budget` when both `config.out` + `config.budget` (or `-o`) and `config.entries` are configured without duplicating entries (`#164`).
+
 ## [1.8.3] - 2026-12-27
 
 ### Added

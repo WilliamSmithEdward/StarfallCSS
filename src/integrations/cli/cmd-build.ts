@@ -15,6 +15,7 @@ import {
   loadStarfallTemplates,
   MARKUP_EXTENSIONS,
   normalizeDiagnosticFile,
+  normalizeLineEndings,
   writeStrictStarfallTypesIfChanged,
 } from '../fs-scan.js';
 import {
@@ -97,12 +98,18 @@ function checkCompiledOutputMatchesDisk(
   const stale: string[] = [];
   const expected = formatExpectedCompiledCss(absOutPath, css, map, isInlineSourceMap);
   const existingCss = readFileUtf8OrNull(absOutPath);
-  if (existingCss !== expected.cssText) {
+  if (
+    existingCss === null ||
+    normalizeLineEndings(existingCss) !== normalizeLineEndings(expected.cssText)
+  ) {
     stale.push(path.relative(rootDir, absOutPath).replace(/\\/g, '/'));
   }
   if (expected.mapPath && expected.mapText !== undefined) {
     const existingMap = readFileUtf8OrNull(expected.mapPath);
-    if (existingMap !== expected.mapText) {
+    if (
+      existingMap === null ||
+      normalizeLineEndings(existingMap) !== normalizeLineEndings(expected.mapText)
+    ) {
       stale.push(path.relative(rootDir, expected.mapPath).replace(/\\/g, '/'));
     }
   }
@@ -244,7 +251,10 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
             const expectedDts = generateStrictStarfallTypes(ast, strictTypesOpts).dts;
             const absTypes = path.resolve(rootDir, entry.types);
             const existingDts = readFileUtf8OrNull(absTypes);
-            if (existingDts !== expectedDts) {
+            if (
+              existingDts === null ||
+              normalizeLineEndings(existingDts) !== normalizeLineEndings(expectedDts)
+            ) {
               staleFiles.push(path.relative(rootDir, absTypes).replace(/\\/g, '/'));
             }
           }
@@ -291,7 +301,10 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
         if (flags.check) {
           const expectedDts = generateStrictStarfallTypes(topAst, strictTypesOpts).dts;
           const existingDts = readFileUtf8OrNull(resolvedDts);
-          if (existingDts !== expectedDts) {
+          if (
+            existingDts === null ||
+            normalizeLineEndings(existingDts) !== normalizeLineEndings(expectedDts)
+          ) {
             allOk = false;
             allStaleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
           }
@@ -404,7 +417,10 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
       if (defaultTypesRel) {
         const expectedDts = generateStrictStarfallTypes(templateAst, strictTypesOpts).dts;
         const existingDts = readFileUtf8OrNull(resolvedDts);
-        if (existingDts !== expectedDts) {
+        if (
+          existingDts === null ||
+          normalizeLineEndings(existingDts) !== normalizeLineEndings(expectedDts)
+        ) {
           staleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
         }
       }
