@@ -766,7 +766,7 @@ Organize larger design systems cleanly into partials using standard `@import`:
 
 ### 2. Multi-Framework TypeScript `.d.ts` IDE Autocomplete
 
-Enable `dts: true` in `starfallVite({ dts: true })`, `starfallPostcss({ dts: true })`, or pass `--types src/starfall-env.d.ts` to `npx starfall build`. Starfall generates ambient TypeScript definitions augmenting `React.HTMLAttributes`, global `JSX.HTMLAttributes` (Preact, SolidJS, Astro, Qwik), and `svelteHTML.HTMLProps` with every template name, inherited `@variant` combination, `@slot` token (`@item`, `@header`), slot-level `@block` metadata, and core utility.
+Enable `dts: true` in `starfallVite({ dts: true })`, `starfallEsbuild({ dts: true })`, or `starfallPostcss({ dts: true })`, pass `--types src/starfall-env.d.ts` to `npx starfall build`, or run `npx starfall types --out src/starfall-env.d.ts`. All of them emit identical strict TypeScript definitions (`SfTemplateName`, `SfVariantMap`, `SfSlotMap`, `SfStateMap`, `SfSuggestedAttribute`, and `SfHelperRegistry`) that augment `React.HTMLAttributes`, global `JSX.HTMLAttributes` (Preact, SolidJS, Astro, Qwik), `svelteHTML.HTMLProps`, and `starfallcss/helper` (`sf.template`, `sf.slot`, `sfSlot`, `sf.set`, `sf.state`). For `.sf.css`, `.sf`, `?raw`, `?inline`, and `starfall.css` module imports in TypeScript, add `"types": ["starfallcss/client"]` to `tsconfig.json` (or `/// <reference types="starfallcss/client" />`).
 
 ### 3. CLI Scaffolding, Watch Rebuilds, Auto-Fixing Typos, & Tailwind Migration
 
