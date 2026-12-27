@@ -20,6 +20,16 @@ export interface StarfallEntryConfig {
   budget?: StarfallBudgetLimits;
 }
 
+export interface StarfallAuditTokensConfig {
+  allowFiles?: string[];
+  exactOnly?: boolean;
+  categories?: Array<'color' | 'space' | 'radius' | 'text'>;
+}
+
+export interface StarfallAuditConfig {
+  tokens?: StarfallAuditTokensConfig;
+}
+
 export interface StarfallConfig {
   $schema?: string;
   attribute?: string;
@@ -27,6 +37,8 @@ export interface StarfallConfig {
   content?: string[];
   out?: string;
   types?: string;
+  /** Emit `declare module 'starfallcss/helper'` augmentation from `starfall types` (`#150`). Defaults to true. */
+  augmentHelper?: boolean;
   minify?: boolean;
   sourceMap?: boolean | 'inline';
   sourceMapIncludeContent?: boolean;
@@ -50,7 +62,10 @@ export interface StarfallConfig {
   contrastThemesFile?: string;
   /** Declarative foreground/background token or color pairs audited across all themes (`#129`). */
   contrastPairs?: StarfallContrastPair[];
+  /** Selector names or `*` globs exempted from `SF_TEMPLATE_CONTRAST` checks (`#155`). */
+  contrastIgnoreSelectors?: string[];
   budget?: StarfallBudgetLimits;
+  audit?: StarfallAuditConfig;
   entries?: StarfallEntryConfig[];
   lint?: StarfallLintConfig;
 }

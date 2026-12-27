@@ -102,18 +102,34 @@ const RADIUS_PROPS = new Set([
   'border-end-end-radius',
 ]);
 
+export type TokenAuditCategory = 'color' | 'space' | 'radius' | 'text';
+
+export interface TokenAuditOptions {
+  maxColorDelta?: number;
+  allowFiles?: string[];
+  /** Exclude perceptual nearest-neighbor matches (`exact: false`) and return only exact token matches (`#153`). */
+  exactOnly?: boolean;
+  /** Restrict reverse lookup to specific categories (`color`, `space`, `radius`, `text`) (`#153`). */
+  categories?: ReadonlyArray<TokenAuditCategory>;
+}
+
 /**
  * Matches raw colors (exact or perceptual OKLab distance, including alpha -> `$color.* | alpha(N%)`),
  * spacing lengths, border radii, and font sizes in `.sf.css` modules back to resolved `@theme` `$tokens`
- * (`starfall audit --tokens`, `#115.4`).
+ * (`starfall audit --tokens`, `#115.4`, `#153`).
  */
 export function auditTokenization(
   ast: StarfallAST,
   files: ReadonlyArray<{ file: string; content: string }>,
-  options: { maxColorDelta?: number; allowFiles?: string[] } = {}
+  options: TokenAuditOptions = {}
 ): TokenAuditResult {
   const maxColorDelta = options.maxColorDelta ?? 0.035;
   const allowFiles = options.allowFiles ?? [];
+  const exactOnly = options.exactOnly ?? false;
+  const enabledCategories: ReadonlySet<TokenAuditCategory> | null =
+    options.categories && options.categories.length > 0 ? new Set(options.categories) : null;
+  const categoryEnabled = (cat: TokenAuditCategory): boolean =>
+    enabledCategories === null || enabledCategories.has(cat);
   const palette = resolveThemePalettes(ast).light;
 
   const colorTokens: Array<{ name: string; rgb: SfRgbTuple }> = [];
@@ -199,24 +215,26 @@ export function auditTokenization(
       if (!rawValPart || rawValPart.includes('$') || rawValPart.includes('var(')) continue;
 
       // 1. Color literals (hex / rgb / rgba / hsl / hsla / oklch / oklab)
-      const colorRe =
-        /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b|(?:rgba?|hsla?|oklch|oklab)\([^)]+\)/g;
-      let cm: RegExpExecArray | null;
-      while ((cm = colorRe.exec(rawValPart)) !== null) {
-        const hit = findColorMatch(cm[0]);
-        if (hit) {
-          const col = Math.max(1, lineText.indexOf(cm[0]) + 1);
-          findings.push({
-            category: 'color',
-            file,
-            line: ln + 1,
-            column: col,
-            property: prop,
-            rawValue: cm[0],
-            suggestedToken: hit.token,
-            exact: hit.exact,
-            distance: hit.distance,
-          });
+      if (categoryEnabled('color')) {
+        const colorRe =
+          /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b|(?:rgba?|hsla?|oklch|oklab)\([^)]+\)/g;
+        let cm: RegExpExecArray | null;
+        while ((cm = colorRe.exec(rawValPart)) !== null) {
+          const hit = findColorMatch(cm[0]);
+          if (hit && (!exactOnly || hit.exact)) {
+            const col = Math.max(1, lineText.indexOf(cm[0]) + 1);
+            findings.push({
+              category: 'color',
+              file,
+              line: ln + 1,
+              column: col,
+              property: prop,
+              rawValue: cm[0],
+              suggestedToken: hit.token,
+              exact: hit.exact,
+              distance: hit.distance,
+            });
+          }
         }
       }
 
@@ -235,7 +253,7 @@ export function auditTokenization(
           matchedTok = textByPx.get(px);
           category = 'text';
         }
-        if (matchedTok && category) {
+        if (matchedTok && category && categoryEnabled(category)) {
           const col = Math.max(1, lineText.indexOf(rawValPart, lineText.indexOf(':')) + 1);
           findings.push({
             category,

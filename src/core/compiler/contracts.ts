@@ -1,6 +1,7 @@
 import type { ParamScope } from '../filters.js';
 import { getAstLocation, type AstLocation } from '../parser.js';
 import { suggestClosest } from '../theme.js';
+import { resolveUtilityToken } from '../utilities.js';
 import type {
   AbstractMemberDecl,
   InterfaceMember,
@@ -185,29 +186,104 @@ export function statementsHaveFocusVisible(
   return false;
 }
 
+function cssPropertyValueMatches(actual: string, expected: string): boolean {
+  const normActual = actual.trim().replace(/\s+/g, ' ').toLowerCase();
+  const normExpected = expected.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (normActual === normExpected) return true;
+  if (/^0(?:px|rem|em|%)?$/.test(normExpected) && /^0(?:px|rem|em|%)?$/.test(normActual)) {
+    return true;
+  }
+  return false;
+}
+
+export function statementsHavePropertyRequirement(
+  statements: ReadonlyArray<RuleStatement>,
+  property: string,
+  expectedValue: string | undefined,
+  ast: StarfallAST,
+  visitedMacros: Set<string> = new Set()
+): boolean {
+  const targetProp = property.trim().toLowerCase();
+  for (const stmt of statements) {
+    if (stmt.kind === 'declaration') {
+      if (stmt.property.trim().toLowerCase() === targetProp) {
+        if (expectedValue === undefined || cssPropertyValueMatches(stmt.value, expectedValue)) {
+          return true;
+        }
+      }
+    } else if (stmt.kind === 'apply') {
+      for (const tok of stmt.tokens) {
+        const util = resolveUtilityToken(tok);
+        if (
+          !util ||
+          util.pseudoSuffix ||
+          util.mediaQuery ||
+          util.containerQuery ||
+          util.themeScope
+        ) {
+          continue;
+        }
+        for (const [p, v] of util.declarations) {
+          if (p.toLowerCase() === targetProp) {
+            if (expectedValue === undefined || cssPropertyValueMatches(v, expectedValue)) {
+              return true;
+            }
+          }
+        }
+      }
+    } else if (stmt.kind === 'include') {
+      if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
+        visitedMacros.add(stmt.name);
+        if (
+          statementsHavePropertyRequirement(
+            ast.macros[stmt.name].statements,
+            targetProp,
+            expectedValue,
+            ast,
+            visitedMacros
+          )
+        ) {
+          return true;
+        }
+      }
+    } else if (stmt.kind === 'for' || stmt.kind === 'each') {
+      if (
+        statementsHavePropertyRequirement(
+          stmt.statements,
+          targetProp,
+          expectedValue,
+          ast,
+          visitedMacros
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function statementsHaveMinWidthZero(
   statements: ReadonlyArray<RuleStatement>,
   ast: StarfallAST,
   visitedMacros: Set<string> = new Set()
 ): boolean {
+  if (statementsHavePropertyRequirement(statements, 'min-width', '0', ast, visitedMacros)) {
+    return true;
+  }
   for (const stmt of statements) {
-    if (stmt.kind === 'declaration') {
-      if (
-        stmt.property.trim().toLowerCase() === 'min-width' &&
-        /^0(?:px|rem|em|%)?$/i.test(stmt.value.trim())
-      ) {
+    if (stmt.kind === 'apply' && stmt.tokens.some((t) => t === 'truncate' || t === 'min-w-0')) {
+      return true;
+    }
+    if (
+      stmt.kind === 'include' &&
+      !visitedMacros.has(stmt.name) &&
+      Object.hasOwn(ast.macros, stmt.name)
+    ) {
+      const nextVisited = new Set(visitedMacros);
+      nextVisited.add(stmt.name);
+      if (statementsHaveMinWidthZero(ast.macros[stmt.name].statements, ast, nextVisited)) {
         return true;
-      }
-    } else if (stmt.kind === 'apply') {
-      if (stmt.tokens.some((t) => t === 'min-w:0' || t === 'min-w-0' || t === 'truncate')) {
-        return true;
-      }
-    } else if (stmt.kind === 'include') {
-      if (!visitedMacros.has(stmt.name) && Object.hasOwn(ast.macros, stmt.name)) {
-        visitedMacros.add(stmt.name);
-        if (statementsHaveMinWidthZero(ast.macros[stmt.name].statements, ast, visitedMacros)) {
-          return true;
-        }
       }
     }
   }
@@ -296,6 +372,44 @@ export function validateTemplateContracts(
             ...(tplLoc ?? {}),
             message: `Template "${node.name}" implements @interface "${iface.name}" which requires "min-width: 0" on @slot "${req.targetSlot}".`,
           });
+        }
+      } else if (req.kind === 'property' && req.property) {
+        const reqLabel = req.value !== undefined ? `${req.property}: ${req.value}` : req.property;
+        if (req.targetSlot) {
+          const matchingSlot = resolved.slots.find((sl) => slotNameMatches([sl], req.targetSlot!));
+          const satisfied =
+            matchingSlot &&
+            statementsHavePropertyRequirement(
+              flattenSlotStatements(matchingSlot),
+              req.property,
+              req.value,
+              ast
+            );
+          if (!satisfied) {
+            diagnostics.push({
+              level: 'error',
+              code: 'SF_MISSING_INTERFACE_MEMBER',
+              token: req.targetSlot,
+              ...(tplLoc ?? {}),
+              message: `Template "${node.name}" implements @interface "${iface.name}" which requires "${reqLabel}" on @slot "${req.targetSlot}".`,
+            });
+          }
+        } else {
+          const satisfied = statementsHavePropertyRequirement(
+            resolved.statements,
+            req.property,
+            req.value,
+            ast
+          );
+          if (!satisfied) {
+            diagnostics.push({
+              level: 'error',
+              code: 'SF_MISSING_INTERFACE_MEMBER',
+              token: req.property,
+              ...(tplLoc ?? {}),
+              message: `Template "${node.name}" implements @interface "${iface.name}" which requires "${reqLabel}".`,
+            });
+          }
         }
       }
     }

@@ -324,6 +324,9 @@ export function formatStarfall(
     formattedLines.pop();
   }
 
+  // Normalize vendor-prefixed properties immediately before standard counterparts (#146)
+  normalizeVendorPrefixLinesInPlace(formattedLines);
+
   const output = formattedLines.length > 0 ? `${formattedLines.join(eol)}${eol}` : '';
 
   if (verifySafety) {
@@ -352,6 +355,93 @@ export function formatStarfall(
     changed: output !== source,
     verified: verifySafety,
   };
+}
+
+const VENDOR_PREFIX_BEFORE_STD = new Map<string, string>([
+  ['backdrop-filter', '-webkit-backdrop-filter'],
+  ['background-clip', '-webkit-background-clip'],
+  ['appearance', '-webkit-appearance'],
+  ['user-select', '-webkit-user-select'],
+  ['mask-image', '-webkit-mask-image'],
+]);
+
+function extractSingleLineDeclProp(line: string): { indent: number; prop: string } | null {
+  const { code } = splitLineComment(line);
+  const trimmed = code.trim();
+  if (!trimmed || !trimmed.endsWith(';') || trimmed.startsWith('@') || trimmed.includes('{')) {
+    return null;
+  }
+  const colonIdx = findTopLevelColon(trimmed);
+  if (!isDeclarationColon(trimmed, colonIdx)) return null;
+  const indent = line.length - line.trimStart().length;
+  return { indent, prop: trimmed.slice(0, colonIdx).trim().toLowerCase() };
+}
+
+function normalizeVendorPrefixLinesInPlace(lines: string[]): void {
+  let inIgnore = false;
+  let i = 0;
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (IGNORE_START_RE.test(trimmed)) {
+      inIgnore = true;
+      i++;
+      continue;
+    }
+    if (IGNORE_END_RE.test(trimmed)) {
+      inIgnore = false;
+      i++;
+      continue;
+    }
+    if (IGNORE_NEXT_RE.test(trimmed)) {
+      i += 2;
+      continue;
+    }
+    if (inIgnore) {
+      i++;
+      continue;
+    }
+
+    const cur = extractSingleLineDeclProp(lines[i]);
+    if (!cur) {
+      i++;
+      continue;
+    }
+    const prefixed = VENDOR_PREFIX_BEFORE_STD.get(cur.prop);
+    if (!prefixed) {
+      i++;
+      continue;
+    }
+
+    // Search forward within the same block & indentation run for the vendor-prefixed twin
+    let twinIdx = -1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const jt = lines[j].trim();
+      if (!jt) continue;
+      if (
+        IGNORE_START_RE.test(jt) ||
+        IGNORE_NEXT_RE.test(jt) ||
+        jt.startsWith('//') ||
+        jt.startsWith('/*')
+      ) {
+        break;
+      }
+      if (jt.includes('{') || jt.includes('}')) break;
+      const cand = extractSingleLineDeclProp(lines[j]);
+      if (!cand || cand.indent !== cur.indent) break;
+      if (cand.prop === prefixed) {
+        twinIdx = j;
+        break;
+      }
+    }
+
+    if (twinIdx > i) {
+      const [twinLine] = lines.splice(twinIdx, 1);
+      lines.splice(i, 0, twinLine);
+      i += 2;
+      continue;
+    }
+    i++;
+  }
 }
 
 /**

@@ -91,11 +91,19 @@ export const LSP_DIRECTIVES: Array<{ label: string; detail: string }> = [
   {
     label: '@require',
     detail:
-      'Declare a structural requirement inside @interface (focus-visible, min-width: 0 on @slot)',
+      'Declare a structural requirement inside @interface (focus-visible, <prop>: <val>, <prop>: <val> on @slot <name>)',
   },
   {
     label: '@contrast-bg',
     detail: 'Annotate an explicit surface background expression for static WCAG contrast checks',
+  },
+  {
+    label: '@contrast-ignore',
+    detail: 'Exempt a decorative non-text rule from static SF_TEMPLATE_CONTRAST auditing',
+  },
+  {
+    label: '@contrast-role non-text',
+    detail: 'Alias for @contrast-ignore marking a rule as non-text visual chrome',
   },
   { label: '@macro', detail: 'Declare a parameterized @macro mixin' },
   { label: '@use', detail: 'Compose template styles (top-level or nested)' },

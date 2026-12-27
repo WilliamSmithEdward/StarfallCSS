@@ -34,6 +34,8 @@ export interface StarfallLayoutSafetyRule {
   requireMinHeightOnFlexScroll?: boolean;
   /** Warn when a rule declares `text-overflow: ellipsis` without `min-width: 0` (or a truncation `@macro`). Defaults to true. */
   requireMinWidthOnEllipsis?: boolean;
+  /** Warn when a child/slot with `overflow: hidden` inside a scrolling flex-column omits `flex-shrink: 0` (or `flex: 0 0 auto`). Defaults to true. */
+  requireFlexShrinkOnClippedColumnItem?: boolean;
   allowFiles?: string[];
 }
 

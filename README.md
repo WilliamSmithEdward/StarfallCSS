@@ -54,7 +54,7 @@ New to StarfallCSS? Follow the **10-chapter walkthrough** from your very first H
   ```
   An inline utility like `pad:8` always overrides a template's `pad:4` in pure CSS.
 - **Compound single-attribute `@slot` children:** Style semantic child elements (`<header>`, `<footer>`, `<th>`, `<td>`) or named compound parts (`data-sf="@nav-item | bold"`, `data-sf="@label"`) from a single parent attribute using donut-scoped `@scope` without bleeding into nested components. Parent `@variant` and `@state` blocks can restyle inner `@slot`s directly and inherit cleanly through `extends`.
-- **Auto-generated TypeScript `.d.ts` IDE Autocomplete:** Pass `dts: 'src/starfall-env.d.ts'` to `starfallVite()` or `--types` to `starfall build` to emit typed `StarfallTemplateRegistry` schemas and React/JSX `data-sf` autocomplete (including inherited variants and `@slot` tokens) automatically on save.
+- **Auto-generated TypeScript `.d.ts` IDE Autocomplete & Typed `starfallcss/helper`:** Pass `dts: 'src/starfall-env.d.ts'` to `starfallVite()` (accumulating all multi-entry `.sf.css` modules automatically) or run `starfall types` to emit strict `.d.ts` definitions that automatically augment `starfallcss/helper` (`sf.template`, `sf.slot`, `sfSlot`, `sf.set`, and `sf.state`) with project-specific template, variant, slot, and state checking.
 - **Dual-mode delivery:**
   - **0 KB Static Build Mode:** Vite plugin, PostCSS plugin, and standalone CLI (`starfall build`) emit pure `.css`.
   - **~2 KB Browser Micro-Runtime:** Optional drop-in `<script>` for zero-build HTML/CDN prototypes or 120fps arbitrary runtime values.
@@ -253,6 +253,7 @@ npx starfall check --strict --json
 npx starfall check --strict --sarif
 npx starfall check --fix --json
 npx starfall audit --duplicates --fuzzy --markup-duplicates --tokens --z-index --unused-selectors --budget --json
+npx starfall audit --tokens --exact-only --token-categories space,radius,text --json
 npx starfall audit --tokens --fix
 npx starfall find "hstack gap:2 middle" --json
 npx starfall refactor rename template old-card new-card --write

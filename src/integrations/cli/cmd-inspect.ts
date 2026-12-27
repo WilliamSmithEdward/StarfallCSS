@@ -156,7 +156,10 @@ export function runTypesCommand(flagArgs: string[], rootDir: string): number {
   const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
   const { source } = loadStarfallTemplates(rootDir, templatePaths);
   const ast = parseStarfall(source);
-  const generated = generateStrictStarfallTypes(ast, { includeStdlib: flags.stdlib });
+  const generated = generateStrictStarfallTypes(ast, {
+    includeStdlib: flags.stdlib,
+    augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+  });
 
   const relOut = flags.outSpecified
     ? flags.out
@@ -232,7 +235,10 @@ export function runSchemaCommand(flagArgs: string[], rootDir: string): number {
 
   if (schemaFlags.ts) {
     const { source } = loadStarfallTemplates(rootDir, templatePaths);
-    const generated = generateStrictStarfallTypes(source, { includeStdlib: schemaFlags.stdlib });
+    const generated = generateStrictStarfallTypes(source, {
+      includeStdlib: schemaFlags.stdlib,
+      augmentHelper: schemaFlags.augmentHelper ?? config.augmentHelper,
+    });
     if (schemaFlags.outSpecified) {
       const absOut = path.resolve(rootDir, schemaFlags.out);
       fs.mkdirSync(path.dirname(absOut), { recursive: true });

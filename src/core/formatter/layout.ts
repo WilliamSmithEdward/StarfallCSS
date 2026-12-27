@@ -407,6 +407,50 @@ export function normalizeAstValueForCompare(val: string, lowercaseHex: boolean):
   return normalizeValueText(val, lowercaseHex).replace(/\s+/g, ' ').trim();
 }
 
+const VENDOR_PREFIX_SAFETY_PAIRS = new Map<string, string>([
+  ['backdrop-filter', '-webkit-backdrop-filter'],
+  ['background-clip', '-webkit-background-clip'],
+  ['appearance', '-webkit-appearance'],
+  ['user-select', '-webkit-user-select'],
+  ['mask-image', '-webkit-mask-image'],
+]);
+
+function normalizeVendorPrefixedStatementsForCompare(items: unknown[]): unknown[] {
+  if (items.length < 2) return items;
+  const out = [...items];
+  const getDeclProp = (item: unknown): string | null => {
+    if (
+      item &&
+      typeof item === 'object' &&
+      (item as Record<string, unknown>).kind === 'declaration' &&
+      typeof (item as Record<string, unknown>).property === 'string'
+    ) {
+      return ((item as Record<string, unknown>).property as string).trim().toLowerCase();
+    }
+    return null;
+  };
+  let changed = true;
+  let guard = 0;
+  while (changed && guard < out.length * 2) {
+    changed = false;
+    guard++;
+    for (let i = 0; i < out.length; i++) {
+      const prop = getDeclProp(out[i]);
+      if (!prop) continue;
+      const prefixed = VENDOR_PREFIX_SAFETY_PAIRS.get(prop);
+      if (!prefixed) continue;
+      const twinIdx = out.findIndex((it, idx) => idx > i && getDeclProp(it) === prefixed);
+      if (twinIdx > i) {
+        const [twin] = out.splice(twinIdx, 1);
+        out.splice(i, 0, twin);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function serializeAstForSafetyCheck(source: string, lowercaseHex: boolean): string {
   // Parse without expanding external @imports so we compare the exact file's own AST
   const ast = parseStarfall(source, {
@@ -421,7 +465,11 @@ export function serializeAstForSafetyCheck(source: string, lowercaseHex: boolean
       if (typeof val === 'string') {
         out[key] = normalizeAstValueForCompare(val, lowercaseHex);
       } else if (Array.isArray(val)) {
-        out[key] = val.map((item) =>
+        const normalizedArr =
+          key === 'statements' || key === 'baseStatements'
+            ? normalizeVendorPrefixedStatementsForCompare(val)
+            : val;
+        out[key] = normalizedArr.map((item) =>
           item && typeof item === 'object'
             ? stripBlock(item as Record<string, unknown>)
             : typeof item === 'string'

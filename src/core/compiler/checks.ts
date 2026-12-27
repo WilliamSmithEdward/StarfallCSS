@@ -3,12 +3,13 @@ import { getAstLocation, type AstLocation } from '../parser.js';
 import type {
   RuleStatement,
   SlotNode,
+  StarfallAST,
   StarfallDiagnostic,
   TemplateNode,
   VariantNode,
 } from '../types.js';
 import { resolveStateSelector, resolveUtilityToken } from '../utilities.js';
-import { flattenSlotStatements, type ResolvedTemplate } from './graph.js';
+import { collectTemplateChain, flattenSlotStatements, type ResolvedTemplate } from './graph.js';
 
 function collectTopLevelColorBgProps(statements: RuleStatement[]): {
   hasBg: boolean;
@@ -239,22 +240,157 @@ export function detectInheritedVariantClobber(
 
   const ownVariantKeys = new Set(tpl.variants.map((v) => `${v.group ?? ''}::${v.name}`));
   const clobbering: string[] = [];
+  let radiusHookVar: string | null = null;
   for (const variant of resolved.variants) {
     if (ownVariantKeys.has(`${variant.group ?? ''}::${variant.name}`)) continue;
     if (variant.name === 'icon') continue;
     if (variant.statements.some(statementSetsBorderRadius)) {
       clobbering.push(variant.name);
+      if (!radiusHookVar) {
+        for (const stmt of variant.statements) {
+          if (stmt.kind === 'declaration' && stmt.property.toLowerCase() === 'border-radius') {
+            const varMatch = /var\(\s*(--sf-[a-zA-Z0-9_-]+)/.exec(stmt.value);
+            if (varMatch) radiusHookVar = varMatch[1];
+          }
+        }
+      }
     }
   }
 
   if (clobbering.length > 0) {
+    const hookHint = radiusHookVar
+      ? ` Set "${radiusHookVar}: ...;" in "@block layout" (or "@vars") to customize every size variant at once, or override`
+      : ' Override';
     diagnostics.push({
       level: 'warning',
       code: 'SF_INHERITED_VARIANT_CLOBBER',
       token: tpl.name,
       ...(getAstLocation(tpl) ?? {}),
-      message: `Template "${tpl.name}" customizes "border-radius" in @layer sf.templates, but inherited parent variant(s) (${clobbering.join(', ')}) from "${tpl.extends}" override "border-radius" in higher-priority @layer sf.variants. Override those variants with "@parent; border-radius: ...;" to preserve your radius.`,
+      message: `Template "${tpl.name}" customizes "border-radius" in @layer sf.templates, but inherited parent variant(s) (${clobbering.join(', ')}) from "${tpl.extends}" override "border-radius" in higher-priority @layer sf.variants.${hookHint} those variants with "@parent; border-radius: ...;" to preserve your radius.`,
     });
+  }
+}
+
+function collectDirectPropertySet(
+  statements: ReadonlyArray<RuleStatement>
+): Map<string, AstLocation | undefined> {
+  const props = new Map<string, AstLocation | undefined>();
+  for (const stmt of statements) {
+    if (stmt.kind === 'declaration') {
+      props.set(stmt.property.trim().toLowerCase(), getAstLocation(stmt));
+    } else if (stmt.kind === 'apply') {
+      const loc = getAstLocation(stmt);
+      for (const tok of stmt.tokens) {
+        const util = resolveUtilityToken(tok);
+        if (
+          !util ||
+          util.pseudoSuffix ||
+          util.mediaQuery ||
+          util.containerQuery ||
+          util.themeScope
+        ) {
+          continue;
+        }
+        for (const [p] of util.declarations) {
+          props.set(p.toLowerCase(), loc);
+        }
+      }
+    }
+  }
+  return props;
+}
+
+function blockPropShadowsBaseProp(blockProp: string, baseProp: string): boolean {
+  if (blockProp === baseProp) return true;
+  if (blockProp === 'background' && baseProp.startsWith('background-')) return true;
+  if (blockProp === 'border' && baseProp.startsWith('border-')) return true;
+  if (
+    blockProp === 'border-radius' &&
+    baseProp.startsWith('border-') &&
+    baseProp.endsWith('-radius')
+  ) {
+    return true;
+  }
+  if (blockProp === 'padding' && baseProp.startsWith('padding-')) return true;
+  if (blockProp === 'margin' && baseProp.startsWith('margin-')) return true;
+  if (
+    blockProp === 'inset' &&
+    (baseProp === 'top' || baseProp === 'right' || baseProp === 'bottom' || baseProp === 'left')
+  ) {
+    return true;
+  }
+  if (blockProp === 'overflow' && (baseProp === 'overflow-x' || baseProp === 'overflow-y')) {
+    return true;
+  }
+  if (blockProp === 'gap' && (baseProp === 'row-gap' || baseProp === 'column-gap')) {
+    return true;
+  }
+  return false;
+}
+
+export function detectSubclassBlockShadowing(
+  tpl: TemplateNode,
+  ast: StarfallAST,
+  diagnostics: StarfallDiagnostic[]
+): void {
+  if (tpl.isStdlib || !tpl.extends || tpl.baseStatements.length === 0) return;
+
+  const baseProps = collectDirectPropertySet(tpl.baseStatements);
+  if (baseProps.size === 0) return;
+
+  const chain = collectTemplateChain(tpl, ast, []);
+  const ancestors = chain.slice(0, -1);
+  if (ancestors.length === 0) return;
+
+  const inheritedBlocks = new Map<string, Set<string>>();
+  for (const anc of ancestors) {
+    for (const bName of anc.blockOrder) {
+      const blk = Object.hasOwn(anc.blocks, bName) ? anc.blocks[bName] : undefined;
+      if (!blk) continue;
+      const props = collectDirectPropertySet(blk.statements);
+      if (!inheritedBlocks.has(bName)) {
+        inheritedBlocks.set(bName, new Set(props.keys()));
+      } else {
+        const hasParent = blk.statements.some((s) => s.kind === 'parent');
+        const nextSet = hasParent ? new Set(inheritedBlocks.get(bName)) : new Set<string>();
+        for (const p of props.keys()) nextSet.add(p);
+        inheritedBlocks.set(bName, nextSet);
+      }
+    }
+  }
+
+  const reported = new Set<string>();
+  const tplLoc = getAstLocation(tpl);
+  for (const [baseProp, baseLoc] of baseProps) {
+    for (const [bName, blkProps] of inheritedBlocks) {
+      // If the child explicitly overrides this block without @parent and doesn't emit the conflicting prop, skip
+      const childOverride = Object.hasOwn(tpl.blocks, bName) ? tpl.blocks[bName] : undefined;
+      let effectiveBlkProps = blkProps;
+      if (childOverride) {
+        const childProps = collectDirectPropertySet(childOverride.statements);
+        const childHasParent = childOverride.statements.some((s) => s.kind === 'parent');
+        effectiveBlkProps = childHasParent
+          ? new Set([...blkProps, ...childProps.keys()])
+          : new Set(childProps.keys());
+      }
+
+      for (const blkProp of effectiveBlkProps) {
+        if (blockPropShadowsBaseProp(blkProp, baseProp)) {
+          const key = `${baseProp}::${bName}`;
+          if (reported.has(key)) continue;
+          reported.add(key);
+          diagnostics.push({
+            level: 'warning',
+            code: 'SF_SUBCLASS_BLOCK_SHADOW',
+            token: baseProp,
+            suggestion: `@block ${bName}`,
+            ...(baseLoc ?? tplLoc ?? {}),
+            message: `Root property "${baseProp}" on subclass "${tpl.name}" is emitted before inherited "@block ${bName}" from "${tpl.extends}" (which declares "${blkProp}") and will be shadowed. Move "${baseProp}" inside "@block ${bName} { @parent; ... }" instead.`,
+          });
+          break;
+        }
+      }
+    }
   }
 }
 

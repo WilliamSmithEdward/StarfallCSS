@@ -68,6 +68,11 @@ export interface UnusedSymbolsReport {
   unusedKeyframes: Array<{ name: string; file?: string; line?: number; column?: number }>;
 }
 
+export interface FindUnusedSymbolsOptions {
+  /** Treat `$color.focus` (and `$color.primary` when `$color.focus` is omitted) as consumed by `includeFocusReset`. */
+  includeFocusReset?: boolean;
+}
+
 /**
  * Finds unused user-declared `@theme` tokens, `@template`s, and `@macro`s across `.sf.css`
  * files and scanned markup, properly counting `extends`, top-level `@use`, and nested `@use`
@@ -77,11 +82,22 @@ export function findUnusedStarfallSymbols(
   ast: StarfallAST,
   templateSources: Array<{ file: string; content: string }>,
   markupContents: string[],
-  attribute: string = 'data-sf'
+  attribute: string = 'data-sf',
+  options: FindUnusedSymbolsOptions = {}
 ): UnusedSymbolsReport {
   const usedTemplates = new Set<string>();
   const usedMacros = new Set<string>();
   const usedTokens = new Set<string>();
+
+  if (options.includeFocusReset) {
+    usedTokens.add('color.focus');
+    usedTokens.add('var:--sf-color-focus');
+    const declaresFocusColor = ast.themes.some((blk) => Object.hasOwn(blk.tokens, 'color.focus'));
+    if (!declaresFocusColor) {
+      usedTokens.add('color.primary');
+      usedTokens.add('var:--sf-color-primary');
+    }
+  }
 
   // 1. Markup token extraction
   for (const markup of markupContents) {
@@ -149,10 +165,6 @@ export function findUnusedStarfallSymbols(
     }
   }
 
-  for (const macro of Object.values(ast.macros)) {
-    collectStatementRefs(macro.statements, usedTemplates, usedMacros, usedTokens);
-  }
-
   for (const layered of ast.layeredCss) {
     collectStatementRefs(layered.statements, usedTemplates, usedMacros, usedTokens);
   }
@@ -164,6 +176,49 @@ export function findUnusedStarfallSymbols(
       usedMacros,
       usedTokens
     );
+  }
+
+  for (const kf of ast.keyframes ?? []) {
+    collectStatementRefs(
+      [{ kind: 'declaration', property: 'kf', value: kf.body }],
+      usedTemplates,
+      usedMacros,
+      usedTokens
+    );
+  }
+
+  // Expand transitive macro-to-macro references first so we know every reachable macro
+  const macroQueue = [...usedMacros];
+  const visitedUsedMacros = new Set<string>(usedMacros);
+  while (macroQueue.length > 0) {
+    const mName = macroQueue.shift()!;
+    const mac = Object.hasOwn(ast.macros, mName) ? ast.macros[mName] : undefined;
+    if (!mac) continue;
+    const nestedMacros = new Set<string>();
+    collectStatementRefs(mac.statements, usedTemplates, nestedMacros, usedTokens);
+    for (const nm of nestedMacros) {
+      usedMacros.add(nm);
+      if (!visitedUsedMacros.has(nm)) {
+        visitedUsedMacros.add(nm);
+        macroQueue.push(nm);
+      }
+    }
+  }
+
+  for (const macro of Object.values(ast.macros)) {
+    collectStatementRefs(macro.statements, usedTemplates, usedMacros, usedTokens);
+    if (usedMacros.has(macro.name)) {
+      for (const param of macro.params) {
+        if (param.defaultValue) {
+          collectStatementRefs(
+            [{ kind: 'declaration', property: param.name, value: param.defaultValue }],
+            usedTemplates,
+            usedMacros,
+            usedTokens
+          );
+        }
+      }
+    }
   }
 
   for (const themeBlk of ast.themes) {

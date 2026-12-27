@@ -382,11 +382,49 @@ function hasVerticalScrollOverflow(decls: Map<string, string>): boolean {
   return false;
 }
 
+function isScrollingFlexColumn(decls: Map<string, string>): boolean {
+  const display = (decls.get('display') ?? '').toLowerCase();
+  if (display !== 'flex' && display !== 'inline-flex') return false;
+  const dir = (decls.get('flex-direction') ?? '').toLowerCase();
+  if (dir !== 'column' && dir !== 'column-reverse') return false;
+  return hasVerticalScrollOverflow(decls);
+}
+
+function hasClippingOverflowHidden(decls: Map<string, string>): boolean {
+  const oy = (decls.get('overflow-y') ?? '').toLowerCase().trim();
+  if (oy === 'hidden' || oy === 'clip') return true;
+  if (oy === 'auto' || oy === 'scroll' || oy === 'visible') return false;
+  const ov = (decls.get('overflow') ?? '').toLowerCase().trim();
+  if (ov === 'hidden' || ov === 'clip') return true;
+  const parts = ov.split(/\s+/);
+  if (parts.length === 2 && (parts[1] === 'hidden' || parts[1] === 'clip')) return true;
+  return false;
+}
+
+function hasNonShrinkingFlex(decls: Map<string, string>): boolean {
+  const pos = (decls.get('position') ?? '').toLowerCase().trim();
+  if (pos === 'absolute' || pos === 'fixed') return true;
+  const shrink = (decls.get('flex-shrink') ?? '').trim();
+  if (shrink === '0') return true;
+  const flexVal = (decls.get('flex') ?? '').toLowerCase().trim();
+  if (flexVal === 'none') return true;
+  if (flexVal) {
+    const parts = flexVal.split(/\s+/);
+    if (parts.length >= 2 && parts[1] === '0') return true;
+  }
+  const minH = (decls.get('min-height') ?? '').toLowerCase().trim();
+  if (minH && !/^0(?:px|rem|em|%)?$/.test(minH) && minH !== 'auto' && minH !== 'unset') {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Opt-in flexbox and truncation layout-safety lint pack (`#111`):
+ * Opt-in flexbox and truncation layout-safety lint pack (`#111`, `#141`):
  * 1. `noZeroBasisInAutoFlexColumn`: catches `flex: 1` / `flex: 1 1 0` inside auto-height (`max-height`, no `height`) flex columns.
  * 2. `requireMinHeightOnFlexScroll`: catches flex-growing scroll containers missing `min-height: 0`.
  * 3. `requireMinWidthOnEllipsis`: catches `text-overflow: ellipsis` rules missing `min-width: 0`.
+ * 4. `requireFlexShrinkOnClippedColumnItem`: catches `overflow: hidden` children inside scrolling flex columns missing `flex-shrink: 0` / `flex: 0 0 auto`.
  */
 export function lintLayoutSafety(
   ast: StarfallAST,
@@ -399,6 +437,7 @@ export function lintLayoutSafety(
   const checkZeroBasis = cfg.noZeroBasisInAutoFlexColumn !== false;
   const checkMinHeight = cfg.requireMinHeightOnFlexScroll !== false;
   const checkEllipsis = cfg.requireMinWidthOnEllipsis !== false;
+  const checkClippedShrink = cfg.requireFlexShrinkOnClippedColumnItem !== false;
   const allowFiles = cfg.allowFiles ?? [];
 
   const allRecords = collectAllRuleRecords(ast).filter(
@@ -415,9 +454,11 @@ export function lintLayoutSafety(
     }
   }
 
-  // Pre-collect auto-height flex column containers (by template name and by leading class selector)
+  // Pre-collect auto-height flex column containers and scrolling flex column containers
   const autoFlexTemplates = new Set<string>();
   const autoFlexClassPrefixes = new Set<string>();
+  const scrollFlexColTemplates = new Set<string>();
+  const scrollFlexColClassPrefixes = new Set<string>();
   const templateToContains = new Map<string, Set<string>>();
 
   for (const tpl of Object.values(ast.templates)) {
@@ -430,24 +471,43 @@ export function lintLayoutSafety(
   }
 
   for (const rec of allRecords) {
-    if (!isAutoHeightFlexColumn(rec.effectiveDecls)) continue;
-    if (rec.ownerKind === 'template' && rec.ownerTemplate) {
-      autoFlexTemplates.add(rec.ownerTemplate);
+    if (isAutoHeightFlexColumn(rec.effectiveDecls)) {
+      if (rec.ownerKind === 'template' && rec.ownerTemplate) {
+        autoFlexTemplates.add(rec.ownerTemplate);
+      }
+      for (const branch of splitTopLevel(rec.selector, ',')) {
+        const parsed = extractLeadingClassAndTail(branch.trim());
+        if (parsed && !parsed.tail) {
+          autoFlexClassPrefixes.add(parsed.className);
+        }
+      }
     }
-    for (const branch of splitTopLevel(rec.selector, ',')) {
-      const parsed = extractLeadingClassAndTail(branch.trim());
-      if (parsed && !parsed.tail) {
-        autoFlexClassPrefixes.add(parsed.className);
+    if (isScrollingFlexColumn(rec.effectiveDecls)) {
+      if (rec.ownerKind === 'template' && rec.ownerTemplate) {
+        scrollFlexColTemplates.add(rec.ownerTemplate);
+      }
+      for (const branch of splitTopLevel(rec.selector, ',')) {
+        const parsed = extractLeadingClassAndTail(branch.trim());
+        if (parsed && !parsed.tail) {
+          scrollFlexColClassPrefixes.add(parsed.className);
+        }
       }
     }
   }
 
-  // Templates declared via `@contains` inside an auto-height flex column parent
+  // Templates declared via `@contains` inside an auto-height or scrolling flex column parent
   const containedByAutoFlex = new Set<string>();
   for (const autoTpl of autoFlexTemplates) {
     const children = templateToContains.get(autoTpl);
     if (children) {
       for (const ch of children) containedByAutoFlex.add(ch);
+    }
+  }
+  const containedByScrollFlexCol = new Set<string>();
+  for (const scrollTpl of scrollFlexColTemplates) {
+    const children = templateToContains.get(scrollTpl);
+    if (children) {
+      for (const ch of children) containedByScrollFlexCol.add(ch);
     }
   }
 
@@ -532,6 +592,61 @@ export function lintLayoutSafety(
           file: rec.file,
           line: rec.line,
           message: `Rule "${rec.selector}" sets "text-overflow: ellipsis" without "min-width: 0", which prevents truncation inside flex/grid parents. Add "min-width: 0;".`,
+        });
+      }
+    }
+
+    // 4. requireFlexShrinkOnClippedColumnItem (#141)
+    if (
+      checkClippedShrink &&
+      hasClippingOverflowHidden(rec.effectiveDecls) &&
+      !hasNonShrinkingFlex(rec.effectiveDecls)
+    ) {
+      let hasScrollFlexColParent = false;
+      let parentCursor = rec.parentRule;
+      while (parentCursor) {
+        if (isScrollingFlexColumn(parentCursor.effectiveDecls)) {
+          hasScrollFlexColParent = true;
+          break;
+        }
+        parentCursor = parentCursor.parentRule;
+      }
+      if (
+        !hasScrollFlexColParent &&
+        rec.ownerKind === 'template' &&
+        rec.ownerTemplate &&
+        containedByScrollFlexCol.has(rec.ownerTemplate)
+      ) {
+        hasScrollFlexColParent = true;
+      }
+      if (!hasScrollFlexColParent && scrollFlexColClassPrefixes.size > 0) {
+        for (const branch of splitTopLevel(rec.selector, ',')) {
+          const parsed = extractLeadingClassAndTail(branch.trim());
+          if (!parsed) continue;
+          for (const prefix of scrollFlexColClassPrefixes) {
+            if (
+              (parsed.className !== prefix &&
+                (parsed.className.startsWith(`${prefix}-`) ||
+                  parsed.className.startsWith(`${prefix}__`))) ||
+              (parsed.className === prefix && parsed.tail.length > 0)
+            ) {
+              hasScrollFlexColParent = true;
+              break;
+            }
+          }
+          if (hasScrollFlexColParent) break;
+        }
+      }
+
+      if (hasScrollFlexColParent) {
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_FLEX_CLIP_SHRINK',
+          token: rec.selector,
+          suggestion: 'flex: 0 0 auto;',
+          file: rec.file,
+          line: rec.line,
+          message: `Rule "${rec.selector}" sets "overflow: hidden" inside a scrolling flex-column container without "flex-shrink: 0" (or "flex: 0 0 auto"), resetting automatic min-height to 0 and risking vertically clipped text. Add "flex: 0 0 auto;" or "flex-shrink: 0;".`,
         });
       }
     }

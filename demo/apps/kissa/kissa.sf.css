@@ -116,12 +116,11 @@
 @template kissa-btn extends ui-btn {
   @block layout {
     @parent;
-    border-radius: 2px;
+    --sf-btn-radius: 2px;
   }
 
   @block surface {
     @parent;
-    border-radius: 2px;
     border-color: $color.border-strong;
   }
 
@@ -130,27 +129,11 @@
     border-color: $color.fg;
   }
 
-  @variant xs {
-    @parent;
-    border-radius: 2px;
-  }
-
-  @variant sm {
-    @parent;
-    border-radius: 2px;
-  }
-
-  @variant lg {
-    @parent;
-    border-radius: 2px;
-  }
-
   @variant primary {
     background-color: $color.brand;
     background-image: none;
     color: $color.on-brand;
     border-color: $color.brand;
-    border-radius: 2px;
 
     &:hover {
       background-color: $color.brand | lighten(7%);

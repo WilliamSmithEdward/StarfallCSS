@@ -1,13 +1,14 @@
 import { parseHexRgb, wcagContrastRatio, type SfRgbTuple } from '../../helper/sf.js';
-import { splitTopLevel } from '../filters.js';
-import type { AstLocation } from '../parser.js';
-import { tokenToCssVarName } from '../theme.js';
-import type { RuleStatement, StarfallDiagnostic } from '../types.js';
+import { interpolateParams, splitTopLevel, type ParamScope } from '../filters.js';
+import { parseNamedAssignment, type AstLocation } from '../parser.js';
+import { isUnsafeKey, tokenToCssVarName } from '../theme.js';
+import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../types.js';
 import { resolveUtilityToken } from '../utilities.js';
 
 export interface ParsedRgbaColor {
   rgb: SfRgbTuple;
   alpha: number;
+  usedVarFallback?: boolean;
 }
 
 export function parseCssColorRgba(raw: string): ParsedRgbaColor | null {
@@ -239,6 +240,7 @@ export interface ExtractedBlockVisuals {
   bg?: string;
   opacity?: number;
   contrastBg?: string;
+  contrastIgnore?: boolean;
 }
 
 export function parseOpacityValue(raw: string): number | undefined {
@@ -252,14 +254,103 @@ export function parseOpacityValue(raw: string): number | undefined {
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : undefined;
 }
 
-export function extractTopLevelColorAndBg(statements: RuleStatement[]): ExtractedBlockVisuals {
+function buildMacroParamScopeForContrast(
+  macroParams: ReadonlyArray<{ name: string; defaultValue: string }>,
+  rawArgs: ReadonlyArray<string>,
+  callerScope: ParamScope
+): ParamScope {
+  const scopeMap = new Map<string, string>();
+  for (const p of macroParams) {
+    if (isUnsafeKey(p.name)) continue;
+    scopeMap.set(p.name, p.defaultValue ? interpolateParams(p.defaultValue, callerScope) : '');
+  }
+  let posIdx = 0;
+  for (const rawArg of rawArgs) {
+    const trimmed = rawArg.trim();
+    if (!trimmed) continue;
+    const named = parseNamedAssignment(trimmed);
+    if (named && !isUnsafeKey(named.name)) {
+      scopeMap.set(named.name, interpolateParams(named.value, callerScope));
+    } else if (macroParams[posIdx] && !isUnsafeKey(macroParams[posIdx].name)) {
+      scopeMap.set(macroParams[posIdx].name, interpolateParams(trimmed, callerScope));
+      posIdx++;
+    }
+  }
+  return Object.fromEntries(scopeMap);
+}
+
+export function extractTopLevelColorAndBg(
+  statements: RuleStatement[],
+  ast?: StarfallAST,
+  visitedMacros: Set<string> = new Set(),
+  paramScope: ParamScope = {}
+): ExtractedBlockVisuals {
   let fg: string | undefined;
   let bg: string | undefined;
   let opacity: number | undefined;
   let contrastBg: string | undefined;
+  let contrastIgnore = false;
+
+  const mergeVisuals = (sub: ExtractedBlockVisuals) => {
+    if (sub.fg !== undefined) fg = sub.fg;
+    if (sub.bg !== undefined) bg = sub.bg;
+    if (sub.opacity !== undefined) opacity = sub.opacity;
+    if (sub.contrastBg !== undefined) contrastBg = sub.contrastBg;
+    if (sub.contrastIgnore) contrastIgnore = true;
+  };
+
   for (const stmt of statements) {
+    if (stmt.kind === 'contrast-ignore') {
+      contrastIgnore = true;
+      continue;
+    }
     if (stmt.kind === 'contrast-bg') {
-      contrastBg = stmt.value.trim();
+      contrastBg = interpolateParams(stmt.value.trim(), paramScope);
+      continue;
+    }
+    if (stmt.kind === 'include' && ast) {
+      const macroName = interpolateParams(stmt.name, paramScope).trim();
+      if (!visitedMacros.has(macroName) && Object.hasOwn(ast.macros, macroName)) {
+        const macro = ast.macros[macroName];
+        const nextScope = buildMacroParamScopeForContrast(macro.params, stmt.args, paramScope);
+        visitedMacros.add(macroName);
+        mergeVisuals(extractTopLevelColorAndBg(macro.statements, ast, visitedMacros, nextScope));
+        visitedMacros.delete(macroName);
+      }
+      continue;
+    }
+    if (stmt.kind === 'use' && ast) {
+      const targetName = interpolateParams(stmt.name, paramScope).trim();
+      if (!visitedMacros.has(`use:${targetName}`)) {
+        if (Object.hasOwn(ast.macros, targetName)) {
+          const macro = ast.macros[targetName];
+          const nextScope = buildMacroParamScopeForContrast(
+            macro.params,
+            stmt.args ?? [],
+            paramScope
+          );
+          visitedMacros.add(`use:${targetName}`);
+          mergeVisuals(extractTopLevelColorAndBg(macro.statements, ast, visitedMacros, nextScope));
+          visitedMacros.delete(`use:${targetName}`);
+        } else if (Object.hasOwn(ast.templates, targetName)) {
+          const targetTpl = ast.templates[targetName];
+          visitedMacros.add(`use:${targetName}`);
+          mergeVisuals(
+            extractTopLevelColorAndBg(targetTpl.baseStatements, ast, visitedMacros, paramScope)
+          );
+          for (const bName of targetTpl.blockOrder) {
+            const blk = Object.hasOwn(targetTpl.blocks, bName)
+              ? targetTpl.blocks[bName]
+              : undefined;
+            if (blk) {
+              mergeVisuals(
+                extractTopLevelColorAndBg(blk.statements, ast, visitedMacros, paramScope)
+              );
+            }
+          }
+          visitedMacros.delete(`use:${targetName}`);
+        }
+      }
       continue;
     }
     if (stmt.kind === 'apply') {
@@ -280,18 +371,25 @@ export function extractTopLevelColorAndBg(statements: RuleStatement[]): Extracte
     }
     if (stmt.kind !== 'declaration') continue;
     const prop = stmt.property.toLowerCase();
+    const resolvedVal = interpolateParams(stmt.value.trim(), paramScope);
     if (prop === 'color') {
-      fg = stmt.value.trim();
+      fg = resolvedVal;
     } else if (prop === 'background-color') {
-      bg = stmt.value.trim();
+      bg = resolvedVal;
     } else if (prop === 'background') {
-      bg = stmt.value.trim();
+      bg = resolvedVal;
     } else if (prop === 'opacity') {
-      const parsed = parseOpacityValue(stmt.value);
+      const parsed = parseOpacityValue(resolvedVal);
       if (parsed !== undefined) opacity = parsed;
     }
   }
-  return { fg, bg, opacity, contrastBg };
+  return {
+    fg,
+    bg,
+    opacity,
+    contrastBg,
+    ...(contrastIgnore ? { contrastIgnore: true } : {}),
+  };
 }
 
 export function relativeLuminanceOfRgb(rgb: SfRgbTuple): number {
@@ -566,16 +664,27 @@ export function evaluateCssColorMix(
   const w1 = (p1 ?? 0) / sum;
   const w2 = (p2 ?? 0) / sum;
 
+  const usedVarFallback = Boolean(a.color.usedVarFallback || b.color.usedVarFallback);
+  const fbFlag = usedVarFallback ? { usedVarFallback: true } : {};
+
   // Mixing with `transparent` scales the non-transparent color's alpha cleanly
   if (b.color.alpha === 0 && a.color.alpha > 0) {
-    return { rgb: a.color.rgb, alpha: Math.round(a.color.alpha * w1 * alphaScale * 1000) / 1000 };
+    return {
+      rgb: a.color.rgb,
+      alpha: Math.round(a.color.alpha * w1 * alphaScale * 1000) / 1000,
+      ...fbFlag,
+    };
   }
   if (a.color.alpha === 0 && b.color.alpha > 0) {
-    return { rgb: b.color.rgb, alpha: Math.round(b.color.alpha * w2 * alphaScale * 1000) / 1000 };
+    return {
+      rgb: b.color.rgb,
+      alpha: Math.round(b.color.alpha * w2 * alphaScale * 1000) / 1000,
+      ...fbFlag,
+    };
   }
 
   const outAlpha = (a.color.alpha * w1 + b.color.alpha * w2) * alphaScale;
-  if (outAlpha <= 0) return { rgb: [0, 0, 0], alpha: 0 };
+  if (outAlpha <= 0) return { rgb: [0, 0, 0], alpha: 0, ...fbFlag };
   const premul1 = a.color.alpha * w1;
   const premul2 = b.color.alpha * w2;
   const denom = premul1 + premul2 || 1;
@@ -584,7 +693,7 @@ export function evaluateCssColorMix(
     Math.round((a.color.rgb[1] * premul1 + b.color.rgb[1] * premul2) / denom),
     Math.round((a.color.rgb[2] * premul1 + b.color.rgb[2] * premul2) / denom),
   ];
-  return { rgb, alpha: Math.round(outAlpha * 1000) / 1000 };
+  return { rgb, alpha: Math.round(outAlpha * 1000) / 1000, ...fbFlag };
 }
 
 /**
@@ -648,7 +757,8 @@ export function evaluateTokenColorExpr(
         if (resolved) return resolved;
       }
       if (fallback) {
-        return evaluateTokenColorExpr(fallback, palette, hostVars, depth + 1);
+        const fbResolved = evaluateTokenColorExpr(fallback, palette, hostVars, depth + 1);
+        return fbResolved ? { ...fbResolved, usedVarFallback: true } : null;
       }
       return null;
     }
@@ -680,20 +790,36 @@ export function evaluateTokenColorExpr(
     if (fn === 'alpha' && args.length === 1) {
       const frac = parsePercentFraction(args[0]);
       if (frac === null) return null;
-      current = { rgb: current.rgb, alpha: frac };
+      current = {
+        rgb: current.rgb,
+        alpha: frac,
+        ...(current.usedVarFallback ? { usedVarFallback: true } : {}),
+      };
     } else if (fn === 'lighten' && args.length === 1) {
       const frac = parsePercentFraction(args[0]);
       if (frac === null) return null;
-      current = { rgb: mixRgbChannels(current.rgb, [255, 255, 255], frac), alpha: current.alpha };
+      current = {
+        rgb: mixRgbChannels(current.rgb, [255, 255, 255], frac),
+        alpha: current.alpha,
+        ...(current.usedVarFallback ? { usedVarFallback: true } : {}),
+      };
     } else if (fn === 'darken' && args.length === 1) {
       const frac = parsePercentFraction(args[0]);
       if (frac === null) return null;
-      current = { rgb: mixRgbChannels(current.rgb, [0, 0, 0], frac), alpha: current.alpha };
+      current = {
+        rgb: mixRgbChannels(current.rgb, [0, 0, 0], frac),
+        alpha: current.alpha,
+        ...(current.usedVarFallback ? { usedVarFallback: true } : {}),
+      };
     } else if (fn === 'mix' && (args.length === 1 || args.length === 2)) {
       const other = resolveAtom(args[0]);
       const frac = args.length === 2 ? parsePercentFraction(args[1]) : 0.5;
       if (!other || frac === null) return null;
-      current = { rgb: mixRgbChannels(current.rgb, other.rgb, frac), alpha: current.alpha };
+      current = {
+        rgb: mixRgbChannels(current.rgb, other.rgb, frac),
+        alpha: current.alpha,
+        ...(current.usedVarFallback || other.usedVarFallback ? { usedVarFallback: true } : {}),
+      };
     } else {
       return null;
     }

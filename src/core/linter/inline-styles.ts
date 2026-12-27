@@ -51,6 +51,11 @@ function containsStaticColorLiteral(rawVal: string): boolean {
   return /\b(?:rgba?|hsla?|oklch|oklab|hwb)\s*\(/i.test(rawVal);
 }
 
+function isEmptyStyleResetValue(rhsExpr: string): boolean {
+  const t = rhsExpr.trim();
+  return t === '' || t === '""' || t === "''" || t === '``';
+}
+
 function isStaticJsInlineValue(rhsExpr: string): boolean {
   const t = rhsExpr.trim();
   if (!t) return false;
@@ -145,12 +150,16 @@ export function lintNoInlineStyles(
   const allowProperties = cfg.allowProperties ?? [];
   const forbidPhysical = cfg.forbidPhysicalProperties ?? mode === 'physical-only';
   const forbidStaticColors = cfg.forbidStaticColors ?? mode === 'static-values';
+  const ignoreEmptyResets = cfg.ignoreEmptyResets ?? true;
 
   const shouldFlagPropVal = (
     prop: string,
     valExpr: string,
     isStaticVal: boolean
   ): string | null => {
+    if (mode === 'static-values' && ignoreEmptyResets && isEmptyStyleResetValue(valExpr)) {
+      return null;
+    }
     const kebab = camelToKebabCssProp(prop);
     const allowed = isAllowedInlineCssProp(kebab, allowProperties);
 

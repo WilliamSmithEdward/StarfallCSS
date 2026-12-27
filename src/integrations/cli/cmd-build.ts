@@ -173,6 +173,10 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
               effectiveAttr
             )
           : undefined;
+        const entrySafelist =
+          entry.safelist && entry.safelist.length > 0
+            ? [...new Set([...(baseCompileOpts.safelist ?? []), ...entry.safelist])]
+            : baseCompileOpts.safelist;
         const compiled = compileStarfallAst(ast, {
           ...baseCompileOpts,
           attribute: effectiveAttr,
@@ -183,6 +187,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           utilityLocations,
           treeShakeTemplates:
             entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
+          ...(entrySafelist ? { safelist: entrySafelist } : {}),
           content: scanned.map((m) => m.content),
         });
 
@@ -258,6 +263,37 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
         });
       }
 
+      // Emit or verify top-level `config.types` once across all templates in multi-entry mode (#152)
+      let topTypesTemplateCount = 0;
+      if (defaultTypesRel) {
+        const topTemplatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
+        const { source: topTplSource } = loadStarfallTemplates(rootDir, topTemplatePaths);
+        const topAst = parseStarfall(topTplSource);
+        if (flags.check) {
+          const expectedDts = generateTypesFromAst(topAst, { attribute: effectiveAttr }).dts;
+          const existingDts = readFileUtf8OrNull(resolvedDts);
+          if (existingDts !== expectedDts) {
+            allOk = false;
+            allStaleFiles.push(path.relative(rootDir, resolvedDts).replace(/\\/g, '/'));
+          }
+        } else {
+          const topTypegen = writeStarfallTypesIfChanged(
+            rootDir,
+            defaultTypesRel,
+            topAst,
+            effectiveAttr
+          );
+          if (topTypegen) {
+            topTypesTemplateCount = topTypegen.schema.length;
+            if (!isRebuild && !flags.json) {
+              console.log(
+                `Generated TypeScript definitions for ${topTypegen.schema.length} template(s) -> ${defaultTypesRel}`
+              );
+            }
+          }
+        }
+      }
+
       const ms = Math.round(performance.now() - t0);
       if (flags.json && !isRebuild) {
         console.log(
@@ -265,6 +301,9 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
             {
               ok: allOk,
               ...(flags.check ? { check: true, staleFiles: allStaleFiles } : {}),
+              ...(defaultTypesRel
+                ? { types: defaultTypesRel, typegenTemplates: topTypesTemplateCount }
+                : {}),
               entries: entryReports,
               durationMs: ms,
             },

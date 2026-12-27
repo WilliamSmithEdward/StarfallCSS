@@ -7,6 +7,7 @@ import {
   hasInterpolatedTemplateSyntax,
   parseObjectEntries,
   readBalancedSlice,
+  readCallAfterOptionalGenerics,
   readJsAssignmentExpr,
   scanJsTokens,
   SF_CREATE_RE,
@@ -79,15 +80,19 @@ function extractBoundAttributeExprTokens(expr: string, out: Set<string>): void {
   const trimmed = expr.trim();
   if (!trimmed) return;
 
-  // Check if top-level expression is a function call `fn(...)`
-  const callHead = /^([a-zA-Z_$][a-zA-Z0-9_$.]*)\s*\(/.exec(trimmed);
+  // Check if top-level expression is a function call `fn(...)` or `fn<T>(...)`
+  const callHead = /^([a-zA-Z_$][a-zA-Z0-9_$.]*)(?=\s*(?:<|\())/.exec(trimmed);
   if (callHead) {
     const fnName = callHead[1];
-    const openParen = trimmed.indexOf('(');
-    const callSlice = readBalancedSlice(trimmed, openParen, '(', ')');
+    const callSlice = readCallAfterOptionalGenerics(trimmed, callHead[0].length);
     if (callSlice && callSlice.endIndex === trimmed.length) {
-      if (fnName === 'sf') {
-        // Handled by step 4 (`directSfRe`) to avoid duplicate span work
+      if (
+        fnName === 'sf' ||
+        fnName === 'sfSlot' ||
+        fnName === 'sf.template' ||
+        fnName === 'sf.slot'
+      ) {
+        // Handled by steps 4 & 6 to avoid duplicate span work
         return;
       }
       // Custom `sf.create()` recipe invocation `recipe(variantProps, ...overrides)`:
@@ -286,12 +291,11 @@ export function extractCheckableSpans(
     }
   }
 
-  // 4. Direct `sf(...)` helper calls (excluding member calls like `obj.sf(...)` or `sf.toast(...)`)
+  // 4. Direct `sf(...)` / `sf.template(...)` helper calls (with optional TS generics)
   DIRECT_SF_RE.lastIndex = 0;
   while ((match = DIRECT_SF_RE.exec(scanContent)) !== null) {
     if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
-    const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
+    const slice = readCallAfterOptionalGenerics(scanContent, match.index + match[0].length);
     if (slice) {
       const subTokens = new Set<string>();
       scanJsTokens(slice.content, subTokens, 'strict-sf');
@@ -303,8 +307,7 @@ export function extractCheckableSpans(
   SF_CREATE_RE.lastIndex = 0;
   while ((match = SF_CREATE_RE.exec(scanContent)) !== null) {
     if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
-    const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
+    const slice = readCallAfterOptionalGenerics(scanContent, match.index + match[0].length);
     if (slice) {
       const subTokens = new Set<string>();
       extractSfCreateRecipeTokens(slice.content, subTokens);
@@ -312,12 +315,11 @@ export function extractCheckableSpans(
     }
   }
 
-  // 6. Typed `sfSlot('template', '@slot')` calls
+  // 6. Typed `sfSlot('template', '@slot')` / `sfSlot<'tpl'>('@slot')` / `sf.slot(...)` calls
   SF_SLOT_RE.lastIndex = 0;
   while ((match = SF_SLOT_RE.exec(scanContent)) !== null) {
     if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
-    const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
+    const slice = readCallAfterOptionalGenerics(scanContent, match.index + match[0].length);
     if (slice) {
       const subTokens = new Set<string>();
       scanJsTokens(slice.content, subTokens, 'strings');

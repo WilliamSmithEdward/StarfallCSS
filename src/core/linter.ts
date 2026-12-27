@@ -32,5 +32,6 @@ export {
   lintContainerOpacity,
   lintUnusedCssSelectors,
   removeUnusedThemeTokens,
+  type FindUnusedSymbolsOptions,
   type UnusedSymbolsReport,
 } from './linter/unused.js';

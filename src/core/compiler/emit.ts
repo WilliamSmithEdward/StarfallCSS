@@ -7,6 +7,7 @@ import {
   detectGradientBackgroundTransition,
   detectInheritedVariantClobber,
   detectSlotHtmlTagCollision,
+  detectSubclassBlockShadowing,
   detectVariantStateMasking,
 } from './checks.js';
 import { detectTemplateContrastIssues } from './contrast.js';
@@ -62,6 +63,10 @@ export interface TemplateEmissionContext {
   usedKeyframes: Set<string>;
   referencedAnimationNames: Map<string, AstLocation | undefined>;
   contrastThemes?: Record<string, Record<string, string>>;
+  contrastIgnoreSelectors?: ReadonlyArray<string>;
+  /** When per-entry tree-shaking is enabled, contains the active candidate token set for variant pruning. */
+  usedVariantTokens?: ReadonlySet<string>;
+  isSafelisted?: (name: string) => boolean;
   templateChunks: EmittedRuleChunk[];
   slotChunks: EmittedRuleChunk[];
   variantChunks: EmittedRuleChunk[];
@@ -97,11 +102,20 @@ export function emitTemplateRules(
     ? ast.templates[resolved.name]
     : undefined;
   if (tplNode && !paramOverrides && !varOverrides) {
+    detectSubclassBlockShadowing(tplNode, ast, diagnostics);
     detectVariantStateMasking(tplNode, resolved, diagnostics);
     detectGradientBackgroundTransition(tplNode, resolved, diagnostics);
     detectInheritedVariantClobber(tplNode, resolved, diagnostics);
     detectSlotHtmlTagCollision(tplNode, diagnostics);
-    detectTemplateContrastIssues(tplNode, resolved, ctx.palettes, diagnostics, ctx.contrastThemes);
+    detectTemplateContrastIssues(
+      tplNode,
+      resolved,
+      ctx.palettes,
+      diagnostics,
+      ctx.contrastThemes,
+      ast,
+      ctx.contrastIgnoreSelectors
+    );
   }
   const tplLoc = tplNode ? getAstLocation(tplNode) : undefined;
   const templateKnownTokens = new Set<string>([
@@ -110,7 +124,9 @@ export function emitTemplateRules(
     ...Object.keys(effectiveParams),
   ]);
 
-  const makeEmitOpts = (): StatementEmitOptions => ({
+  const makeEmitOpts = (
+    extra?: Partial<Pick<StatementEmitOptions, 'inSlot' | 'slotOutputChunks'>>
+  ): StatementEmitOptions => ({
     ast,
     diagnostics,
     usedKeyframes,
@@ -124,6 +140,8 @@ export function emitTemplateRules(
     activeTemplates: new Set([resolved.name]),
     inMotionReduce: false,
     loopBudget: { remaining: MAX_LOOP_ITERATIONS * 8 },
+    scopeBaseSelector: baseSelector,
+    ...(extra ?? {}),
   });
 
   const varDecls: EmittedDecl[] = Object.entries(effectiveVars)
@@ -160,12 +178,13 @@ export function emitTemplateRules(
     }
   }
 
+  const deferredBaseMediaSlots: EmittedRuleChunk[] = [];
   templateChunks.push(
     ...emitStatementsForSelector(
       baseSelector,
       effectiveStatements,
       effectiveParams,
-      makeEmitOpts(),
+      makeEmitOpts({ slotOutputChunks: deferredBaseMediaSlots }),
       '',
       varDecls,
       templateKnownTokens,
@@ -189,7 +208,7 @@ export function emitTemplateRules(
           slotSel,
           flattenSlotStatements(slot),
           effectiveParams,
-          makeEmitOpts(),
+          makeEmitOpts({ inSlot: true }),
           '  ',
           [],
           templateKnownTokens,
@@ -222,12 +241,13 @@ export function emitTemplateRules(
   for (const st of resolved.states) {
     const stateSelector = `${baseSelector}${resolveStateSelector(st.name) ?? `:${st.name}`}`;
     const stateLoc = getAstLocation(st) ?? tplLoc;
+    const deferredStateMediaSlots: EmittedRuleChunk[] = [];
     templateChunks.push(
       ...emitStatementsForSelector(
         stateSelector,
         st.statements,
         effectiveParams,
-        makeEmitOpts(),
+        makeEmitOpts({ slotOutputChunks: deferredStateMediaSlots }),
         '',
         [],
         templateKnownTokens,
@@ -237,12 +257,55 @@ export function emitTemplateRules(
 
     const scopedStateSlots = emitDonutScopedSlots(stateSelector, st.slots, stateLoc);
     if (scopedStateSlots) variantChunks.push(scopedStateSlots);
+    if (deferredStateMediaSlots.length > 0) variantChunks.push(...deferredStateMediaSlots);
   }
 
   const scopedBaseSlots = emitDonutScopedSlots(baseSelector, effectiveSlots, tplLoc);
   if (scopedBaseSlots) slotChunks.push(scopedBaseSlots);
+  if (deferredBaseMediaSlots.length > 0) slotChunks.push(...deferredBaseMediaSlots);
+
+  const isVariantPartUsed = (part: string, group?: string): boolean => {
+    const used = ctx.usedVariantTokens;
+    if (!used) return true;
+    const safelistCheck = ctx.isSafelisted;
+    const colonIdx = part.indexOf(':');
+    if (colonIdx > 0) {
+      const g = part.slice(0, colonIdx).trim();
+      const n = part.slice(colonIdx + 1).trim();
+      return (
+        used.has(n) ||
+        used.has(`${g}:${n}`) ||
+        Boolean(safelistCheck?.(n)) ||
+        Boolean(safelistCheck?.(`${g}:${n}`)) ||
+        Boolean(safelistCheck?.(`${resolved.name}:${n}`))
+      );
+    }
+    return (
+      used.has(part) ||
+      Boolean(group && used.has(`${group}:${part}`)) ||
+      Boolean(safelistCheck?.(part)) ||
+      Boolean(group && safelistCheck?.(`${group}:${part}`)) ||
+      Boolean(safelistCheck?.(`${resolved.name}:${part}`))
+    );
+  };
+
+  const isVariantReachable = (variant: VariantNode): boolean => {
+    if (!ctx.usedVariantTokens) return true;
+    if (resolved.defaults.some((defTok) => findMatchingVariant(defTok, [variant]) !== undefined)) {
+      return true;
+    }
+    if (variant.name.includes('+')) {
+      return variant.name
+        .split('+')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .every((p) => isVariantPartUsed(p));
+    }
+    return isVariantPartUsed(variant.name, variant.group);
+  };
 
   for (const variant of resolved.variants) {
+    if (!isVariantReachable(variant)) continue;
     const variantSuffix = variant.name.includes('+')
       ? variant.name
           .split('+')
@@ -251,13 +314,14 @@ export function emitTemplateRules(
       : buildVariantAtom(variant.name, variant.group);
     const variantSelector = `${baseSelector}${variantSuffix}`;
     const varLoc = getAstLocation(variant) ?? tplLoc;
+    const deferredVariantMediaSlots: EmittedRuleChunk[] = [];
 
     variantChunks.push(
       ...emitStatementsForSelector(
         variantSelector,
         variant.statements,
         effectiveParams,
-        makeEmitOpts(),
+        makeEmitOpts({ slotOutputChunks: deferredVariantMediaSlots }),
         '',
         [],
         templateKnownTokens,
@@ -267,5 +331,6 @@ export function emitTemplateRules(
 
     const scopedVariantSlots = emitDonutScopedSlots(variantSelector, variant.slots, varLoc);
     if (scopedVariantSlots) variantChunks.push(scopedVariantSlots);
+    if (deferredVariantMediaSlots.length > 0) variantChunks.push(...deferredVariantMediaSlots);
   }
 }

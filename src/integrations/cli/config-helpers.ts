@@ -63,6 +63,9 @@ export interface ParsedCliFlags {
   fuzzy: boolean;
   markupDuplicates: boolean;
   tokensAudit: boolean;
+  exactOnly: boolean;
+  tokenCategories: Array<'color' | 'space' | 'radius' | 'text'>;
+  augmentHelper?: boolean;
   zIndexAudit: boolean;
   budgetAudit: boolean;
   maxKb?: number;
@@ -266,6 +269,7 @@ export function resolveCompileOptionsFromConfig(
     safelist: mergedSafelist.length > 0 ? mergedSafelist : undefined,
     contrastThemes: resolveContrastThemes(config, flags.rootDir),
     contrastPairs: config.contrastPairs,
+    contrastIgnoreSelectors: config.contrastIgnoreSelectors,
   };
 }
 

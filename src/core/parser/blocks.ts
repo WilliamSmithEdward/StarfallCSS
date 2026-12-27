@@ -345,12 +345,61 @@ export function parseInterfaceNode(
         );
         continue;
       }
+      const slotPropValMatch =
+        /^([a-zA-Z-][a-zA-Z0-9-]*)\s*:\s*([^;]+?)\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
+          trimmedReq
+        );
+      if (slotPropValMatch) {
+        requirements.push(
+          setAstLocation(
+            {
+              kind: 'property',
+              property: slotPropValMatch[1].toLowerCase(),
+              value: slotPropValMatch[2].trim(),
+              targetSlot: slotPropValMatch[3].replace(/^@/, ''),
+            },
+            itemLoc
+          )
+        );
+        continue;
+      }
+      const slotPropOnlyMatch =
+        /^([a-zA-Z-][a-zA-Z0-9-]*)\s+on\s+(?:@slot\s+)?(@?[a-zA-Z_][a-zA-Z0-9_-]*)$/i.exec(
+          trimmedReq
+        );
+      if (slotPropOnlyMatch) {
+        requirements.push(
+          setAstLocation(
+            {
+              kind: 'property',
+              property: slotPropOnlyMatch[1].toLowerCase(),
+              targetSlot: slotPropOnlyMatch[2].replace(/^@/, ''),
+            },
+            itemLoc
+          )
+        );
+        continue;
+      }
+      const rootPropValMatch = /^([a-zA-Z-][a-zA-Z0-9-]*)\s*:\s*([^;]+)$/.exec(trimmedReq);
+      if (rootPropValMatch) {
+        requirements.push(
+          setAstLocation(
+            {
+              kind: 'property',
+              property: rootPropValMatch[1].toLowerCase(),
+              value: rootPropValMatch[2].trim(),
+            },
+            itemLoc
+          )
+        );
+        continue;
+      }
       diagnostics.push({
         level: 'error',
         code: 'SF_INVALID_INTERFACE_BODY',
         token: stmtText,
         ...itemLoc,
-        message: `Unrecognized @require constraint "${stmtText}" in @interface "${name}". Expected "@require focus-visible;" or "@require min-width: 0 on @slot <name>;".`,
+        message: `Unrecognized @require constraint "${stmtText}" in @interface "${name}". Expected "@require focus-visible;", "@require <property>: <value>;", "@require <property>: <value> on @slot <name>;", or "@require <property> on @slot <name>;".`,
       });
       continue;
     }

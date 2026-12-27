@@ -99,6 +99,265 @@ export function readBalancedSlice(
   return null;
 }
 
+/**
+ * Skips balanced TypeScript generic type arguments `<...>` starting at `openIndex` (`source[openIndex] === '<'`).
+ * Returns the index immediately after the matching `>`, or `-1` if unbalanced / not a generic argument list.
+ */
+export function skipBalancedGenericArgs(source: string, openIndex: number): number {
+  if (source[openIndex] !== '<') return -1;
+  let angleDepth = 1;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let braceDepth = 0;
+  let i = openIndex + 1;
+
+  while (i < source.length && angleDepth > 0) {
+    const ch = source[i];
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      i++;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '$' && source[i + 1] === '{') {
+          const interp = readBalancedSlice(source, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (source[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    // Arrow function `=>` inside type args should not close `<`
+    if (ch === '=' && source[i + 1] === '>') {
+      i += 2;
+      continue;
+    }
+    if (ch === '(') parenDepth++;
+    else if (ch === ')') {
+      if (parenDepth === 0) return -1;
+      parenDepth--;
+    } else if (ch === '[') bracketDepth++;
+    else if (ch === ']') {
+      if (bracketDepth === 0) return -1;
+      bracketDepth--;
+    } else if (ch === '{') braceDepth++;
+    else if (ch === '}') {
+      if (braceDepth === 0) return -1;
+      braceDepth--;
+    } else if (parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
+      if (ch === '<') {
+        angleDepth++;
+      } else if (ch === '>') {
+        angleDepth--;
+        if (angleDepth === 0) return i + 1;
+      } else if (ch === ';') {
+        return -1;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
+/**
+ * Reads a balanced `(...)` call slice after optional whitespace and optional TypeScript generic `<...>`.
+ */
+export function readCallAfterOptionalGenerics(
+  source: string,
+  afterIdentIndex: number
+): { content: string; endIndex: number } | null {
+  let k = afterIdentIndex;
+  while (k < source.length && /\s/.test(source[k])) k++;
+  if (source[k] === '<') {
+    const afterGenerics = skipBalancedGenericArgs(source, k);
+    if (afterGenerics === -1) return null;
+    k = afterGenerics;
+    while (k < source.length && /\s/.test(source[k])) k++;
+  }
+  if (source[k] !== '(') return null;
+  return readBalancedSlice(source, k, '(', ')');
+}
+
+/**
+ * Finds the top-level JS/TS ternary `?` and its matching `:` outside quotes, template literals,
+ * comments, and nested delimiters, ignoring optional chaining (`?.`) and nullish coalescing (`??`).
+ */
+export function findTopLevelTernary(expr: string): { qIdx: number; cIdx: number } | null {
+  let depth = 0;
+  let qIdx = -1;
+  let ternaryDepth = 0;
+  let i = 0;
+
+  while (i < expr.length) {
+    const ch = expr[i];
+    const afterComment = skipJsComment(expr, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (expr[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (expr[i] === '$' && expr[i + 1] === '{') {
+          const interp = readBalancedSlice(expr, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (expr[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+      i++;
+      continue;
+    }
+    if (depth === 0) {
+      if (ch === '?') {
+        const next = expr[i + 1];
+        const prev = expr[i - 1];
+        // Ignore optional chaining `?.` and nullish coalescing `??`
+        if (next === '.' || next === '?' || prev === '?') {
+          i += next === '?' || next === '.' ? 2 : 1;
+          continue;
+        }
+        if (qIdx === -1) {
+          qIdx = i;
+        }
+        ternaryDepth++;
+      } else if (ch === ':' && qIdx !== -1) {
+        ternaryDepth--;
+        if (ternaryDepth === 0) {
+          return { qIdx, cIdx: i };
+        }
+      }
+    }
+    i++;
+  }
+  return null;
+}
+
+function findTopLevelLogicalAnd(expr: string): number {
+  let depth = 0;
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    const afterComment = skipJsComment(expr, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (expr[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '`') {
+      i++;
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (expr[i] === '$' && expr[i + 1] === '{') {
+          const interp = readBalancedSlice(expr, i + 1, '{', '}');
+          if (interp) {
+            i = interp.endIndex;
+            continue;
+          }
+        }
+        if (expr[i] === '`') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && ch === '&' && expr[i + 1] === '&') {
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+const COMPARISON_COND_RE =
+  /(?:===|!==|==|!=|<=|>=|\.(?:includes|startsWith|endsWith|test|match)\s*\()/;
+
 export type JsScanMode = 'loose' | 'strings' | 'strict-sf';
 
 /**
@@ -108,12 +367,44 @@ export type JsScanMode = 'loose' | 'strings' | 'strict-sf';
  * - `'strict-sf'`: extracts `SfInput` literals, arrays, and `SfDictionary` pairs without leaking bare values
  */
 export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): void {
+  const trimmed = expr.trim();
+  if (!trimmed) return;
+
+  // Process top-level comma-separated argument/item lists independently so ternaries inside
+  // one argument never discard earlier arguments (e.g. `sf('btn', a === 'x' ? 'primary' : 'ghost')`)
+  const commaParts = splitTopLevel(trimmed, ',');
+  if (commaParts.length > 1) {
+    for (const part of commaParts) {
+      scanJsTokens(part, out, mode);
+    }
+    return;
+  }
+
+  // Skip ternary condition literals (left of `?`), scanning only consequent and alternate branches (#146)
+  const ternary = findTopLevelTernary(trimmed);
+  if (ternary) {
+    scanJsTokens(trimmed.slice(ternary.qIdx + 1, ternary.cIdx), out, mode);
+    scanJsTokens(trimmed.slice(ternary.cIdx + 1), out, mode);
+    return;
+  }
+
+  // Skip comparison conditions left of `&&` (e.g. `cmd.group === 'Copy' && 'accent'`)
+  const andIdx = findTopLevelLogicalAnd(trimmed);
+  if (andIdx > 0) {
+    const lhs = trimmed.slice(0, andIdx).trim();
+    const rhs = trimmed.slice(andIdx + 2).trim();
+    if (COMPARISON_COND_RE.test(lhs)) {
+      scanJsTokens(rhs, out, mode);
+      return;
+    }
+  }
+
   let i = 0;
 
-  while (i < expr.length) {
-    const ch = expr[i];
+  while (i < trimmed.length) {
+    const ch = trimmed[i];
 
-    const afterComment = skipJsComment(expr, i);
+    const afterComment = skipJsComment(trimmed, i);
     if (afterComment !== -1) {
       i = afterComment;
       continue;
@@ -122,22 +413,33 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
     // In strict-sf mode, skip nested non-sf helper calls like `sf.vars({ mx: '120px' })`
     if (mode === 'strict-sf' && /[a-zA-Z_$]/.test(ch)) {
       let j = i;
-      while (j < expr.length && /[a-zA-Z0-9_$.]/.test(expr[j])) j++;
-      const ident = expr.slice(i, j);
-      let k = j;
-      while (k < expr.length && /\s/.test(expr[k])) k++;
-      if (expr[k] === '(') {
-        const callSlice = readBalancedSlice(expr, k, '(', ')');
-        if (callSlice) {
-          if (ident === 'sf') {
-            scanJsTokens(callSlice.content, out, 'strict-sf');
-          }
-          i = callSlice.endIndex;
-          continue;
+      while (j < trimmed.length && /[a-zA-Z0-9_$.]/.test(trimmed[j])) j++;
+      const ident = trimmed.slice(i, j);
+      const callSlice = readCallAfterOptionalGenerics(trimmed, j);
+      if (callSlice) {
+        if (
+          ident === 'sf' ||
+          ident === 'sfSlot' ||
+          ident === 'sf.template' ||
+          ident === 'sf.slot'
+        ) {
+          scanJsTokens(callSlice.content, out, 'strict-sf');
         }
+        i = callSlice.endIndex;
+        continue;
       }
       i = j;
       continue;
+    }
+
+    // Recurse into parenthesized groups `(cond === 'foo' ? 'a' : 'b')` so nested ternaries skip conditions
+    if (ch === '(') {
+      const parenSlice = readBalancedSlice(trimmed, i, '(', ')');
+      if (parenSlice) {
+        scanJsTokens(parenSlice.content, out, mode);
+        i = parenSlice.endIndex;
+        continue;
+      }
     }
 
     // Single or double-quoted string literal
@@ -145,17 +447,17 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
       const quote = ch;
       let buf = '';
       i++;
-      while (i < expr.length) {
-        if (expr[i] === '\\') {
-          buf += expr[i + 1] ?? '';
+      while (i < trimmed.length) {
+        if (trimmed[i] === '\\') {
+          buf += trimmed[i + 1] ?? '';
           i += 2;
           continue;
         }
-        if (expr[i] === quote) {
+        if (trimmed[i] === quote) {
           i++;
           break;
         }
-        buf += expr[i];
+        buf += trimmed[i];
         i++;
       }
       for (const tok of tokenizeAttributeValue(buf)) {
@@ -168,26 +470,26 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
     if (ch === '`') {
       let staticBuf = '';
       i++;
-      while (i < expr.length) {
-        if (expr[i] === '\\') {
-          staticBuf += expr[i + 1] ?? '';
+      while (i < trimmed.length) {
+        if (trimmed[i] === '\\') {
+          staticBuf += trimmed[i + 1] ?? '';
           i += 2;
           continue;
         }
-        if (expr[i] === '$' && expr[i + 1] === '{') {
+        if (trimmed[i] === '$' && trimmed[i + 1] === '{') {
           staticBuf += ' ';
-          const interp = readBalancedSlice(expr, i + 1, '{', '}');
+          const interp = readBalancedSlice(trimmed, i + 1, '{', '}');
           if (interp) {
             scanJsTokens(interp.content, out, mode);
             i = interp.endIndex;
             continue;
           }
         }
-        if (expr[i] === '`') {
+        if (trimmed[i] === '`') {
           i++;
           break;
         }
-        staticBuf += expr[i];
+        staticBuf += trimmed[i];
         i++;
       }
       for (const tok of tokenizeAttributeValue(staticBuf)) {
@@ -198,7 +500,7 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
 
     // Array of SfInput in strict-sf mode: `['lg', active && 'hover:lift']`
     if (mode === 'strict-sf' && ch === '[') {
-      const slice = readBalancedSlice(expr, i, '[', ']');
+      const slice = readBalancedSlice(trimmed, i, '[', ']');
       if (slice) {
         scanJsTokens(slice.content, out, 'strict-sf');
         i = slice.endIndex;
@@ -208,7 +510,7 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
 
     // Object literal keys inside expressions e.g. `{ elevated: active, loading }`
     if (ch === '{' && mode !== 'strings') {
-      const block = readBalancedSlice(expr, i, '{', '}');
+      const block = readBalancedSlice(trimmed, i, '{', '}');
       if (block) {
         if (mode === 'strict-sf') {
           extractStrictSfDictionary(block.content, out);
@@ -524,10 +826,10 @@ export interface AttrRegexBundle {
 const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
 const MAX_ATTR_REGEX_CACHE = 32;
 export const SF_CALL_PREFIX_RE =
-  /\b(?:sfSlot|sf(?:\.(?:create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?)\s*\(/g;
-export const DIRECT_SF_RE = /\bsf\s*\(/g;
-export const SF_SLOT_RE = /\bsfSlot\s*\(/g;
-export const SF_CREATE_RE = /\bsf\.create\s*\(/g;
+  /\b(?:sfSlot|sf(?:\.(?:template|slot|create|set|toggle|state|stagger|dialog|toast(?:\.promise)?|tooltip))?)(?=\s*(?:<|\())/g;
+export const DIRECT_SF_RE = /\b(?:sf(?:\.template)?)(?=\s*(?:<|\())/g;
+export const SF_SLOT_RE = /\b(?:sfSlot|sf\.slot)(?=\s*(?:<|\())/g;
+export const SF_CREATE_RE = /\bsf\.create(?=\s*(?:<|\())/g;
 
 function attributeToDatasetKey(attribute: string): string | null {
   if (!attribute.startsWith('data-') || attribute.length <= 5) return null;
@@ -647,10 +949,11 @@ export function hasOpaqueDynamicSfExpr(rawExpr: string): boolean {
     return false;
   }
 
-  // Known statically scanned helper calls `sf(...)` / `sfSlot(...)`
-  if (/^(?:sf|sfSlot)\s*\(/.test(expr)) {
-    const open = expr.indexOf('(');
-    const slice = readBalancedSlice(expr, open, '(', ')');
+  // Known statically scanned helper calls `sf(...)` / `sfSlot(...)` / `sf.template(...)` / `sf.slot(...)`
+  // with optional balanced TypeScript generic type arguments (`#149`, `#150`)
+  const sfCallHead = /^(?:sfSlot|sf(?:\.(?:template|slot|set|state))?)\b/.exec(expr);
+  if (sfCallHead) {
+    const slice = readCallAfterOptionalGenerics(expr, sfCallHead[0].length);
     if (slice && slice.endIndex === expr.length) {
       return false;
     }
@@ -665,15 +968,12 @@ export function hasOpaqueDynamicSfExpr(rawExpr: string): boolean {
   }
 
   // Ternary `cond ? a : b` -> safe iff both branches are statically resolvable
-  const qIdx = findTopLevelChar(expr, '?');
-  if (qIdx > 0) {
-    const cIdx = findTopLevelChar(expr, ':', qIdx + 1);
-    if (cIdx > qIdx) {
-      return (
-        hasOpaqueDynamicSfExpr(expr.slice(qIdx + 1, cIdx)) ||
-        hasOpaqueDynamicSfExpr(expr.slice(cIdx + 1))
-      );
-    }
+  const ternary = findTopLevelTernary(expr);
+  if (ternary) {
+    return (
+      hasOpaqueDynamicSfExpr(expr.slice(ternary.qIdx + 1, ternary.cIdx)) ||
+      hasOpaqueDynamicSfExpr(expr.slice(ternary.cIdx + 1))
+    );
   }
 
   // Logical `cond && 'token'` -> safe if RHS is statically resolvable

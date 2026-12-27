@@ -198,12 +198,183 @@ function sfCreate<const V extends SfVariantMap = Record<string, never>>(
   return Object.assign(fn, { base, config });
 }
 
+/**
+ * Extensible project registry augmented automatically by `starfall types` (`#150`).
+ * When a project includes the generated `starfall-types.d.ts`, `sf.template`, `sf.slot`,
+ * `sfSlot`, `sf.set`, and `sf.state` automatically narrow to the project's declared
+ * `@template`, `@variant`, `@slot`, and `@state` names with zero manual wrapper code.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface SfHelperRegistry {}
+
+export type SfRegisteredTemplateName = SfHelperRegistry extends {
+  templates: infer T extends string;
+}
+  ? T
+  : string;
+
+export type SfRegisteredVariantFor<T extends string> = SfHelperRegistry extends {
+  variants: infer V;
+}
+  ? T extends keyof V
+    ? Extract<V[T], string>
+    : never
+  : string;
+
+export type SfRegisteredSlotFor<T extends string> = SfHelperRegistry extends {
+  slots: infer S;
+}
+  ? T extends keyof S
+    ? Extract<S[T], string>
+    : never
+  : string;
+
+export type SfRegisteredStateFor<T extends string> = SfHelperRegistry extends {
+  states: infer S;
+}
+  ? T extends keyof S
+    ? Extract<S[T], string>
+    : never
+  : string;
+
+export type SfOptionalVariant<T extends string> =
+  SfRegisteredVariantFor<T> | false | null | undefined;
+
+/**
+ * Type-safe template + variant builder (`sf.template('xl-btn', 'primary', compact && 'sm')`).
+ * Compiles to a plain space-delimited `data-sf` token string.
+ */
+export function sfTemplate<T extends SfRegisteredTemplateName>(
+  name: T,
+  ...variants: SfOptionalVariant<T>[]
+): string {
+  const parts: string[] = [name];
+  for (const v of variants) {
+    if (typeof v === 'string' && v.trim()) {
+      parts.push(v.trim());
+    }
+  }
+  return parts.join(' ');
+}
+
+/**
+ * Type-safe slot token helper supporting both `sf.slot('xl-panel-bar', '@action')`
+ * and generic `sf.slot<'xl-panel-bar'>('@action')` / `sfSlot<'xl-panel-bar'>('@action')`.
+ */
+export function sfSlot<T extends SfRegisteredTemplateName>(
+  slot: SfRegisteredSlotFor<T>
+): SfRegisteredSlotFor<T>;
+export function sfSlot<T extends SfRegisteredTemplateName>(
+  owner: T,
+  slot: SfRegisteredSlotFor<T>
+): SfRegisteredSlotFor<T>;
+export function sfSlot(ownerOrSlot: string, maybeSlot?: string): string {
+  return maybeSlot !== undefined ? maybeSlot : ownerOrSlot;
+}
+
+function applyElementStateAttr(el: Element, state: string, active: boolean): void {
+  const setOrRemove = (attr: string, val: string) => {
+    if (active) el.setAttribute(attr, val);
+    else el.removeAttribute(attr);
+  };
+  switch (state) {
+    case 'disabled':
+      setOrRemove('aria-disabled', 'true');
+      setOrRemove('data-disabled', '');
+      break;
+    case 'busy':
+    case 'loading':
+      setOrRemove('aria-busy', 'true');
+      break;
+    case 'selected':
+      setOrRemove('aria-selected', 'true');
+      break;
+    case 'pressed':
+      setOrRemove('aria-pressed', 'true');
+      break;
+    case 'open':
+      setOrRemove('aria-expanded', 'true');
+      setOrRemove('data-state', 'open');
+      break;
+    case 'closed':
+      setOrRemove('data-state', 'closed');
+      if (active) el.setAttribute('aria-expanded', 'false');
+      break;
+    case 'checked':
+      setOrRemove('aria-checked', 'true');
+      setOrRemove('data-state', 'checked');
+      break;
+    case 'current':
+      setOrRemove('aria-current', 'true');
+      break;
+    case 'invalid':
+      setOrRemove('aria-invalid', 'true');
+      break;
+    default:
+      setOrRemove('data-state', state);
+      break;
+  }
+}
+
+export interface SfSetFn {
+  (el: Element, updates: SfDictionary, attribute?: string): string;
+  <T extends SfRegisteredTemplateName>(
+    el: Element,
+    template: T,
+    ...variants: SfOptionalVariant<T>[]
+  ): string;
+}
+
+const sfSetOverloaded: SfSetFn = ((
+  el: Element,
+  updatesOrTemplate: SfDictionary | string,
+  ...rest: unknown[]
+): string => {
+  if (typeof updatesOrTemplate === 'string') {
+    const value = sfTemplate(
+      updatesOrTemplate as SfRegisteredTemplateName,
+      ...(rest as SfOptionalVariant<SfRegisteredTemplateName>[])
+    );
+    el.setAttribute('data-sf', value);
+    return value;
+  }
+  const attr = typeof rest[0] === 'string' ? rest[0] : 'data-sf';
+  return sfSet(el, updatesOrTemplate, attr);
+}) as SfSetFn;
+
+export interface SfStateFn {
+  <T extends SfDictionary>(el: Element, initial: T, attribute?: string): WidenSfState<T>;
+  <T extends SfRegisteredTemplateName>(
+    el: Element,
+    template: T,
+    state: SfRegisteredStateFor<T>,
+    active?: boolean
+  ): void;
+}
+
+const sfStateOverloaded: SfStateFn = ((
+  el: Element,
+  initialOrTemplate: SfDictionary | string,
+  stateOrAttr?: string,
+  active: boolean = true
+): unknown => {
+  if (typeof initialOrTemplate === 'string') {
+    if (stateOrAttr) {
+      applyElementStateAttr(el, stateOrAttr, active);
+    }
+    return undefined;
+  }
+  return sfState(el, initialOrTemplate, stateOrAttr ?? 'data-sf');
+}) as SfStateFn;
+
 export interface SfHelper {
   (...inputs: SfInput[]): string;
+  template: typeof sfTemplate;
+  slot: typeof sfSlot;
   vars: typeof sfVars;
-  set: typeof sfSet;
+  set: SfSetFn;
   toggle: typeof sfToggle;
-  state: typeof sfState;
+  state: SfStateFn;
   spring: typeof sfSpring;
   pointer: typeof sfPointer;
   scroll: typeof sfScroll;
@@ -218,10 +389,12 @@ export interface SfHelper {
 }
 
 export const sf: SfHelper = Object.assign(sfJoin, {
+  template: sfTemplate,
+  slot: sfSlot,
   vars: sfVars,
-  set: sfSet,
+  set: sfSetOverloaded,
   toggle: sfToggle,
-  state: sfState,
+  state: sfStateOverloaded,
   spring: sfSpring,
   pointer: sfPointer,
   scroll: sfScroll,

@@ -7,6 +7,7 @@ import {
   hasInterpolatedTemplateSyntax,
   hasOpaqueDynamicSfExpr,
   readBalancedSlice,
+  readCallAfterOptionalGenerics,
   readJsAssignmentExpr,
   SF_CALL_PREFIX_RE,
 } from './extractor/js-scan.js';
@@ -70,11 +71,13 @@ export function extractTokensFromContent(
     }
   }
 
-  // 3. Balanced `sf(...)` and `sf.create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls anywhere in JS/TS/JSX/Vue/Svelte
+  // 3. Balanced `sf(...)` and `sf.template/slot/create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls (with optional TS generics)
   SF_CALL_PREFIX_RE.lastIndex = 0;
   while ((match = SF_CALL_PREFIX_RE.exec(content)) !== null) {
     if (match.index > 0 && content[match.index - 1] === '.') continue;
     const callHead = match[0];
+    const slice = readCallAfterOptionalGenerics(content, match.index + callHead.length);
+    if (!slice) continue;
     if (callHead.includes('.toast')) {
       tokens.add('ui-toast-stack');
       tokens.add('ui-toast');
@@ -87,11 +90,7 @@ export function extractTokensFromContent(
     } else if (callHead.includes('.tooltip')) {
       tokens.add('ui-tooltip');
     }
-    const openParenIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(content, openParenIdx, '(', ')');
-    if (slice) {
-      extractFromJsExpression(slice.content, tokens);
-    }
+    extractFromJsExpression(slice.content, tokens);
   }
 
   // 4. Vanilla DOM `.setAttribute('data-sf', ...)` calls

@@ -286,10 +286,17 @@ export function computeLspHover(
         .map((m) => `\`${m.name}\``);
       const states = iface.members.filter((m) => m.kind === 'state').map((m) => `\`${m.name}\``);
       const blocks = iface.members.filter((m) => m.kind === 'block').map((m) => `\`${m.name}\``);
+      const reqs = iface.requirements.map((r) => {
+        if (r.kind === 'focus-visible') return '`focus-visible`';
+        if (r.kind === 'min-width-zero') return `\`min-width: 0 on @slot ${r.targetSlot ?? ''}\``;
+        const propText = r.value !== undefined ? `${r.property}: ${r.value}` : (r.property ?? '');
+        return `\`${r.targetSlot ? `${propText} on @slot ${r.targetSlot}` : propText}\``;
+      });
       if (slots.length > 0) lines.push(`- Slots: ${slots.join(', ')}`);
       if (variants.length > 0) lines.push(`- Variants: ${variants.join(', ')}`);
       if (states.length > 0) lines.push(`- States: ${states.join(', ')}`);
       if (blocks.length > 0) lines.push(`- Blocks: ${blocks.join(', ')}`);
+      if (reqs.length > 0) lines.push(`- Requires: ${reqs.join(', ')}`);
       return { range: wordRange, contents: { kind: 'markdown', value: lines.join('\n') } };
     }
 

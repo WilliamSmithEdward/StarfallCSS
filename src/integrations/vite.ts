@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { compileStarfallAst } from '../core/compiler.js';
+import { matchesAllowFilePattern } from '../core/linter/shared.js';
 import { parseStarfall } from '../core/parser.js';
-import type { CompileOptions } from '../core/types.js';
+import type { CompileOptions, StarfallAST } from '../core/types.js';
 import { getContrastThemesFilePath, loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
@@ -20,6 +21,8 @@ export interface StarfallViteOptions extends Omit<CompileOptions, 'content'> {
   scanDirs?: string[];
   /** Optional output path for auto-generated `.d.ts` autocomplete declarations (e.g. 'src/starfall-env.d.ts'). */
   dts?: string | boolean;
+  /** Optional path/glob filter selecting which `.sf.css` modules contribute to the merged `dts` file in multi-entry builds. */
+  dtsScope?: string[];
 }
 
 export interface MinimalVitePlugin<M = any> {
@@ -28,6 +31,7 @@ export interface MinimalVitePlugin<M = any> {
   configResolved?(config: { root: string }): void;
   resolveId?(id: string, importer?: string): string | null | undefined;
   load?(id: string): string | null | undefined;
+  buildEnd?(): void;
   handleHotUpdate?(ctx: {
     file: string;
     modules?: M[];
@@ -44,6 +48,56 @@ export interface MinimalVitePlugin<M = any> {
 const VIRTUAL_IDS = new Set(['virtual:starfall.css', 'starfall.css']);
 const RESOLVED_VIRTUAL_ID = '\0virtual:starfall.css';
 
+function mergeStarfallAsts(asts: Iterable<StarfallAST>): StarfallAST {
+  const merged: StarfallAST = {
+    themes: [],
+    macros: {},
+    interfaces: {},
+    interfaceOrder: [],
+    templates: {},
+    templateOrder: [],
+    layeredCss: [],
+    keyframes: [],
+    properties: [],
+    rawCss: [],
+    diagnostics: [],
+  };
+  const seenTemplates = new Set<string>();
+  const seenInterfaces = new Set<string>();
+
+  for (const ast of asts) {
+    merged.themes.push(...ast.themes);
+    for (const [mName, macro] of Object.entries(ast.macros)) {
+      merged.macros[mName] = macro;
+    }
+    for (const iName of ast.interfaceOrder ?? Object.keys(ast.interfaces ?? {})) {
+      const iface =
+        ast.interfaces && Object.hasOwn(ast.interfaces, iName) ? ast.interfaces[iName] : undefined;
+      if (!iface) continue;
+      merged.interfaces![iName] = iface;
+      if (!seenInterfaces.has(iName)) {
+        seenInterfaces.add(iName);
+        merged.interfaceOrder!.push(iName);
+      }
+    }
+    for (const tName of ast.templateOrder) {
+      const tpl = Object.hasOwn(ast.templates, tName) ? ast.templates[tName] : undefined;
+      if (!tpl) continue;
+      merged.templates[tName] = tpl;
+      if (!seenTemplates.has(tName)) {
+        seenTemplates.add(tName);
+        merged.templateOrder.push(tName);
+      }
+    }
+    merged.layeredCss.push(...ast.layeredCss);
+    if (ast.keyframes) merged.keyframes!.push(...ast.keyframes);
+    if (ast.properties) merged.properties!.push(...ast.properties);
+    merged.rawCss.push(...ast.rawCss);
+  }
+
+  return merged;
+}
+
 /**
  * Zero-config Vite plugin for StarfallCSS.
  * Supports `import 'starfall.css'`, `import 'virtual:starfall.css'`, and direct `.sf.css` imports.
@@ -51,8 +105,39 @@ const RESOLVED_VIRTUAL_ID = '\0virtual:starfall.css';
 export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlugin {
   let projectRoot = process.cwd();
   const loadedSfModules = new Set<string>();
+  const moduleAsts = new Map<string, StarfallAST>();
+  let lastDtsConfig: { target: string | boolean | undefined; attribute: string | undefined } = {
+    target: options.dts,
+    attribute: options.attribute,
+  };
 
-  const compileAndEmit = (source: string): string => {
+  const emitMergedDts = () => {
+    if (!lastDtsConfig.target || moduleAsts.size === 0) return;
+    const selected: StarfallAST[] = [];
+    const sortedEntries = [...moduleAsts.entries()].sort(([a], [b]) => a.localeCompare(b));
+    for (const [modKey, ast] of sortedEntries) {
+      if (
+        options.dtsScope &&
+        options.dtsScope.length > 0 &&
+        modKey !== RESOLVED_VIRTUAL_ID &&
+        !matchesAllowFilePattern(path.relative(projectRoot, modKey), options.dtsScope) &&
+        !matchesAllowFilePattern(modKey, options.dtsScope)
+      ) {
+        continue;
+      }
+      selected.push(ast);
+    }
+    if (selected.length === 0) return;
+    const mergedAst = selected.length === 1 ? selected[0] : mergeStarfallAsts(selected);
+    writeStarfallTypesIfChanged(
+      projectRoot,
+      lastDtsConfig.target,
+      mergedAst,
+      lastDtsConfig.attribute
+    );
+  };
+
+  const compileAndEmit = (source: string, moduleKey: string): string => {
     const { config: fileConfig } = loadStarfallConfig(projectRoot);
     const mergedOptions: CompileOptions = {
       attribute: options.attribute ?? fileConfig.attribute,
@@ -78,15 +163,17 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       safelist: options.safelist ?? fileConfig.safelist,
       contrastThemes: resolveContrastThemes(fileConfig, projectRoot, options.contrastThemes),
       contrastPairs: options.contrastPairs ?? fileConfig.contrastPairs,
+      contrastIgnoreSelectors:
+        options.contrastIgnoreSelectors ?? fileConfig.contrastIgnoreSelectors,
       ...options,
     };
     const ast = parseStarfall(source, { imports: mergedOptions.imports, file: mergedOptions.file });
-    writeStarfallTypesIfChanged(
-      projectRoot,
-      options.dts ?? fileConfig.types,
-      ast,
-      mergedOptions.attribute
-    );
+    moduleAsts.set(moduleKey, ast);
+    lastDtsConfig = {
+      target: options.dts ?? fileConfig.types,
+      attribute: mergedOptions.attribute,
+    };
+    emitMergedDts();
     const scanDirs = options.scanDirs ?? fileConfig.content;
     const content = loadScannedMarkup(projectRoot, scanDirs).map((m) => m.content);
     const compiled = compileStarfallAst(ast, { ...mergedOptions, content });
@@ -122,16 +209,19 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
           projectRoot,
           options.templates ?? fileConfig.templates
         );
-        return compileAndEmit(source);
+        return compileAndEmit(source, RESOLVED_VIRTUAL_ID);
       }
 
       if (id.startsWith('\0starfall:') && id.endsWith('.css')) {
         loadedSfModules.add(id);
         const realPath = id.slice('\0starfall:'.length, -'.css'.length);
-        return compileAndEmit(readTemplateWithLocalImports(realPath));
+        return compileAndEmit(readTemplateWithLocalImports(realPath), realPath);
       }
 
       return null;
+    },
+    buildEnd() {
+      emitMergedDts();
     },
     handleHotUpdate({ file, modules, server }) {
       if (file.endsWith('.d.ts')) return;

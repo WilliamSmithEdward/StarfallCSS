@@ -34,6 +34,11 @@
       "type": "string",
       "description": "Optional output .d.ts file path for TypeScript definitions."
     },
+    "augmentHelper": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit `declare module 'starfallcss/helper'` augmentation in `starfall types` output for typed `sf.template` / `sf.slot` / `sfSlot` helpers."
+    },
     "minify": {
       "type": "boolean",
       "default": false,
@@ -155,6 +160,30 @@
         }
       }
     },
+    "contrastIgnoreSelectors": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Selector names or * globs exempted from SF_TEMPLATE_CONTRAST checks (e.g. decorative splitters or status dots)."
+    },
+    "audit": {
+      "type": "object",
+      "description": "Configuration defaults for `starfall audit` commands.",
+      "additionalProperties": false,
+      "properties": {
+        "tokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowFiles": { "type": "array", "items": { "type": "string" } },
+            "exactOnly": { "type": "boolean" },
+            "categories": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["color", "space", "radius", "text"] }
+            }
+          }
+        }
+      }
+    },
     "budget": {
       "type": "object",
       "description": "CSS size, layer ratio, and selector complexity budget thresholds enforced by starfall build and starfall audit --budget.",
@@ -188,6 +217,30 @@
           "sourceMapIncludeContent": { "type": "boolean" },
           "treeShakeTemplates": { "type": "boolean" },
           "safelist": { "type": "array", "items": { "type": "string" } },
+          "contrastIgnoreSelectors": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Selector names or * globs exempted from SF_TEMPLATE_CONTRAST checks (e.g. decorative splitters or status dots)."
+          },
+          "audit": {
+            "type": "object",
+            "description": "Configuration defaults for `starfall audit` commands.",
+            "additionalProperties": false,
+            "properties": {
+              "tokens": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allowFiles": { "type": "array", "items": { "type": "string" } },
+                  "exactOnly": { "type": "boolean" },
+                  "categories": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["color", "space", "radius", "text"] }
+                  }
+                }
+              }
+            }
+          },
           "budget": {
             "type": "object",
             "additionalProperties": false,
@@ -266,6 +319,7 @@
                 "allowProperties": { "type": "array", "items": { "type": "string" } },
                 "forbidPhysicalProperties": { "type": "boolean" },
                 "forbidStaticColors": { "type": "boolean" },
+                "ignoreEmptyResets": { "type": "boolean", "default": true },
                 "allowFiles": { "type": "array", "items": { "type": "string" } }
               }
             }
@@ -343,6 +397,7 @@
                 "ignoreSelectors": { "type": "array", "items": { "type": "string" } },
                 "ignoreDomQueryHooks": { "type": "boolean" },
                 "safelist": { "type": "array", "items": { "type": "string" } },
+                "idPropertyNames": { "type": "array", "items": { "type": "string" } },
                 "allowFiles": { "type": "array", "items": { "type": "string" } }
               }
             }
@@ -402,6 +457,7 @@
                 "noZeroBasisInAutoFlexColumn": { "type": "boolean" },
                 "requireMinHeightOnFlexScroll": { "type": "boolean" },
                 "requireMinWidthOnEllipsis": { "type": "boolean" },
+                "requireFlexShrinkOnClippedColumnItem": { "type": "boolean", "default": true },
                 "allowFiles": { "type": "array", "items": { "type": "string" } }
               }
             }

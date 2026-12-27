@@ -51,7 +51,9 @@ import {
 import {
   advanceGenPos,
   attrTokenSelector,
+  detectUnexpandedSyntaxInCss,
   emitUtilityRule,
+  evaluateRawCssBody,
   evaluateRawCssChunk,
   matchSafelistPattern,
   PARAM_TEMPLATE_CALL_RE,
@@ -118,6 +120,15 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const templateChunks: EmittedRuleChunk[] = [];
   const slotChunks: EmittedRuleChunk[] = [];
   const variantChunks: EmittedRuleChunk[] = [];
+  const onlyTemplateSet = options.onlyTemplates ? new Set(options.onlyTemplates) : null;
+  const hasContentTokens = Boolean(options.content || options.tokens);
+  const hasStdlibFilter = hasContentTokens && options.treeShakeStdlib !== false;
+  const shouldTreeShakeTemplates =
+    Boolean(options.treeShakeTemplates) && hasContentTokens && !onlyTemplateSet;
+  const safelistPatterns = (options.safelist ?? []).map((s) => s.trim()).filter(Boolean);
+  const isSafelisted = (name: string): boolean =>
+    safelistPatterns.some((pat) => matchSafelistPattern(name, pat));
+
   const emissionCtx: TemplateEmissionContext = {
     ast,
     attribute,
@@ -130,19 +141,12 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     usedKeyframes,
     referencedAnimationNames,
     contrastThemes: options.contrastThemes,
+    contrastIgnoreSelectors: options.contrastIgnoreSelectors,
+    ...(shouldTreeShakeTemplates ? { usedVariantTokens: candidateTokens, isSafelisted } : {}),
     templateChunks,
     slotChunks,
     variantChunks,
   };
-
-  const onlyTemplateSet = options.onlyTemplates ? new Set(options.onlyTemplates) : null;
-  const hasContentTokens = Boolean(options.content || options.tokens);
-  const hasStdlibFilter = hasContentTokens && options.treeShakeStdlib !== false;
-  const shouldTreeShakeTemplates =
-    Boolean(options.treeShakeTemplates) && hasContentTokens && !onlyTemplateSet;
-  const safelistPatterns = (options.safelist ?? []).map((s) => s.trim()).filter(Boolean);
-  const isSafelisted = (name: string): boolean =>
-    safelistPatterns.some((pat) => matchSafelistPattern(name, pat));
 
   // Compute reachable template set when per-entry tree-shaking is enabled (or for nested @use into stdlib)
   let reachableTemplates: Set<string> | null = null;
@@ -329,7 +333,14 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     overrides: [],
   };
   for (const layeredBlk of ast.layeredCss) {
-    detectLayeredContrastIssues(layeredBlk, palettes, diagnostics, options.contrastThemes);
+    detectLayeredContrastIssues(
+      layeredBlk,
+      palettes,
+      diagnostics,
+      options.contrastThemes,
+      ast,
+      options.contrastIgnoreSelectors
+    );
     const layeredLoc = getAstLocation(layeredBlk);
     const emittedLayered = emitStatementsForSelector(
       '',
@@ -415,7 +426,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     if (emittedKeyframeNames.has(kfNode.name)) continue;
     emittedKeyframeNames.add(kfNode.name);
     const kfLoc = getAstLocation(kfNode);
-    const evalBody = evaluateRawCssChunk(kfNode.body, baseKnownTokens, diagnostics);
+    const evalBody = evaluateRawCssBody(kfNode.body, baseKnownTokens, diagnostics, '  ', kfLoc);
     keyframeChunks.push({
       css: `@keyframes ${kfNode.name} {\n${evalBody}\n}`,
       loc: kfLoc,
@@ -501,12 +512,6 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   };
 
   const layerOrderHeader = buildLayerOrderHeader(options);
-
-  if (options.onDiagnostic) {
-    for (const d of diagnostics) {
-      options.onDiagnostic(d);
-    }
-  }
 
   const mappingPoints: SourceMappingPoint[] = [];
   const genPos = { line: 0, col: 0 };
@@ -684,6 +689,12 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   }
 
   let finalCss = outputPieces.join('');
+  detectUnexpandedSyntaxInCss(finalCss, diagnostics, options.file);
+  if (options.onDiagnostic) {
+    for (const d of diagnostics) {
+      options.onDiagnostic(d);
+    }
+  }
   if (inlineSourceMap && map) {
     finalCss = `${finalCss}\n${encodeInlineSourceMapComment(map)}\n`;
   }
@@ -716,6 +727,7 @@ export { emitUtilityRule };
 export {
   classifyThemePaletteMode,
   collectReachableTemplates,
+  detectUnexpandedSyntaxInCss,
   evaluateTokenColorExpr,
   resolveThemePalettes,
 };

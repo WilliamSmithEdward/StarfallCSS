@@ -69,6 +69,8 @@ export interface StarfallNoInlineStylesRule extends StarfallLintRuleToggle {
   forbidPhysicalProperties?: boolean;
   /** Flag hardcoded color literals (`#hex`, `rgb()`, `rgba()`, `hsl()`, `oklch()`) inside inline styles. */
   forbidStaticColors?: boolean;
+  /** In `mode: 'static-values'`, treat empty-string assignments (`""`, `''`, `` `` ``) as style resets rather than static values. Defaults to true. */
+  ignoreEmptyResets?: boolean;
 }
 
 export interface StarfallNoContainerOpacityRule extends StarfallLintRuleToggle {
@@ -85,6 +87,8 @@ export interface StarfallUnusedCssSelectorsRule extends StarfallLintRuleToggle {
   ignoreDomQueryHooks?: boolean;
   /** Additional safelist patterns (exact or `*` globs). */
   safelist?: string[];
+  /** Extra object-literal property names whose string values are treated as live DOM IDs (in addition to `id`, `*Id`, and `*_id`). */
+  idPropertyNames?: string[];
 }
 
 export interface StarfallLintConfig {

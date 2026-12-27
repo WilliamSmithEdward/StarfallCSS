@@ -10,6 +10,7 @@ export type RuleStatement =
   | { kind: 'use'; name: string; args?: string[] }
   | { kind: 'parent' }
   | { kind: 'contrast-bg'; value: string }
+  | { kind: 'contrast-ignore' }
   | {
       kind: 'for';
       variable: string;
@@ -76,9 +77,13 @@ export interface InterfaceMember {
 }
 
 export interface InterfaceRequirement {
-  kind: 'focus-visible' | 'min-width-zero';
-  /** Target slot name (without leading `@`) when `kind === 'min-width-zero'`. */
+  kind: 'focus-visible' | 'min-width-zero' | 'property';
+  /** Target slot name (without leading `@`) when scoped to a slot. */
   targetSlot?: string;
+  /** CSS property name when `kind === 'property'` (e.g. `'min-height'`, `'overflow'`). */
+  property?: string;
+  /** Optional expected CSS property value when `kind === 'property'` (e.g. `'0'`, `'hidden'`). */
+  value?: string;
 }
 
 export interface InterfaceNode {
@@ -172,12 +177,18 @@ export type StarfallDiagnosticCode =
   | 'SF_VARIANT_MASKS_STATE'
   | 'SF_GRADIENT_BG_TRANSITION'
   | 'SF_TEMPLATE_CONTRAST'
+  | 'SF_UNEXPANDED_SYNTAX'
+  | 'SF_SUBCLASS_BLOCK_SHADOW'
+  | 'SF_DROPPED_STATE_HOOK'
   | 'SF_INHERITED_VARIANT_CLOBBER'
   | 'SF_SLOT_HTML_TAG_COLLISION'
   | 'SF_INTERACTIVE_A11Y'
   | 'SF_FORBIDDEN_VAR_PREFIX'
   | 'SF_NO_IMPORTANT'
   | 'SF_NO_RAW_COLOR'
+  | 'SF_RAW_SPACE_TOKEN'
+  | 'SF_RAW_TEXT_TOKEN'
+  | 'SF_RAW_RADIUS_TOKEN'
   | 'SF_MAX_FILE_LINES'
   | 'SF_PREFER_LOGICAL_PROPERTY'
   | 'SF_FORBIDDEN_CLASS_ON_DATA_SF'
@@ -191,6 +202,7 @@ export type StarfallDiagnosticCode =
   | 'SF_FLEX_ZERO_BASIS_COLLAPSE'
   | 'SF_FLEX_SCROLL_MIN_HEIGHT'
   | 'SF_ELLIPSIS_MIN_WIDTH'
+  | 'SF_FLEX_CLIP_SHRINK'
   | 'SF_NO_RAW_Z_INDEX'
   | 'SF_DYNAMIC_SF_UNTRACKED'
   | 'SF_PREFER_ALPHA_PIPE'
@@ -302,6 +314,8 @@ export interface CompileOptions {
   contrastThemes?: Record<string, Record<string, string>>;
   /** Optional explicit foreground/background token or color pairs audited across every resolved theme and `contrastThemes` entry. */
   contrastPairs?: StarfallContrastPair[];
+  /** Selector names or `*` globs exempted from `SF_TEMPLATE_CONTRAST` checks (e.g. `['.splitter', '*dot*']`). */
+  contrastIgnoreSelectors?: string[];
   /** Emit `SF_DYNAMIC_SF_UNTRACKED` warnings when dynamic `dataset.sf` / `setAttribute("data-sf", ...)` expressions cannot be statically resolved. */
   warnDynamicSf?: boolean;
   /** Explicit tokens found in markup (e.g. ['pad:6', 'hover:lift', '@md:cols:3']). */
