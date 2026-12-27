@@ -21,7 +21,12 @@ import {
 import { deriveAccessibleBrandTokens, parseHexRgb } from '../../helper/sf.js';
 import { loadStarfallConfig, resolveContrastThemes } from '../config.js';
 import { loadScannedMarkup, loadStarfallTemplates, normalizeDiagnosticFile } from '../fs-scan.js';
-import { parseFlags, rejectUnknownCliFlags, type ParsedCliFlags } from './flags.js';
+import {
+  parseFlags,
+  rejectUnknownCliFlags,
+  rejectUnknownOptionList,
+  type ParsedCliFlags,
+} from './flags.js';
 
 function parseAtLocationFlag(raw: string): { file: string; line: number } | null {
   const trimmed = raw.trim();
@@ -36,6 +41,9 @@ function parseAtLocationFlag(raw: string): { file: string; line: number } | null
 
 export function runExplainCommand(flagArgs: string[], rootDir: string): number {
   const restFlags = parseFlags(flagArgs, rootDir);
+  if (rejectUnknownOptionList(restFlags.unknownFlags.filter((f) => f.startsWith('--')))) {
+    return 1;
+  }
   const { config } = loadStarfallConfig(rootDir, restFlags.configPath || undefined);
   const effectiveAttr = restFlags.attributeSpecified
     ? restFlags.attribute
@@ -163,6 +171,7 @@ export function runTypesCommand(flagArgs: string[], rootDir: string): number {
   const generated = generateStrictStarfallTypes(ast, {
     includeStdlib: flags.stdlib,
     augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+    augmentJsx: flags.augmentJsx ?? config.augmentJsx,
     attribute: effectiveAttr,
   });
 
@@ -247,6 +256,7 @@ export function runSchemaCommand(flagArgs: string[], rootDir: string): number {
     const generated = generateStrictStarfallTypes(source, {
       includeStdlib: schemaFlags.stdlib,
       augmentHelper: schemaFlags.augmentHelper ?? config.augmentHelper,
+      augmentJsx: schemaFlags.augmentJsx ?? config.augmentJsx,
       attribute: effectiveAttr,
     });
     if (schemaFlags.outSpecified) {
@@ -391,13 +401,19 @@ export function runContrastCommand(flagArgs: string[], rootDir: string): number 
 
   if (flagArgs.includes('--theme')) {
     const flags = parseFlags(flagArgs, rootDir);
+    if (rejectUnknownCliFlags(flags)) return 1;
     const { config } = loadStarfallConfig(rootDir, flags.configPath || undefined);
     const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
     const { source } = loadStarfallTemplates(rootDir, templatePaths);
     const includeDefaultDarkTheme = flags.includeDefaultDarkTheme ?? config.includeDefaultDarkTheme;
     const audit = auditThemeContrast(source, {
       includeDefaultDarkTheme,
-      contrastThemes: resolveContrastThemes(config, rootDir),
+      contrastThemes: resolveContrastThemes(
+        flags.contrastThemesFile
+          ? { ...config, contrastThemesFile: flags.contrastThemesFile }
+          : config,
+        rootDir
+      ),
       contrastPairs: config.contrastPairs,
     });
     if (jsonOutput) {
@@ -414,6 +430,18 @@ export function runContrastCommand(flagArgs: string[], rootDir: string): number 
 
   const brandIdx = flagArgs.indexOf('--brand');
   if (brandIdx !== -1) {
+    const unknownBrandFlags: string[] = [];
+    for (let i = 0; i < flagArgs.length; i++) {
+      const arg = flagArgs[i];
+      if (arg === '--brand') {
+        if (flagArgs[i + 1] !== undefined) i++;
+      } else if (arg === '--json') {
+        continue;
+      } else if (arg.startsWith('-')) {
+        unknownBrandFlags.push(arg);
+      }
+    }
+    if (rejectUnknownOptionList(unknownBrandFlags)) return 1;
     const seed = flagArgs[brandIdx + 1] ?? '';
     if (!seed || !parseHexRgb(seed)) {
       console.error('Usage: starfall contrast --brand <#hex> [--json]');
@@ -444,6 +472,9 @@ export function runContrastCommand(flagArgs: string[], rootDir: string): number 
     }
     return 0;
   }
+
+  const unknownPairFlags = flagArgs.filter((a) => a.startsWith('-') && a !== '--json');
+  if (rejectUnknownOptionList(unknownPairFlags)) return 1;
 
   const positional = flagArgs.filter((a) => !a.startsWith('-'));
   const [fg = '', bg = ''] = positional;

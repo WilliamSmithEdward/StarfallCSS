@@ -192,7 +192,7 @@ export function starfallEsbuild(options: StarfallEsbuildOptions = {}): EsbuildPl
           writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
             includeStdlib: options.includeStdlib,
             augmentHelper: options.augmentHelper ?? config.augmentHelper,
-            augmentJsx: options.augmentJsx,
+            augmentJsx: options.augmentJsx ?? config.augmentJsx,
             attribute,
           });
         }

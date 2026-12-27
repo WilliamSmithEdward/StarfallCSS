@@ -17,6 +17,7 @@ export interface StarfallEntryConfig {
   sourceMapIncludeContent?: boolean;
   treeShakeTemplates?: boolean;
   safelist?: string[];
+  contrastIgnoreSelectors?: string[];
   budget?: StarfallBudgetLimits;
 }
 
@@ -39,6 +40,8 @@ export interface StarfallConfig {
   types?: string;
   /** Emit `declare module 'starfallcss/helper'` augmentation from `starfall types` (`#150`). Defaults to true. */
   augmentHelper?: boolean;
+  /** Emit `declare global` JSX `HTMLAttributes` augmentation from strict `.d.ts` typegen. Defaults to true. */
+  augmentJsx?: boolean;
   minify?: boolean;
   sourceMap?: boolean | 'inline';
   sourceMapIncludeContent?: boolean;

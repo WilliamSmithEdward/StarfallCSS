@@ -190,7 +190,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
       target: options.dts ?? fileConfig.types,
       includeStdlib: options.includeStdlib,
       augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
-      augmentJsx: options.augmentJsx,
+      augmentJsx: options.augmentJsx ?? fileConfig.augmentJsx,
       attribute: mergedOptions.attribute,
     };
     emitMergedDts();

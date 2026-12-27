@@ -66,6 +66,7 @@ export interface ParsedCliFlags {
   exactOnly: boolean;
   tokenCategories: Array<'color' | 'space' | 'radius' | 'text'>;
   augmentHelper?: boolean;
+  augmentJsx?: boolean;
   zIndexAudit: boolean;
   budgetAudit: boolean;
   maxKb?: number;

@@ -119,6 +119,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
   const strictTypesOpts = {
     includeStdlib: flags.stdlib,
     augmentHelper: flags.augmentHelper ?? config.augmentHelper,
+    augmentJsx: flags.augmentJsx ?? config.augmentJsx,
     attribute: effectiveAttr,
   };
   const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
@@ -185,6 +186,15 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           entry.safelist && entry.safelist.length > 0
             ? [...new Set([...(baseCompileOpts.safelist ?? []), ...entry.safelist])]
             : baseCompileOpts.safelist;
+        const entryContrastIgnore =
+          entry.contrastIgnoreSelectors && entry.contrastIgnoreSelectors.length > 0
+            ? [
+                ...new Set([
+                  ...(baseCompileOpts.contrastIgnoreSelectors ?? []),
+                  ...entry.contrastIgnoreSelectors,
+                ]),
+              ]
+            : baseCompileOpts.contrastIgnoreSelectors;
         const compiled = compileStarfallAst(ast, {
           ...baseCompileOpts,
           attribute: effectiveAttr,
@@ -196,6 +206,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           treeShakeTemplates:
             entry.treeShakeTemplates ?? baseCompileOpts.treeShakeTemplates ?? true,
           ...(entrySafelist ? { safelist: entrySafelist } : {}),
+          ...(entryContrastIgnore ? { contrastIgnoreSelectors: entryContrastIgnore } : {}),
           content: scanned.map((m) => m.content),
         });
 

@@ -114,7 +114,7 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
         writeStrictStarfallTypesIfChanged(rootDir, dtsPath, ast, {
           includeStdlib: options.includeStdlib,
           augmentHelper: options.augmentHelper ?? fileConfig.augmentHelper,
-          augmentJsx: options.augmentJsx,
+          augmentJsx: options.augmentJsx ?? fileConfig.augmentJsx,
           attribute: mergedOptions.attribute,
         });
       }

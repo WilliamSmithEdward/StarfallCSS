@@ -1026,4 +1026,264 @@ export { attrs, svelteProps };
       fs.rmSync(jsxTmp, { recursive: true, force: true });
     }
   });
+
+  it('prevents --theme flag collision in contrast, enforces augmentJsx/schema/help parity, and validates Node16 exports', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '..');
+
+    // 1. `--theme` collision regression & unknown-flag checks on `contrast` and `explain`
+    const cliTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-contrast-flags-'));
+    try {
+      fs.writeFileSync(
+        path.join(cliTmp, 'custom.sf.css'),
+        `@theme {
+  $color.bg: #ffffff;
+  $color.fg: #111111;
+  $color.primary: #1d4ed8;
+  $color.brand: #1d4ed8;
+  $color.on-brand: #ffffff;
+}
+@template box { color: $color.fg; background: $color.bg; }
+`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(cliTmp, 'palettes.json'),
+        JSON.stringify({
+          'Custom Dark': {
+            '--host-bg': '#111111',
+            '--host-fg': '#f8fafc',
+          },
+        }),
+        'utf8'
+      );
+
+      // `contrast --theme -t custom.sf.css --json` must NOT swallow `-t` as a theme name
+      const contrastWithT = captureConsole(() =>
+        runCli(['contrast', '--theme', '-t', 'custom.sf.css', '--json'], cliTmp)
+      );
+      expect(contrastWithT.result).toBe(0);
+      const contrastJson = JSON.parse(contrastWithT.out) as { ok: boolean; checks: unknown[] };
+      expect(contrastJson.ok).toBe(true);
+      expect(contrastJson.checks.length).toBeGreaterThan(0);
+
+      // Trailing `--theme` with no following arg must NOT trigger unknownFlags
+      const contrastTrailing = captureConsole(() =>
+        runCli(['contrast', '-t', 'custom.sf.css', '--theme'], cliTmp)
+      );
+      expect(contrastTrailing.result).toBe(0);
+      expect(contrastTrailing.err).not.toContain('Unknown option(s)');
+
+      // `contrast --theme --contrast-themes palettes.json` works cleanly
+      const contrastWithPalettes = captureConsole(() =>
+        runCli(
+          [
+            'contrast',
+            '--theme',
+            '-t',
+            'custom.sf.css',
+            '--contrast-themes',
+            'palettes.json',
+            '--json',
+          ],
+          cliTmp
+        )
+      );
+      expect(contrastWithPalettes.result).toBe(0);
+
+      // Unknown flags on `contrast` (all 3 modes) and `explain` are rejected
+      for (const argv of [
+        ['contrast', '--theme', '--bogus-flag'],
+        ['contrast', '--brand', '#38bdf8', '--bogus-flag'],
+        ['contrast', '#ffffff', '#000000', '--bogus-flag'],
+        ['explain', 'box', '--bogus-flag'],
+      ]) {
+        const res = captureConsole(() => runCli(argv, cliTmp));
+        expect(res.result).toBe(1);
+        expect(res.err).toContain('Unknown option(s)');
+      }
+    } finally {
+      fs.rmSync(cliTmp, { recursive: true, force: true });
+    }
+
+    // 2. `augmentJsx` config & `--no-augment-jsx` parity across CLI and Vite + schema cleanliness + entry contrastIgnoreSelectors
+    const schemaJson = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, 'starfall.config.schema.json'), 'utf8')
+    ) as {
+      properties: Record<string, unknown>;
+      properties_unused?: never;
+    };
+    expect(schemaJson.properties.augmentJsx).toBeDefined();
+    const entriesSchema = schemaJson.properties.entries as {
+      items: { properties: Record<string, unknown> };
+    };
+    expect(entriesSchema.items.properties.audit).toBeUndefined();
+    expect(entriesSchema.items.properties.contrastIgnoreSelectors).toBeDefined();
+
+    const augTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-augment-jsx-'));
+    try {
+      fs.writeFileSync(
+        path.join(augTmp, 'styles.sf.css'),
+        `@template dec-dot { color: #999999; background: #aaaaaa; }
+@template pill { padding: 4px 8px; }
+`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(augTmp, 'index.html'),
+        '<span data-sf="dec-dot"></span><span data-sf="pill">Hi</span>\n',
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(augTmp, 'starfall.config.json'),
+        JSON.stringify(
+          {
+            templates: ['styles.sf.css'],
+            content: ['index.html'],
+            augmentJsx: false,
+            entries: [
+              {
+                name: 'main',
+                content: ['index.html'],
+                out: 'dist/main.css',
+                types: 'dist/entry.d.ts',
+                contrastIgnoreSelectors: ['dec-dot'],
+              },
+            ],
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const vitePlugin = starfallVite({ dts: 'dist/vite.d.ts' });
+      vitePlugin.configResolved?.({ root: augTmp });
+      vitePlugin.load?.('\0virtual:starfall.css');
+      vitePlugin.buildEnd?.();
+
+      const buildRes = captureConsole(() => runCli(['build', '--json'], augTmp));
+      expect(buildRes.result).toBe(0);
+      const viteDts = fs.readFileSync(path.join(augTmp, 'dist/vite.d.ts'), 'utf8');
+      const entryDts = fs.readFileSync(path.join(augTmp, 'dist/entry.d.ts'), 'utf8');
+      expect(viteDts).not.toContain('declare global {');
+      expect(viteDts).toBe(entryDts);
+
+      const typesCheck = captureConsole(() =>
+        runCli(['types', '--out', 'dist/vite.d.ts', '--check'], augTmp)
+      );
+      expect(typesCheck.result).toBe(0);
+
+      // Explicit `--no-augment-jsx` flag works even without config
+      const flagOnlyTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-no-jsx-flag-'));
+      try {
+        fs.writeFileSync(path.join(flagOnlyTmp, 'a.sf.css'), '@template chip { padding: 4px; }\n');
+        const typesOut = captureConsole(() =>
+          runCli(['types', '--no-augment-jsx', '--out', 'chip.d.ts'], flagOnlyTmp)
+        );
+        expect(typesOut.result).toBe(0);
+        expect(fs.readFileSync(path.join(flagOnlyTmp, 'chip.d.ts'), 'utf8')).not.toContain(
+          'declare global {'
+        );
+      } finally {
+        fs.rmSync(flagOnlyTmp, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(augTmp, { recursive: true, force: true });
+    }
+
+    // 3. `--help` documents newly added flags
+    const helpRes = captureConsole(() => runCli(['--help'], repoRoot));
+    expect(helpRes.result).toBe(0);
+    expect(helpRes.out).toContain('--limit <n>');
+    expect(helpRes.out).toContain('--no-augment-jsx');
+    expect(helpRes.out).toContain('--contrast-themes <path>');
+    expect(helpRes.out).toContain('--theme, --themes <list>');
+    expect(helpRes.out).toContain('--dir, --dirs <list>');
+
+    // 4. Real TypeScript Node16 package-exports check (`starfallcss/client` + CJS `starfallcss/helper` augmentation)
+    const exportsTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-pkg-exports-'));
+    try {
+      const nmStarfall = path.join(exportsTmp, 'node_modules', 'starfallcss');
+      fs.mkdirSync(path.dirname(nmStarfall), { recursive: true });
+      fs.symlinkSync(repoRoot, nmStarfall, 'junction');
+      fs.writeFileSync(
+        path.join(exportsTmp, 'package.json'),
+        JSON.stringify({ name: 'pkg-exports-consumer', type: 'commonjs' }),
+        'utf8'
+      );
+
+      // `starfallcss/client` ambient `.sf.css` & `?raw` imports resolve via `package.json` `exports["./client"]`
+      const clientConsumer = path.join(exportsTmp, 'client-check.ts');
+      fs.writeFileSync(
+        clientConsumer,
+        `/// <reference types="starfallcss/client" />
+import './styles.sf.css';
+import rawCss from './styles.sf.css?raw';
+export const cssLength: number = rawCss.length;
+`,
+        'utf8'
+      );
+      const clientProg = ts.createProgram([clientConsumer], {
+        module: ts.ModuleKind.Node16,
+        moduleResolution: ts.ModuleResolutionKind.Node16,
+        target: ts.ScriptTarget.ES2022,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+      });
+      expect(
+        ts
+          .getPreEmitDiagnostics(clientProg, clientProg.getSourceFile(clientConsumer))
+          .map((d) => `${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`)
+      ).toEqual([]);
+
+      // When `dist-lib/helper/cjs` is built, verify CJS Node16 `starfallcss/helper` merges with `starfall types`
+      const cjsDtsPath = path.join(repoRoot, 'dist-lib', 'helper', 'cjs', 'sf.d.ts');
+      if (fs.existsSync(cjsDtsPath)) {
+        const gen = generateStrictStarfallTypes(`
+@template pkg-btn {
+  @variant primary { background: $color.brand; }
+  @slot @icon { display: inline-flex; }
+}
+`);
+        const dtsFile = path.join(exportsTmp, 'starfall-types.d.ts');
+        const okFile = path.join(exportsTmp, 'ok.ts');
+        const badFile = path.join(exportsTmp, 'bad.ts');
+        fs.writeFileSync(dtsFile, gen.dts, 'utf8');
+        fs.writeFileSync(
+          okFile,
+          `import { sf, sfSlot } from 'starfallcss/helper';
+export const a: string = sf.template('pkg-btn', 'primary');
+export const b: string = sfSlot<'pkg-btn'>('@icon');
+`,
+          'utf8'
+        );
+        fs.writeFileSync(
+          badFile,
+          `import { sf } from 'starfallcss/helper';
+export const nope: string = sf.template('typo-btn');
+`,
+          'utf8'
+        );
+        const cjsProg = ts.createProgram([dtsFile, okFile, badFile], {
+          module: ts.ModuleKind.Node16,
+          moduleResolution: ts.ModuleResolutionKind.Node16,
+          target: ts.ScriptTarget.ES2022,
+          strict: true,
+          noEmit: true,
+          skipLibCheck: true,
+        });
+        expect(
+          ts
+            .getPreEmitDiagnostics(cjsProg, cjsProg.getSourceFile(okFile))
+            .map((d) => `${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`)
+        ).toEqual([]);
+        expect(
+          ts.getPreEmitDiagnostics(cjsProg, cjsProg.getSourceFile(badFile)).length
+        ).toBeGreaterThanOrEqual(1);
+      }
+    } finally {
+      fs.rmSync(exportsTmp, { recursive: true, force: true });
+    }
+  });
 });

@@ -39,6 +39,11 @@
       "default": true,
       "description": "Emit `declare module 'starfallcss/helper'` augmentation in `starfall types` output for typed `sf.template` / `sf.slot` / `sfSlot` helpers."
     },
+    "augmentJsx": {
+      "type": "boolean",
+      "default": true,
+      "description": "Emit `declare global` React/JSX/Svelte `HTMLAttributes` augmentation in strict `.d.ts` output."
+    },
     "minify": {
       "type": "boolean",
       "default": false,
@@ -220,26 +225,7 @@
           "contrastIgnoreSelectors": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Selector names or * globs exempted from SF_TEMPLATE_CONTRAST checks (e.g. decorative splitters or status dots)."
-          },
-          "audit": {
-            "type": "object",
-            "description": "Configuration defaults for `starfall audit` commands.",
-            "additionalProperties": false,
-            "properties": {
-              "tokens": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "allowFiles": { "type": "array", "items": { "type": "string" } },
-                  "exactOnly": { "type": "boolean" },
-                  "categories": {
-                    "type": "array",
-                    "items": { "type": "string", "enum": ["color", "space", "radius", "text"] }
-                  }
-                }
-              }
-            }
+            "description": "Selector names or * globs exempted from SF_TEMPLATE_CONTRAST checks for this entry."
           },
           "budget": {
             "type": "object",

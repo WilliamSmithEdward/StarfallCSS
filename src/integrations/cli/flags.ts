@@ -114,6 +114,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let exactOnly = false;
   const tokenCategories: Array<'color' | 'space' | 'radius' | 'text'> = [];
   let augmentHelper: boolean | undefined;
+  let augmentJsx: boolean | undefined;
   let zIndexAudit = false;
   let budgetAudit = false;
   let maxKb: number | undefined;
@@ -314,6 +315,10 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       augmentHelper = true;
     } else if (arg === '--no-augment-helper') {
       augmentHelper = false;
+    } else if (arg === '--augment-jsx') {
+      augmentJsx = true;
+    } else if (arg === '--no-augment-jsx') {
+      augmentJsx = false;
     } else if (arg === '--z-index') {
       zIndexAudit = true;
     } else if (arg === '--budget') {
@@ -371,7 +376,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
           .filter(Boolean)
       );
       i++;
-    } else if ((arg === '--themes' || arg === '--theme') && next !== undefined) {
+    } else if (arg === '--themes' && next !== undefined) {
       themesFilter.push(
         ...next
           .split(',')
@@ -379,6 +384,17 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
           .filter(Boolean)
       );
       i++;
+    } else if (arg === '--theme') {
+      // Singular alias for `verify --theme <name>`, while staying safe as a boolean mode flag for `contrast --theme`
+      if (next !== undefined && !next.startsWith('-')) {
+        themesFilter.push(
+          ...next
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        );
+        i++;
+      }
     } else if ((arg === '--dirs' || arg === '--dir') && next !== undefined) {
       for (const d of next.split(',').map((s) => s.trim())) {
         if (d === 'ltr' || d === 'rtl') dirsFilter.push(d);
@@ -473,6 +489,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     exactOnly,
     tokenCategories,
     augmentHelper,
+    augmentJsx,
     zIndexAudit,
     budgetAudit,
     maxKb,

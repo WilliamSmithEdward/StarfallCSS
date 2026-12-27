@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - Dual CommonJS `"require"` export (`dist-lib/helper/cjs/sf.js` + declarations) for `starfallcss/helper` so CommonJS TypeScript projects using `"module": "Node16"` resolve `starfallcss/helper` cleanly without `TS1479`, plus ambient module declarations via `starfallcss/client` (`#161`).
-- CLI `-v` / `--version` flag printing the installed package version, `--theme` / `--dir` singular flag aliases for `starfall verify`, `--limit` support on `starfall audit --fuzzy`, and unknown-flag rejection across `init`, `build`, `check`, `audit`, `types`, `verify`, `schema`, `context`, `impact`, `refactor`, `format`, and `migrate` (`#162`).
+- CLI `-v` / `--version` flag printing the installed package version, `--theme` / `--dir` singular flag aliases for `starfall verify`, `--limit` support on `starfall audit --fuzzy`, `augmentJsx` / `--no-augment-jsx` config and CLI parity, and unknown-flag rejection across all CLI subcommands (`#162`).
 - Multi-entry support for `starfall audit --budget` (`config.entries` and `--entry`), emitting per-entry `budgetEntries` reports with `entries[].budget`, `entries[].safelist`, and `entries[].treeShakeTemplates` matching `starfall build`.
 - `keywordCount` metric on `auditZIndexStacking` (`starfall audit --z-index`) and `includeTemplateDescendants` option on `lint.unusedCssSelectors` (`#161`, `#162`).
 
