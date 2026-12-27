@@ -130,6 +130,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let limit: number | undefined;
   let write = false;
   let browserPath = '';
+  let timeoutMs: number | undefined;
   let checkDuplicates = false;
   let checkCascadeShadowing = false;
   let layoutSafety = false;
@@ -403,6 +404,10 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     } else if (arg === '--browser' && next !== undefined) {
       browserPath = next;
       i++;
+    } else if (arg === '--timeout' && next !== undefined) {
+      const parsed = Number.parseInt(next, 10);
+      if (Number.isFinite(parsed) && parsed > 0) timeoutMs = parsed;
+      i++;
     } else if (arg === '--check-duplicates') {
       checkDuplicates = true;
     } else if (arg === '--check-cascade-shadowing') {
@@ -508,6 +513,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     themesFilter,
     dirsFilter,
     browserPath,
+    timeoutMs,
     checkDuplicates,
     checkCascadeShadowing,
     layoutSafety,

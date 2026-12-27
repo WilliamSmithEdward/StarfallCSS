@@ -31,6 +31,13 @@ export interface StarfallAuditConfig {
   tokens?: StarfallAuditTokensConfig;
 }
 
+export interface StarfallVerifyConfig {
+  /** Per-scenario headless browser timeout in milliseconds (`starfall verify`, default: 30000). */
+  timeoutMs?: number;
+  /** Optional explicit Chrome/Edge/Chromium executable path for `starfall verify`. */
+  browser?: string;
+}
+
 export interface StarfallConfig {
   $schema?: string;
   attribute?: string;
@@ -69,6 +76,7 @@ export interface StarfallConfig {
   contrastIgnoreSelectors?: string[];
   budget?: StarfallBudgetLimits;
   audit?: StarfallAuditConfig;
+  verify?: StarfallVerifyConfig;
   entries?: StarfallEntryConfig[];
   lint?: StarfallLintConfig;
 }

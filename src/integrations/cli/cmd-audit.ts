@@ -318,8 +318,9 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
     }
   }
 
-  // 7. CSS bundle size, layer ratio & selector complexity budget audit (#130)
+  // 7. CSS bundle size, layer ratio & selector complexity budget audit (#130, #164.4)
   let budgetResult: ReturnType<typeof analyzeCssBudget> | undefined;
+  let budgetRootOut: string | undefined;
   let budgetEntries:
     | Array<{
         name?: string;
@@ -330,6 +331,21 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
   if (runBudget) {
     const compileOpts = resolveCompileOptionsFromConfig(config, flags);
     const configuredEntries = flags.entries.length > 0 ? flags.entries : (config.entries ?? []);
+    const auditRootMaster = (rootOut: string) => {
+      const scanned = loadScannedMarkup(rootDir, contentPaths);
+      const compiledForBudget = compileStarfallAst(ast, {
+        ...compileOpts,
+        attribute: effectiveAttr,
+        content: scanned.map((m) => m.content),
+      });
+      const budgetLimits = resolveBudgetLimits(config.budget, flags);
+      budgetRootOut = rootOut;
+      budgetResult = measureCompiledBudget(compiledForBudget.css, budgetLimits, rootOut);
+      for (const d of budgetResult.diagnostics) {
+        allDiagnostics.push(d);
+      }
+    };
+
     if (configuredEntries.length > 0) {
       budgetEntries = [];
       for (const entry of configuredEntries) {
@@ -371,22 +387,24 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
           budget: entryBudget,
         });
       }
-    } else {
-      const scanned = loadScannedMarkup(rootDir, contentPaths);
-      const compiledForBudget = compileStarfallAst(ast, {
-        ...compileOpts,
-        attribute: effectiveAttr,
-        content: scanned.map((m) => m.content),
-      });
-      const budgetLimits = resolveBudgetLimits(config.budget, flags);
-      budgetResult = measureCompiledBudget(
-        compiledForBudget.css,
-        budgetLimits,
-        flags.outSpecified ? flags.out : (config.out ?? 'starfall.css')
-      );
-      for (const d of budgetResult.diagnostics) {
-        allDiagnostics.push(d);
+
+      // Also audit root `config.out` master bundle alongside `budgetEntries` when both
+      // `config.out` + `config.budget` (or explicit `-o`) and `config.entries` are present (#164.4)
+      const rootOutCandidate = flags.outSpecified ? flags.out : config.out;
+      if (
+        rootOutCandidate &&
+        (flags.outSpecified || (flags.entries.length === 0 && Boolean(config.budget)))
+      ) {
+        const absRootOut = path.resolve(rootDir, rootOutCandidate);
+        const alreadyInEntries = configuredEntries.some(
+          (e) => path.resolve(rootDir, e.out) === absRootOut
+        );
+        if (!alreadyInEntries) {
+          auditRootMaster(rootOutCandidate);
+        }
       }
+    } else {
+      auditRootMaster(flags.outSpecified ? flags.out : (config.out ?? 'starfall.css'));
     }
   }
 
@@ -550,7 +568,7 @@ export function runAuditCommand(flags: ParsedCliFlags): number {
   };
 
   if (budgetResult) {
-    printBudgetReport(budgetResult);
+    printBudgetReport(budgetResult, budgetEntries && budgetRootOut ? budgetRootOut : undefined);
   }
   if (budgetEntries) {
     for (const item of budgetEntries) {

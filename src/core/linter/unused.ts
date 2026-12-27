@@ -68,16 +68,32 @@ function collectMarkupClassAndIdRefs(
         afterInterp = false;
         return;
       }
-      if (afterInterp) {
-        const leadingMatch = /^(-[a-zA-Z0-9_-]+)/.exec(chunk);
-        if (leadingMatch) {
-          dynamicSuffixes.add(leadingMatch[1]);
+      if (afterInterp && !/^\s/.test(chunk)) {
+        const firstWs = chunk.search(/\s/);
+        const headTok = firstWs >= 0 ? chunk.slice(0, firstWs) : chunk;
+        if (
+          headTok.length > 1 &&
+          (headTok.startsWith('-') || headTok.startsWith('_')) &&
+          /^[-_][a-zA-Z0-9_-]+$/.test(headTok)
+        ) {
+          dynamicSuffixes.add(headTok);
         }
       }
-      if (followedByInterp) {
-        const trailingMatch = /(?:^|\s)([a-zA-Z_-][a-zA-Z0-9_-]*-)$/.exec(chunk);
-        if (trailingMatch) {
-          dynamicPrefixes.add(trailingMatch[1]);
+      if (followedByInterp && !/\s$/.test(chunk)) {
+        let lastWs = -1;
+        for (let k = chunk.length - 1; k >= 0; k--) {
+          if (chunk[k] === ' ' || chunk[k] === '\t' || chunk[k] === '\n' || chunk[k] === '\r') {
+            lastWs = k;
+            break;
+          }
+        }
+        const tailTok = chunk.slice(lastWs + 1);
+        if (
+          tailTok.length > 1 &&
+          (tailTok.endsWith('-') || tailTok.endsWith('_')) &&
+          /^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(tailTok)
+        ) {
+          dynamicPrefixes.add(tailTok);
         }
       }
       if (intoClasses) {
@@ -85,8 +101,15 @@ function collectMarkupClassAndIdRefs(
         for (let idx = 0; idx < tokens.length; idx++) {
           const tok = tokens[idx].trim();
           if (!tok) continue;
-          if (idx === 0 && afterInterp && !/^\s/.test(chunk)) continue;
-          if (idx === tokens.length - 1 && followedByInterp && !/\s$/.test(chunk)) continue;
+          // Skip partial dynamic suffixes (e.g. `${prefix}-inline-del`, `${prefix}_item`)
+          if (idx === 0 && afterInterp && !/^\s/.test(chunk)) {
+            if (tok.startsWith('-') || tok.startsWith('_')) continue;
+          }
+          // Skip partial dynamic prefixes ending with `-` or `_` (e.g. `member-tone-${tone}`, `icon_${kind}`),
+          // while retaining complete static classes before leading-space interpolations (`shape${sel}`, `radio${on ? ' on' : ''}`, #164.2)
+          if (idx === tokens.length - 1 && followedByInterp && !/\s$/.test(chunk)) {
+            if (tok.endsWith('-') || tok.endsWith('_')) continue;
+          }
           if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(tok)) classes.add(tok);
         }
       }
@@ -198,11 +221,35 @@ function collectMarkupClassAndIdRefs(
     const norm = rawContent.replace(/\r\n?/g, '\n');
     const masked = maskCommentsPreservingOffsets(norm);
 
-    // HTML/JSX class="..." / className="..." / id="..."
-    const htmlClassRe = /(?:^|\s)(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    // HTML/JSX class="..." / className="..." (steps across balanced `${...}` expressions so nested quotes work, #164.2)
+    const htmlClassOpenRe = /(?:^|\s)(?:class|className)\s*=\s*(["'])/g;
     let m: RegExpExecArray | null;
-    while ((m = htmlClassRe.exec(masked)) !== null) {
-      const val = m[1] ?? m[2] ?? '';
+    while ((m = htmlClassOpenRe.exec(masked)) !== null) {
+      const q = m[1];
+      const start = htmlClassOpenRe.lastIndex;
+      let pos = start;
+      let end = -1;
+      while (pos < masked.length) {
+        if (masked[pos] === '\\') {
+          pos += 2;
+          continue;
+        }
+        if (masked[pos] === '$' && masked[pos + 1] === '{') {
+          const interp = readBalancedSlice(masked, pos + 1, '{', '}');
+          if (interp) {
+            pos = interp.endIndex;
+            continue;
+          }
+        }
+        if (masked[pos] === q) {
+          end = pos;
+          break;
+        }
+        pos++;
+      }
+      if (end < 0) continue;
+      htmlClassOpenRe.lastIndex = end + 1;
+      const val = masked.slice(start, end);
       if (val.includes('${')) {
         scanTemplateLiteralBody(val, true);
       } else if (val.includes('{{')) {
@@ -451,10 +498,10 @@ export function lintUnusedCssSelectors(
       if (pref && name.startsWith(pref)) return true;
     }
     for (const dynPref of refs.dynamicPrefixes) {
-      if (name.startsWith(dynPref)) return true;
+      if (name.startsWith(dynPref) && name.length > dynPref.length) return true;
     }
     for (const dynSuf of refs.dynamicSuffixes) {
-      if (name.endsWith(dynSuf)) return true;
+      if (name.endsWith(dynSuf) && name.length > dynSuf.length) return true;
     }
     for (const rawPat of ignoreSelectors) {
       const pat = rawPat.trim();

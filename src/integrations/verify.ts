@@ -39,6 +39,43 @@ export const DEFAULT_VERIFY_VIEWPORTS: VerifyViewport[] = [
 ];
 
 /**
+ * Returns the platform-ordered list of candidate Chromium/Chrome/Edge binaries.
+ * On Linux, native `.deb` Google Chrome and Microsoft Edge are probed ahead of Snap
+ * `/usr/bin/chromium` wrappers to avoid slow cold-start timeouts in CI (`#164.1`).
+ */
+export function getBrowserCandidatesForPlatform(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  if (platform === 'win32') {
+    const pf = env['ProgramFiles'] ?? 'C:\\Program Files';
+    const pf86 = env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)';
+    const local = env['LOCALAPPDATA'] ?? '';
+    return [
+      path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ...(local ? [path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
+    ];
+  }
+  if (platform === 'darwin') {
+    return [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    ];
+  }
+  return [
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/google-chrome',
+    '/usr/bin/microsoft-edge',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+}
+
+/**
  * Auto-detects a locally installed Chromium/Chrome/Edge executable across Windows, macOS,
  * and Linux without requiring Playwright or Puppeteer as a package dependency (`#118.8`).
  */
@@ -52,35 +89,7 @@ export function detectLocalBrowserPath(explicitPath?: string): string | null {
     return envOverride;
   }
 
-  const candidates: string[] = [];
-  if (process.platform === 'win32') {
-    const pf = process.env['ProgramFiles'] ?? 'C:\\Program Files';
-    const pf86 = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)';
-    const local = process.env['LOCALAPPDATA'] ?? '';
-    candidates.push(
-      path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-      ...(local ? [path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : [])
-    );
-  } else if (process.platform === 'darwin') {
-    candidates.push(
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium'
-    );
-  } else {
-    candidates.push(
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser',
-      '/usr/bin/google-chrome',
-      '/usr/bin/google-chrome-stable',
-      '/usr/bin/microsoft-edge'
-    );
-  }
-
-  for (const cand of candidates) {
+  for (const cand of getBrowserCandidatesForPlatform(process.platform, process.env)) {
     if (fs.existsSync(cand)) return cand;
   }
   return null;
@@ -295,10 +304,16 @@ export function runHeadlessVerifyProbe(
     options.viewports && options.viewports.length > 0
       ? options.viewports
       : DEFAULT_VERIFY_VIEWPORTS;
-  const timeoutMs = options.timeoutMs ?? 15000;
+  const timeoutMs = options.timeoutMs ?? 30000;
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-verify-'));
+  const profileDir = path.join(tmpDir, 'browser-profile');
   const scenarios: VerifyScenarioResult[] = [];
+
+  const isTimeoutError = (err: Error | undefined): boolean => {
+    if (!err) return false;
+    return (err as NodeJS.ErrnoException).code === 'ETIMEDOUT' || err.message.includes('ETIMEDOUT');
+  };
 
   try {
     for (let themeIdx = 0; themeIdx < themes.length; themeIdx++) {
@@ -322,26 +337,31 @@ export function runHeadlessVerifyProbe(
         const fileUrl = pathToFileURL(htmlPath).href;
 
         for (const viewport of viewports) {
-          const profileDir = path.join(tmpDir, `profile-${themeIdx}-${dir}-${viewport.name}`);
-          const proc = spawnSync(
-            browserPath,
-            [
-              '--headless=new',
-              '--disable-gpu',
-              '--no-sandbox',
-              '--disable-dev-shm-usage',
-              `--user-data-dir=${profileDir}`,
-              `--window-size=${viewport.width},${viewport.height}`,
-              '--virtual-time-budget=1500',
-              '--dump-dom',
-              fileUrl,
-            ],
-            {
-              encoding: 'utf8',
-              timeout: timeoutMs,
-              maxBuffer: 8 * 1024 * 1024,
-            }
-          );
+          const browserArgs = [
+            '--headless=new',
+            '--disable-gpu',
+            '--no-sandbox',
+            '--disable-dev-shm-usage',
+            '--no-first-run',
+            '--disable-extensions',
+            '--disable-background-networking',
+            '--disable-default-apps',
+            `--user-data-dir=${profileDir}`,
+            `--window-size=${viewport.width},${viewport.height}`,
+            '--virtual-time-budget=1500',
+            '--dump-dom',
+            fileUrl,
+          ];
+          const spawnOpts = {
+            encoding: 'utf8' as const,
+            timeout: timeoutMs,
+            maxBuffer: 8 * 1024 * 1024,
+          };
+          let proc = spawnSync(browserPath, browserArgs, spawnOpts);
+          // Retry a single cold-start ETIMEDOUT once (e.g. first browser launch on CI/Windows, #164.1)
+          if (isTimeoutError(proc.error)) {
+            proc = spawnSync(browserPath, browserArgs, spawnOpts);
+          }
 
           if (proc.error) {
             scenarios.push({
@@ -392,7 +412,11 @@ export function runHeadlessVerifyProbe(
       }
     }
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // Ignore transient Windows file-lock errors on temporary browser profile cleanup
+    }
   }
 
   return {

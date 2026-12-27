@@ -520,7 +520,8 @@ export function runVerifyCommand(flags: ParsedCliFlags): number {
     contrastThemes: compileOpts.contrastThemes,
     dirs: flags.dirsFilter.length > 0 ? flags.dirsFilter : undefined,
     attribute: effectiveAttr,
-    browserPath: flags.browserPath || undefined,
+    browserPath: flags.browserPath || config.verify?.browser || undefined,
+    timeoutMs: flags.timeoutMs ?? config.verify?.timeoutMs,
   });
 
   if (flags.json) {

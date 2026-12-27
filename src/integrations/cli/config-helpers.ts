@@ -85,6 +85,7 @@ export interface ParsedCliFlags {
   themesFilter: string[];
   dirsFilter: Array<'ltr' | 'rtl'>;
   browserPath: string;
+  timeoutMs?: number;
   checkDuplicates: boolean;
   checkCascadeShadowing: boolean;
   layoutSafety: boolean;
