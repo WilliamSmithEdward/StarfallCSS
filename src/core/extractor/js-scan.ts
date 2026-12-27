@@ -847,7 +847,19 @@ export function readJsAssignmentExpr(
   startIndex: number
 ): { expr: string; endIndex: number } {
   let i = startIndex;
-  while (i < source.length && (source[i] === ' ' || source[i] === '\t')) i++;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i++;
+      continue;
+    }
+    const afterComment = skipJsComment(source, i);
+    if (afterComment !== -1) {
+      i = afterComment;
+      continue;
+    }
+    break;
+  }
   const exprStart = i;
   let depth = 0;
 
@@ -910,7 +922,7 @@ export function readJsAssignmentExpr(
     if (depth === 0 && (ch === ';' || ch === ',')) {
       break;
     }
-    if (depth === 0 && ch === '\n') {
+    if (depth === 0 && (ch === '\n' || (ch === '\r' && source[i + 1] !== '\n'))) {
       const prevTrimmed = source.slice(exprStart, i).trimEnd();
       const nextTrimmed = source.slice(i + 1).trimStart();
       const continues =
@@ -919,9 +931,14 @@ export function readJsAssignmentExpr(
         prevTrimmed.endsWith('+') ||
         prevTrimmed.endsWith('&&') ||
         prevTrimmed.endsWith('||') ||
+        prevTrimmed.endsWith('??') ||
         nextTrimmed.startsWith('?') ||
         nextTrimmed.startsWith(':') ||
-        nextTrimmed.startsWith('+');
+        nextTrimmed.startsWith('+') ||
+        nextTrimmed.startsWith('&&') ||
+        nextTrimmed.startsWith('||') ||
+        nextTrimmed.startsWith('??') ||
+        nextTrimmed.startsWith('.');
       if (!continues) break;
     }
     i++;
@@ -1018,7 +1035,7 @@ export function hasOpaqueDynamicSfExpr(rawExpr: string): boolean {
     const arrSlice = readBalancedSlice(expr, 0, '[', ']');
     if (arrSlice) {
       const rest = expr.slice(arrSlice.endIndex).trim();
-      if (/^(?:\.filter\([^)]*\))*\.join\(\s*['"]\s*['"]\s*\)$/.test(rest)) {
+      if (/^(?:\.filter\([^)]*\)\s*)*\.join\(\s*['"]\s*['"]\s*\)$/.test(rest)) {
         const items = splitTopLevel(arrSlice.content, ',');
         return items.some((it) => hasOpaqueDynamicSfExpr(it));
       }

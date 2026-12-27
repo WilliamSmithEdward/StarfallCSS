@@ -388,22 +388,25 @@ export interface SfHelper {
   tooltip: typeof sfTooltip;
 }
 
-export const sf: SfHelper = Object.assign(sfJoin, {
-  template: sfTemplate,
-  slot: sfSlot,
-  vars: sfVars,
-  set: sfSetOverloaded,
-  toggle: sfToggle,
-  state: sfStateOverloaded,
-  spring: sfSpring,
-  pointer: sfPointer,
-  scroll: sfScroll,
-  morph: sfMorph,
-  create: sfCreate,
-  theme: sfTheme,
-  brand: sfBrand,
-  stagger: sfStagger,
-  dialog: sfDialog,
-  toast: sfToast,
-  tooltip: sfTooltip,
-});
+export const sf: SfHelper = /*#__PURE__*/ Object.assign(
+  (...inputs: SfInput[]): string => sfJoin(...inputs),
+  {
+    template: sfTemplate,
+    slot: sfSlot,
+    vars: sfVars,
+    set: sfSetOverloaded,
+    toggle: sfToggle,
+    state: sfStateOverloaded,
+    spring: sfSpring,
+    pointer: sfPointer,
+    scroll: sfScroll,
+    morph: sfMorph,
+    create: sfCreate,
+    theme: sfTheme,
+    brand: sfBrand,
+    stagger: sfStagger,
+    dialog: sfDialog,
+    toast: sfToast,
+    tooltip: sfTooltip,
+  }
+);

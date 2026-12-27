@@ -203,7 +203,7 @@ function getOrCreateToastStack(position: SfToastPosition, attribute: string): HT
   return stack;
 }
 
-const TOAST_CLEANUP_MAP = new WeakMap<Element, () => void>();
+const TOAST_CLEANUP_MAP = /*#__PURE__*/ new WeakMap<Element, () => void>();
 
 function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   const opts: SfToastOptions =
@@ -389,49 +389,52 @@ function sfToastCore(messageOrOptions: string | SfToastOptions): SfToastHandle {
   };
 }
 
-export const sfToast: SfToastFn = Object.assign(sfToastCore, {
-  async promise<T>(
-    promise: Promise<T>,
-    messages: {
-      loading: string | SfToastOptions;
-      success: string | ((val: T) => string | SfToastOptions);
-      error: string | ((err: unknown) => string | SfToastOptions);
+export const sfToast: SfToastFn = /*#__PURE__*/ Object.assign(
+  (messageOrOptions: string | SfToastOptions): SfToastHandle => sfToastCore(messageOrOptions),
+  {
+    async promise<T>(
+      promise: Promise<T>,
+      messages: {
+        loading: string | SfToastOptions;
+        success: string | ((val: T) => string | SfToastOptions);
+        error: string | ((err: unknown) => string | SfToastOptions);
+      },
+      options: Omit<SfToastOptions, 'title' | 'body' | 'tone'> = {}
+    ): Promise<T> {
+      const loadingOpts: SfToastOptions =
+        typeof messages.loading === 'string' ? { title: messages.loading } : messages.loading;
+      const handle = sfToastCore({
+        ...options,
+        ...loadingOpts,
+        tone: 'primary',
+        duration: 0,
+      });
+      const resolveOutcome = <V>(
+        spec: string | ((val: V) => string | SfToastOptions),
+        arg: V
+      ): SfToastOptions => {
+        const raw = typeof spec === 'function' ? spec(arg) : spec;
+        return typeof raw === 'string' ? { title: raw, body: '' } : raw;
+      };
+      try {
+        const value = await promise;
+        handle.update({
+          ...resolveOutcome(messages.success, value),
+          tone: 'success',
+          duration: options.duration ?? 3600,
+        });
+        return value;
+      } catch (err) {
+        handle.update({
+          ...resolveOutcome(messages.error, err),
+          tone: 'danger',
+          duration: options.duration ?? 4500,
+        });
+        throw err;
+      }
     },
-    options: Omit<SfToastOptions, 'title' | 'body' | 'tone'> = {}
-  ): Promise<T> {
-    const loadingOpts: SfToastOptions =
-      typeof messages.loading === 'string' ? { title: messages.loading } : messages.loading;
-    const handle = sfToastCore({
-      ...options,
-      ...loadingOpts,
-      tone: 'primary',
-      duration: 0,
-    });
-    const resolveOutcome = <V>(
-      spec: string | ((val: V) => string | SfToastOptions),
-      arg: V
-    ): SfToastOptions => {
-      const raw = typeof spec === 'function' ? spec(arg) : spec;
-      return typeof raw === 'string' ? { title: raw, body: '' } : raw;
-    };
-    try {
-      const value = await promise;
-      handle.update({
-        ...resolveOutcome(messages.success, value),
-        tone: 'success',
-        duration: options.duration ?? 3600,
-      });
-      return value;
-    } catch (err) {
-      handle.update({
-        ...resolveOutcome(messages.error, err),
-        tone: 'danger',
-        duration: options.duration ?? 4500,
-      });
-      throw err;
-    }
-  },
-});
+  }
+);
 
 export interface SfTooltipOptions {
   /** Auto-hide delay in ms. Defaults to 1800. Pass 0 to stay open until hide() is called. */
@@ -451,7 +454,7 @@ export interface SfTooltipHandle {
   update(nextText: string): void;
 }
 
-const TOOLTIP_TIMERS = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+const TOOLTIP_TIMERS = /*#__PURE__*/ new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
 /**
  * One-line programmatic tooltip popup helper for event-driven feedback
