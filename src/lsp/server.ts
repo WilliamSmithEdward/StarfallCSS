@@ -165,7 +165,7 @@ export class StarfallLspServer {
           },
           serverInfo: {
             name: 'starfallcss-lsp',
-            version: '1.8.0',
+            version: '1.8.1',
           },
         });
       case 'initialized':

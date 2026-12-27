@@ -6,7 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-26
+## [1.8.1] - 2026-12-26
+
+Supersedes unpublished tag `v1.8.0` (blocked at the CI security gate by two CodeQL polynomial-regex findings in the slot target parser).
 
 ### Added
 - Typed `starfallcss/helper` project augmentation (`SfHelperRegistry`) emitted automatically by `starfall types` (configurable via `augmentHelper` / `--no-augment-helper`), alongside runtime `sf.template`, `sf.slot`, `sfSlot`, and typed `sf.set` / `sf.state` overloads (`#150`).
@@ -20,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `--exact-only`, `--token-categories <color,space,radius,text>`, `audit.tokens` config block, `lint.noRawColors.allowFiles` integration, and category-accurate codes (`SF_NO_RAW_COLOR`, `SF_RAW_SPACE_TOKEN`, `SF_RAW_RADIUS_TOKEN`, `SF_RAW_TEXT_TOKEN`) in `starfall audit --tokens` (`#153`).
 
 ### Fixed
+- Replace polynomial-backtracking regular expressions in slot target parsing, `@contains required`, and `@interface @require` parsing with linear-time scanning (`js/polynomial-redos`).
 - Evaluate `$token` references and `|` pipe filters inside multi-frame `@keyframes` bodies (`#144`).
 - Accumulate and deterministically merge ASTs across multi-entry `.sf.css` modules in `starfallVite({ dts })` with optional `dtsScope` filtering and `buildEnd()` emission (`#144`).
 - Treat `$color.focus` (and fallback `$color.primary`) as consumed when `includeFocusReset: true` is active under `unusedTokens` in both CLI and LSP (`#140`).
