@@ -152,9 +152,9 @@ function bootstrap(): void {
   });
 
   const showcaseRoot = document.getElementById('showcase-gallery-root');
-  const showcaseCtrl = showcaseRoot ? mountShowcaseGallery(showcaseRoot) : null;
-  if (showcaseCtrl) {
-    window.addEventListener('beforeunload', () => showcaseCtrl.destroy());
+  if (showcaseRoot) {
+    // Lifecycle pause/resume is handled via pagehide/pageshow inside showcase-gallery.ts so BFCache restores cleanly.
+    mountShowcaseGallery(showcaseRoot);
   }
 
   const moodCtrl = mountSiteMood(starfield);

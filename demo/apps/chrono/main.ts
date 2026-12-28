@@ -487,9 +487,20 @@ function bootstrapChrono(): void {
   if (!reducedMotion && !document.hidden) {
     rafId = window.requestAnimationFrame(tick);
   }
-  window.addEventListener('beforeunload', () => {
-    if (rafId) window.cancelAnimationFrame(rafId);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', (e) => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (!e.persisted) {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    if (!reducedMotion && !document.hidden && !rafId) {
+      lastTs = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
   });
 }
 

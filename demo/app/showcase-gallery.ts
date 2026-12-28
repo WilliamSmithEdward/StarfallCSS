@@ -306,9 +306,11 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   let activeIndex = 0;
   const isPaused = reducedMotion;
   let isPointerInside = false;
+  let ignoreSyntheticHoverUntil = 0;
   let elapsedMs = 0;
   let lastTickAt = 0;
   let rafId = 0;
+  let rearmTimerId = 0;
 
   container.innerHTML = `
     <div data-sf="col gap:4 w:full">
@@ -544,9 +546,31 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
     }
   });
 
-  // Only pause hover on actual desktop mouse pointers (never stick on touch taps!)
+  // Only pause hover on actual desktop mouse pointers (never stick on touch taps or BFCache restores!)
+  const clearRearmTimer = (): void => {
+    if (rearmTimerId) {
+      window.clearTimeout(rearmTimerId);
+      rearmTimerId = 0;
+    }
+  };
+  const blurInsideContainer = (): void => {
+    if (
+      document.activeElement instanceof HTMLElement &&
+      container.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
+  };
   const onPointerEnter = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') isPointerInside = true;
+    if (e.pointerType !== 'mouse') return;
+    if (performance.now() < ignoreSyntheticHoverUntil) return;
+    isPointerInside = true;
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    if (e.movementX === 0 && e.movementY === 0) return;
+    ignoreSyntheticHoverUntil = 0;
+    isPointerInside = true;
   };
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') {
@@ -554,31 +578,46 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
       lastTickAt = 0;
     }
   };
+  const onWindowBlur = () => {
+    isPointerInside = false;
+    lastTickAt = 0;
+  };
   const onVisibilityChange = () => {
+    clearRearmTimer();
     if (document.hidden) {
       isPointerInside = false;
       stopLoop();
     } else {
       isPointerInside = false;
+      lastTickAt = 0;
       startLoop();
     }
   };
   const onPageHide = () => {
+    clearRearmTimer();
     isPointerInside = false;
     stopLoop();
   };
   const onPageShow = () => {
+    clearRearmTimer();
     isPointerInside = false;
-    if (
-      document.activeElement instanceof HTMLElement &&
-      container.contains(document.activeElement)
-    ) {
-      document.activeElement.blur();
-    }
+    ignoreSyntheticHoverUntil = performance.now() + 300;
+    blurInsideContainer();
+    window.requestAnimationFrame(() => {
+      blurInsideContainer();
+      syncMobileSlideHeights(true);
+    });
     lastTickAt = 0;
     stopLoop();
     if (!isPaused && !reducedMotion) {
       startLoop();
+      // Fallback for browsers (e.g. Safari BFCache) where document.hidden briefly stays true during pageshow
+      if (!rafId) {
+        rearmTimerId = window.setTimeout(() => {
+          rearmTimerId = 0;
+          startLoop();
+        }, 60);
+      }
     }
   };
 
@@ -592,8 +631,11 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
   resizeObserver?.observe(trackEl);
 
   trackEl.addEventListener('pointerenter', onPointerEnter);
+  trackEl.addEventListener('pointermove', onPointerMove, { passive: true });
   trackEl.addEventListener('pointerleave', onPointerLeave);
+  trackEl.addEventListener('pointercancel', onPointerLeave);
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('blur', onWindowBlur);
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('pageshow', onPageShow);
   window.addEventListener('resize', onResize, { passive: true });
@@ -609,11 +651,15 @@ export function mountShowcaseGallery(container: HTMLElement): ShowcaseGalleryCon
 
   return {
     destroy() {
+      clearRearmTimer();
       stopLoop();
       resizeObserver?.disconnect();
       trackEl.removeEventListener('pointerenter', onPointerEnter);
+      trackEl.removeEventListener('pointermove', onPointerMove);
       trackEl.removeEventListener('pointerleave', onPointerLeave);
+      trackEl.removeEventListener('pointercancel', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('resize', onResize);
