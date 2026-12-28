@@ -38,6 +38,27 @@ export const IGNORED_DIRS = new Set([
   'log',
 ]);
 
+/** Compiled/published subdirectories inside `public/` (Symfony AssetMapper/Encore/bundles, Laravel Vite, Rails). */
+export const IGNORED_PUBLIC_SUBDIRS = new Set(['assets', 'build', 'bundles']);
+
+/**
+ * Returns true when a project-relative path passes through an ignored build/cache/vendor
+ * directory, a hidden dot-directory, or a published `public/{assets,build,bundles}` output tree.
+ */
+export function isIgnoredProjectPath(relPath: string): boolean {
+  const parts = relPath.split(/[\\/]/).filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    const seg = parts[i];
+    if (IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg !== '.' && seg !== '..')) {
+      return true;
+    }
+    if (seg === 'public' && i + 1 < parts.length && IGNORED_PUBLIC_SUBDIRS.has(parts[i + 1])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Returns true when `filePath` uses a Starfall template extension (`.sf.css` or `.sf`). */
 export function isStarfallTemplateFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
@@ -60,7 +81,7 @@ export function collectProjectFiles(
     }
   };
 
-  const walk = (targetPath: string) => {
+  const walk = (targetPath: string, parentDirName?: string) => {
     let stat: fs.Stats;
     try {
       stat = fs.statSync(targetPath);
@@ -72,11 +93,19 @@ export function collectProjectFiles(
       return;
     }
 
+    const currentDirName = parentDirName ?? path.basename(targetPath);
     for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
       if (IGNORED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      if (
+        entry.isDirectory() &&
+        currentDirName === 'public' &&
+        IGNORED_PUBLIC_SUBDIRS.has(entry.name)
+      ) {
+        continue;
+      }
       const full = path.join(targetPath, entry.name);
       if (entry.isDirectory()) {
-        walk(full);
+        walk(full, entry.name);
       } else {
         addIfMatch(full);
       }

@@ -175,8 +175,8 @@ export function starfallPostcss(options: StarfallPostcssOptions = {}) {
           });
         }
         const watchedDirs =
-          options.scanDirs && options.scanDirs.length > 0
-            ? options.scanDirs.map((d) => path.resolve(rootDir, d))
+          scanDirs && scanDirs.length > 0
+            ? scanDirs.map((d) => path.resolve(rootDir, d))
             : [rootDir];
         for (const dir of watchedDirs) {
           messages.push({

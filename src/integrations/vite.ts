@@ -6,6 +6,7 @@ import type { CompileOptions, StarfallAST } from '../core/types.js';
 import { getContrastThemesFilePath, loadStarfallConfig, resolveContrastThemes } from './config.js';
 import {
   formatDiagnostic,
+  isIgnoredProjectPath,
   isStarfallTemplateFile,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -245,10 +246,11 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
     },
     handleHotUpdate({ file, modules, server }) {
       if (file.endsWith('.d.ts')) return;
+      const absFile = path.resolve(file);
+      if (isIgnoredProjectPath(path.relative(projectRoot, absFile))) return;
       const ext = path.extname(file).toLowerCase();
       const { config: fileConfig, configPath } = loadStarfallConfig(projectRoot);
       const contrastThemesFile = getContrastThemesFilePath(fileConfig, projectRoot);
-      const absFile = path.resolve(file);
       const isWatchedMeta =
         (configPath && absFile === path.resolve(configPath)) ||
         (contrastThemesFile && absFile === path.resolve(contrastThemesFile));
@@ -266,7 +268,7 @@ export function starfallVite(options: StarfallViteOptions = {}): MinimalVitePlug
             invalidated.push(sfMod);
           }
         }
-        if (invalidated.length > 0 && (isStarfallTemplateFile(file) || isWatchedMeta || modules)) {
+        if (invalidated.length > 0) {
           return [...(modules ?? []), ...invalidated];
         }
       }

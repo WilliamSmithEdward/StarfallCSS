@@ -14,6 +14,11 @@ import {
   tokenizeAttributeValue,
 } from '../../core/extractor.js';
 import {
+  getAttrRegexBundle,
+  isPrecededByCaseKeyword,
+  readJsAssignmentExpr,
+} from '../../core/extractor/js-scan.js';
+import {
   collectDefinedCssClasses,
   collectDomQueryClasses,
   findUnusedStarfallSymbols,
@@ -380,7 +385,7 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
     if (flags.fix && !isScriptOnly) {
       let fileChanged = false;
       const getFixPos = createLineColCounter(activeContent);
-      const updatedContent = activeContent.replace(
+      let updatedContent = activeContent.replace(
         staticAttrRe,
         (fullMatch, prefix: string, dqVal?: string, sqVal?: string, offset?: number) => {
           const quote = dqVal !== undefined ? '"' : "'";
@@ -400,6 +405,48 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
           return fullMatch;
         }
       );
+
+      // Also auto-fix static keyed Twig hashes & PHP FormBuilder arrays (`'data-sf': '...'`, `'data-sf' => '...'`)
+      const { keyedAttrPrefix } = getAttrRegexBundle(effectiveAttr);
+      keyedAttrPrefix.lastIndex = 0;
+      const keyedEdits: Array<{ start: number; end: number; replacement: string }> = [];
+      const getKeyedFixPos = createLineColCounter(updatedContent);
+      let km: RegExpExecArray | null;
+      while ((km = keyedAttrPrefix.exec(updatedContent)) !== null) {
+        if (isPrecededByCaseKeyword(updatedContent, km.index)) continue;
+        const afterKey = km.index + km[0].length;
+        const { expr, endIndex } = readJsAssignmentExpr(updatedContent, afterKey);
+        const trimmedExpr = expr.trim();
+        if (trimmedExpr.length < 2) continue;
+        const q = trimmedExpr[0];
+        if ((q !== "'" && q !== '"') || trimmedExpr[trimmedExpr.length - 1] !== q) continue;
+        const rawStart = updatedContent.indexOf(trimmedExpr, afterKey);
+        if (rawStart < 0 || rawStart + trimmedExpr.length > endIndex) continue;
+        const litStart = rawStart + 1;
+        const litEnd = rawStart + trimmedExpr.length - 1;
+        const rawAttr = updatedContent.slice(litStart, litEnd);
+        if (rawAttr.includes(q) || rawAttr.includes('{') || rawAttr.includes('<%')) continue;
+        const repaired = fixStarfallAttribute(rawAttr, typegen);
+        if (repaired.replacements.length > 0) {
+          fileChanged = true;
+          fixedCount += repaired.replacements.length;
+          const { line: ln } = getKeyedFixPos(km.index);
+          for (const r of repaired.replacements) {
+            appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
+          }
+          keyedEdits.push({ start: litStart, end: litEnd, replacement: repaired.fixed });
+        }
+        keyedAttrPrefix.lastIndex = Math.max(keyedAttrPrefix.lastIndex, endIndex);
+      }
+      if (keyedEdits.length > 0) {
+        let cursor = 0;
+        let built = '';
+        for (const edit of keyedEdits) {
+          built += updatedContent.slice(cursor, edit.start) + edit.replacement;
+          cursor = edit.end;
+        }
+        updatedContent = built + updatedContent.slice(cursor);
+      }
 
       if (fileChanged) {
         fixedFiles++;

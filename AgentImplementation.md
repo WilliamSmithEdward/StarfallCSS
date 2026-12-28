@@ -759,27 +759,39 @@ StarfallCSS is designed to work cleanly alongside server-rendered HTML, hypermed
 
 ### A. Symfony Asset Pipelines
 
-`starfall build` and `starfall check` automatically skip `vendor/`, `var/`, `storage/`, `tmp/`, and `log/` directories, so scanning from the project root never crawls Composer dependencies or compiled Twig PHP cache files.
+`starfall build`, `starfall check`, `starfall format`, `starfall refactor`, `--watch`, and the LSP automatically skip `vendor/` (including ImportMap `assets/vendor/`), `var/`, `storage/`, `tmp/`, `log/`, and published output trees (`public/assets/`, `public/build/`, `public/bundles/`), so scanning from the project root never crawls Composer dependencies, compiled Twig cache files, or fingerprinted published assets.
 
-- **Symfony AssetMapper (Zero Node Bundler in Browser):**
-  Compile `.sf.css` + Twig/JS markup into a static CSS file that AssetMapper fingerprints and serves directly:
+- **Symfony AssetMapper (`assets/` -> `public/assets/`, Zero Node Bundler in Browser):**
+  Keep raw `.sf.css` template sources outside `assets/` (for example `styles/app.sf.css`) and compile into `assets/styles/starfall.built.css`:
   ```bash
-  npx starfall build assets/styles/app.sf.css --scan templates,assets -o assets/styles/starfall.built.css
-  # During local dev:
-  npx starfall build assets/styles/app.sf.css --scan templates,assets -o assets/styles/starfall.built.css --watch
+  npx starfall build styles/app.sf.css --scan templates,assets,src -o assets/styles/starfall.built.css
+  # During local dev (skips unchanged writes and updates atomically so AssetMapper never sees truncated CSS):
+  npx starfall build styles/app.sf.css --scan templates,assets,src -o assets/styles/starfall.built.css --watch
   ```
   Then import `./styles/starfall.built.css` in `assets/app.js` (or link it with `asset('styles/starfall.built.css')` in `base.html.twig`).
+  - **If you prefer keeping `.sf.css` files inside `assets/`:** exclude raw templates and maps in `config/packages/asset_mapper.yaml` so Symfony's `CssAssetCompiler` does not try to resolve `@import "starfall:ui";` or publish raw source files into `public/assets/`:
+    ```yaml
+    framework:
+      asset_mapper:
+        paths:
+          - assets/
+        excluded_patterns:
+          - '*/**/*.sf.css'
+          - '*/**/*.sf'
+          - '*/**/*.css.map'
+    ```
+  - **Source maps & ImportMap:** Under AssetMapper, use `--source-map=inline` in dev and omit `--source-map` in prod (`CssAssetCompiler` rewrites `url()` and `@import`, not `sourceMappingURL`). Both `starfallcss/helper` and `starfallcss/runtime` are zero-dependency browser ESM (`php bin/console importmap:require starfallcss/helper`).
 - **Pentatrion Vite Bundle (`symfony/ux` + Vite):**
-  Register `starfallVite()` in `vite.config.ts` and scan both `templates/` and `assets/`:
+  Register `starfallVite()` in `vite.config.ts` and scan `templates/`, `assets/`, and `src/`:
   ```ts
   import { starfallVite } from 'starfallcss/vite';
   export default defineConfig({
-    plugins: [symfonyPlugin(), starfallVite({ scan: ['templates', 'assets'] })],
+    plugins: [symfonyPlugin(), starfallVite({ scanDirs: ['templates', 'assets', 'src'] })],
   });
   ```
   Import `import 'starfall.css';` once in `assets/app.js`.
 - **Webpack Encore:**
-  Enable `Encore.enablePostCssLoader()` in `webpack.config.js` and add `starfallPostcss()` to `postcss.config.js`.
+  Enable `Encore.enablePostCssLoader()` in `webpack.config.js`, set `"content": ["templates", "assets", "src"]` in `starfall.config.json`, and add `starfallPostcss()` to `postcss.config.js`.
 
 ### B. Twig Templates & Symfony UX Twig Components
 

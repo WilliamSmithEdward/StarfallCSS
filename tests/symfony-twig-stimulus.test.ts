@@ -13,8 +13,16 @@ import {
 } from '../src/core/linter.js';
 import { sfDialog, sfToast, sfTooltip } from '../src/helper/overlays.js';
 import { runCli } from '../src/integrations/cli.js';
+import {
+  collectProjectFiles,
+  isIgnoredProjectPath,
+  isStarfallTemplateFile,
+} from '../src/integrations/fs-scan.js';
+import { starfallPostcss } from '../src/integrations/postcss.js';
+import { starfallVite } from '../src/integrations/vite.js';
 import { findDataSfAttributeAtPosition } from '../src/lsp/protocol.js';
 import { StarfallLspServer } from '../src/lsp/server.js';
+import { initStarfallRuntime } from '../src/runtime/index.js';
 
 function captureConsole<T>(fn: () => T): { result: T; out: string; err: string } {
   const outLines: string[] = [];
@@ -574,6 +582,267 @@ $builder->add('name', TextType::class, [
       const loc = defResp?.result as { uri?: string; range?: { start: { line: number } } } | null;
       expect(loc?.uri).toContain('app.sf.css');
       expect(loc?.range?.start.line).toBe(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores Symfony published public/ directories, skips unchanged build writes atomically, and fixes keyed Twig/PHP typos', () => {
+    expect(isIgnoredProjectPath('public/assets/styles/app-abc123.sf.css')).toBe(true);
+    expect(isIgnoredProjectPath('public/build/app.js')).toBe(true);
+    expect(isIgnoredProjectPath('public/bundles/easyadmin/app.js')).toBe(true);
+    expect(isIgnoredProjectPath('assets/vendor/@hotwired/stimulus/index.js')).toBe(true);
+    expect(isIgnoredProjectPath('public/index.html')).toBe(false);
+    expect(isIgnoredProjectPath('assets/styles/app.sf.css')).toBe(false);
+    expect(isIgnoredProjectPath('../shared/Button.tsx')).toBe(false);
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-assetmapper-'));
+    try {
+      fs.mkdirSync(path.join(tmp, 'styles'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'styles'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'controllers'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'vendor', 'pkg'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'src', 'Form'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'public', 'assets', 'styles'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'public', 'assets', 'controllers'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'public', 'build'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'public', 'bundles', 'ux'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tmp, 'styles', 'app.sf.css'),
+        `@template sym-card {\n  padding: $space.4;\n}\n`,
+        'utf8'
+      );
+      // Fingerprinted published copies in public/assets, public/build, public/bundles must be ignored
+      fs.writeFileSync(
+        path.join(tmp, 'public', 'assets', 'styles', 'app-deadbeef.sf.css'),
+        `@template leaked-public-tpl { color: red; }\n`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'public', 'assets', 'controllers', 'app-deadbeef.js'),
+        `el.dataset.sf = 'bogus-public-token';\n`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'public', 'build', 'app.js'),
+        `el.dataset.sf = 'bogus-build-token';\n`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'public', 'bundles', 'ux', 'app.js'),
+        `el.dataset.sf = 'bogus-bundle-token';\n`,
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(tmp, 'assets', 'vendor', 'pkg', 'index.js'),
+        `el.dataset.sf = 'bogus-vendor-token';\n`,
+        'utf8'
+      );
+      // Plain public/index.html stays scanned
+      fs.writeFileSync(
+        path.join(tmp, 'public', 'index.html'),
+        `<main data-sf="sym-card | pad:2"></main>\n`,
+        'utf8'
+      );
+      // Twig hash + PHP FormBuilder typos for `starfall check --fix`
+      const twigFile = path.join(tmp, 'templates', 'card.html.twig');
+      fs.writeFileSync(
+        twigFile,
+        `<div {{ attributes.defaults({ 'data-sf': 'sym-crd | padd:4' }) }}></div>\n`,
+        'utf8'
+      );
+      const phpFile = path.join(tmp, 'src', 'Form', 'CardType.php');
+      fs.writeFileSync(
+        phpFile,
+        `<?php\n$opts = ['attr' => ['data-sf' => 'sym-crd | padd:6']];\n$dyn = ['data-sf' => 'sym-card ' . ($ok ? 'pad:2' : 'pad:4')];\nswitch ($k) { case 'data-sf': break; }\n`,
+        'utf8'
+      );
+
+      // 1. Template discovery ignores `public/assets/*.sf.css`
+      const foundTemplates = collectProjectFiles([tmp], isStarfallTemplateFile);
+      expect(foundTemplates).toHaveLength(1);
+      expect(foundTemplates[0]).toContain(path.join('styles', 'app.sf.css'));
+
+      // 2. `starfall check --fix` fixes keyed Twig hashes & PHP arrays and ignores public/assets & assets/vendor
+      const fixRun = captureConsole(() => runCli(['check', '--fix', '--json'], tmp));
+      expect(fixRun.result).toBe(0);
+      expect(fs.readFileSync(twigFile, 'utf8')).toContain(`'data-sf': 'sym-card | pad:4'`);
+      expect(fs.readFileSync(phpFile, 'utf8')).toContain(`'data-sf' => 'sym-card | pad:6'`);
+      expect(fs.readFileSync(phpFile, 'utf8')).toContain(`case 'data-sf':`);
+
+      // 3. `starfall build` skips writing when bytes are identical (preserving mtime) and leaves no stray temp files
+      const readWithMtime = (filePath: string): { text: string; mtimeMs: number } => {
+        const fd = fs.openSync(filePath, 'r');
+        try {
+          return {
+            text: fs.readFileSync(fd, 'utf8'),
+            mtimeMs: fs.fstatSync(fd).mtimeMs,
+          };
+        } finally {
+          fs.closeSync(fd);
+        }
+      };
+      const outCss = path.join(tmp, 'assets', 'styles', 'starfall.built.css');
+      const build1 = captureConsole(() =>
+        runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
+      );
+      expect(build1.result).toBe(0);
+      const snap1 = readWithMtime(outCss);
+      expect(snap1.text).not.toContain('leaked-public-tpl');
+
+      // Backdate mtime via fd to detect whether a second identical build avoids touching disk
+      const sentinelTime = new Date(Date.now() - 60_000);
+      const utimeFd = fs.openSync(outCss, 'r+');
+      let mtimeBefore: number;
+      try {
+        fs.futimesSync(utimeFd, sentinelTime, sentinelTime);
+        mtimeBefore = fs.fstatSync(utimeFd).mtimeMs;
+      } finally {
+        fs.closeSync(utimeFd);
+      }
+
+      const build2 = captureConsole(() =>
+        runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
+      );
+      expect(build2.result).toBe(0);
+      expect(readWithMtime(outCss).mtimeMs).toBe(mtimeBefore);
+
+      // Adding a new utility triggers an atomic update and leaves zero `.tmp` files
+      fs.writeFileSync(
+        twigFile,
+        `<div {{ attributes.defaults({ 'data-sf': 'sym-card | pad:4 gap:3' }) }}></div>\n`,
+        'utf8'
+      );
+      const build3 = captureConsole(() =>
+        runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
+      );
+      expect(build3.result).toBe(0);
+      const snap3 = readWithMtime(outCss);
+      expect(snap3.text).toContain('gap:3');
+      expect(snap3.mtimeMs).toBeGreaterThan(mtimeBefore);
+      const leftoverTmp = fs.readdirSync(path.dirname(outCss)).filter((f) => f.endsWith('.tmp'));
+      expect(leftoverTmp).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('scopes PostCSS dir-dependency to config.content, filters Vite HMR public/ paths, and applies runtime CSP nonce', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-sf-integrations-'));
+    try {
+      fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({ content: ['templates', 'assets'] }),
+        'utf8'
+      );
+      fs.writeFileSync(path.join(tmp, 'app.sf.css'), `@template box { padding: 8px; }\n`, 'utf8');
+      fs.writeFileSync(
+        path.join(tmp, 'templates', 'home.html.twig'),
+        `<div data-sf="box | pad:4"></div>\n`,
+        'utf8'
+      );
+
+      // 1. PostCSS dir-dependency uses config.content (preventing Webpack Encore rootDir watch loops)
+      const plugin = starfallPostcss({ rootDir: tmp });
+      const messages: Array<Record<string, unknown>> = [];
+      let replacedCss = '';
+      plugin.Once(
+        {
+          source: { input: { file: path.join(tmp, 'assets', 'app.css') } },
+          toString: () => '@starfall;',
+          walkAtRules: (name, cb) => {
+            if (name === 'starfall') {
+              cb({
+                replaceWith: (css) => {
+                  replacedCss = css;
+                },
+              });
+            }
+          },
+        },
+        { result: { messages } }
+      );
+      expect(replacedCss).toContain('box');
+      const dirDeps = messages.filter((m) => m.type === 'dir-dependency').map((m) => String(m.dir));
+      expect(dirDeps).toContain(path.join(tmp, 'templates'));
+      expect(dirDeps).toContain(path.join(tmp, 'assets'));
+      expect(dirDeps).not.toContain(tmp);
+
+      // 2. Vite HMR skips public/assets & public/build and invalidates virtual CSS on .twig edits even without JS modules
+      const vitePlugin = starfallVite();
+      vitePlugin.configResolved?.({ root: tmp });
+      const virtualMod = { id: '\0virtual:starfall.css' };
+      const invalidatedIds: string[] = [];
+      const mockServer = {
+        moduleGraph: {
+          getModuleById: (id: string) => (id === '\0virtual:starfall.css' ? virtualMod : undefined),
+          invalidateModule: (mod: { id: string }) => invalidatedIds.push(mod.id),
+        },
+        ws: { send: () => {} },
+      };
+
+      const ignoredRes = vitePlugin.handleHotUpdate?.({
+        file: path.join(tmp, 'public', 'assets', 'controllers', 'app-1234.js'),
+        modules: undefined,
+        server: mockServer,
+      });
+      expect(ignoredRes).toBeUndefined();
+      expect(invalidatedIds).toHaveLength(0);
+
+      const twigRes = vitePlugin.handleHotUpdate?.({
+        file: path.join(tmp, 'templates', 'home.html.twig'),
+        modules: undefined,
+        server: mockServer,
+      });
+      expect(twigRes).toEqual([virtualMod]);
+      expect(invalidatedIds).toEqual(['\0virtual:starfall.css']);
+
+      // 3. Runtime CSP `nonce` attaches to injected `<style>` tags
+      const createdStyles: Array<Record<string, unknown>> = [];
+      const origDoc = (globalThis as Record<string, unknown>).document;
+      const makeStyleEl = () => {
+        const attrs = new Map<string, string>();
+        const el: Record<string, unknown> = {
+          textContent: '',
+          setAttribute: (k: string, v: string) => attrs.set(k, v),
+          getAttribute: (k: string) => attrs.get(k) ?? null,
+          remove: () => {},
+        };
+        createdStyles.push(el);
+        return el;
+      };
+      const fakeRoot = {
+        getAttribute: () => null,
+        querySelectorAll: () => [],
+      };
+      (globalThis as Record<string, unknown>).document = {
+        documentElement: fakeRoot,
+        head: { appendChild: () => {} },
+        querySelectorAll: () => [],
+        createElement: () => makeStyleEl(),
+      };
+      try {
+        const ctrl = initStarfallRuntime({
+          templates: `@template box { padding: 8px; }`,
+          observe: false,
+          nonce: 'sf-nonce-xyz',
+        });
+        expect(createdStyles).toHaveLength(2);
+        for (const st of createdStyles) {
+          expect((st.getAttribute as (k: string) => string | null)('nonce')).toBe('sf-nonce-xyz');
+        }
+        ctrl.destroy();
+      } finally {
+        if (origDoc === undefined) {
+          delete (globalThis as Record<string, unknown>).document;
+        } else {
+          (globalThis as Record<string, unknown>).document = origDoc;
+        }
+      }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

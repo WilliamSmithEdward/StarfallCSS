@@ -44,6 +44,8 @@ export interface StarfallRuntimeOptions extends Omit<CompileOptions, 'tokens' | 
   fetcher?: (url: string) => Promise<string>;
   /** Automatically watch DOM mutations with MutationObserver. Defaults to true. */
   observe?: boolean;
+  /** Optional CSP nonce applied to runtime-injected `<style>` tags (strict `style-src 'nonce-...'`). */
+  nonce?: string;
 }
 
 export interface StarfallRuntimeController {
@@ -182,10 +184,12 @@ export function initStarfallRuntime(
 
   const baseStyleEl = doc.createElement('style');
   baseStyleEl.setAttribute('data-starfall-runtime', attribute);
+  if (options.nonce) baseStyleEl.setAttribute('nonce', options.nonce);
   mountTarget.appendChild(baseStyleEl);
 
   const dynamicStyleEl = doc.createElement('style');
   dynamicStyleEl.setAttribute('data-starfall-dynamic', attribute);
+  if (options.nonce) dynamicStyleEl.setAttribute('nonce', options.nonce);
   mountTarget.appendChild(dynamicStyleEl);
 
   const syncElementInlineVars = (el: Element): string[] => {
@@ -249,7 +253,11 @@ export function initStarfallRuntime(
   };
 
   const getQueryScope = (): Element | Document | ShadowRoot =>
-    root instanceof Element || root instanceof Document || root instanceof ShadowRoot ? root : doc;
+    (typeof Element !== 'undefined' && root instanceof Element) ||
+    (typeof Document !== 'undefined' && root instanceof Document) ||
+    (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
+      ? root
+      : doc;
 
   const collectInlineTemplateBlocks = (): string[] => {
     const blocks: string[] = [];
@@ -269,7 +277,7 @@ export function initStarfallRuntime(
       found.push(...syncElementInlineVars(el));
     };
 
-    if (node instanceof Element && node.hasAttribute(attribute)) {
+    if (typeof Element !== 'undefined' && node instanceof Element && node.hasAttribute(attribute)) {
       collectElement(node);
     }
     if ('querySelectorAll' in node) {
