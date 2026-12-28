@@ -4,6 +4,18 @@ All notable changes to StarfallCSS are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and StarfallCSS adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.8.5] - 2026-12-28
+
+### Added
+- Native Twig hash (`attributes.defaults({ 'data-sf': '...' })`, `form_widget(..., { attr: { 'data-sf': '...' } })`), PHP FormBuilder array (`['data-sf' => '...']`, `['data-sf-slot' => '@slot']`), and JS/hyperscript keyed object support across extraction, `starfall check`, `starfall refactor rename`, and LSP completion/hover/go-to-definition.
+- Support for Twig shorthand ternaries (`{{ cond ? 'token' }}`), matching nested quotes inside Twig/JS-template `data-sf="..."` and `class="..."` attributes, Twig `~` / PHP `.` multi-line concatenation, Stimulus `data-*-class="..."` attributes in `lint.unusedCssSelectors`, and `sf.template`/`sf.slot`/`sf.set`/`sf.toggle` renames in `starfall refactor rename`.
+
+### Fixed
+- Step over Twig `{{ ... }}`, `{% ... %}`, and `{# ... #}` blocks (including `>` comparisons like `{% if count > 0 %}`) when scanning HTML tags in `lintDeadClasses`, `lintMarkupForbiddenClasses`, and `lintTemplateSlotContracts`, and mask `{# ... #}` Twig comments in `extractTokensFromContent`, `maskCommentsPreservingOffsets`, and markup linters without prose apostrophes or `//` interfering.
+- Auto-dismiss open `sf.dialog()` modals and `sf.tooltip()` popups on `turbo:before-cache` so Symfony UX / Hotwire Turbo Drive never snapshots stuck overlays into its preview cache.
+
 ## [1.8.4] - 2026-12-27
 
 ### Added

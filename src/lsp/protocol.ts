@@ -1,5 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  forEachPlainAttrMatch,
+  getAttrRegexBundle,
+  isPrecededByCaseKeyword,
+  readJsAssignmentExpr,
+} from '../core/extractor/js-scan.js';
 
 export interface LspPosition {
   line: number;
@@ -224,21 +230,69 @@ export function findDataSfAttributeAtPosition(
 ): { attrValue: string; valueStartOffset: number; cursorInValue: number } | null {
   const offset = positionToOffset(text, pos);
   const escaped = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const attrRe = new RegExp(`(?:^|[\\s:])${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g');
-  let m: RegExpExecArray | null;
-  while ((m = attrRe.exec(text)) !== null) {
-    const rawVal = m[1] ?? m[2] ?? '';
-    const quoteChar = m[1] !== undefined ? '"' : "'";
-    const valStart = m.index + m[0].indexOf(quoteChar) + 1;
+
+  // 1. Plain, Vue `:data-sf="..."`, and Twig/JS interpolated attributes (handles nested matching quotes)
+  const attrOpenRe = new RegExp(`(?:^|[\\s:])${escaped}\\s*=\\s*(["'])`, 'g');
+  let found: { attrValue: string; valueStartOffset: number; cursorInValue: number } | null = null;
+  forEachPlainAttrMatch(text, attrOpenRe, (rawVal, matchIdx) => {
+    if (found) return;
+    const eqIdx = text.indexOf('=', matchIdx);
+    if (eqIdx < 0) return;
+    let valStart = eqIdx + 1;
+    while (valStart < text.length && /\s/.test(text[valStart])) valStart++;
+    valStart++; // skip opening quote
     const valEnd = valStart + rawVal.length;
     if (offset >= valStart && offset <= valEnd) {
-      return {
+      found = {
         attrValue: rawVal,
         valueStartOffset: valStart,
         cursorInValue: offset - valStart,
       };
     }
+  });
+  if (found) return found;
+
+  // 2. Twig hashes, PHP FormBuilder arrays, & hyperscript objects (`'data-sf': '...'`, `'data-sf' => '...'`)
+  const { keyedAttrPrefix } = getAttrRegexBundle(attribute);
+  keyedAttrPrefix.lastIndex = 0;
+  let km: RegExpExecArray | null;
+  while ((km = keyedAttrPrefix.exec(text)) !== null) {
+    if (isPrecededByCaseKeyword(text, km.index)) continue;
+    const afterKey = km.index + km[0].length;
+    const { endIndex } = readJsAssignmentExpr(text, afterKey);
+    if (offset < afterKey || offset > endIndex) continue;
+    // Locate the quoted string literal surrounding `offset` inside the value expression
+    let i = afterKey;
+    while (i < endIndex) {
+      const ch = text[i];
+      if (ch === "'" || ch === '"') {
+        const q = ch;
+        const litStart = i + 1;
+        i++;
+        while (i < endIndex) {
+          if (text[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (text[i] === q) {
+            if (offset >= litStart && offset <= i) {
+              return {
+                attrValue: text.slice(litStart, i),
+                valueStartOffset: litStart,
+                cursorInValue: offset - litStart,
+              };
+            }
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      i++;
+    }
   }
+
   return null;
 }
 

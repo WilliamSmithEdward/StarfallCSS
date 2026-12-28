@@ -60,13 +60,15 @@ This specification is written specifically for AI coding agents (Antigravity, Cl
    ```
 2. Place `@starfall;` inside your root stylesheet (`app/globals.css`).
 
-### C. Server-First Stacks (Symfony Twig, Laravel Blade, Rails, Go/HTMX, Django)
+### C. Server-First Stacks (Symfony / Twig / Stimulus / Turbo, Laravel Blade, Rails, Go/HTMX, Django)
 
-Compile via CLI in build/watch scripts:
+Compile via CLI in build/watch scripts (for Symfony AssetMapper, output directly into `assets/styles/starfall.css`; for Webpack Encore use `starfallPostcss()`, and for `pentatrion/vite-bundle` use `starfallVite()`):
 ```bash
 npx starfall init
-npx starfall build --out public/starfall.css --types starfall-env.d.ts
+npx starfall build -t assets/styles/app.sf.css -c templates -c src -c assets -o assets/styles/starfall.css
 ```
+- **Twig & PHP Scanning:** `.twig` and `.php` files are scanned automatically (ignoring `vendor/` and `var/`), including Twig `{{ ... }}`, shorthand ternaries (`{{ active ? 'primary' }}`), `{% if ... %}` blocks, `{# ... #}` comments, Symfony UX Twig Component hashes (`attributes.defaults({ 'data-sf': 'ui-card' })`), Twig `form_widget(..., { attr: { 'data-sf': 'ui-input' } })`, and PHP FormBuilder arrays (`['attr' => ['data-sf' => 'ui-input | w:full']]`).
+- **Stimulus & Turbo:** `data-sf` never collides with `data-controller`, `data-action`, or `data-*-target`. Call `sf.toggle()`, `sf.set()`, or `sf.dialog()` inside Stimulus controllers (cleaning up handles in `disconnect()`). `sf.toast()` marks toast stacks with `data-turbo-temporary`, and `sf.dialog()` / `sf.tooltip()` automatically dismiss open overlays on `turbo:before-cache`.
 
 ### D. Zero-Build Single-File or Multi-File HTML / Prototypes
 

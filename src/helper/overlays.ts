@@ -87,10 +87,19 @@ export function sfDialog(el: HTMLDialogElement, options: SfDialogOptions = {}): 
     }
   };
 
+  const onTurboBeforeCache = () => {
+    if (el.open || el.hasAttribute('open')) {
+      close('turbo-cache');
+    }
+  };
+
   if (typeof el.addEventListener === 'function') {
     el.addEventListener('cancel', onCancel);
     el.addEventListener('click', onClick);
     el.addEventListener('close', onClose);
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('turbo:before-cache', onTurboBeforeCache);
   }
 
   return {
@@ -127,6 +136,9 @@ export function sfDialog(el: HTMLDialogElement, options: SfDialogOptions = {}): 
         el.removeEventListener('cancel', onCancel);
         el.removeEventListener('click', onClick);
         el.removeEventListener('close', onClose);
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('turbo:before-cache', onTurboBeforeCache);
       }
       const resolve = pendingResolve;
       pendingResolve = null;
@@ -455,6 +467,7 @@ export interface SfTooltipHandle {
 }
 
 const TOOLTIP_TIMERS = /*#__PURE__*/ new WeakMap<Element, ReturnType<typeof setTimeout>>();
+const TOOLTIP_CACHE_LISTENERS = /*#__PURE__*/ new WeakMap<Element, () => void>();
 
 /**
  * One-line programmatic tooltip popup helper for event-driven feedback
@@ -473,6 +486,11 @@ export function sfTooltip(
   if (prevTimer !== undefined) {
     clearTimeout(prevTimer);
     TOOLTIP_TIMERS.delete(el);
+  }
+  const prevCacheCleanup = TOOLTIP_CACHE_LISTENERS.get(el);
+  if (prevCacheCleanup) {
+    prevCacheCleanup();
+    TOOLTIP_CACHE_LISTENERS.delete(el);
   }
 
   const sfUpdates: SfDictionary = {
@@ -502,8 +520,21 @@ export function sfTooltip(
       clearTimeout(active);
       TOOLTIP_TIMERS.delete(el);
     }
+    const cacheCleanup = TOOLTIP_CACHE_LISTENERS.get(el);
+    if (cacheCleanup) {
+      cacheCleanup();
+      TOOLTIP_CACHE_LISTENERS.delete(el);
+    }
     el.removeAttribute('data-tooltip-open');
   };
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const onBeforeCache = () => hide();
+    document.addEventListener('turbo:before-cache', onBeforeCache);
+    TOOLTIP_CACHE_LISTENERS.set(el, () => {
+      document.removeEventListener('turbo:before-cache', onBeforeCache);
+    });
+  }
 
   if (duration > 0) {
     TOOLTIP_TIMERS.set(el, setTimeout(hide, duration));

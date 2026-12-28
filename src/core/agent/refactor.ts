@@ -1,3 +1,9 @@
+import {
+  forEachPlainAttrMatch,
+  getAttrRegexBundle,
+  isPrecededByCaseKeyword,
+  readJsAssignmentExpr,
+} from '../extractor/js-scan.js';
 import { formatUnifiedDiff } from '../formatter.js';
 import { tokenToCssVarName } from '../theme.js';
 
@@ -232,24 +238,86 @@ function refactorMarkupFileContent(
   }
 
   const escapedAttr = escapeRegExp(attribute);
-  // 1. Static / interpolated HTML/JSX/Vue/Twig `data-sf="..."` or `data-sf='...'`
-  const attrRe = new RegExp(`((?:^|\\s|:)${escapedAttr}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`, 'g');
-  out = out.replace(attrRe, (full, pre: string, dq?: string, sq?: string) => {
-    const q = dq !== undefined ? '"' : "'";
-    const val = dq ?? sq ?? '';
-    const res = replaceTokenInAttributeString(val, oldName, newName, kind);
-    if (res.count === 0) return full;
-    count += res.count;
-    return `${pre}${q}${res.updated}${q}`;
-  });
 
-  // 2. Quoted strings inside `sf(...)`, `sfSlot(...)`, `sf.create(...)`, `.dataset.sf = ...`, `.setAttribute('data-sf', ...)`
+  const replaceInPlainAttributes = (input: string, attrName: string): string => {
+    const openRe = new RegExp(`(?:^|[\\s:])${escapeRegExp(attrName)}\\s*=\\s*(["'])`, 'g');
+    const edits: Array<{ start: number; end: number; replacement: string }> = [];
+    forEachPlainAttrMatch(input, openRe, (rawVal, matchIdx) => {
+      const res = replaceTokenInAttributeString(rawVal, oldName, newName, kind);
+      if (res.count === 0) return;
+      const eqIdx = input.indexOf('=', matchIdx);
+      if (eqIdx < 0) return;
+      let valStart = eqIdx + 1;
+      while (valStart < input.length && /\s/.test(input[valStart])) valStart++;
+      valStart++; // skip opening quote
+      count += res.count;
+      edits.push({ start: valStart, end: valStart + rawVal.length, replacement: res.updated });
+    });
+    if (edits.length === 0) return input;
+    let cursor = 0;
+    let built = '';
+    for (const edit of edits) {
+      built += input.slice(cursor, edit.start) + edit.replacement;
+      cursor = edit.end;
+    }
+    return built + input.slice(cursor);
+  };
+
+  const replaceInKeyedAttributes = (input: string, attrName: string): string => {
+    const { keyedAttrPrefix } = getAttrRegexBundle(attrName);
+    keyedAttrPrefix.lastIndex = 0;
+    const edits: Array<{ start: number; end: number; replacement: string }> = [];
+    let km: RegExpExecArray | null;
+    while ((km = keyedAttrPrefix.exec(input)) !== null) {
+      if (isPrecededByCaseKeyword(input, km.index)) continue;
+      const afterKey = km.index + km[0].length;
+      const { endIndex } = readJsAssignmentExpr(input, afterKey);
+      const valSlice = input.slice(afterKey, endIndex);
+      let innerChanged = false;
+      const updatedSlice = valSlice.replace(
+        /(["'`])([^"'`]*)\1/g,
+        (lit, q: string, body: string) => {
+          const res = replaceTokenInAttributeString(body, oldName, newName, kind);
+          if (res.count === 0) return lit;
+          count += res.count;
+          innerChanged = true;
+          return `${q}${res.updated}${q}`;
+        }
+      );
+      if (innerChanged) {
+        edits.push({ start: afterKey, end: endIndex, replacement: updatedSlice });
+      }
+    }
+    if (edits.length === 0) return input;
+    let cursor = 0;
+    let built = '';
+    for (const edit of edits) {
+      built += input.slice(cursor, edit.start) + edit.replacement;
+      cursor = edit.end;
+    }
+    return built + input.slice(cursor);
+  };
+
+  // 1. Static & interpolated HTML/JSX/Vue/Twig `data-sf="..."` (and `data-sf-slot="..."` for slot renames)
+  out = replaceInPlainAttributes(out, attribute);
+  if (kind === 'slot') {
+    out = replaceInPlainAttributes(out, 'data-sf-slot');
+  }
+
+  // 2. Twig hashes, PHP FormBuilder arrays, & hyperscript object props (`'data-sf' => '...'`, `'data-sf': '...'`)
+  out = replaceInKeyedAttributes(out, attribute);
+  if (kind === 'slot') {
+    out = replaceInKeyedAttributes(out, 'data-sf-slot');
+  }
+
+  // 3. Quoted strings inside `sf(...)`, `sf.template(...)`, `sf.slot(...)`, `sf.set(...)`, `sf.toggle(...)`,
+  //    `sfSlot(...)`, `sf.create(...)`, `.dataset.sf = ...`, `.setAttribute('data-sf', ...)`
   const dsKey = attribute.startsWith('data-')
     ? attribute.slice(5).replace(/-([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase())
     : null;
   const safeDsKey = dsKey && /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(dsKey) ? escapeRegExp(dsKey) : null;
   const jsPatterns: RegExp[] = [
-    /\b(?:sf|sfSlot|sf\.create)\s*\(([^;)\n]{1,400})\)/g,
+    /\b(?:sf|sfSlot|sf\.(?:create|template|slot|set|toggle))\s*\(([^;)\n]{1,400})\)/g,
     new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,([^;)\n]{1,400})\\)`, 'g'),
   ];
   if (safeDsKey) {

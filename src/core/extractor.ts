@@ -3,12 +3,16 @@ import {
   extractFromJsExpression,
   extractInterpolatedAttribute,
   findTopLevelChar,
+  forEachPlainAttrMatch,
   getAttrRegexBundle,
   hasInterpolatedTemplateSyntax,
   hasOpaqueDynamicSfExpr,
+  isPrecededByCaseKeyword,
+  maskTwigComments,
   readBalancedSlice,
   readCallAfterOptionalGenerics,
   readJsAssignmentExpr,
+  scanJsTokens,
   SF_CALL_PREFIX_RE,
 } from './extractor/js-scan.js';
 import { extractCheckableSpans, type ExtractedCheckSpan } from './extractor/spans.js';
@@ -35,16 +39,20 @@ export function extractTokensFromContent(
   attribute: string = 'data-sf'
 ): Set<string> {
   const tokens = new Set<string>();
-  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix, datasetAssign } =
-    getAttrRegexBundle(attribute);
+  const scanContent = maskTwigComments(content);
+  const {
+    plainAttrOpen,
+    boundAttr,
+    attrBracePrefix,
+    keyedAttrPrefix,
+    setAttrPrefix,
+    datasetAssign,
+  } = getAttrRegexBundle(attribute);
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
-  //     Handles both static `data-sf="btn primary"` and interpolated
-  //     HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
-  plainAttr.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = plainAttr.exec(content)) !== null) {
-    const raw = match[1] ?? match[2] ?? '';
+  //     Handles static `data-sf="btn primary"`, Twig `data-sf="btn {{ on ? "primary" : "ghost" }}"`,
+  //     and interpolated JS HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
+  forEachPlainAttrMatch(scanContent, plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
       extractInterpolatedAttribute(raw, tokens, 'loose');
     } else {
@@ -52,20 +60,32 @@ export function extractTokensFromContent(
         tokens.add(tok);
       }
     }
-  }
+  });
 
   // 1b. Vue / Angular bound JS expression attributes: :data-sf="sf('grid gap:4', { active })"
   boundAttr.lastIndex = 0;
-  while ((match = boundAttr.exec(content)) !== null) {
+  let match: RegExpExecArray | null;
+  while ((match = boundAttr.exec(scanContent)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     extractFromJsExpression(expr, tokens);
   }
 
+  // 1c. Twig hashes, PHP arrays, & hyperscript object props:
+  //     `attributes.defaults({ 'data-sf': 'ui-card' })`, `['data-sf' => 'ui-input | w:full']`
+  keyedAttrPrefix.lastIndex = 0;
+  while ((match = keyedAttrPrefix.exec(scanContent)) !== null) {
+    if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
+    const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
+    if (expr) {
+      scanJsTokens(expr, tokens, 'strings');
+    }
+  }
+
   // 2. JSX / Svelte balanced curly attribute expressions: data-sf={ ... }
   attrBracePrefix.lastIndex = 0;
-  while ((match = attrBracePrefix.exec(content)) !== null) {
+  while ((match = attrBracePrefix.exec(scanContent)) !== null) {
     const openBraceIdx = match.index + match[0].length - 1;
-    const slice = readBalancedSlice(content, openBraceIdx, '{', '}');
+    const slice = readBalancedSlice(scanContent, openBraceIdx, '{', '}');
     if (slice) {
       extractFromJsExpression(slice.content, tokens);
     }
@@ -73,10 +93,10 @@ export function extractTokensFromContent(
 
   // 3. Balanced `sf(...)` and `sf.template/slot/create/set/toggle/state/stagger/dialog/toast/tooltip(...)` calls (with optional TS generics)
   SF_CALL_PREFIX_RE.lastIndex = 0;
-  while ((match = SF_CALL_PREFIX_RE.exec(content)) !== null) {
-    if (match.index > 0 && content[match.index - 1] === '.') continue;
+  while ((match = SF_CALL_PREFIX_RE.exec(scanContent)) !== null) {
+    if (match.index > 0 && scanContent[match.index - 1] === '.') continue;
     const callHead = match[0];
-    const slice = readCallAfterOptionalGenerics(content, match.index + callHead.length);
+    const slice = readCallAfterOptionalGenerics(scanContent, match.index + callHead.length);
     if (!slice) continue;
     if (callHead.includes('.toast')) {
       tokens.add('ui-toast-stack');
@@ -100,10 +120,10 @@ export function extractTokensFromContent(
 
   // 4. Vanilla DOM `.setAttribute('data-sf', ...)` calls
   setAttrPrefix.lastIndex = 0;
-  while ((match = setAttrPrefix.exec(content)) !== null) {
-    const openParenIdx = content.indexOf('(', match.index);
+  while ((match = setAttrPrefix.exec(scanContent)) !== null) {
+    const openParenIdx = scanContent.indexOf('(', match.index);
     if (openParenIdx >= 0) {
-      const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+      const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
       if (slice) {
         const commaIdx = slice.content.indexOf(',');
         if (commaIdx >= 0) {
@@ -116,40 +136,44 @@ export function extractTokensFromContent(
   // 5. Imperative DOM `el.dataset.sf = ...` assignments (strings, conditional template literals, ternaries)
   if (datasetAssign) {
     datasetAssign.lastIndex = 0;
-    while ((match = datasetAssign.exec(content)) !== null) {
-      const { expr } = readJsAssignmentExpr(content, match.index + match[0].length);
+    while ((match = datasetAssign.exec(scanContent)) !== null) {
+      const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
       if (expr) {
         extractFromJsExpression(expr, tokens);
       }
     }
   }
 
-  // 6. Explicit `data-sf-slot="..."` attributes and imperative DOM slot setters (`#161.1`)
+  // 6. Explicit `data-sf-slot="..."` attributes, Twig/PHP keyed maps, and imperative DOM slot setters (`#161.1`)
   const slotRawTokens = new Set<string>();
   const slotBundle = getAttrRegexBundle('data-sf-slot');
-  slotBundle.plainAttr.lastIndex = 0;
-  while ((match = slotBundle.plainAttr.exec(content)) !== null) {
-    const raw = match[1] ?? match[2] ?? '';
+  forEachPlainAttrMatch(scanContent, slotBundle.plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
       extractInterpolatedAttribute(raw, slotRawTokens, 'loose');
     } else {
       for (const tok of tokenizeAttributeValue(raw)) slotRawTokens.add(tok);
     }
-  }
+  });
   slotBundle.boundAttr.lastIndex = 0;
-  while ((match = slotBundle.boundAttr.exec(content)) !== null) {
+  while ((match = slotBundle.boundAttr.exec(scanContent)) !== null) {
     extractFromJsExpression(match[1] ?? match[2] ?? '', slotRawTokens);
   }
+  slotBundle.keyedAttrPrefix.lastIndex = 0;
+  while ((match = slotBundle.keyedAttrPrefix.exec(scanContent)) !== null) {
+    if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
+    const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
+    if (expr) scanJsTokens(expr, slotRawTokens, 'strings');
+  }
   slotBundle.attrBracePrefix.lastIndex = 0;
-  while ((match = slotBundle.attrBracePrefix.exec(content)) !== null) {
-    const slice = readBalancedSlice(content, match.index + match[0].length - 1, '{', '}');
+  while ((match = slotBundle.attrBracePrefix.exec(scanContent)) !== null) {
+    const slice = readBalancedSlice(scanContent, match.index + match[0].length - 1, '{', '}');
     if (slice) extractFromJsExpression(slice.content, slotRawTokens);
   }
   slotBundle.setAttrPrefix.lastIndex = 0;
-  while ((match = slotBundle.setAttrPrefix.exec(content)) !== null) {
-    const openParenIdx = content.indexOf('(', match.index);
+  while ((match = slotBundle.setAttrPrefix.exec(scanContent)) !== null) {
+    const openParenIdx = scanContent.indexOf('(', match.index);
     if (openParenIdx >= 0) {
-      const slice = readBalancedSlice(content, openParenIdx, '(', ')');
+      const slice = readBalancedSlice(scanContent, openParenIdx, '(', ')');
       if (slice) {
         const commaIdx = slice.content.indexOf(',');
         if (commaIdx >= 0) {
@@ -160,8 +184,8 @@ export function extractTokensFromContent(
   }
   if (slotBundle.datasetAssign) {
     slotBundle.datasetAssign.lastIndex = 0;
-    while ((match = slotBundle.datasetAssign.exec(content)) !== null) {
-      const { expr } = readJsAssignmentExpr(content, match.index + match[0].length);
+    while ((match = slotBundle.datasetAssign.exec(scanContent)) !== null) {
+      const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
       if (expr) extractFromJsExpression(expr, slotRawTokens);
     }
   }

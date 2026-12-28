@@ -358,10 +358,82 @@ function findTopLevelLogicalAnd(expr: string): number {
 const COMPARISON_COND_RE =
   /(?:===|!==|==|!=|<=|>=|\.(?:includes|startsWith|endsWith|test|match)\s*\()/;
 
+/**
+ * Masks Twig comments (`{# ... #}`) in strict O(n) linear time with equal-length
+ * spaces (preserving newlines and character offsets) without regex backtracking.
+ */
+export function maskTwigComments(content: string): string {
+  const openToken = '{#';
+  const closeToken = '#}';
+  let cursor = content.indexOf(openToken);
+  if (cursor < 0) return content;
+
+  const parts: string[] = [];
+  let emitted = 0;
+
+  while (cursor >= 0) {
+    const closeIdx = content.indexOf(closeToken, cursor + openToken.length);
+    if (closeIdx < 0) {
+      break;
+    }
+
+    const endIdx = closeIdx + closeToken.length;
+    if (cursor > emitted) {
+      parts.push(content.slice(emitted, cursor));
+    }
+    const masked = content
+      .slice(cursor, endIdx)
+      .split('\n')
+      .map((line) => ' '.repeat(line.length))
+      .join('\n');
+    parts.push(masked);
+    emitted = endIdx;
+    cursor = content.indexOf(openToken, emitted);
+  }
+
+  if (emitted === 0) return content;
+  if (emitted < content.length) {
+    parts.push(content.slice(emitted));
+  }
+  return parts.join('');
+}
+
+export function findTopLevelShorthandTernary(expr: string): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(expr, i)) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0 && ch === '?') {
+      const prev = expr[i - 1];
+      const next = expr[i + 1];
+      // Skip optional chaining (`?.`) and nullish coalescing (`??`)
+      if (next === '.' || next === '?' || prev === '?') continue;
+      return i;
+    }
+  }
+  return -1;
+}
+
 export type JsScanMode = 'loose' | 'strings' | 'strict-sf';
 
 /**
- * Unified linear-time JS/TS expression token scanner supporting:
+ * Unified linear-time JS/TS/Twig expression token scanner supporting:
  * - `'loose'`: extracts strings, template literals, and object key/value pairs (for build tree-shaking)
  * - `'strings'`: extracts only quoted string and template literal tokens
  * - `'strict-sf'`: extracts `SfInput` literals, arrays, and `SfDictionary` pairs without leaking bare values
@@ -385,6 +457,13 @@ export function scanJsTokens(expr: string, out: Set<string>, mode: JsScanMode): 
   if (ternary) {
     scanJsTokens(trimmed.slice(ternary.qIdx + 1, ternary.cIdx), out, mode);
     scanJsTokens(trimmed.slice(ternary.cIdx + 1), out, mode);
+    return;
+  }
+
+  // Twig shorthand ternary without `: else` (e.g. `{{ user.role == 'admin' ? 'danger' }}`)
+  const shortQIdx = findTopLevelShorthandTernary(trimmed);
+  if (shortQIdx > 0) {
+    scanJsTokens(trimmed.slice(shortQIdx + 1), out, mode);
     return;
   }
 
@@ -817,10 +896,85 @@ export function extractObjectKeysAndValues(objBody: string, out: Set<string>): v
 
 export interface AttrRegexBundle {
   plainAttr: RegExp;
+  plainAttrOpen: RegExp;
   boundAttr: RegExp;
   attrBracePrefix: RegExp;
+  keyedAttrPrefix: RegExp;
   setAttrPrefix: RegExp;
   datasetAssign: RegExp | null;
+}
+
+/**
+ * Linear-time scanner for plain & interpolated HTML/Twig/Blade/Svelte/JS-template attributes
+ * (`data-sf="..."` / `data-sf='...'`), stepping cleanly across balanced `${...}`, `{{ ... }}`,
+ * `{% ... %}`, and `{# ... #}` regions so nested matching quotes never truncate the attribute.
+ */
+export function forEachPlainAttrMatch(
+  source: string,
+  plainAttrOpen: RegExp,
+  callback: (raw: string, matchIndex: number) => void
+): void {
+  plainAttrOpen.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = plainAttrOpen.exec(source)) !== null) {
+    const quote = match[1];
+    const valueStart = plainAttrOpen.lastIndex;
+    let pos = valueStart;
+    let end = -1;
+    while (pos < source.length) {
+      const ch = source[pos];
+      if (ch === '\\') {
+        pos += 2;
+        continue;
+      }
+      if (ch === '$' && source[pos + 1] === '{') {
+        const interp = readBalancedSlice(source, pos + 1, '{', '}');
+        if (interp) {
+          pos = interp.endIndex;
+          continue;
+        }
+      }
+      if (ch === '{' && source[pos + 1] === '{') {
+        const closeIdx = source.indexOf('}}', pos + 2);
+        if (closeIdx >= 0) {
+          pos = closeIdx + 2;
+          continue;
+        }
+      }
+      if (ch === '{' && source[pos + 1] === '%') {
+        const closeIdx = source.indexOf('%}', pos + 2);
+        if (closeIdx >= 0) {
+          pos = closeIdx + 2;
+          continue;
+        }
+      }
+      if (ch === '{' && source[pos + 1] === '#') {
+        const closeIdx = source.indexOf('#}', pos + 2);
+        if (closeIdx >= 0) {
+          pos = closeIdx + 2;
+          continue;
+        }
+      }
+      if (ch === quote) {
+        end = pos;
+        break;
+      }
+      pos++;
+    }
+    if (end < 0) continue;
+    plainAttrOpen.lastIndex = end + 1;
+    callback(source.slice(valueStart, end), match.index);
+  }
+}
+
+/** Returns true when `matchIndex` is preceded by a `case` keyword (e.g. `case 'data-sf':`). */
+export function isPrecededByCaseKeyword(source: string, matchIndex: number): boolean {
+  let end = matchIndex;
+  while (end > 0 && /\s/.test(source[end - 1])) end--;
+  if (end < 4) return false;
+  if (source.slice(end - 4, end) !== 'case') return false;
+  const before = source[end - 5];
+  return before === undefined || !/[a-zA-Z0-9_$]/.test(before);
 }
 
 const ATTR_REGEX_CACHE = new Map<string, AttrRegexBundle>();
@@ -929,12 +1083,15 @@ export function readJsAssignmentExpr(
         prevTrimmed.endsWith('?') ||
         prevTrimmed.endsWith(':') ||
         prevTrimmed.endsWith('+') ||
+        prevTrimmed.endsWith('~') ||
+        prevTrimmed.endsWith('.') ||
         prevTrimmed.endsWith('&&') ||
         prevTrimmed.endsWith('||') ||
         prevTrimmed.endsWith('??') ||
         nextTrimmed.startsWith('?') ||
         nextTrimmed.startsWith(':') ||
         nextTrimmed.startsWith('+') ||
+        nextTrimmed.startsWith('~') ||
         nextTrimmed.startsWith('&&') ||
         nextTrimmed.startsWith('||') ||
         nextTrimmed.startsWith('??') ||
@@ -1053,11 +1210,13 @@ export function getAttrRegexBundle(attribute: string): AttrRegexBundle {
   const escapedDsKey = dsKey ? dsKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
   const bundle: AttrRegexBundle = {
     plainAttr: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g'),
+    plainAttrOpen: new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(["'])`, 'g'),
     boundAttr: new RegExp(
       `(?:v-bind:|:|\\[)${escapedAttr}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
       'g'
     ),
     attrBracePrefix: new RegExp(`${escapedAttr}\\s*=\\s*\\{`, 'g'),
+    keyedAttrPrefix: new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)`, 'g'),
     setAttrPrefix: new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,`, 'g'),
     datasetAssign: escapedDsKey
       ? new RegExp(`\\.dataset(?:\\.${escapedDsKey}|\\[['"]${escapedDsKey}['"]\\])\\s*=(?!=)`, 'g')

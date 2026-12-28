@@ -24,6 +24,136 @@ function hasJsStringConcatenation(raw: string): boolean {
 }
 
 /**
+ * Finds the closing `>` of an HTML opening tag starting from `startIdx` while stepping
+ * over quoted attribute values and Twig `{{ ... }}` / `{% ... %}` / `{# ... #}` blocks
+ * (so expressions like `{% if count > 0 %}` inside a tag never truncate scanning).
+ */
+function findHtmlTagClose(source: string, startIdx: number): number {
+  let j = startIdx;
+  let quote: '"' | "'" | null = null;
+  while (j < source.length) {
+    const ch = source[j];
+    if (quote) {
+      if (ch === quote && !isEscapedAt(source, j)) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '{' && source[j + 1] === '{') {
+      const closeIdx = source.indexOf('}}', j + 2);
+      if (closeIdx >= 0) {
+        j = closeIdx + 2;
+        continue;
+      }
+    } else if (ch === '{' && source[j + 1] === '%') {
+      const closeIdx = source.indexOf('%}', j + 2);
+      if (closeIdx >= 0) {
+        j = closeIdx + 2;
+        continue;
+      }
+    } else if (ch === '{' && source[j + 1] === '#') {
+      const closeIdx = source.indexOf('#}', j + 2);
+      if (closeIdx >= 0) {
+        j = closeIdx + 2;
+        continue;
+      }
+    } else if (ch === '>') {
+      return j;
+    }
+    j++;
+  }
+  return -1;
+}
+
+/**
+ * Masks HTML (`<!-- ... -->`), Twig (`{# ... #}`), and JSX (`{/* ... *\/}`) comments with
+ * spaces while preserving newlines and byte offsets, without letting apostrophes (`It's`)
+ * or slashes (`//`) in HTML prose interfere with comment or tag scanning.
+ */
+function maskMarkupCommentsPreservingOffsets(norm: string): string {
+  const chars = norm.split('');
+  const blankRange = (start: number, end: number) => {
+    for (let k = start; k < end && k < chars.length; k++) {
+      if (chars[k] !== '\n') chars[k] = ' ';
+    }
+  };
+
+  let i = 0;
+  while (i < norm.length) {
+    const ch = norm[i];
+    const next = norm[i + 1];
+
+    if (ch === '<' && next === '!' && norm[i + 2] === '-' && norm[i + 3] === '-') {
+      const end = norm.indexOf('-->', i + 4);
+      const stop = end === -1 ? norm.length : end + 3;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === '{' && next === '#') {
+      const end = norm.indexOf('#}', i + 2);
+      const stop = end === -1 ? norm.length : end + 2;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === '{' && next === '/' && norm[i + 2] === '*') {
+      const end = norm.indexOf('*/', i + 3);
+      if (end !== -1) {
+        let closeIdx = end + 2;
+        while (closeIdx < norm.length && /\s/.test(norm[closeIdx])) closeIdx++;
+        if (norm[closeIdx] === '}') {
+          blankRange(i, closeIdx + 1);
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+    }
+
+    if (ch === '<' && next && /[a-zA-Z]/.test(next)) {
+      let j = i + 2;
+      let quote: '"' | "'" | null = null;
+      while (j < norm.length) {
+        const c = norm[j];
+        if (quote) {
+          if (c === quote && !isEscapedAt(norm, j)) quote = null;
+        } else if (c === '"' || c === "'") {
+          quote = c;
+        } else if (c === '{' && norm[j + 1] === '{') {
+          const closeIdx = norm.indexOf('}}', j + 2);
+          if (closeIdx >= 0) {
+            j = closeIdx + 2;
+            continue;
+          }
+        } else if (c === '{' && norm[j + 1] === '%') {
+          const closeIdx = norm.indexOf('%}', j + 2);
+          if (closeIdx >= 0) {
+            j = closeIdx + 2;
+            continue;
+          }
+        } else if (c === '{' && norm[j + 1] === '#') {
+          const closeIdx = norm.indexOf('#}', j + 2);
+          const stop = closeIdx === -1 ? norm.length : closeIdx + 2;
+          blankRange(j, stop);
+          j = stop;
+          continue;
+        } else if (c === '>') {
+          j++;
+          break;
+        }
+        j++;
+      }
+      i = j;
+      continue;
+    }
+
+    i++;
+  }
+
+  return chars.join('');
+}
+
+/**
  * Scans HTML, JSX, TSX, Vue, Svelte, Twig, and PHP markup for elements carrying both
  * `data-sf="..."` (or custom `attribute`) and a forbidden unlayered third-party class
  * (such as `codicon`), emitting exact `file:line:col` diagnostics (`SF_FORBIDDEN_CLASS_ON_DATA_SF`).
@@ -42,41 +172,32 @@ export function lintMarkupForbiddenClasses(
 
   const diagnostics: StarfallDiagnostic[] = [];
   const norm = content.replace(/\r\n?/g, '\n');
+  const scanNorm = maskMarkupCommentsPreservingOffsets(norm);
   let i = 0;
 
-  while (i < norm.length) {
-    const openIdx = norm.indexOf('<', i);
+  while (i < scanNorm.length) {
+    const openIdx = scanNorm.indexOf('<', i);
     if (openIdx === -1) break;
-    const nextCh = norm[openIdx + 1];
+    const nextCh = scanNorm[openIdx + 1];
     // Must be an element opening tag `<tagName ...>`
     if (!nextCh || !/[a-zA-Z]/.test(nextCh)) {
       i = openIdx + 1;
       continue;
     }
 
-    // Find closing `>` respecting quoted attribute values
-    let j = openIdx + 2;
-    let quote: '"' | "'" | null = null;
-    while (j < norm.length) {
-      const ch = norm[j];
-      if (quote) {
-        if (ch === quote && !isEscapedAt(norm, j)) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === '>') {
-        break;
-      }
-      j++;
-    }
-    if (j >= norm.length) break;
+    // Find closing `>` respecting quoted attribute values and Twig `{{ ... }}` / `{% ... %}` blocks
+    const j = findHtmlTagClose(scanNorm, openIdx + 2);
+    if (j === -1) break;
 
-    const tagText = norm.slice(openIdx, j + 1);
+    const tagText = scanNorm.slice(openIdx, j + 1);
     if (
       tagText.includes(attribute) &&
       (tagText.includes('class=') || tagText.includes('className='))
     ) {
       const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const hasDataSf = new RegExp(`(?:^|\\s)${escapedAttr}\\s*=`).test(tagText);
+      const hasDataSf =
+        new RegExp(`(?:^|\\s)${escapedAttr}\\s*=`).test(tagText) ||
+        new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)`).test(tagText);
       if (hasDataSf) {
         const classRe = /(?:^|\s)(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
         let cm: RegExpExecArray | null;
@@ -281,9 +402,11 @@ export function lintDeadClasses(
     }
   };
 
-  // 1. Scan HTML/JSX element opening tags carrying `class=` or `className=` without `data-sf=`
+  // 1. Scan HTML/JSX/Twig element opening tags carrying `class=` or `className=` without `data-sf=`
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const hasAttrRe = new RegExp(`(?:^|\\s)${escapedAttr}\\s*=`);
+  const hasAttrRe = new RegExp(
+    `(?:(?:^|\\s)${escapedAttr}\\s*=|['"]${escapedAttr}['"]\\s*(?:=>|:))`
+  );
   let i = 0;
   while (i < scanSrc.length) {
     const openIdx = scanSrc.indexOf('<', i);
@@ -293,20 +416,8 @@ export function lintDeadClasses(
       i = openIdx + 1;
       continue;
     }
-    let j = openIdx + 2;
-    let q: '"' | "'" | null = null;
-    while (j < scanSrc.length) {
-      const ch = scanSrc[j];
-      if (q) {
-        if (ch === q && !isEscapedAt(scanSrc, j)) q = null;
-      } else if (ch === '"' || ch === "'") {
-        q = ch;
-      } else if (ch === '>') {
-        break;
-      }
-      j++;
-    }
-    if (j >= scanSrc.length) break;
+    const j = findHtmlTagClose(scanSrc, openIdx + 2);
+    if (j === -1) break;
 
     const tagText = scanSrc.slice(openIdx, j + 1);
     if (
@@ -508,13 +619,16 @@ function parseMarkupElementTree(norm: string, attribute: string): ParsedMarkupEl
   const stack: ParsedMarkupElement[] = [];
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const attrValRe = new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  const keyedAttrRe = new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)\\s*(?:"([^"]*)"|'([^']*)')`);
   const slotAttrRe = /(?:^|\s)data-sf-slot\s*=\s*(?:"([^"]*)"|'([^']*)')/;
 
+  const scanNorm = maskMarkupCommentsPreservingOffsets(norm);
+
   let i = 0;
-  while (i < norm.length) {
-    const openIdx = norm.indexOf('<', i);
+  while (i < scanNorm.length) {
+    const openIdx = scanNorm.indexOf('<', i);
     if (openIdx === -1) {
-      const tail = norm.slice(i);
+      const tail = scanNorm.slice(i);
       if (stack.length > 0 && (tail.includes('{') || tail.includes('<%') || tail.includes('@if'))) {
         stack[stack.length - 1].innerHasDynamicExpr = true;
       }
@@ -522,24 +636,17 @@ function parseMarkupElementTree(norm: string, attribute: string): ParsedMarkupEl
     }
 
     if (stack.length > 0 && openIdx > i) {
-      const textBetween = norm.slice(i, openIdx);
+      const textBetween = scanNorm.slice(i, openIdx);
       if (textBetween.includes('{') || textBetween.includes('<%') || textBetween.includes('@if')) {
         stack[stack.length - 1].innerHasDynamicExpr = true;
       }
     }
 
-    // Skip HTML comments (`<` + `!--`) without using a raw literal in regex
-    if (norm[openIdx + 1] === '!' && norm[openIdx + 2] === '-' && norm[openIdx + 3] === '-') {
-      const closeComment = norm.indexOf('-->', openIdx + 4);
-      i = closeComment === -1 ? norm.length : closeComment + 3;
-      continue;
-    }
-
     // Closing tag `</tagName>`
-    if (norm[openIdx + 1] === '/') {
-      const closeGt = norm.indexOf('>', openIdx + 2);
+    if (scanNorm[openIdx + 1] === '/') {
+      const closeGt = scanNorm.indexOf('>', openIdx + 2);
       if (closeGt === -1) break;
-      const closeName = norm
+      const closeName = scanNorm
         .slice(openIdx + 2, closeGt)
         .trim()
         .toLowerCase();
@@ -554,29 +661,17 @@ function parseMarkupElementTree(norm: string, attribute: string): ParsedMarkupEl
       continue;
     }
 
-    const nextCh = norm[openIdx + 1];
+    const nextCh = scanNorm[openIdx + 1];
     if (!nextCh || !/[a-zA-Z]/.test(nextCh)) {
       i = openIdx + 1;
       continue;
     }
 
-    // Read full opening tag respecting quotes
-    let j = openIdx + 2;
-    let q: '"' | "'" | null = null;
-    while (j < norm.length) {
-      const ch = norm[j];
-      if (q) {
-        if (ch === q && !isEscapedAt(norm, j)) q = null;
-      } else if (ch === '"' || ch === "'") {
-        q = ch;
-      } else if (ch === '>') {
-        break;
-      }
-      j++;
-    }
-    if (j >= norm.length) break;
+    // Read full opening tag respecting quotes and Twig `{{ ... }}` / `{% ... %}` blocks
+    const j = findHtmlTagClose(scanNorm, openIdx + 2);
+    if (j === -1) break;
 
-    const tagText = norm.slice(openIdx, j + 1);
+    const tagText = scanNorm.slice(openIdx, j + 1);
     const nameMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)/.exec(tagText);
     if (!nameMatch) {
       i = j + 1;
@@ -585,7 +680,7 @@ function parseMarkupElementTree(norm: string, attribute: string): ParsedMarkupEl
 
     const tagName = nameMatch[1].toLowerCase();
     const selfClosing = tagText.endsWith('/>') || VOID_HTML_TAGS.has(tagName);
-    const sfMatch = attrValRe.exec(tagText);
+    const sfMatch = attrValRe.exec(tagText) ?? keyedAttrRe.exec(tagText);
     const rawSf = sfMatch ? (sfMatch[1] ?? sfMatch[2] ?? '') : '';
     const hasDataSf =
       Boolean(sfMatch) || new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*\\{`).test(tagText);
