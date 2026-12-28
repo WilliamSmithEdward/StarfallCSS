@@ -682,11 +682,21 @@ function bootstrapKissa(): void {
     vuRafId = window.requestAnimationFrame(tickVu);
   }
 
-  window.addEventListener('beforeunload', () => {
-    window.clearInterval(tickPlayback);
-    if (vuRafId) window.cancelAnimationFrame(vuRafId);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    vuSpring.destroy();
+  window.addEventListener('pagehide', (e) => {
+    if (vuRafId) {
+      window.cancelAnimationFrame(vuRafId);
+      vuRafId = 0;
+    }
+    if (!e.persisted) {
+      window.clearInterval(tickPlayback);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      vuSpring.destroy();
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    if (!reducedMotion && !document.hidden && !vuRafId) {
+      vuRafId = window.requestAnimationFrame(tickVu);
+    }
   });
 
   renderFilters();

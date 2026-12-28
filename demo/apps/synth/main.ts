@@ -590,12 +590,22 @@ function bootstrapSynth(): void {
     rafId = window.requestAnimationFrame(drawScope);
   }
 
-  window.addEventListener('beforeunload', () => {
-    window.clearInterval(stepTimer);
-    if (rafId) window.cancelAnimationFrame(rafId);
-    window.removeEventListener('keydown', onKeyDown);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    void audioCtx?.close();
+  window.addEventListener('pagehide', (e) => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (!e.persisted) {
+      window.clearInterval(stepTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      void audioCtx?.close();
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    if (!reducedMotion && !document.hidden && !rafId) {
+      rafId = window.requestAnimationFrame(drawScope);
+    }
   });
 }
 

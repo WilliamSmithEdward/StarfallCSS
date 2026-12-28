@@ -407,7 +407,9 @@ function bootstrapGlacier(): void {
   });
 
   windSlider.addEventListener('input', syncTelemetry);
-  window.addEventListener('beforeunload', () => compassSpring.destroy());
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) compassSpring.destroy();
+  });
 
   renderWindDirs();
   renderGear();

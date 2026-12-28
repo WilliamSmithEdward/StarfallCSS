@@ -679,10 +679,23 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
   const resizeObserver =
     typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
 
+  const onPageHide = () => {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
+  };
+  const onPageShow = () => {
+    if (reducedMotion || document.hidden) return;
+    window.cancelAnimationFrame(rafId);
+    lastFrameTime = 0;
+    rafId = window.requestAnimationFrame(drawFrame);
+  };
+
   resize();
   resizeObserver?.observe(canvas);
   window.addEventListener('resize', onResize, { passive: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
   if (!document.hidden) {
     rafId = window.requestAnimationFrame(drawFrame);
   }
@@ -707,6 +720,8 @@ export function mountStarfield(canvas: HTMLCanvasElement): StarfieldController {
       themeObserver.disconnect();
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
     },
   };
 }

@@ -503,13 +503,24 @@ function bootstrapOrbital(): void {
     telemetryRafId = window.requestAnimationFrame(tickTelemetry);
   }
 
-  window.addEventListener('beforeunload', () => {
-    window.clearInterval(metTimer);
-    window.clearTimeout(burnTimer);
-    if (telemetryRafId) window.cancelAnimationFrame(telemetryRafId);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    gyroSpring.destroy();
-    navballSpring.destroy();
+  window.addEventListener('pagehide', (e) => {
+    if (telemetryRafId) {
+      window.cancelAnimationFrame(telemetryRafId);
+      telemetryRafId = 0;
+    }
+    if (!e.persisted) {
+      window.clearInterval(metTimer);
+      window.clearTimeout(burnTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      gyroSpring.destroy();
+      navballSpring.destroy();
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    if (!reducedMotion && !document.hidden && !telemetryRafId) {
+      lastFrameAt = 0;
+      telemetryRafId = window.requestAnimationFrame(tickTelemetry);
+    }
   });
 
   renderProfiles();

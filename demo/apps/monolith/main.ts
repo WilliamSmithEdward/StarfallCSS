@@ -406,8 +406,11 @@ function bootstrapMonolith(): void {
     else if (e.key === 'ArrowLeft') stepPlate(-1);
   });
 
-  window.addEventListener('beforeunload', () => {
-    if (cadRaf) window.cancelAnimationFrame(cadRaf);
+  window.addEventListener('pagehide', () => {
+    if (cadRaf) {
+      window.cancelAnimationFrame(cadRaf);
+      cadRaf = 0;
+    }
   });
 
   filtersEl.addEventListener('click', (e) => {

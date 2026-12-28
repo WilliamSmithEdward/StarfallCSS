@@ -273,7 +273,9 @@ function bootstrapVerdant(): void {
   const careListEl = document.getElementById('vd-care-list')!;
 
   const atriumPointer = sf.pointer(atriumEl, { stiffness: 120, damping: 20 });
-  window.addEventListener('beforeunload', () => atriumPointer.destroy());
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) atriumPointer.destroy();
+  });
 
   mountSubAppChrome({
     rawCss: verdantSfRaw,
