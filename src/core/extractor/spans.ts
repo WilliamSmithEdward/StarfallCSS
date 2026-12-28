@@ -3,8 +3,11 @@ import {
   DIRECT_SF_RE,
   extractInterpolatedAttribute,
   findTopLevelChar,
+  forEachPlainAttrMatch,
   getAttrRegexBundle,
   hasInterpolatedTemplateSyntax,
+  isPrecededByCaseKeyword,
+  maskTwigComments,
   parseObjectEntries,
   readBalancedSlice,
   readCallAfterOptionalGenerics,
@@ -187,57 +190,23 @@ function maskHtmlComments(content: string): string {
 }
 
 /**
- * Masks Twig comments (`{# ... #}`) in strict O(n) linear time with equal-length
- * spaces (preserving newlines and character offsets) without regex backtracking.
- */
-function maskTwigComments(content: string): string {
-  const openToken = '{#';
-  const closeToken = '#}';
-  let cursor = content.indexOf(openToken);
-  if (cursor < 0) return content;
-
-  const parts: string[] = [];
-  let emitted = 0;
-
-  while (cursor >= 0) {
-    const closeIdx = content.indexOf(closeToken, cursor + openToken.length);
-    if (closeIdx < 0) {
-      break;
-    }
-
-    const endIdx = closeIdx + closeToken.length;
-    if (cursor > emitted) {
-      parts.push(content.slice(emitted, cursor));
-    }
-    const masked = content
-      .slice(cursor, endIdx)
-      .split('\n')
-      .map((line) => ' '.repeat(line.length))
-      .join('\n');
-    parts.push(masked);
-    emitted = endIdx;
-    cursor = content.indexOf(openToken, emitted);
-  }
-
-  if (emitted === 0) return content;
-  if (emitted < content.length) {
-    parts.push(content.slice(emitted));
-  }
-  return parts.join('');
-}
-
-/**
  * Extracts checkable `data-sf` spans (including static attributes, interpolated HTML/Twig/Blade/Svelte
- * attributes, JSX `data-sf={...}`, Vue `:data-sf="..."`, direct `sf(...)` calls, and `sf.create(...)`
- * recipes) with character offsets for line-accurate `starfall check` diagnostics.
+ * attributes, Twig/PHP keyed attribute maps, JSX `data-sf={...}`, Vue `:data-sf="..."`, direct `sf(...)`
+ * calls, and `sf.create(...)` recipes) with character offsets for line-accurate `starfall check` diagnostics.
  */
 export function extractCheckableSpans(
   content: string,
   attribute: string = 'data-sf'
 ): ExtractedCheckSpan[] {
   const spans: ExtractedCheckSpan[] = [];
-  const { plainAttr, boundAttr, attrBracePrefix, setAttrPrefix, datasetAssign } =
-    getAttrRegexBundle(attribute);
+  const {
+    plainAttrOpen,
+    boundAttr,
+    attrBracePrefix,
+    keyedAttrPrefix,
+    setAttrPrefix,
+    datasetAssign,
+  } = getAttrRegexBundle(attribute);
   const scanContent = maskTwigComments(maskHtmlComments(content));
 
   const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
@@ -251,32 +220,42 @@ export function extractCheckableSpans(
   };
 
   // 1. Plain & interpolated HTML / Twig / Blade / Svelte string attributes
-  plainAttr.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = plainAttr.exec(scanContent)) !== null) {
-    const raw = match[1] ?? match[2] ?? '';
+  forEachPlainAttrMatch(scanContent, plainAttrOpen, (raw, matchIdx) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
       const subTokens = new Set<string>();
       extractInterpolatedAttribute(raw, subTokens, 'strings');
-      pushDynamicSpan(subTokens, match.index);
+      pushDynamicSpan(subTokens, matchIdx);
     } else {
-      const hostCtx = extractHostTagContext(scanContent, match.index);
+      const hostCtx = extractHostTagContext(scanContent, matchIdx);
       spans.push({
         attrValue: raw,
-        offset: match.index,
+        offset: matchIdx,
         isStaticAttribute: true,
         ...hostCtx,
       });
     }
-  }
+  });
 
   // 2. Vue / Angular bound attributes `:data-sf="..."` (extract string literals / recipe override args; `sf(...)` calls are handled in step 4)
   boundAttr.lastIndex = 0;
+  let match: RegExpExecArray | null;
   while ((match = boundAttr.exec(scanContent)) !== null) {
     const expr = match[1] ?? match[2] ?? '';
     const subTokens = new Set<string>();
     extractBoundAttributeExprTokens(expr, subTokens);
     pushDynamicSpan(subTokens, match.index);
+  }
+
+  // 2b. Twig hashes, PHP FormBuilder arrays, & hyperscript object props (`'data-sf' => '...'`, `'data-sf': '...'`)
+  keyedAttrPrefix.lastIndex = 0;
+  while ((match = keyedAttrPrefix.exec(scanContent)) !== null) {
+    if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
+    const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
+    if (expr) {
+      const subTokens = new Set<string>();
+      scanJsTokens(expr, subTokens, 'strings');
+      pushDynamicSpan(subTokens, match.index);
+    }
   }
 
   // 3. JSX / Svelte curly expression attributes `data-sf={...}`

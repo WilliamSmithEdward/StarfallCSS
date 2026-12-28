@@ -346,6 +346,14 @@ export function maskCommentsPreservingOffsets(norm: string): string {
       continue;
     }
 
+    if (ch === '{' && next === '#') {
+      const end = norm.indexOf('#}', i + 2);
+      const stop = end === -1 ? norm.length : end + 2;
+      blankRange(i, stop);
+      i = stop;
+      continue;
+    }
+
     i++;
   }
 

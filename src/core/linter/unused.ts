@@ -1,4 +1,5 @@
 import {
+  findTopLevelShorthandTernary,
   findTopLevelTernary,
   readBalancedSlice,
   readJsAssignmentExpr,
@@ -152,6 +153,11 @@ function collectMarkupClassAndIdRefs(
       scanJsClassExpr(expr.slice(ternary.cIdx + 1));
       return;
     }
+    const shortQIdx = findTopLevelShorthandTernary(expr);
+    if (shortQIdx > 0) {
+      scanJsClassExpr(expr.slice(shortQIdx + 1));
+      return;
+    }
     let i = 0;
     while (i < expr.length) {
       const ch = expr[i];
@@ -221,7 +227,7 @@ function collectMarkupClassAndIdRefs(
     const norm = rawContent.replace(/\r\n?/g, '\n');
     const masked = maskCommentsPreservingOffsets(norm);
 
-    // HTML/JSX class="..." / className="..." (steps across balanced `${...}` expressions so nested quotes work, #164.2)
+    // HTML/JSX/Twig class="..." / className="..." (steps across balanced `${...}`, `{{ ... }}`, and `{% ... %}`)
     const htmlClassOpenRe = /(?:^|\s)(?:class|className)\s*=\s*(["'])/g;
     let m: RegExpExecArray | null;
     while ((m = htmlClassOpenRe.exec(masked)) !== null) {
@@ -241,6 +247,20 @@ function collectMarkupClassAndIdRefs(
             continue;
           }
         }
+        if (masked[pos] === '{' && masked[pos + 1] === '{') {
+          const closeIdx = masked.indexOf('}}', pos + 2);
+          if (closeIdx >= 0) {
+            pos = closeIdx + 2;
+            continue;
+          }
+        }
+        if (masked[pos] === '{' && masked[pos + 1] === '%') {
+          const closeIdx = masked.indexOf('%}', pos + 2);
+          if (closeIdx >= 0) {
+            pos = closeIdx + 2;
+            continue;
+          }
+        }
         if (masked[pos] === q) {
           end = pos;
           break;
@@ -252,12 +272,42 @@ function collectMarkupClassAndIdRefs(
       const val = masked.slice(start, end);
       if (val.includes('${')) {
         scanTemplateLiteralBody(val, true);
-      } else if (val.includes('{{')) {
-        for (const chunk of val.split(/\s+/)) {
-          if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(chunk)) classes.add(chunk);
+      } else if (val.includes('{{') || val.includes('{%')) {
+        // Parse Twig/Mustache `{{ expr }}` string branches and strip `{% ... %}` control tags
+        let staticPart = '';
+        let cursor = 0;
+        while (cursor < val.length) {
+          if (val[cursor] === '{' && val[cursor + 1] === '{') {
+            const closeIdx = val.indexOf('}}', cursor + 2);
+            if (closeIdx >= 0) {
+              staticPart += ' ';
+              scanJsClassExpr(val.slice(cursor + 2, closeIdx));
+              cursor = closeIdx + 2;
+              continue;
+            }
+          }
+          if (val[cursor] === '{' && val[cursor + 1] === '%') {
+            const closeIdx = val.indexOf('%}', cursor + 2);
+            if (closeIdx >= 0) {
+              staticPart += ' ';
+              cursor = closeIdx + 2;
+              continue;
+            }
+          }
+          staticPart += val[cursor];
+          cursor++;
         }
+        addClassTokens(staticPart);
       } else {
         addClassTokens(val);
+      }
+    }
+
+    // Stimulus CSS class hooks (`data-<controller>-<name>-class="is-open active"`)
+    const stimulusDataAttrRe = /(?:^|\s)data-([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    while ((m = stimulusDataAttrRe.exec(masked)) !== null) {
+      if (m[1].endsWith('-class') && m[1].length > '-class'.length) {
+        addClassTokens(m[2] ?? m[3] ?? '');
       }
     }
 
