@@ -673,25 +673,41 @@ $builder->add('name', TextType::class, [
       expect(fs.readFileSync(phpFile, 'utf8')).toContain(`case 'data-sf':`);
 
       // 3. `starfall build` skips writing when bytes are identical (preserving mtime) and leaves no stray temp files
+      const readWithMtime = (filePath: string): { text: string; mtimeMs: number } => {
+        const fd = fs.openSync(filePath, 'r');
+        try {
+          return {
+            text: fs.readFileSync(fd, 'utf8'),
+            mtimeMs: fs.fstatSync(fd).mtimeMs,
+          };
+        } finally {
+          fs.closeSync(fd);
+        }
+      };
       const outCss = path.join(tmp, 'assets', 'styles', 'starfall.built.css');
       const build1 = captureConsole(() =>
         runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
       );
       expect(build1.result).toBe(0);
-      expect(fs.existsSync(outCss)).toBe(true);
-      const css1 = fs.readFileSync(outCss, 'utf8');
-      expect(css1).not.toContain('leaked-public-tpl');
+      const snap1 = readWithMtime(outCss);
+      expect(snap1.text).not.toContain('leaked-public-tpl');
 
-      // Backdate mtime to detect whether a second identical build avoids touching disk
+      // Backdate mtime via fd to detect whether a second identical build avoids touching disk
       const sentinelTime = new Date(Date.now() - 60_000);
-      fs.utimesSync(outCss, sentinelTime, sentinelTime);
-      const mtimeBefore = fs.statSync(outCss).mtimeMs;
+      const utimeFd = fs.openSync(outCss, 'r+');
+      let mtimeBefore: number;
+      try {
+        fs.futimesSync(utimeFd, sentinelTime, sentinelTime);
+        mtimeBefore = fs.fstatSync(utimeFd).mtimeMs;
+      } finally {
+        fs.closeSync(utimeFd);
+      }
 
       const build2 = captureConsole(() =>
         runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
       );
       expect(build2.result).toBe(0);
-      expect(fs.statSync(outCss).mtimeMs).toBe(mtimeBefore);
+      expect(readWithMtime(outCss).mtimeMs).toBe(mtimeBefore);
 
       // Adding a new utility triggers an atomic update and leaves zero `.tmp` files
       fs.writeFileSync(
@@ -703,8 +719,9 @@ $builder->add('name', TextType::class, [
         runCli(['build', '-o', 'assets/styles/starfall.built.css'], tmp)
       );
       expect(build3.result).toBe(0);
-      expect(fs.readFileSync(outCss, 'utf8')).toContain('gap:3');
-      expect(fs.statSync(outCss).mtimeMs).toBeGreaterThan(mtimeBefore);
+      const snap3 = readWithMtime(outCss);
+      expect(snap3.text).toContain('gap:3');
+      expect(snap3.mtimeMs).toBeGreaterThan(mtimeBefore);
       const leftoverTmp = fs.readdirSync(path.dirname(outCss)).filter((f) => f.endsWith('.tmp'));
       expect(leftoverTmp).toEqual([]);
     } finally {
