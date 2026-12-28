@@ -9,7 +9,7 @@ import { generateStrictStarfallTypes } from '../../core/typegen.js';
 import { getContrastThemesFilePath, loadStarfallConfig } from '../config.js';
 import {
   formatDiagnostic,
-  IGNORED_DIRS,
+  isIgnoredProjectPath,
   isStarfallTemplateFile,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -65,18 +65,49 @@ function formatExpectedCompiledCss(
   return { cssText: css };
 }
 
+let atomicWriteSeq = 0;
+
+function writeFileIfChangedAtomically(absPath: string, nextContent: string): boolean {
+  const existing = readFileUtf8OrNull(absPath);
+  if (existing !== null && existing === nextContent) {
+    return false;
+  }
+  const dir = path.dirname(absPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(absPath)}.${process.pid}.${++atomicWriteSeq}.tmp`
+  );
+  try {
+    fs.writeFileSync(tmpPath, nextContent, 'utf8');
+    fs.renameSync(tmpPath, absPath);
+  } catch (err) {
+    try {
+      fs.rmSync(tmpPath, { force: true });
+    } catch {
+      // Ignore temp file cleanup error
+    }
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+      fs.writeFileSync(absPath, nextContent, 'utf8');
+      return true;
+    }
+    throw err;
+  }
+  return true;
+}
+
 function writeCompiledOutputWithOptionalSourceMap(
   absOutPath: string,
   css: string,
   map: string | undefined,
   isInlineSourceMap: boolean = false
 ): string | undefined {
-  fs.mkdirSync(path.dirname(absOutPath), { recursive: true });
   const expected = formatExpectedCompiledCss(absOutPath, css, map, isInlineSourceMap);
   if (expected.mapPath && expected.mapText !== undefined) {
-    fs.writeFileSync(expected.mapPath, expected.mapText, 'utf8');
+    writeFileIfChangedAtomically(expected.mapPath, expected.mapText);
   }
-  fs.writeFileSync(absOutPath, expected.cssText, 'utf8');
+  writeFileIfChangedAtomically(absOutPath, expected.cssText);
   return expected.mapPath;
 }
 
@@ -536,10 +567,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
       if (!filename) return;
       const absChanged = path.resolve(rootDir, filename);
       if (watchedOutPaths.has(absChanged)) return;
-      const pathParts = filename.split(/[\\/]/);
-      if (
-        pathParts.some((seg) => IGNORED_DIRS.has(seg) || (seg.startsWith('.') && seg.length > 1))
-      ) {
+      if (isIgnoredProjectPath(filename)) {
         return;
       }
       if (filename.endsWith('.d.ts')) return;
