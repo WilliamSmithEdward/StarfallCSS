@@ -2,11 +2,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { planRenameSymbol } from '../src/core/agent-tools.js';
 import { compileStarfall } from '../src/core/compiler.js';
 import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
-import { lintUnusedCssSelectors } from '../src/core/linter.js';
+import {
+  lintDeadClasses,
+  lintMarkupForbiddenClasses,
+  lintTemplateSlotContracts,
+  lintUnusedCssSelectors,
+} from '../src/core/linter.js';
 import { sfDialog, sfToast, sfTooltip } from '../src/helper/overlays.js';
 import { runCli } from '../src/integrations/cli.js';
+import { findDataSfAttributeAtPosition } from '../src/lsp/protocol.js';
+import { StarfallLspServer } from '../src/lsp/server.js';
 
 function captureConsole<T>(fn: () => T): { result: T; out: string; err: string } {
   const outLines: string[] = [];
@@ -361,6 +369,213 @@ $builder->add('name', TextType::class, [
       expect(docListeners.get('turbo:before-cache')?.size ?? 0).toBe(0);
     } finally {
       (globalThis as unknown as { document: unknown }).document = origDocument;
+    }
+  });
+
+  it('supports starfall refactor rename across Twig hashes, PHP FormBuilder arrays, matching quotes, and Stimulus helpers', () => {
+    const plan = planRenameSymbol({
+      kind: 'template',
+      oldName: 'old-card',
+      newName: 'new-card',
+      templateFiles: [
+        {
+          file: 'assets/app.sf.css',
+          content: '@template old-card {\n  padding: 12px;\n  @slot @body { display: grid; }\n}\n',
+        },
+      ],
+      markupFiles: [
+        {
+          file: 'templates/card.html.twig',
+          content: [
+            `<div data-sf="old-card {{ active ? "primary" : "ghost" }}"></div>`,
+            `<div {{ attributes.defaults({ 'data-sf': 'old-card | pad:6' }) }}></div>`,
+          ].join('\n'),
+        },
+        {
+          file: 'src/Form/CardType.php',
+          content: [
+            `<?php`,
+            `$builder->add('note', TextType::class, ['attr' => ['data-sf' => 'old-card | w:full']]);`,
+            `switch ($k) { case 'data-sf': return 'old-card'; }`,
+          ].join('\n'),
+        },
+        {
+          file: 'assets/controllers/card_controller.ts',
+          content: `sf.template('old-card', 'primary'); sf.set(this.element, 'old-card');`,
+        },
+      ],
+    });
+
+    const byFile = new Map(plan.files.map((f) => [f.file, f.after]));
+    expect(byFile.get('assets/app.sf.css')).toContain('@template new-card');
+    expect(byFile.get('templates/card.html.twig')).toContain(
+      `data-sf="new-card {{ active ? "primary" : "ghost" }}"`
+    );
+    expect(byFile.get('templates/card.html.twig')).toContain(`'data-sf': 'new-card | pad:6'`);
+    expect(byFile.get('src/Form/CardType.php')).toContain(`'data-sf' => 'new-card | w:full'`);
+    // `case 'data-sf':` switch branch must stay untouched
+    expect(byFile.get('src/Form/CardType.php')).toContain(`case 'data-sf': return 'old-card';`);
+    expect(byFile.get('assets/controllers/card_controller.ts')).toBe(
+      `sf.template('new-card', 'primary'); sf.set(this.element, 'new-card');`
+    );
+
+    const slotPlan = planRenameSymbol({
+      kind: 'slot',
+      oldName: 'old-slot',
+      newName: 'new-slot',
+      templateFiles: [
+        { file: 'assets/app.sf.css', content: '@template c { @slot @old-slot { gap: 4px; } }\n' },
+      ],
+      markupFiles: [
+        {
+          file: 'templates/c.html.twig',
+          content: `<div data-sf-slot="@old-slot"></div>\n<div {{ attributes.defaults({ 'data-sf-slot': '@old-slot' }) }}></div>`,
+        },
+        {
+          file: 'src/Form/CType.php',
+          content: `['attr' => ['data-sf-slot' => '@old-slot']]`,
+        },
+      ],
+    });
+    const slotFiles = new Map(slotPlan.files.map((f) => [f.file, f.after]));
+    expect(slotFiles.get('templates/c.html.twig')).toContain('data-sf-slot="@new-slot"');
+    expect(slotFiles.get('templates/c.html.twig')).toContain(`'data-sf-slot': '@new-slot'`);
+    expect(slotFiles.get('src/Form/CType.php')).toContain(`'data-sf-slot' => '@new-slot'`);
+  });
+
+  it('handles Twig > expressions, attributes.defaults, and {# comments #} in markup linters and LSP', () => {
+    // 1. Markup linters do not truncate opening tags at `{% if count > 0 %}` and recognize keyed `attributes.defaults`
+    const twigTag = `<div {% if count > 0 %}data-open{% endif %} class="codicon" data-sf="sym-card"></div>`;
+    const deadOnTag = lintDeadClasses(
+      twigTag,
+      'templates/card.html.twig',
+      'data-sf',
+      new Set(),
+      new Set(),
+      { templates: ['sym-card'], slots: [] },
+      true
+    );
+    expect(deadOnTag).toEqual([]);
+
+    const forbiddenOnTag = lintMarkupForbiddenClasses(
+      twigTag,
+      'templates/card.html.twig',
+      'data-sf',
+      ['codicon']
+    );
+    expect(forbiddenOnTag).toHaveLength(1);
+    expect(forbiddenOnTag[0].token).toBe('codicon');
+
+    const twigComponentTag = `<div {{ attributes.defaults({ 'data-sf': 'sym-card' }) }} class="unmatched-hook"></div>`;
+    expect(
+      lintDeadClasses(
+        twigComponentTag,
+        'templates/comp.html.twig',
+        'data-sf',
+        new Set(),
+        new Set(),
+        { templates: ['sym-card'], slots: [] },
+        true
+      )
+    ).toEqual([]);
+
+    // 2. `lintTemplateSlotContracts` ignores `{# ... #}` Twig comments even after prose apostrophes
+    //    and does not treat `//` in HTML prose as a line comment
+    const commentedContract = [
+      `<p>User's notes // inline divider</p>`,
+      `{# <section data-sf="panel"><span>Missing body</span></section> #}`,
+      `<section data-sf="panel"><p>It's A // B</p><div data-sf="@body">Present</div></section>`,
+    ].join('\n');
+    expect(
+      lintTemplateSlotContracts(
+        commentedContract,
+        'templates/panel.html.twig',
+        'data-sf',
+        [
+          {
+            name: 'panel',
+            blocks: [],
+            variants: [],
+            slots: ['@body'],
+            requiredSlots: ['@body'],
+            vars: [],
+            params: [],
+          },
+        ],
+        true
+      )
+    ).toEqual([]);
+
+    // 3. LSP finds cursor inside Twig hashes, PHP FormBuilder arrays, and matching-quote Twig attributes
+    const twigLine = `<div {{ attributes.defaults({ 'data-sf': 'sym-card ' }) }}></div>`;
+    const twigHit = findDataSfAttributeAtPosition(
+      twigLine,
+      { line: 0, character: twigLine.indexOf('sym-card') + 4 },
+      'data-sf'
+    );
+    expect(twigHit?.attrValue).toBe('sym-card ');
+
+    const phpLine = `'attr' => ['data-sf' => 'sym-card | w:full'],`;
+    const phpHit = findDataSfAttributeAtPosition(
+      phpLine,
+      { line: 0, character: phpLine.indexOf('sym-card') + 4 },
+      'data-sf'
+    );
+    expect(phpHit?.attrValue).toBe('sym-card | w:full');
+
+    const quoteLine = `<button data-sf="sym-card {{ active ? "primary" : "ghost" }}"></button>`;
+    const quoteHit = findDataSfAttributeAtPosition(
+      quoteLine,
+      { line: 0, character: quoteLine.indexOf('ghost') + 2 },
+      'data-sf'
+    );
+    expect(quoteHit?.attrValue).toContain('ghost');
+
+    // End-to-end LSP completion + go-to-definition inside a PHP FormBuilder array
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-lsp-symfony-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'app.sf.css'),
+        `@template sym-card {\n  padding: 12px;\n  @variant elevated { box-shadow: none; }\n}\n`,
+        'utf8'
+      );
+      const phpUri = `file:///${path.join(tmp, 'CardType.php').replace(/\\/g, '/')}`;
+      const phpDoc = `<?php\n$form = ['attr' => ['data-sf' => 'sym-card ']];\n`;
+      const server = new StarfallLspServer(tmp);
+      server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: phpUri, text: phpDoc } },
+      });
+      const compResp = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'textDocument/completion',
+        params: {
+          textDocument: { uri: phpUri },
+          position: { line: 1, character: 43 },
+        },
+      });
+      const labels = (
+        (compResp?.result as { items?: Array<{ label: string }> } | undefined)?.items ?? []
+      ).map((i) => i.label);
+      expect(labels).toContain('elevated');
+
+      const defResp = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'textDocument/definition',
+        params: {
+          textDocument: { uri: phpUri },
+          position: { line: 1, character: 37 },
+        },
+      });
+      const loc = defResp?.result as { uri?: string; range?: { start: { line: number } } } | null;
+      expect(loc?.uri).toContain('app.sf.css');
+      expect(loc?.range?.start.line).toBe(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });
