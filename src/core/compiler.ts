@@ -55,6 +55,7 @@ import {
   emitUtilityRule,
   evaluateRawCssBody,
   evaluateRawCssChunk,
+  matchesTemplateSafelist,
   matchSafelistPattern,
   PARAM_TEMPLATE_CALL_RE,
   type EmittedRuleChunk,
@@ -128,6 +129,8 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
   const safelistPatterns = (options.safelist ?? []).map((s) => s.trim()).filter(Boolean);
   const isSafelisted = (name: string): boolean =>
     safelistPatterns.some((pat) => matchSafelistPattern(name, pat));
+  const isTemplateSafelisted = (tplName: string): boolean =>
+    matchesTemplateSafelist(tplName, safelistPatterns);
 
   const emissionCtx: TemplateEmissionContext = {
     ast,
@@ -176,7 +179,10 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
     }
     if (safelistPatterns.length > 0) {
       for (const tplName of ast.templateOrder) {
-        if (isSafelisted(tplName)) seeds.add(tplName);
+        const tplNode = Object.hasOwn(ast.templates, tplName) ? ast.templates[tplName] : undefined;
+        if (!tplNode?.isAbstract && isTemplateSafelisted(tplName)) {
+          seeds.add(tplName);
+        }
       }
     }
     const directWithContains = new Set<string>(seeds);
@@ -223,7 +229,7 @@ export function compileStarfallAst(ast: StarfallAST, options: CompileOptions = {
       hasStdlibFilter &&
       tplNode?.isStdlib &&
       !candidateTokens.has(tplName) &&
-      !isSafelisted(tplName)
+      !isTemplateSafelisted(tplName)
     ) {
       continue;
     }

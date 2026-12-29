@@ -89,6 +89,8 @@ export interface StarfallUnusedCssSelectorsRule extends StarfallLintRuleToggle {
   safelist?: string[];
   /** Extra object-literal property names whose string values are treated as live DOM IDs (in addition to `id`, `*Id`, and `*_id`). */
   idPropertyNames?: string[];
+  /** Extra object-literal property names whose string values are treated as live CSS classes (in addition to `className`, `class`, `*ClassName`, and `*_class_name`). */
+  classPropertyNames?: string[];
   /** Scan nested `& .class` / `& #id` descendant selectors inside `@template` / `@abstract template` blocks (`#161.2`). Defaults to true. */
   includeTemplateDescendants?: boolean;
 }

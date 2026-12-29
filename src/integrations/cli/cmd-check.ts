@@ -657,6 +657,7 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
       {
         includeReset: compileOpts.includeReset ?? true,
         includeFocusReset: Boolean(compileOpts.includeFocusReset),
+        safelist: compileOpts.safelist,
       }
     );
 

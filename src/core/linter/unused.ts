@@ -30,7 +30,8 @@ export {
 function collectMarkupClassAndIdRefs(
   markupContents: readonly string[],
   includeDomQueries: boolean,
-  extraIdPropertyNames: readonly string[] = []
+  extraIdPropertyNames: readonly string[] = [],
+  extraClassPropertyNames: readonly string[] = []
 ): {
   classes: Set<string>;
   ids: Set<string>;
@@ -222,6 +223,13 @@ function collectMarkupClassAndIdRefs(
     if (propName === 'id' || customIdPropSet.has(propName)) return true;
     return /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:Id|_id)$/.test(propName);
   };
+  const customClassPropSet = new Set(extraClassPropertyNames.map((p) => p.trim()).filter(Boolean));
+  const isClassPropName = (propName: string): boolean => {
+    if (propName === 'className' || propName === 'class' || customClassPropSet.has(propName)) {
+      return true;
+    }
+    return /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:ClassName|_class_name)$/.test(propName);
+  };
 
   for (const rawContent of markupContents) {
     const norm = rawContent.replace(/\r\n?/g, '\n');
@@ -372,6 +380,22 @@ function collectMarkupClassAndIdRefs(
       if (isIdPropName(propName) && /^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(val)) {
         ids.add(val);
       }
+    }
+
+    // Object-literal / PHP-array class properties such as Monaco decoration descriptors
+    // (`{ className: "changes-line-added", inlineClassName: "...", glyphMarginClassName: "..." }`)
+    // and keyed `class` properties (`{ class: "card-row" }`, `['class' => 'card-row']`) (#171)
+    const objClassPropRe =
+      /(?:"([a-zA-Z_$][a-zA-Z0-9_$]*)"|'([a-zA-Z_$][a-zA-Z0-9_$]*)'|\b([a-zA-Z_$][a-zA-Z0-9_$]*))\s*(?:=>|:)/g;
+    while ((m = objClassPropRe.exec(masked)) !== null) {
+      const propName = m[1] ?? m[2] ?? m[3] ?? '';
+      if (!isClassPropName(propName)) continue;
+      let prevIdx = m.index - 1;
+      while (prevIdx >= 0 && /\s/.test(masked[prevIdx])) prevIdx--;
+      const prevCh = prevIdx >= 0 ? masked[prevIdx] : '';
+      if (prevCh !== '{' && prevCh !== ',' && prevCh !== '[') continue;
+      const { expr } = readJsAssignmentExpr(masked, m.index + m[0].length);
+      if (expr) scanJsClassExpr(expr);
     }
 
     // Scan all template literals across the file for dynamic class prefixes & suffixes
@@ -539,7 +563,12 @@ export function lintUnusedCssSelectors(
   const includeDomQueries = cfg.ignoreDomQueryHooks !== false;
   const includeTemplateDescendants = cfg.includeTemplateDescendants !== false;
 
-  const refs = collectMarkupClassAndIdRefs(markupContents, includeDomQueries, cfg.idPropertyNames);
+  const refs = collectMarkupClassAndIdRefs(
+    markupContents,
+    includeDomQueries,
+    cfg.idPropertyNames,
+    cfg.classPropertyNames
+  );
   const diagnostics: StarfallDiagnostic[] = [];
 
   const isIgnored = (kind: 'class' | 'id', name: string, token: string): boolean => {

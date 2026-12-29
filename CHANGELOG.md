@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.8.6] - 2026-12-29
+
+### Fixed
+- Automatically seed concrete parent templates from scoped `safelist` patterns (`"tpl:*"`, `"tpl:variant"`, `"tpl:@slot"`, `"tpl:group:variant"`, `"prefix-*:*"`) under `treeShakeTemplates`, `treeShakeStdlib`, and `findUnusedStarfallSymbols` (`--unused-templates`), while excluding bare `"*:..."` patterns so unrelated templates stay pruned (`#171`).
+- Recognize object-literal and PHP-array class properties (`className:`, `*ClassName:` such as Monaco decoration options, `*_class_name:`, `class:`, and optional `classPropertyNames` config) including multi-class strings, ternaries, and template literals in `lint.unusedCssSelectors` without matching ternary fallback branches (`#171`).
+
 ## [1.8.5] - 2026-12-28
 
 ### Added

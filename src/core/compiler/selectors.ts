@@ -373,7 +373,8 @@ export function filterReachableSlotTarget(
       usedSlotTokens.has(atName) ||
       Boolean(isSafelisted?.(atName)) ||
       Boolean(isSafelisted?.(cleanName)) ||
-      Boolean(isSafelisted?.(`${ownerTemplate}:${atName}`))
+      Boolean(isSafelisted?.(`${ownerTemplate}:${atName}`)) ||
+      Boolean(isSafelisted?.(`${ownerTemplate}:${cleanName}`))
     ) {
       kept.push(part);
     }
@@ -940,6 +941,24 @@ export function matchSafelistPattern(name: string, pattern: string): boolean {
   }
   while (pi < pattern.length && pattern[pi] === '*') pi++;
   return pi === pattern.length;
+}
+
+/**
+ * Matches a concrete template name against `safelist` patterns, automatically seeding
+ * the base template when a scoped variant/slot pattern like `"xl-badge:*"`,
+ * `"xl-badge:error"`, `"xl-badge:@icon"`, or `"xl-*:*"` targets it (`#171`).
+ * Bare `"*:..."` utility/modifier patterns are excluded so they never un-treeshake all templates.
+ */
+export function matchesTemplateSafelist(tplName: string, patterns: readonly string[]): boolean {
+  for (const pat of patterns) {
+    if (matchSafelistPattern(tplName, pat)) return true;
+    const colonIdx = pat.indexOf(':');
+    if (colonIdx <= 0) continue;
+    const tplPat = pat.slice(0, colonIdx);
+    if (tplPat === '*') continue;
+    if (matchSafelistPattern(tplName, tplPat)) return true;
+  }
+  return false;
 }
 
 /**
