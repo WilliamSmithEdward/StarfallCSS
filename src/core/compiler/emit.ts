@@ -295,7 +295,8 @@ export function emitTemplateRules(
         used.has(`${g}:${n}`) ||
         Boolean(safelistCheck?.(n)) ||
         Boolean(safelistCheck?.(`${g}:${n}`)) ||
-        Boolean(safelistCheck?.(`${resolved.name}:${n}`))
+        Boolean(safelistCheck?.(`${resolved.name}:${n}`)) ||
+        Boolean(safelistCheck?.(`${resolved.name}:${g}:${n}`))
       );
     }
     return (
@@ -303,7 +304,8 @@ export function emitTemplateRules(
       Boolean(group && used.has(`${group}:${part}`)) ||
       Boolean(safelistCheck?.(part)) ||
       Boolean(group && safelistCheck?.(`${group}:${part}`)) ||
-      Boolean(safelistCheck?.(`${resolved.name}:${part}`))
+      Boolean(safelistCheck?.(`${resolved.name}:${part}`)) ||
+      Boolean(group && safelistCheck?.(`${resolved.name}:${group}:${part}`))
     );
   };
 

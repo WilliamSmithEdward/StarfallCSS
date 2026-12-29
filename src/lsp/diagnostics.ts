@@ -156,6 +156,7 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
         {
           includeReset: config.includeReset ?? true,
           includeFocusReset: Boolean(config.includeFocusReset),
+          safelist: config.safelist,
         }
       );
       if (lintCfg.unusedTokens) {

@@ -1,3 +1,4 @@
+import { matchesTemplateSafelist, matchSafelistPattern } from '../compiler/selectors.js';
 import { extractTokensFromContent } from '../extractor.js';
 import { getAstLocation } from '../parser.js';
 import { tokenToCssVarName } from '../theme.js';
@@ -73,6 +74,8 @@ export interface FindUnusedSymbolsOptions {
   includeReset?: boolean;
   /** Treat `$color.focus` (and `$color.primary` when `$color.focus` is omitted) as consumed by `includeFocusReset`. */
   includeFocusReset?: boolean;
+  /** Safelist patterns (`"tpl"`, `"tpl:*"`, `"kf-*"`) pinning dynamic templates/keyframes as used (`#171`). */
+  safelist?: string[];
 }
 
 /**
@@ -297,11 +300,20 @@ export function findUnusedStarfallSymbols(
     }
   }
 
+  const safelistPatterns = (options.safelist ?? []).map((s) => s.trim()).filter(Boolean);
+
   const unusedTemplates: UnusedSymbolsReport['unusedTemplates'] = [];
   for (const tplName of ast.templateOrder) {
     const tpl = ast.templates[tplName];
     if (!tpl || tpl.isStdlib) continue;
-    if (!usedTemplates.has(tplName)) {
+    if (
+      !usedTemplates.has(tplName) &&
+      !(
+        safelistPatterns.length > 0 &&
+        !tpl.isAbstract &&
+        matchesTemplateSafelist(tplName, safelistPatterns)
+      )
+    ) {
       const loc = getAstLocation(tpl);
       unusedTemplates.push({ name: tplName, file: loc?.file, line: loc?.line, column: 1 });
     }
@@ -349,7 +361,10 @@ export function findUnusedStarfallSymbols(
   const unusedKeyframes: UnusedSymbolsReport['unusedKeyframes'] = [];
   for (const kf of ast.keyframes ?? []) {
     if (kf.isStdlib) continue;
-    if (!usedKeyframeNames.has(kf.name)) {
+    if (
+      !usedKeyframeNames.has(kf.name) &&
+      !safelistPatterns.some((pat) => matchSafelistPattern(kf.name, pat))
+    ) {
       const loc = getAstLocation(kf);
       unusedKeyframes.push({
         name: kf.name,

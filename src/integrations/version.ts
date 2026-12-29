@@ -18,6 +18,6 @@ export function getStarfallPackageVersion(): string {
   } catch {
     // Fallback if package.json is unavailable
   }
-  cachedVersion = '1.8.5';
+  cachedVersion = '1.8.6';
   return cachedVersion;
 }
