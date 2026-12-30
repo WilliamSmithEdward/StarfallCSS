@@ -4,7 +4,11 @@ import {
   readBalancedSlice,
   readJsAssignmentExpr,
 } from '../extractor/js-scan.js';
-import { extractTwigHtmlClasses } from '../extractor/twig.js';
+import {
+  collectTwigSetBindings,
+  extractTwigHtmlClasses,
+  scanTwigExpressionTokens,
+} from '../extractor/twig.js';
 import { isEscapedAt, splitTopLevel } from '../filters.js';
 import { getAstLocation } from '../parser.js';
 import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../types.js';
@@ -243,6 +247,7 @@ function collectMarkupClassAndIdRefs(
   for (const rawContent of markupContents) {
     const norm = rawContent.replace(/\r\n?/g, '\n');
     const masked = maskCommentsPreservingOffsets(norm);
+    const twigBindings = collectTwigSetBindings(masked);
 
     // HTML/JSX/Twig class="..." / className="..." (steps across balanced `${...}`, `{{ ... }}`, and `{% ... %}`)
     const htmlClassOpenRe = /(?:^|\s)(?:class|className)\s*=\s*(["'])/g;
@@ -298,7 +303,13 @@ function collectMarkupClassAndIdRefs(
             const closeIdx = val.indexOf('}}', cursor + 2);
             if (closeIdx >= 0) {
               staticPart += ' ';
-              scanJsClassExpr(val.slice(cursor + 2, closeIdx));
+              const innerTwigExpr = val.slice(cursor + 2, closeIdx);
+              scanJsClassExpr(innerTwigExpr);
+              if (twigBindings.size > 0) {
+                const resolvedTwig = new Set<string>();
+                scanTwigExpressionTokens(innerTwigExpr, resolvedTwig, twigBindings);
+                for (const tok of resolvedTwig) addClassTokens(tok);
+              }
               cursor = closeIdx + 2;
               continue;
             }
@@ -351,7 +362,14 @@ function collectMarkupClassAndIdRefs(
     const impClassNameRe = /\.className\s*\+?=(?!=)/g;
     while ((m = impClassNameRe.exec(masked)) !== null) {
       const { expr } = readJsAssignmentExpr(masked, m.index + m[0].length);
-      if (expr) scanJsClassExpr(expr);
+      if (expr) {
+        scanJsClassExpr(expr);
+        if (twigBindings.size > 0) {
+          const resolvedTwig = new Set<string>();
+          scanTwigExpressionTokens(expr, resolvedTwig, twigBindings);
+          for (const tok of resolvedTwig) addClassTokens(tok);
+        }
+      }
     }
 
     const impClassListRe = /\.classList\.(?:add|remove|toggle|replace|contains)\s*\(/g;
@@ -404,7 +422,14 @@ function collectMarkupClassAndIdRefs(
       const prevCh = prevIdx >= 0 ? masked[prevIdx] : '';
       if (prevCh !== '{' && prevCh !== ',' && prevCh !== '[') continue;
       const { expr } = readJsAssignmentExpr(masked, m.index + m[0].length);
-      if (expr) scanJsClassExpr(expr);
+      if (expr) {
+        scanJsClassExpr(expr);
+        if (twigBindings.size > 0) {
+          const resolvedTwig = new Set<string>();
+          scanTwigExpressionTokens(expr, resolvedTwig, twigBindings);
+          for (const tok of resolvedTwig) addClassTokens(tok);
+        }
+      }
     }
 
     // Scan all template literals across the file for dynamic class prefixes & suffixes

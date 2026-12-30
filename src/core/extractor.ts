@@ -229,8 +229,9 @@ export function extractDynamicSfWarnings(
   attribute: string = 'data-sf'
 ): StarfallDiagnostic[] {
   const diagnostics: StarfallDiagnostic[] = [];
-  const { setAttrPrefix, datasetAssign } = getAttrRegexBundle(attribute);
+  const { plainAttrOpen, setAttrPrefix, datasetAssign } = getAttrRegexBundle(attribute);
   const norm = content.replace(/\r\n?/g, '\n');
+  const scanNorm = maskTwigComments(norm);
 
   const getLineCol = (offset: number): { line: number; column: number } => {
     let line = 1;
@@ -245,6 +246,46 @@ export function extractDynamicSfWarnings(
     }
     return { line, column };
   };
+
+  // Detect untrackable partial-token Twig interpolations inside `data-sf="..."` (e.g. `bg:{{ tone }}`,
+  // `btn-{{ size }}`, `{{ prefix }}-card`), while allowing reactive `$var:{{ val }}` / `--var:{{ val }}`
+  forEachPlainAttrMatch(scanNorm, plainAttrOpen, (raw, matchIdx) => {
+    if (!raw.includes('{{')) return;
+    let cursor = raw.indexOf('{{');
+    while (cursor >= 0) {
+      const closeIdx = raw.indexOf('}}', cursor + 2);
+      if (closeIdx < 0) break;
+
+      let fragStart = cursor;
+      while (fragStart > 0 && !/[\s|()"'{}]/.test(raw[fragStart - 1])) {
+        fragStart--;
+      }
+      const prefixFrag = raw.slice(fragStart, cursor);
+
+      let fragEnd = closeIdx + 2;
+      while (fragEnd < raw.length && !/[\s|()"'{}]/.test(raw[fragEnd])) {
+        fragEnd++;
+      }
+      const suffixFrag = raw.slice(closeIdx + 2, fragEnd);
+
+      const isReactiveVarPrefix = prefixFrag.startsWith('$') || prefixFrag.startsWith('--');
+      if (!isReactiveVarPrefix && (prefixFrag.length > 0 || suffixFrag.length > 0)) {
+        const snippet = raw.slice(fragStart, fragEnd);
+        const pos = getLineCol(matchIdx);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_DYNAMIC_SF_UNTRACKED',
+          token: snippet.length > 60 ? `${snippet.slice(0, 57)}...` : snippet,
+          file,
+          line: pos.line,
+          column: pos.column,
+          message: `Dynamic "${attribute}" token fragment "${snippet}" cannot be statically resolved for tree-shaking. Use full static conditional branches (e.g. "{{ cond ? 'bg:primary' : 'bg:accent' }}"), a {% set %} lookup map, or reactive "$var:{{ val }}" custom properties.`,
+        });
+      }
+
+      cursor = raw.indexOf('{{', closeIdx + 2);
+    }
+  });
 
   if (datasetAssign) {
     datasetAssign.lastIndex = 0;

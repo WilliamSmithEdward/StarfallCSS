@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { extractElementContextAtLine, planRenameSymbol } from '../src/core/agent-tools.js';
 import { compileStarfall } from '../src/core/compiler.js';
 import { convertTailwindMarkup } from '../src/core/converter.js';
-import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
+import { auditMarkupDuplicates } from '../src/core/dry/audits.js';
+import {
+  extractCheckableSpans,
+  extractDynamicSfWarnings,
+  extractTokensFromContent,
+} from '../src/core/extractor.js';
 import {
   lintDeadClasses,
   lintMarkupForbiddenClasses,
@@ -1179,6 +1184,145 @@ $builder->add('name', TextType::class, [
       } | null;
       expect(phpLoc?.uri).toContain('app.sf.css');
       expect(phpLoc?.range?.start.line).toBe(2);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('covers LSP AssetMapper preflight & squiggle accuracy, Twig {% set %} in unusedCssSelectors, sf.attrs --fix, --warn-dynamic-sf Twig prefixes, and static keyed audits', () => {
+    // 1. Twig {% set %} lookup maps in `lint.unusedCssSelectors` (both class="..." and keyed class:)
+    const unusedSfCss = `
+@layer sf.utilities {
+  .cls-draft { opacity: 0.6; }
+  .cls-live { font-weight: 700; }
+  .cls-keyed { display: flex; }
+  .cls-dead { color: #94a3b8; }
+}
+`;
+    const unusedTwig = `
+{% set badgeCls = { draft: 'cls-draft', live: 'cls-live' }[status] ?? 'cls-draft' %}
+{% set cardCls = 'cls-keyed' %}
+<span class="{{ badgeCls }}"></span>
+<div {{ attributes.defaults({ class: cardCls }) }}></div>
+`;
+    const unusedDiags = lintUnusedCssSelectors(
+      [{ file: 'app.sf.css', content: unusedSfCss }],
+      [unusedTwig],
+      { enabled: true }
+    );
+    const flagged = unusedDiags.map((d) => d.token);
+    expect(flagged).not.toContain('.cls-draft');
+    expect(flagged).not.toContain('.cls-live');
+    expect(flagged).not.toContain('.cls-keyed');
+    expect(flagged).toContain('.cls-dead');
+
+    // 2. `--warn-dynamic-sf` flags untrackable Twig partial-token interpolations but allows `$var:{{ val }}` & `{% if %}{{ var }}{% endif %}`
+    const dynTwig = [
+      `<div data-sf="sym-card | bg:{{ tone }}"></div>`,
+      `<button data-sf="btn-{{ size }}"></button>`,
+      `<span data-sf="{{ prefix }}-badge"></span>`,
+      `<div data-sf="sym-card | $accent:{{ tenant.hex }} {% if ok %}{{ safeVar }}{% endif %}"></div>`,
+      `{# <div data-sf="bg:{{ commentedOut }}"></div> #}`,
+    ].join('\n');
+    const dynWarnings = extractDynamicSfWarnings(dynTwig, 'templates/dyn.html.twig', 'data-sf');
+    expect(dynWarnings).toHaveLength(3);
+    expect(dynWarnings.map((w) => w.token)).toEqual([
+      'bg:{{ tone }}',
+      'btn-{{ size }}',
+      '{{ prefix }}-badge',
+    ]);
+
+    // 3. Static keyed Twig/PHP entries participate in `auditMarkupDuplicates` and `starfall check --strict` conflict checks
+    const dupFiles = [
+      {
+        file: 'src/Form/TypeA.php',
+        content: `<?php $a = ['attr' => ['data-sf' => 'row center gap:4 px:4 py:2']];`,
+      },
+      {
+        file: 'src/Form/TypeB.php',
+        content: `<?php $b = ['attr' => ['data-sf' => 'row center gap:4 px:4 py:2']];`,
+      },
+      {
+        file: 'templates/comp.html.twig',
+        content: `<div {{ attributes.defaults({ 'data-sf': 'row center gap:4 px:4 py:2' }) }}></div>`,
+      },
+    ];
+    const dupReport = auditMarkupDuplicates(dupFiles, { minTokens: 4, minOccurrences: 3 });
+    expect(dupReport.groups).toHaveLength(1);
+    expect(dupReport.groups[0].occurrences).toHaveLength(3);
+
+    // 4. End-to-end: `starfall check --fix` fixes `sf.attrs(...)` typos, `--strict` flags keyed conflicts,
+    //    and LSP emits AssetMapper preflight + token-accurate squiggle ranges
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-twig-parity-'));
+    try {
+      fs.mkdirSync(path.join(tmp, 'config', 'packages'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'styles'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tmp, 'config', 'packages', 'asset_mapper.yaml'),
+        `framework:\n  asset_mapper:\n    paths:\n      - assets/\n`,
+        'utf8'
+      );
+      const exposedPath = path.join(tmp, 'assets', 'styles', 'app.sf.css');
+      const exposedSrc = `@template sym-card {\n  padding: 12px;\n}\n`;
+      fs.writeFileSync(exposedPath, exposedSrc, 'utf8');
+
+      const macroTwigPath = path.join(tmp, 'templates', 'card.html.twig');
+      fs.writeFileSync(
+        macroTwigPath,
+        `<article {{ sf.attrs(attributes, 'sym-crd | padd:4') }}></article>\n`,
+        'utf8'
+      );
+
+      // `starfall check --fix` repairs static string inside `sf.attrs(...)`
+      const fixRun = captureConsole(() => runCli(['check', '--fix', '--json'], tmp));
+      expect(fs.readFileSync(macroTwigPath, 'utf8')).toContain(
+        `sf.attrs(attributes, 'sym-card | pad:4')`
+      );
+      const fixJson = JSON.parse(fixRun.out) as { fixedCount: number };
+      expect(fixJson.fixedCount).toBe(2);
+
+      // Static keyed conflict flagged under `--strict`
+      const conflictTwigPath = path.join(tmp, 'templates', 'conflict.html.twig');
+      fs.writeFileSync(
+        conflictTwigPath,
+        `<div {{ attributes.defaults({ 'data-sf': 'pad:2 pad:6' }) }}></div>\n`,
+        'utf8'
+      );
+      const strictRun = captureConsole(() => runCli(['check', '--strict', '--json'], tmp));
+      const strictJson = JSON.parse(strictRun.out) as {
+        conflicts: Array<{ property: string }>;
+      };
+      expect(strictJson.conflicts.some((c) => c.property === 'padding')).toBe(true);
+
+      // LSP AssetMapper preflight diagnostic on exposed `assets/styles/app.sf.css`
+      // + accurate squiggle range on misspelled token inside PHP FormBuilder array
+      const server = new StarfallLspServer(tmp);
+      const sfUri = `file:///${exposedPath.replace(/\\/g, '/')}`;
+      server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: sfUri, text: exposedSrc } },
+      });
+      const sfDiags = server.computeDiagnostics(sfUri);
+      expect(sfDiags.some((d) => d.code === 'SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE')).toBe(true);
+
+      const phpUri = `file:///${path.join(tmp, 'BadForm.php').replace(/\\/g, '/')}`;
+      const phpLine = `$f = ['attr' => ['data-sf' => 'sym-card | bogustok']];`;
+      const phpDoc = `<?php\n${phpLine}\n`;
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: phpUri, text: phpDoc } },
+      });
+      const phpDiags = server.computeDiagnostics(phpUri);
+      const bogusDiag = phpDiags.find((d) => d.message.includes('bogustok'));
+      expect(bogusDiag).toBeDefined();
+      expect(bogusDiag?.range.start.line).toBe(1);
+      expect(bogusDiag?.range.start.character).toBe(phpLine.indexOf('bogustok'));
+      expect(bogusDiag?.range.end.character).toBe(phpLine.indexOf('bogustok') + 'bogustok'.length);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

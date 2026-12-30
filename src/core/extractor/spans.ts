@@ -261,9 +261,26 @@ export function extractCheckableSpans(
     if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
     if (expr) {
-      const subTokens = new Set<string>();
-      scanTwigExpressionTokens(expr, subTokens, twigBindings);
-      pushDynamicSpan(subTokens, match.index);
+      const trimmedKeyed = expr.trim();
+      const kq = trimmedKeyed[0];
+      const isSingleStaticString =
+        trimmedKeyed.length >= 2 &&
+        (kq === "'" || kq === '"') &&
+        trimmedKeyed[trimmedKeyed.length - 1] === kq &&
+        !trimmedKeyed.slice(1, -1).includes(kq) &&
+        !trimmedKeyed.includes('{') &&
+        !trimmedKeyed.includes('<%');
+      if (isSingleStaticString) {
+        spans.push({
+          attrValue: trimmedKeyed.slice(1, -1),
+          offset: match.index,
+          isStaticAttribute: true,
+        });
+      } else {
+        const subTokens = new Set<string>();
+        scanTwigExpressionTokens(expr, subTokens, twigBindings);
+        pushDynamicSpan(subTokens, match.index);
+      }
     }
   }
 
