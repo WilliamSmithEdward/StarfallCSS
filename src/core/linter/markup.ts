@@ -191,13 +191,16 @@ export function lintMarkupForbiddenClasses(
 
     const tagText = scanNorm.slice(openIdx, j + 1);
     if (
-      tagText.includes(attribute) &&
+      (tagText.includes(attribute) ||
+        tagText.includes('sf_attrs(') ||
+        tagText.includes('sf.attrs(')) &&
       (tagText.includes('class=') || tagText.includes('className='))
     ) {
       const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const hasDataSf =
         new RegExp(`(?:^|\\s)${escapedAttr}\\s*=`).test(tagText) ||
-        new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)`).test(tagText);
+        new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)`).test(tagText) ||
+        /\b(?:sf_attrs|sf\.attrs)\s*\(/.test(tagText);
       if (hasDataSf) {
         const classRe = /(?:^|\s)(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
         let cm: RegExpExecArray | null;
@@ -405,7 +408,7 @@ export function lintDeadClasses(
   // 1. Scan HTML/JSX/Twig element opening tags carrying `class=` or `className=` without `data-sf=`
   const escapedAttr = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hasAttrRe = new RegExp(
-    `(?:(?:^|\\s)${escapedAttr}\\s*=|['"]${escapedAttr}['"]\\s*(?:=>|:))`
+    `(?:(?:^|\\s)${escapedAttr}\\s*=|['"]${escapedAttr}['"]\\s*(?:=>|:)|\\b(?:sf_attrs|sf\\.attrs)\\s*\\()`
   );
   let i = 0;
   while (i < scanSrc.length) {

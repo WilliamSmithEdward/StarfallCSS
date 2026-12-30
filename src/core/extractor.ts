@@ -12,7 +12,6 @@ import {
   readBalancedSlice,
   readCallAfterOptionalGenerics,
   readJsAssignmentExpr,
-  scanJsTokens,
   SF_CALL_PREFIX_RE,
 } from './extractor/js-scan.js';
 import { extractCheckableSpans, type ExtractedCheckSpan } from './extractor/spans.js';
@@ -21,6 +20,12 @@ import {
   isGroupedModifierToken,
   tokenizeAttributeValue,
 } from './extractor/tokens.js';
+import {
+  collectTwigSetBindings,
+  scanSfTwigHelperArgs,
+  scanTwigExpressionTokens,
+  TWIG_SF_MACRO_CALL_RE,
+} from './extractor/twig.js';
 
 export {
   expandGroupedTokens,
@@ -40,6 +45,9 @@ export function extractTokensFromContent(
 ): Set<string> {
   const tokens = new Set<string>();
   const scanContent = maskTwigComments(content);
+  const twigBindings = collectTwigSetBindings(scanContent);
+  const scanTwig = (expr: string, target: Set<string> = tokens) =>
+    scanTwigExpressionTokens(expr, target, twigBindings);
   const {
     plainAttrOpen,
     boundAttr,
@@ -51,10 +59,10 @@ export function extractTokensFromContent(
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
   //     Handles static `data-sf="btn primary"`, Twig `data-sf="btn {{ on ? "primary" : "ghost" }}"`,
-  //     and interpolated JS HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
+  //     Twig `{% set %}` vars/maps, and interpolated JS HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
   forEachPlainAttrMatch(scanContent, plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
-      extractInterpolatedAttribute(raw, tokens, 'loose');
+      extractInterpolatedAttribute(raw, tokens, 'loose', (expr) => scanTwig(expr, tokens));
     } else {
       for (const tok of tokenizeAttributeValue(raw)) {
         tokens.add(tok);
@@ -77,7 +85,18 @@ export function extractTokensFromContent(
     if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
     if (expr) {
-      scanJsTokens(expr, tokens, 'strings');
+      scanTwig(expr, tokens);
+    }
+  }
+
+  // 1d. Twig merge/attribute helper macros: `{{ sf_attrs(attributes, 'ui-card | pad:6', { elevated: on }) }}`
+  TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+  while ((match = TWIG_SF_MACRO_CALL_RE.exec(scanContent)) !== null) {
+    const fnName = match[0].replace(/\s*\($/, '');
+    const openParen = match.index + match[0].length - 1;
+    const slice = readBalancedSlice(scanContent, openParen, '(', ')');
+    if (slice) {
+      scanSfTwigHelperArgs(fnName, slice.content, tokens, twigBindings);
     }
   }
 
@@ -149,7 +168,9 @@ export function extractTokensFromContent(
   const slotBundle = getAttrRegexBundle('data-sf-slot');
   forEachPlainAttrMatch(scanContent, slotBundle.plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
-      extractInterpolatedAttribute(raw, slotRawTokens, 'loose');
+      extractInterpolatedAttribute(raw, slotRawTokens, 'loose', (expr) =>
+        scanTwig(expr, slotRawTokens)
+      );
     } else {
       for (const tok of tokenizeAttributeValue(raw)) slotRawTokens.add(tok);
     }
@@ -162,7 +183,7 @@ export function extractTokensFromContent(
   while ((match = slotBundle.keyedAttrPrefix.exec(scanContent)) !== null) {
     if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
-    if (expr) scanJsTokens(expr, slotRawTokens, 'strings');
+    if (expr) scanTwig(expr, slotRawTokens);
   }
   slotBundle.attrBracePrefix.lastIndex = 0;
   while ((match = slotBundle.attrBracePrefix.exec(scanContent)) !== null) {

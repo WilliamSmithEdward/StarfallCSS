@@ -143,9 +143,20 @@ export function computeLspCompletions(
     return items;
   }
 
-  // Inside HTML/TS/JS/JSX/TSX `data-sf="..."` attribute
+  // Inside HTML/TS/JS/JSX/TSX/Twig/PHP `data-sf="..."` or `data-sf-slot="..."`
   const attrCtx = findDataSfAttributeAtPosition(doc.text, pos, ctx.getAttribute());
   if (!attrCtx) return [];
+
+  if (attrCtx.isSlotAttr) {
+    for (const entry of index.typegen.schema) {
+      for (const sl of entry.slots) {
+        const cleanSlot = sl.startsWith('@') ? sl.slice(1) : sl;
+        addItem({ label: cleanSlot, kind: 5, detail: `@slot ${sl} (${entry.name})` });
+        addItem({ label: sl, kind: 5, detail: `@slot ${sl} (${entry.name})` });
+      }
+    }
+    return items;
+  }
 
   const existingTokens = tokenizeAttributeValue(attrCtx.attrValue).flatMap(expandGroupedTokens);
   const activeEntries: TemplateSchemaEntry[] = [];
@@ -328,12 +339,14 @@ export function computeLspHover(
     return null;
   }
 
-  // Hover inside `data-sf="..."` attribute
+  // Hover inside `data-sf="..."` or `data-sf-slot="..."` attribute
   const attrCtx = findDataSfAttributeAtPosition(doc.text, pos, ctx.getAttribute());
   if (!attrCtx) return null;
 
-  const explained = explainStarfall(attrCtx.attrValue, index.typegen);
-  const match = explained.find((item) => item.token === word);
+  const lookupWord = attrCtx.isSlotAttr && !word.startsWith('@') ? `@${word}` : word;
+  const explainInput = attrCtx.isSlotAttr ? lookupWord : attrCtx.attrValue;
+  const explained = explainStarfall(explainInput, index.typegen);
+  const match = explained.find((item) => item.token === lookupWord || item.token === word);
   if (!match) return null;
 
   return {
@@ -394,9 +407,15 @@ export function computeLspDefinition(
     return null;
   }
 
-  // Go-to-definition from `data-sf="..."` in HTML/TS/JS/JSX/TSX
+  // Go-to-definition from `data-sf="..."` or `data-sf-slot="..."` in HTML/TS/JS/JSX/TSX/Twig/PHP
   const attrCtx = findDataSfAttributeAtPosition(doc.text, pos, ctx.getAttribute());
   if (!attrCtx) return null;
+
+  if (attrCtx.isSlotAttr) {
+    const slotKey = word.startsWith('@') ? word : `@${word}`;
+    const candidates = index.slotLocs.get(slotKey) ?? [];
+    return toLocation(candidates[0]);
+  }
 
   const cleanName = word.includes('(') ? word.slice(0, word.indexOf('(')) : word;
   if (index.templateLocs.has(cleanName)) {

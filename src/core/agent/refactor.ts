@@ -317,7 +317,7 @@ function refactorMarkupFileContent(
     : null;
   const safeDsKey = dsKey && /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(dsKey) ? escapeRegExp(dsKey) : null;
   const jsPatterns: RegExp[] = [
-    /\b(?:sf|sfSlot|sf\.(?:create|template|slot|set|toggle))\s*\(([^;)\n]{1,400})\)/g,
+    /\b(?:sf|sfSlot|sf_attrs|sf_merge|sf\.(?:create|template|slot|set|toggle|attrs|merge))\s*\(([^;)\n]{1,400})\)/g,
     new RegExp(`\\.setAttribute\\s*\\(\\s*['"]${escapedAttr}['"]\\s*,([^;)\n]{1,400})\\)`, 'g'),
   ];
   if (safeDsKey) {

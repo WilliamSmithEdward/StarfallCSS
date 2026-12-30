@@ -4,8 +4,10 @@ import {
   forEachPlainAttrMatch,
   getAttrRegexBundle,
   isPrecededByCaseKeyword,
+  readBalancedSlice,
   readJsAssignmentExpr,
 } from '../core/extractor/js-scan.js';
+import { TWIG_SF_MACRO_CALL_RE } from '../core/extractor/twig.js';
 
 export interface LspPosition {
   line: number;
@@ -223,17 +225,64 @@ export function extractWordAtPosition(
   };
 }
 
-export function findDataSfAttributeAtPosition(
+export interface LspAttributeHit {
+  attrValue: string;
+  valueStartOffset: number;
+  cursorInValue: number;
+  isSlotAttr?: boolean;
+}
+
+function findQuotedLiteralAtOffset(
   text: string,
-  pos: LspPosition,
-  attribute: string
-): { attrValue: string; valueStartOffset: number; cursorInValue: number } | null {
-  const offset = positionToOffset(text, pos);
-  const escaped = attribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  startIdx: number,
+  endIdx: number,
+  offset: number,
+  isSlotAttr: boolean = false
+): LspAttributeHit | null {
+  let i = startIdx;
+  while (i < endIdx) {
+    const ch = text[i];
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      const litStart = i + 1;
+      i++;
+      while (i < endIdx) {
+        if (text[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (text[i] === q) {
+          if (offset >= litStart && offset <= i) {
+            return {
+              attrValue: text.slice(litStart, i),
+              valueStartOffset: litStart,
+              cursorInValue: offset - litStart,
+              ...(isSlotAttr ? { isSlotAttr: true } : {}),
+            };
+          }
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return null;
+}
+
+function findAttrTargetAtOffset(
+  text: string,
+  offset: number,
+  attrName: string,
+  isSlotAttr: boolean
+): LspAttributeHit | null {
+  const escaped = attrName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // 1. Plain, Vue `:data-sf="..."`, and Twig/JS interpolated attributes (handles nested matching quotes)
   const attrOpenRe = new RegExp(`(?:^|[\\s:])${escaped}\\s*=\\s*(["'])`, 'g');
-  let found: { attrValue: string; valueStartOffset: number; cursorInValue: number } | null = null;
+  let found: LspAttributeHit | null = null;
   forEachPlainAttrMatch(text, attrOpenRe, (rawVal, matchIdx) => {
     if (found) return;
     const eqIdx = text.indexOf('=', matchIdx);
@@ -247,13 +296,14 @@ export function findDataSfAttributeAtPosition(
         attrValue: rawVal,
         valueStartOffset: valStart,
         cursorInValue: offset - valStart,
+        ...(isSlotAttr ? { isSlotAttr: true } : {}),
       };
     }
   });
   if (found) return found;
 
   // 2. Twig hashes, PHP FormBuilder arrays, & hyperscript objects (`'data-sf': '...'`, `'data-sf' => '...'`)
-  const { keyedAttrPrefix } = getAttrRegexBundle(attribute);
+  const { keyedAttrPrefix } = getAttrRegexBundle(attrName);
   keyedAttrPrefix.lastIndex = 0;
   let km: RegExpExecArray | null;
   while ((km = keyedAttrPrefix.exec(text)) !== null) {
@@ -261,36 +311,38 @@ export function findDataSfAttributeAtPosition(
     const afterKey = km.index + km[0].length;
     const { endIndex } = readJsAssignmentExpr(text, afterKey);
     if (offset < afterKey || offset > endIndex) continue;
-    // Locate the quoted string literal surrounding `offset` inside the value expression
-    let i = afterKey;
-    while (i < endIndex) {
-      const ch = text[i];
-      if (ch === "'" || ch === '"') {
-        const q = ch;
-        const litStart = i + 1;
-        i++;
-        while (i < endIndex) {
-          if (text[i] === '\\') {
-            i += 2;
-            continue;
-          }
-          if (text[i] === q) {
-            if (offset >= litStart && offset <= i) {
-              return {
-                attrValue: text.slice(litStart, i),
-                valueStartOffset: litStart,
-                cursorInValue: offset - litStart,
-              };
-            }
-            i++;
-            break;
-          }
-          i++;
-        }
-        continue;
-      }
-      i++;
-    }
+    const hit = findQuotedLiteralAtOffset(text, afterKey, endIndex, offset, isSlotAttr);
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
+export function findDataSfAttributeAtPosition(
+  text: string,
+  pos: LspPosition,
+  attribute: string
+): LspAttributeHit | null {
+  const offset = positionToOffset(text, pos);
+
+  const primary = findAttrTargetAtOffset(text, offset, attribute, false);
+  if (primary) return primary;
+
+  // 3. Twig `sf.attrs(...)` / `sf.merge(...)` / `sf_attrs(...)` / `sf_merge(...)` macro calls
+  TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+  let tm: RegExpExecArray | null;
+  while ((tm = TWIG_SF_MACRO_CALL_RE.exec(text)) !== null) {
+    const openParen = tm.index + tm[0].length - 1;
+    const slice = readBalancedSlice(text, openParen, '(', ')');
+    if (!slice || offset < openParen + 1 || offset > slice.endIndex - 1) continue;
+    const hit = findQuotedLiteralAtOffset(text, openParen + 1, slice.endIndex - 1, offset, false);
+    if (hit) return hit;
+  }
+
+  // 4. `data-sf-slot="..."`, `'data-sf-slot': '...'`, and `'data-sf-slot' => '...'`
+  if (attribute !== 'data-sf-slot') {
+    const slotHit = findAttrTargetAtOffset(text, offset, 'data-sf-slot', true);
+    if (slotHit) return slotHit;
   }
 
   return null;

@@ -47,6 +47,7 @@ import {
 } from '../../core/typegen.js';
 import { loadStarfallConfig } from '../config.js';
 import {
+  checkSymfonyAssetMapperPreflight,
   formatDiagnostic,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -105,6 +106,13 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
     collectedDiagnostics.push(normalized);
     if (!silentHuman) {
       console.warn(formatDiagnostic(diag, rootDir, 'template'));
+    }
+  }
+
+  for (const preflightDiag of checkSymfonyAssetMapperPreflight(rootDir, templateFiles)) {
+    collectedDiagnostics.push(preflightDiag);
+    if (!silentHuman) {
+      console.warn(formatDiagnostic(preflightDiag, rootDir));
     }
   }
 

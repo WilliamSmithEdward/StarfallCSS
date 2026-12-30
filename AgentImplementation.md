@@ -762,13 +762,15 @@ StarfallCSS is designed to work cleanly alongside server-rendered HTML, hypermed
 `starfall build`, `starfall check`, `starfall format`, `starfall refactor`, `--watch`, and the LSP automatically skip `vendor/` (including ImportMap `assets/vendor/`), `var/`, `storage/`, `tmp/`, `log/`, and published output trees (`public/assets/`, `public/build/`, `public/bundles/`), so scanning from the project root never crawls Composer dependencies, compiled Twig cache files, or fingerprinted published assets.
 
 - **Symfony AssetMapper (`assets/` -> `public/assets/`, Zero Node Bundler in Browser):**
-  Keep raw `.sf.css` template sources outside `assets/` (for example `styles/app.sf.css`) and compile into `assets/styles/starfall.built.css`:
+  Scaffold the recommended layout (`starfall.config.json`, `styles/app.sf.css`, and `templates/_starfall.html.twig` merge macros) in one command:
   ```bash
+  npx starfall init --symfony
+  # Or run manually:
   npx starfall build styles/app.sf.css --scan templates,assets,src -o assets/styles/starfall.built.css
   # During local dev (skips unchanged writes and updates atomically so AssetMapper never sees truncated CSS):
   npx starfall build styles/app.sf.css --scan templates,assets,src -o assets/styles/starfall.built.css --watch
   ```
-  Then import `./styles/starfall.built.css` in `assets/app.js` (or link it with `asset('styles/starfall.built.css')` in `base.html.twig`).
+  Then import `./styles/starfall.built.css` in `assets/app.js` (or link it with `asset('styles/starfall.built.css')` in `base.html.twig`). If a `.sf.css` file is placed inside `assets/` while `config/packages/asset_mapper.yaml` lacks an `excluded_patterns` entry for `.sf.css`, `starfall check` and `starfall build` emit `SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE` before `bin/console asset-map:compile` can fail.
   - **If you prefer keeping `.sf.css` files inside `assets/`:** exclude raw templates and maps in `config/packages/asset_mapper.yaml` so Symfony's `CssAssetCompiler` does not try to resolve `@import "starfall:ui";` or publish raw source files into `public/assets/`:
     ```yaml
     framework:
@@ -795,21 +797,29 @@ StarfallCSS is designed to work cleanly alongside server-rendered HTML, hypermed
 
 ### B. Twig Templates & Symfony UX Twig Components
 
-The static extractor and `starfall check` handle Twig syntax directly:
+The static extractor, `starfall check`, `starfall migrate`, `starfall explain --at`, `starfall refactor rename`, and the LSP handle Twig syntax directly:
 
-- `{% if ... %} ... {% elseif ... %} ... {% else %} ... {% endif %}` control tags and `{# ... #}` comments inside `data-sf="..."` are skipped cleanly (comparison literals like `user.role == 'admin'` will not trigger false-positive token warnings), while static tokens between control tags and `{{ ... }}` ternary branches are extracted.
-- Commented-out Twig blocks `{# <div data-sf="..."></div> #}` are ignored by `starfall check`.
+- `{% if ... %} ... {% elseif ... %} ... {% else %} ... {% endif %}` control tags, `{# ... #}` comments, and Symfony attribute helpers (`attributes.render('data-sf')`, `|join(' ')`, `|split(',')`) inside `data-sf="..."` are handled cleanly without false-positive token warnings, while `|default('...')`, `|merge([...])`, and `{{ ... }}` ternary branches are extracted.
+- Same-file `{% set var = ... %}` bindings and Twig hash lookup maps (`{% set tone = { draft: 'ghost', live: 'success' }[status] ?? 'ghost' %}`) are statically resolved for both tree-shaking and `starfall check`.
+- Use the scaffolded `_starfall.html.twig` macros (`sf.attrs(attributes, 'ui-card | pad:6', { elevated: featured })` or `sf.merge(...)`) in Symfony UX Twig Components so caller `data-sf` attributes merge cleanly instead of overwriting component defaults via `attributes.defaults(...)`.
+- `class="{{ html_classes('card', { active: isActive }) }}"` keys are recognized by `lint.unusedCssSelectors`, `starfall migrate` converts static Tailwind tokens inside Twig `class="..."` / keyed `'class'` hashes while preserving `{{ ... }}` / `{% ... %}` expressions, and LSP completion/hover/go-to-definition work inside `data-sf`, `data-sf-slot`, `'data-sf-slot'`, and `sf.attrs(...)`.
 - Colon-namespaced UX Twig Component tags (`<twig:Button>`, `<twig:Alert:Banner>`, `<live:SearchBox>`) are recognized by host-tag accessibility checks.
 
 ```twig
-{# Static tokens, Twig control blocks, and ternary expressions are all scanned cleanly #}
-<twig:Button
-  data-sf="ui-btn {% if user.role == 'admin' %}primary{% else %}ghost{% endif %} {{ isCompact ? 'sm' : 'lg' }} | hover:lift"
->
-  Save Changes
-</twig:Button>
+{% import '_starfall.html.twig' as sf %}
+{% set badgeTone = { draft: 'ghost', published: 'success', archived: 'danger' }[status] ?? 'ghost' %}
 
-{# Never interpolate dynamic token prefixes like bg:{{ tone }}; use static branches or $var:value #}
+{# Safe Twig Component merging: preserves caller data-sf overrides alongside defaults #}
+<article {{ sf.attrs(attributes, 'ui-card | pad:6', { elevated: featured }) }}>
+  <span data-sf="ui-badge {{ badgeTone }}">{{ status }}</span>
+  <twig:Button
+    data-sf="ui-btn {% if user.role == 'admin' %}primary{% else %}ghost{% endif %} {{ isCompact ? 'sm' : 'lg' }} | hover:lift"
+  >
+    Save Changes
+  </twig:Button>
+</article>
+
+{# Never interpolate dynamic token prefixes like bg:{{ tone }}; use static branches, lookup maps, or $var:value #}
 <div data-sf="ui-card | $accent:{{ tenant.brandHex }}">...</div>
 ```
 

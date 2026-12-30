@@ -17,6 +17,12 @@ import {
   SF_SLOT_RE,
 } from './js-scan.js';
 import { tokenizeAttributeValue } from './tokens.js';
+import {
+  collectTwigSetBindings,
+  scanSfTwigHelperArgs,
+  scanTwigExpressionTokens,
+  TWIG_SF_MACRO_CALL_RE,
+} from './twig.js';
 
 export interface ExtractedCheckSpan {
   /** Attribute or space-joined token list extracted at `offset`. */
@@ -208,6 +214,7 @@ export function extractCheckableSpans(
     datasetAssign,
   } = getAttrRegexBundle(attribute);
   const scanContent = maskTwigComments(maskHtmlComments(content));
+  const twigBindings = collectTwigSetBindings(scanContent);
 
   const pushDynamicSpan = (subTokens: Set<string>, offset: number): void => {
     if (subTokens.size > 0) {
@@ -223,7 +230,9 @@ export function extractCheckableSpans(
   forEachPlainAttrMatch(scanContent, plainAttrOpen, (raw, matchIdx) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
       const subTokens = new Set<string>();
-      extractInterpolatedAttribute(raw, subTokens, 'strings');
+      extractInterpolatedAttribute(raw, subTokens, 'strings', (expr) =>
+        scanTwigExpressionTokens(expr, subTokens, twigBindings)
+      );
       pushDynamicSpan(subTokens, matchIdx);
     } else {
       const hostCtx = extractHostTagContext(scanContent, matchIdx);
@@ -253,7 +262,20 @@ export function extractCheckableSpans(
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
     if (expr) {
       const subTokens = new Set<string>();
-      scanJsTokens(expr, subTokens, 'strings');
+      scanTwigExpressionTokens(expr, subTokens, twigBindings);
+      pushDynamicSpan(subTokens, match.index);
+    }
+  }
+
+  // 2c. Twig merge/attribute helper macros: `{{ sf_attrs(attributes, 'ui-card | pad:6', { elevated: on }) }}`
+  TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+  while ((match = TWIG_SF_MACRO_CALL_RE.exec(scanContent)) !== null) {
+    const fnName = match[0].replace(/\s*\($/, '');
+    const openParen = match.index + match[0].length - 1;
+    const slice = readBalancedSlice(scanContent, openParen, '(', ')');
+    if (slice) {
+      const subTokens = new Set<string>();
+      scanSfTwigHelperArgs(fnName, slice.content, subTokens, twigBindings);
       pushDynamicSpan(subTokens, match.index);
     }
   }

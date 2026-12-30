@@ -4,6 +4,7 @@ import {
   readBalancedSlice,
   readJsAssignmentExpr,
 } from '../extractor/js-scan.js';
+import { extractTwigHtmlClasses } from '../extractor/twig.js';
 import { isEscapedAt, splitTopLevel } from '../filters.js';
 import { getAstLocation } from '../parser.js';
 import type { RuleStatement, StarfallAST, StarfallDiagnostic } from '../types.js';
@@ -158,6 +159,14 @@ function collectMarkupClassAndIdRefs(
     if (shortQIdx > 0) {
       scanJsClassExpr(expr.slice(shortQIdx + 1));
       return;
+    }
+    const htmlClassesMatch = /\bhtml_classes\s*\(/.exec(expr);
+    if (htmlClassesMatch) {
+      const openParen = htmlClassesMatch.index + htmlClassesMatch[0].length - 1;
+      const slice = readBalancedSlice(expr, openParen, '(', ')');
+      if (slice) {
+        extractTwigHtmlClasses(slice.content, addClassTokens);
+      }
     }
     let i = 0;
     while (i < expr.length) {

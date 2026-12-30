@@ -1,7 +1,7 @@
 import type { StarfallEntryConfig } from '../config.js';
 import type { ParsedCliFlags } from './config-helpers.js';
 
-export { STARTER_TEMPLATE, printHelp } from './help.js';
+export { STARTER_TEMPLATE, SYMFONY_TWIG_MACRO_TEMPLATE, printHelp } from './help.js';
 export {
   createLineColCounter,
   measureCompiledBudget,
@@ -70,6 +70,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
   let attributeSpecified = false;
   let configPath = '';
   let watch = false;
+  let symfony = false;
   let fix = false;
   let strict = false;
   let check = false;
@@ -174,6 +175,8 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
       }
     } else if (arg === '-w' || arg === '--watch') {
       watch = true;
+    } else if (arg === '--symfony' || arg === '--twig') {
+      symfony = true;
     } else if (arg === '--fix') {
       fix = true;
     } else if (arg === '--strict') {
@@ -442,6 +445,7 @@ export function parseFlags(args: string[], rootDir: string): ParsedCliFlags {
     attributeSpecified,
     configPath,
     watch,
+    symfony,
     fix,
     strict,
     check,

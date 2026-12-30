@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Same-file Twig `{% set %}` variable and hash lookup-map (`{ draft: 'ghost', live: 'success' }[status] ?? 'ghost'`) static resolution across token extraction, tree-shaking, `starfall check`, and `starfall explain --at`.
+- Twig Component merge helper support (`sf.attrs`, `sf.merge`, `sf_attrs`, `sf_merge`) across extraction, `starfall check`, `starfall refactor rename`, `starfall explain --at`, markup linters, and LSP, plus unquoted map key recognition for `sf(...)` and Symfony `html_classes(...)` in `lint.unusedCssSelectors`.
+- `starfall init --symfony` (alias `--twig`) project scaffolding (`starfall.config.json`, `styles/app.sf.css`, and `templates/_starfall.html.twig` merge macros) and an AssetMapper preflight warning (`SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE`) when `.sf.css` templates sit unexcluded inside `assets/`.
+- Twig-aware `starfall migrate` (`convertTailwindMarkup` preserves `{{ ... }}` / `{% ... %}` expressions in `class="..."` and migrates static keyed Twig/PHP `'class'` entries), Twig-aware `starfall explain --at`, and LSP autocomplete/hover/go-to-definition for `data-sf-slot` / `'data-sf-slot'` attributes.
+
+### Fixed
+- Suppress false-positive token warnings from non-token Symfony/Twig helper arguments (`attributes.render('data-sf')`, `attributes.without(...)`, `|join(' ')`, `|split(',')`, `is_granted('ROLE_ADMIN')`) inside `data-sf` expressions while still scanning token-carrying filters (`|default(...)`, `|merge(...)`).
+
 ## [1.8.6] - 2026-12-29
 
 ### Fixed

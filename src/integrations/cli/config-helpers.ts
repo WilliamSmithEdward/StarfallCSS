@@ -14,6 +14,7 @@ export interface ParsedCliFlags {
   attributeSpecified: boolean;
   configPath: string;
   watch: boolean;
+  symfony: boolean;
   fix: boolean;
   strict: boolean;
   check: boolean;

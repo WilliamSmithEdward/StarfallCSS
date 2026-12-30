@@ -1,5 +1,16 @@
 import { resolveThemePalettes } from '../compiler.js';
 import { expandGroupedTokens, tokenizeAttributeValue } from '../extractor.js';
+import {
+  extractInterpolatedAttribute,
+  forEachPlainAttrMatch,
+  readBalancedSlice,
+} from '../extractor/js-scan.js';
+import {
+  collectTwigSetBindings,
+  scanSfTwigHelperArgs,
+  scanTwigExpressionTokens,
+  TWIG_SF_MACRO_CALL_RE,
+} from '../extractor/twig.js';
 import { evaluateValueExpression, isEscapedAt } from '../filters.js';
 import { tokenToCssVarName } from '../theme.js';
 import type {
@@ -180,8 +191,10 @@ export function extractElementContextAtLine(
   knownTemplates?: ReadonlySet<string>
 ): { attrValue: string; tagName?: string; parentTemplates: string[] } | null {
   const norm = content.replace(/\r\n?/g, '\n');
+  const twigBindings = collectTwigSetBindings(norm);
   const escapedAttr = escapeRegExp(attribute);
-  const attrRe = new RegExp(`(?:^|\\s)${escapedAttr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  const attrOpenRe = new RegExp(`(?:^|[\\s:])${escapedAttr}\\s*=\\s*(["'])`, 'g');
+  const keyedAttrRe = new RegExp(`['"]${escapedAttr}['"]\\s*(?:=>|:)\\s*(?:"([^"]*)"|'([^']*)')`);
   const VOID = new Set([
     'area',
     'base',
@@ -209,8 +222,24 @@ export function extractElementContextAtLine(
       i++;
       continue;
     }
+    // Skip Twig `{# ... #}` comments while keeping line count exact
+    if (ch === '{' && norm[i + 1] === '#') {
+      const closeIdx = norm.indexOf('#}', i + 2);
+      const stop = closeIdx === -1 ? norm.length : closeIdx + 2;
+      for (let k = i; k < stop; k++) if (norm[k] === '\n') line++;
+      i = stop;
+      continue;
+    }
     if (ch !== '<') {
       i++;
+      continue;
+    }
+    // Skip HTML `<!-- ... -->` comments while keeping line count exact
+    if (norm[i + 1] === '!' && norm[i + 2] === '-' && norm[i + 3] === '-') {
+      const closeIdx = norm.indexOf('-->', i + 4);
+      const stop = closeIdx === -1 ? norm.length : closeIdx + 3;
+      for (let k = i; k < stop; k++) if (norm[k] === '\n') line++;
+      i = stop;
       continue;
     }
     if (norm[i + 1] === '/') {
@@ -240,13 +269,23 @@ export function extractElementContextAtLine(
     let q: '"' | "'" | null = null;
     while (j < norm.length) {
       const c = norm[j];
-      if (c === '\n') line++;
       if (q) {
+        if (c === '\n') line++;
         if (c === q && !isEscapedAt(norm, j)) q = null;
       } else if (c === '"' || c === "'") {
         q = c;
+      } else if (c === '{' && (norm[j + 1] === '{' || norm[j + 1] === '%' || norm[j + 1] === '#')) {
+        const closeTok = norm[j + 1] === '{' ? '}}' : norm[j + 1] === '%' ? '%}' : '#}';
+        const closeIdx = norm.indexOf(closeTok, j + 2);
+        if (closeIdx >= 0) {
+          for (let k = j; k < closeIdx + 2; k++) if (norm[k] === '\n') line++;
+          j = closeIdx + 2;
+          continue;
+        }
       } else if (c === '>') {
         break;
+      } else if (c === '\n') {
+        line++;
       }
       j++;
     }
@@ -257,8 +296,37 @@ export function extractElementContextAtLine(
     const tagMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)/.exec(tagText);
     const tagName = tagMatch ? tagMatch[1].toLowerCase() : '';
     const selfClosing = tagText.endsWith('/>') || VOID.has(tagName);
-    const attrM = attrRe.exec(tagText);
-    const rawSf = attrM ? (attrM[1] ?? attrM[2] ?? '') : '';
+
+    let rawSf = '';
+    forEachPlainAttrMatch(tagText, attrOpenRe, (val) => {
+      if (!rawSf) rawSf = val;
+    });
+    if (!rawSf) {
+      const km = keyedAttrRe.exec(tagText);
+      if (km) rawSf = km[1] ?? km[2] ?? '';
+    }
+    if (!rawSf) {
+      TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+      const tm = TWIG_SF_MACRO_CALL_RE.exec(tagText);
+      if (tm) {
+        const fnName = tm[0].replace(/\s*\($/, '');
+        const slice = readBalancedSlice(tagText, tm.index + tm[0].length - 1, '(', ')');
+        if (slice) {
+          const macroTokens = new Set<string>();
+          scanSfTwigHelperArgs(fnName, slice.content, macroTokens, twigBindings);
+          rawSf = [...macroTokens].join(' ');
+        }
+      }
+    }
+    if (rawSf && (rawSf.includes('{{') || rawSf.includes('{%'))) {
+      const resolved = new Set<string>();
+      extractInterpolatedAttribute(rawSf, resolved, 'strings', (expr) =>
+        scanTwigExpressionTokens(expr, resolved, twigBindings)
+      );
+      if (resolved.size > 0) {
+        rawSf = [...resolved].join(' ');
+      }
+    }
     const tokens = rawSf
       ? tokenizeAttributeValue(rawSf).flatMap((t) => expandGroupedTokens(t))
       : [];
