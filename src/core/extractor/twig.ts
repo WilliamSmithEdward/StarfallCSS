@@ -38,6 +38,22 @@ const SF_TWIG_HELPER_CALLS = new Set([
 
 export const TWIG_SF_MACRO_CALL_RE = /\b(?:sf_attrs|sf_merge|sf\.attrs|sf\.merge)\s*\(/g;
 
+/**
+ * Strips Twig whitespace-control markers (`-` and Twig 3 line-trim `~`) that appear
+ * immediately adjacent to `{{` / `}}` or `{%` / `%}` delimiters (e.g. `{{- expr -}}`,
+ * `{{~ expr ~}}`, `{%~ set x = ... ~%}`) while leaving leading spaces or unary `-1` untouched.
+ */
+export function stripTwigTrimMarkers(rawInner: string): string {
+  let out = rawInner;
+  if (out.startsWith('-') || out.startsWith('~')) {
+    out = out.slice(1);
+  }
+  if (out.endsWith('-') || out.endsWith('~')) {
+    out = out.slice(0, -1);
+  }
+  return out.trim();
+}
+
 function splitTopLevelOperator(input: string, op: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -98,7 +114,7 @@ export function collectTwigSetBindings(source: string): Map<string, string[]> {
     const closeIdx = source.indexOf('%}', cursor + 2);
     if (closeIdx < 0) break;
     const rawInner = source.slice(cursor + 2, closeIdx);
-    const inner = rawInner.replace(/^-/, '').replace(/-$/, '').trim();
+    const inner = stripTwigTrimMarkers(rawInner);
 
     if (/^set\s+/.test(inner)) {
       const rest = inner.slice(3).trim();
@@ -528,4 +544,66 @@ export function extractTwigHtmlClasses(
       extractTwigHtmlClasses(arg.slice(q + 1), addClassTokens);
     }
   }
+}
+
+/**
+ * Collects identifier names from `expressions` that match same-file Twig `{% set %}` bindings
+ * (following transitive `{% set a = b %}` references up to depth 4) so `starfall refactor rename`
+ * updates only `{% set %}` variables actually used for `data-sf` / `data-sf-slot` styling.
+ */
+export function resolveReferencedTwigSetVars(
+  expressions: readonly string[],
+  bindings: ReadonlyMap<string, string[]>
+): Set<string> {
+  const referenced = new Set<string>();
+  if (bindings.size === 0 || expressions.length === 0) return referenced;
+
+  const queue: Array<{ expr: string; depth: number }> = expressions.map((expr) => ({
+    expr,
+    depth: 0,
+  }));
+
+  while (queue.length > 0) {
+    const { expr, depth } = queue.shift()!;
+    if (depth > 4) continue;
+    // Strip quoted string literals before collecting identifier tokens so token names inside strings are ignored
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (ch === "'" || ch === '"' || ch === '`') {
+        const q = ch;
+        i++;
+        while (i < expr.length) {
+          if (expr[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (expr[i] === q) {
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (/[a-zA-Z_]/.test(ch)) {
+        const prev = i > 0 ? expr[i - 1] : '';
+        let j = i + 1;
+        while (j < expr.length && /[a-zA-Z0-9_]/.test(expr[j])) j++;
+        const ident = expr.slice(i, j);
+        // Skip member properties like `obj.tone`
+        if (prev !== '.' && bindings.has(ident) && !referenced.has(ident)) {
+          referenced.add(ident);
+          for (const boundExpr of bindings.get(ident) ?? []) {
+            queue.push({ expr: boundExpr, depth: depth + 1 });
+          }
+        }
+        i = j;
+        continue;
+      }
+      i++;
+    }
+  }
+
+  return referenced;
 }

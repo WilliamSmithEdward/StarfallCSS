@@ -1327,4 +1327,87 @@ $builder->add('name', TextType::class, [
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('handles Twig 3 whitespace-trim tags, same-file {% set %} refactor renames, and starfall migrate custom attributes', () => {
+    // 1. Twig 3 whitespace-trim tags (`{{- ... -}}`, `{{~ ... ~}}`, `{%~ ... ~%}`)
+    const trimTwig = `
+{%~ set toneMap = { draft: 'ghost', live: 'success' } ~%}
+{%- set cls = 'trim-cls' -%}
+<span data-sf="sym-badge {{- toneMap[status] -}} {{~ { hot: 'danger' }[kind] ~}}" class="{{- cls -}}"></span>
+`;
+    const trimTokens = extractTokensFromContent(trimTwig, 'data-sf');
+    expect(trimTokens.has('sym-badge')).toBe(true);
+    expect(trimTokens.has('ghost')).toBe(true);
+    expect(trimTokens.has('success')).toBe(true);
+    expect(trimTokens.has('danger')).toBe(true);
+    expect(trimTokens.has('draft')).toBe(false);
+    expect(trimTokens.has('hot')).toBe(false);
+
+    const trimUnused = lintUnusedCssSelectors(
+      [{ file: 'app.sf.css', content: `@layer sf.utilities { .trim-cls { display: block; } }` }],
+      [trimTwig],
+      { enabled: true }
+    );
+    expect(trimUnused).toEqual([]);
+
+    const trimMigrated = convertTailwindMarkup(
+      `<span class="px-4 py-2 {%~ if active ~%}is-active{%~ endif ~%}"></span>`
+    );
+    expect(trimMigrated.code).toContain(
+      `class="{%~ if active ~%}is-active{%~ endif ~%}" data-sf="px:4 py:2"`
+    );
+
+    // 2. Same-file `{% set %}` renames in `starfall refactor rename` (preserving hash keys & unrelated copy vars)
+    const sfCss = `@template old-card {\n  padding: 12px;\n  @variant old-tone { color: #b91c1c; }\n}\n`;
+    const setTwig = [
+      `{% set pageTitle = 'old-card' %}`,
+      `{% set baseSf = 'old-card' %}`,
+      `{% set cardSf = baseSf ~ ' | pad:4' %}`,
+      `{% set toneMap = { 'old-tone': 'old-tone', other: 'ghost' } %}`,
+      `{% set blockSf %}old-card{% endset %}`,
+      `<article data-sf="{{- cardSf -}} {{ toneMap[status] }}"></article>`,
+      `<div data-sf="{{ blockSf }}"></div>`,
+    ].join('\n');
+
+    const tplRename = planRenameSymbol({
+      kind: 'template',
+      oldName: 'old-card',
+      newName: 'new-card',
+      templateFiles: [{ file: 'app.sf.css', content: sfCss }],
+      markupFiles: [{ file: 'templates/a.html.twig', content: setTwig }],
+    });
+    const afterTpl = tplRename.files.find((f) => f.file === 'templates/a.html.twig')?.after ?? '';
+    expect(afterTpl).toContain(`{% set pageTitle = 'old-card' %}`);
+    expect(afterTpl).toContain(`{% set baseSf = 'new-card' %}`);
+    expect(afterTpl).toContain(`{% set blockSf %}new-card{% endset %}`);
+
+    const varRename = planRenameSymbol({
+      kind: 'variant',
+      oldName: 'old-tone',
+      newName: 'new-tone',
+      templateFiles: [{ file: 'app.sf.css', content: sfCss }],
+      markupFiles: [{ file: 'templates/a.html.twig', content: setTwig }],
+    });
+    const afterVar = varRename.files.find((f) => f.file === 'templates/a.html.twig')?.after ?? '';
+    expect(afterVar).toContain(`'old-tone': 'new-tone'`);
+
+    // 3. `starfall migrate` CLI honors `config.attribute` and `--attr`
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-migrate-attr-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({ attribute: 'data-ui' }),
+        'utf8'
+      );
+      const twigFile = path.join(tmp, 'card.html.twig');
+      fs.writeFileSync(twigFile, `<div class="flex gap-4 {{ extra }}"></div>\n`, 'utf8');
+      const migRun = captureConsole(() => runCli(['migrate', '--write'], tmp));
+      expect(migRun.result).toBe(0);
+      expect(fs.readFileSync(twigFile, 'utf8')).toContain(
+        `class="{{ extra }}" data-ui="row gap:4"`
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

@@ -2,8 +2,15 @@ import {
   forEachPlainAttrMatch,
   getAttrRegexBundle,
   isPrecededByCaseKeyword,
+  readBalancedSlice,
   readJsAssignmentExpr,
 } from '../extractor/js-scan.js';
+import {
+  collectTwigSetBindings,
+  resolveReferencedTwigSetVars,
+  stripTwigTrimMarkers,
+  TWIG_SF_MACRO_CALL_RE,
+} from '../extractor/twig.js';
 import { formatUnifiedDiff } from '../formatter.js';
 import { tokenToCssVarName } from '../theme.js';
 
@@ -336,6 +343,120 @@ function refactorMarkupFileContent(
       });
       return innerChanged ? updated : full;
     });
+  }
+
+  // 4. Same-file Twig `{% set varName = ... %}` bindings referenced by `data-sf` / `data-sf-slot` / `sf.attrs`
+  if (out.includes('{%')) {
+    const twigBindings = collectTwigSetBindings(out);
+    if (twigBindings.size > 0) {
+      const refExprs: string[] = [];
+      const collectFromPlain = (attrName: string) => {
+        const openRe = new RegExp(`(?:^|[\\s:])${escapeRegExp(attrName)}\\s*=\\s*(["'])`, 'g');
+        forEachPlainAttrMatch(out, openRe, (rawVal) => {
+          let idx = rawVal.indexOf('{{');
+          while (idx >= 0) {
+            const closeIdx = rawVal.indexOf('}}', idx + 2);
+            if (closeIdx < 0) break;
+            refExprs.push(stripTwigTrimMarkers(rawVal.slice(idx + 2, closeIdx)));
+            idx = rawVal.indexOf('{{', closeIdx + 2);
+          }
+        });
+      };
+      const collectFromKeyed = (attrName: string) => {
+        const { keyedAttrPrefix } = getAttrRegexBundle(attrName);
+        keyedAttrPrefix.lastIndex = 0;
+        let km: RegExpExecArray | null;
+        while ((km = keyedAttrPrefix.exec(out)) !== null) {
+          if (isPrecededByCaseKeyword(out, km.index)) continue;
+          const { expr } = readJsAssignmentExpr(out, km.index + km[0].length);
+          if (expr) refExprs.push(expr);
+        }
+      };
+      collectFromPlain(attribute);
+      collectFromKeyed(attribute);
+      if (kind === 'slot') {
+        collectFromPlain('data-sf-slot');
+        collectFromKeyed('data-sf-slot');
+      }
+      TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+      let tm: RegExpExecArray | null;
+      while ((tm = TWIG_SF_MACRO_CALL_RE.exec(out)) !== null) {
+        const slice = readBalancedSlice(out, tm.index + tm[0].length - 1, '(', ')');
+        if (slice) refExprs.push(slice.content);
+      }
+
+      const referencedVars = resolveReferencedTwigSetVars(refExprs, twigBindings);
+      if (referencedVars.size > 0) {
+        const setEdits: Array<{ start: number; end: number; replacement: string }> = [];
+        let cursor = out.indexOf('{%');
+        while (cursor >= 0) {
+          const closeIdx = out.indexOf('%}', cursor + 2);
+          if (closeIdx < 0) break;
+          const rawInner = out.slice(cursor + 2, closeIdx);
+          const inner = stripTwigTrimMarkers(rawInner);
+          if (/^set\s+/.test(inner)) {
+            const rest = inner.slice(3).trim();
+            const identMatch = /^([a-zA-Z_][a-zA-Z0-9_]*)/.exec(rest);
+            if (identMatch && referencedVars.has(identMatch[1])) {
+              const afterIdent = rest.slice(identMatch[1].length).trimStart();
+              if (afterIdent.startsWith('=')) {
+                const eqPos = out.indexOf('=', cursor + 2);
+                if (eqPos > cursor && eqPos < closeIdx) {
+                  const rhsSlice = out.slice(eqPos + 1, closeIdx);
+                  let innerChanged = false;
+                  const updatedRhs = rhsSlice.replace(
+                    /(["'])([^"']*)\1/g,
+                    (lit, q: string, body: string, offset: number) => {
+                      // Preserve hash keys like `{ 'old-variant': 'old-variant' }`
+                      const afterLit = rhsSlice.slice(offset + lit.length).trimStart();
+                      if (afterLit.startsWith(':')) return lit;
+                      const res = replaceTokenInAttributeString(body, oldName, newName, kind);
+                      if (res.count === 0) return lit;
+                      count += res.count;
+                      innerChanged = true;
+                      return `${q}${res.updated}${q}`;
+                    }
+                  );
+                  if (innerChanged) {
+                    setEdits.push({ start: eqPos + 1, end: closeIdx, replacement: updatedRhs });
+                  }
+                }
+              } else if (afterIdent.length === 0) {
+                const endTagIdx = out.indexOf('endset', closeIdx + 2);
+                if (endTagIdx > closeIdx) {
+                  const openEndTag = out.lastIndexOf('{%', endTagIdx);
+                  if (openEndTag > closeIdx) {
+                    const body = out.slice(closeIdx + 2, openEndTag);
+                    if (!body.includes('<')) {
+                      const res = replaceTokenInAttributeString(body, oldName, newName, kind);
+                      if (res.count > 0) {
+                        count += res.count;
+                        setEdits.push({
+                          start: closeIdx + 2,
+                          end: openEndTag,
+                          replacement: res.updated,
+                        });
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          cursor = out.indexOf('{%', closeIdx + 2);
+        }
+
+        if (setEdits.length > 0) {
+          let pos = 0;
+          let built = '';
+          for (const edit of setEdits) {
+            built += out.slice(pos, edit.start) + edit.replacement;
+            pos = edit.end;
+          }
+          out = built + out.slice(pos);
+        }
+      }
+    }
   }
 
   return { output: out, count };

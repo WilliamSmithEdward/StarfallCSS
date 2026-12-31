@@ -685,7 +685,9 @@ export function extractInterpolatedAttribute(
       const closeIdx = raw.indexOf('}}', idx + 2);
       if (closeIdx !== -1) {
         staticBuf += ' ';
-        const innerExpr = raw.slice(idx + 2, closeIdx);
+        let innerExpr = raw.slice(idx + 2, closeIdx);
+        if (innerExpr.startsWith('-') || innerExpr.startsWith('~')) innerExpr = innerExpr.slice(1);
+        if (innerExpr.endsWith('-') || innerExpr.endsWith('~')) innerExpr = innerExpr.slice(0, -1);
         if (onTwigExpr) {
           onTwigExpr(innerExpr);
         } else {

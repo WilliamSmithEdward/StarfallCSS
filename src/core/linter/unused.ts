@@ -8,6 +8,7 @@ import {
   collectTwigSetBindings,
   extractTwigHtmlClasses,
   scanTwigExpressionTokens,
+  stripTwigTrimMarkers,
 } from '../extractor/twig.js';
 import { isEscapedAt, splitTopLevel } from '../filters.js';
 import { getAstLocation } from '../parser.js';
@@ -303,7 +304,7 @@ function collectMarkupClassAndIdRefs(
             const closeIdx = val.indexOf('}}', cursor + 2);
             if (closeIdx >= 0) {
               staticPart += ' ';
-              const innerTwigExpr = val.slice(cursor + 2, closeIdx);
+              const innerTwigExpr = stripTwigTrimMarkers(val.slice(cursor + 2, closeIdx));
               scanJsClassExpr(innerTwigExpr);
               if (twigBindings.size > 0) {
                 const resolvedTwig = new Set<string>();

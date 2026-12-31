@@ -6,11 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-30
+
 ### Added
-- Same-file Twig `{% set %}` variable and hash lookup-map (`{ draft: 'ghost', live: 'success' }[status] ?? 'ghost'`) static resolution across token extraction, tree-shaking, `starfall check`, `starfall explain --at`, and `lint.unusedCssSelectors`.
+- Same-file Twig `{% set %}` variable (inline, block, and transitive) and hash lookup-map (`{ draft: 'ghost', live: 'success' }[status] ?? 'ghost'`) static resolution across token extraction, tree-shaking, `starfall check`, `starfall explain --at`, `starfall refactor rename`, and `lint.unusedCssSelectors`, including Twig 3 whitespace-control tags (`{{- ... -}}`, `{{~ ... ~}}`, `{%~ ... ~%}`).
 - Twig Component merge helper support (`sf.attrs`, `sf.merge`, `sf_attrs`, `sf_merge`) across extraction, `starfall check` / `starfall check --fix`, `starfall refactor rename`, `starfall explain --at`, markup linters, and LSP, plus unquoted map key recognition for `sf(...)` and Symfony `html_classes(...)` in `lint.unusedCssSelectors`.
 - `starfall init --symfony` (alias `--twig`) project scaffolding (`starfall.config.json`, `styles/app.sf.css`, and `templates/_starfall.html.twig` merge macros) and an AssetMapper preflight warning (`SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE`) in `starfall check`, `starfall build`, and the LSP when `.sf.css` templates sit unexcluded inside `assets/`.
-- Twig-aware `starfall migrate` (`convertTailwindMarkup` preserves `{{ ... }}` / `{% ... %}` expressions in `class="..."` and migrates static keyed Twig/PHP `'class'` entries), Twig-aware `starfall explain --at`, partial-token Twig interpolation warnings (`bg:{{ tone }}`, `btn-{{ size }}`) in `--warn-dynamic-sf`, static keyed Twig/PHP parity in conflict/contrast/`--markup-duplicates` checks, and LSP autocomplete/hover/go-to-definition for `data-sf-slot` / `'data-sf-slot'` attributes.
+- Twig-aware `starfall migrate` (`convertTailwindMarkup` preserves `{{ ... }}` / `{% ... %}` control blocks in `class="..."`, migrates static keyed Twig/PHP `'class'` entries, and honors `config.attribute` / `--attr`), Twig-aware `starfall explain --at`, partial-token Twig interpolation warnings (`bg:{{ tone }}`, `btn-{{ size }}`) in `--warn-dynamic-sf`, static keyed Twig/PHP parity in conflict/contrast/`--markup-duplicates` checks, and LSP autocomplete/hover/go-to-definition for `data-sf-slot` / `'data-sf-slot'` attributes.
 
 ### Fixed
 - Suppress false-positive token warnings from non-token Symfony/Twig helper arguments (`attributes.render('data-sf')`, `attributes.without(...)`, `|join(' ')`, `|split(',')`, `is_granted('ROLE_ADMIN')`) inside `data-sf` expressions while still scanning token-carrying filters (`|default(...)`, `|merge(...)`), and anchor LSP non-static `data-sf` diagnostic squiggles accurately to the misspelled token in Twig/PHP files.

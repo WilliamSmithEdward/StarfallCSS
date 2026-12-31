@@ -3,6 +3,7 @@ import {
   isPrecededByCaseKeyword,
   readJsAssignmentExpr,
 } from './extractor/js-scan.js';
+import { stripTwigTrimMarkers } from './extractor/twig.js';
 
 export interface TailwindConversionResult {
   /** Clean pipe-grouped `data-sf` attribute value. */
@@ -661,11 +662,7 @@ function splitTwigDynamicClassValue(
         const tagText = rawValue.slice(i, closeIdx + 2);
 
         if (next === '%') {
-          const inner = rawValue
-            .slice(i + 2, closeIdx)
-            .replace(/^-/, '')
-            .replace(/-$/, '')
-            .trim();
+          const inner = stripTwigTrimMarkers(rawValue.slice(i + 2, closeIdx));
           if (/^(?:if|for|block|apply|filter|verbatim)\b/.test(inner)) {
             if (twigBlockDepth === 0 && buf.trim()) {
               staticParts.push(buf.trim());

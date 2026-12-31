@@ -231,8 +231,9 @@ Then import `import 'starfall.css';` (to merge all auto-discovered `*.sf.css` fi
 ### Standalone CLI (`init`, `build`, `check`, `audit`, `find`, `refactor`, `impact`, `context`, `types`, `format`, `explain`, `schema`, `migrate`, `contrast`, `verify`, `lsp`)
 
 ```bash
-# 1. Scaffold a starter starfall.sf.css file (with @import "starfall:ui" & 1-line @theme)
+# 1. Scaffold a starter starfall.sf.css file (or add --symfony / --twig for full Symfony AssetMapper + Twig macros)
 npx starfall init
+npx starfall init --symfony
 
 # 2. Zero-flag build, watch, CI freshness check, bundle budgets, minification, precision source maps, and tree-shaking
 npx starfall build --types src/starfall-env.d.ts
