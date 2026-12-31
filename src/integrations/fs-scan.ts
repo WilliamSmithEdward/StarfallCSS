@@ -312,3 +312,56 @@ export function formatDiagnostic(
   }
   return diag.message;
 }
+
+/**
+ * Detects `.sf.css` templates placed inside Symfony's `assets/` directory when
+ * `config/packages/asset_mapper.yaml` exists without excluding `*.sf.css`, preventing
+ * `bin/console asset-map:compile` from failing on `@import "starfall:ui"` or publishing
+ * raw templates into `public/assets/`.
+ */
+export function checkSymfonyAssetMapperPreflight(
+  rootDir: string,
+  templateFiles: readonly string[]
+): StarfallDiagnostic[] {
+  let yamlContent: string | null = null;
+  for (const candidate of [
+    'config/packages/asset_mapper.yaml',
+    'config/packages/asset_mapper.yml',
+  ]) {
+    try {
+      yamlContent = fs.readFileSync(path.resolve(rootDir, candidate), 'utf8');
+      break;
+    } catch {
+      // Not a Symfony AssetMapper project or file absent
+    }
+  }
+  if (yamlContent === null) return [];
+
+  const uncommented = yamlContent
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => {
+      const hashIdx = line.indexOf('#');
+      return hashIdx >= 0 ? line.slice(0, hashIdx) : line;
+    })
+    .join('\n');
+  if (uncommented.includes('excluded_patterns') && uncommented.includes('.sf.css')) {
+    return [];
+  }
+
+  const diagnostics: StarfallDiagnostic[] = [];
+  for (const absFile of templateFiles) {
+    const rel = path.relative(rootDir, absFile).replace(/\\/g, '/');
+    if (rel.startsWith('assets/') && rel.toLowerCase().endsWith('.sf.css')) {
+      diagnostics.push({
+        level: 'warning',
+        code: 'SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE',
+        file: rel,
+        line: 1,
+        column: 1,
+        message: `Template "${rel}" sits inside Symfony's "assets/" directory without being excluded in config/packages/asset_mapper.yaml. "bin/console asset-map:compile" parses all *.css files and will fail on @import "starfall:ui" or publish raw templates to public/assets/. Move templates outside assets/ (e.g. "styles/") or add "*/**/*.sf.css" to asset_mapper.excluded_patterns.`,
+      });
+    }
+  }
+  return diagnostics;
+}

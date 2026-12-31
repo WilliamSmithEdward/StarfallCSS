@@ -2,9 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { planRenameSymbol } from '../src/core/agent-tools.js';
+import { extractElementContextAtLine, planRenameSymbol } from '../src/core/agent-tools.js';
 import { compileStarfall } from '../src/core/compiler.js';
-import { extractCheckableSpans, extractTokensFromContent } from '../src/core/extractor.js';
+import { convertTailwindMarkup } from '../src/core/converter.js';
+import { auditMarkupDuplicates } from '../src/core/dry/audits.js';
+import {
+  extractCheckableSpans,
+  extractDynamicSfWarnings,
+  extractTokensFromContent,
+} from '../src/core/extractor.js';
 import {
   lintDeadClasses,
   lintMarkupForbiddenClasses,
@@ -14,6 +20,7 @@ import {
 import { sfDialog, sfToast, sfTooltip } from '../src/helper/overlays.js';
 import { runCli } from '../src/integrations/cli.js';
 import {
+  checkSymfonyAssetMapperPreflight,
   collectProjectFiles,
   isIgnoredProjectPath,
   isStarfallTemplateFile,
@@ -843,6 +850,562 @@ $builder->add('name', TextType::class, [
           (globalThis as Record<string, unknown>).document = origDoc;
         }
       }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves Twig {% set %} vars/lookup maps, suppresses attributes.render/filter noise, and supports sf.attrs + html_classes', () => {
+    const sfCss = `
+@template sym-badge {
+  padding: 2px 8px;
+  @variant ghost { opacity: 0.7; }
+  @variant success { color: #066a4e; }
+  @variant danger { color: #b91c1c; }
+}
+@template sym-card {
+  padding: 16px;
+  @variant elevated { box-shadow: none; }
+}
+@template sym-btn {
+  padding: 8px 14px;
+  @variant primary { background: #3f34c2; color: #ffffff; }
+  @variant sm { font-size: 12px; }
+}
+@layer sf.utilities {
+  .hc-base { display: block; }
+  .hc-active { font-weight: 700; }
+  .hc-open { opacity: 1; }
+  .hc-unused { color: #94a3b8; }
+}
+`;
+
+    const twigMarkup = `
+{% import '_starfall.html.twig' as sf %}
+{% set tone = {
+  draft: 'ghost',
+  published: 'success',
+  archived: 'danger',
+}[post.status] ?? 'ghost' %}
+{% set cardSf = 'sym-card | pad:6' ~ (featured ? ' elevated') %}
+{% set extraGap %}gap:4{% endset %}
+
+<article {{ sf.attrs(attributes, 'sym-card | pad:4', { elevated: isFeatured, 'hover:lift': interactive }) }}>
+  <div {{ attributes.without('data-sf') }} data-sf="{{ cardSf }} {{ extraGap }} {{ attributes.render('data-sf')|trim }}">
+    <span data-sf="sym-badge {{ tone|default('ghost')|join(' ')|trim }}">{{ post.status }}</span>
+    <button data-sf="{{ sf('sym-btn', { primary: isPrimary, sm: isSmall }) }} {{ is_granted('ROLE_ADMIN') ? 'pad:2' }}">Go</button>
+    <div class="{{ html_classes('hc-base', { 'hc-open': isOpen, 'hc-active': isActive }) }}"></div>
+  </div>
+</article>
+`;
+
+    // 1. Extraction resolves {% set %} lookup map values (without leaking keys like `draft` or `data-sf` / `ROLE_ADMIN`)
+    const tokens = extractTokensFromContent(twigMarkup, 'data-sf');
+    expect(tokens.has('sym-badge')).toBe(true);
+    expect(tokens.has('ghost')).toBe(true);
+    expect(tokens.has('success')).toBe(true);
+    expect(tokens.has('danger')).toBe(true);
+    expect(tokens.has('sym-card')).toBe(true);
+    expect(tokens.has('elevated')).toBe(true);
+    expect(tokens.has('pad:6')).toBe(true);
+    expect(tokens.has('gap:4')).toBe(true);
+    expect(tokens.has('hover:lift')).toBe(true);
+    expect(tokens.has('sym-btn')).toBe(true);
+    expect(tokens.has('primary')).toBe(true);
+    expect(tokens.has('sm')).toBe(true);
+    expect(tokens.has('draft')).toBe(false);
+    expect(tokens.has('published')).toBe(false);
+    expect(tokens.has('data-sf')).toBe(false);
+    expect(tokens.has('ROLE_ADMIN')).toBe(false);
+
+    // 2. Tree-shaking keeps every lookup-map variant and sf.attrs variant automatically
+    const compiled = compileStarfall(sfCss, {
+      content: [twigMarkup],
+      treeShakeTemplates: true,
+    });
+    expect(compiled.css).toContain('[data-sf~="sym-badge"][data-sf~="ghost"]');
+    expect(compiled.css).toContain('[data-sf~="sym-badge"][data-sf~="success"]');
+    expect(compiled.css).toContain('[data-sf~="sym-badge"][data-sf~="danger"]');
+    expect(compiled.css).toContain('[data-sf~="sym-card"][data-sf~="elevated"]');
+    expect(compiled.css).toContain('[data-sf~="sym-btn"][data-sf~="primary"]');
+
+    // 3. `starfall check` reports 0 false positives on `attributes.render('data-sf')`, `is_granted`, and lookup-map keys
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-twig-qol-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'styles.sf.css'), sfCss, 'utf8');
+      fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
+      fs.writeFileSync(path.join(tmp, 'templates', 'post.html.twig'), twigMarkup, 'utf8');
+      const checkRes = captureConsole(() => runCli(['check', '--json'], tmp));
+      expect(checkRes.result).toBe(0);
+      const parsed = JSON.parse(checkRes.out) as { ok: boolean; diagnostics: unknown[] };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.diagnostics).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+
+    // 4. `lint.unusedCssSelectors` recognizes `html_classes(...)` conditional map keys (quoted & unquoted)
+    const unquotedHtmlClasses = `<div class="{{ html_classes('hc-base', { hc_unused_no: false, 'hc-active': true, 'hc-open': open }) }}"></div>`;
+    const unusedDiags = lintUnusedCssSelectors(
+      [{ file: 'styles.sf.css', content: sfCss }],
+      [unquotedHtmlClasses],
+      { enabled: true }
+    );
+    const flagged = unusedDiags.map((d) => d.token);
+    expect(flagged).not.toContain('.hc-base');
+    expect(flagged).not.toContain('.hc-active');
+    expect(flagged).not.toContain('.hc-open');
+    expect(flagged).toContain('.hc-unused');
+
+    // 5. `starfall refactor rename` updates tokens inside `sf.attrs(...)`
+    const renamed = planRenameSymbol({
+      kind: 'template',
+      oldName: 'sym-card',
+      newName: 'article-card',
+      templateFiles: [{ file: 'styles.sf.css', content: sfCss }],
+      markupFiles: [{ file: 'templates/post.html.twig', content: twigMarkup }],
+    });
+    const updatedTwig = renamed.files.find((f) => f.file === 'templates/post.html.twig')?.after;
+    expect(updatedTwig).toContain(`sf.attrs(attributes, 'article-card | pad:4'`);
+  });
+
+  it('scaffolds Symfony/Twig projects via starfall init --symfony and warns on unexcluded assets/*.sf.css in AssetMapper', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-init-symfony-'));
+    try {
+      const init1 = captureConsole(() => runCli(['init', '--symfony'], tmp));
+      expect(init1.result).toBe(0);
+      expect(init1.out).toContain('Symfony/Twig StarfallCSS scaffold');
+
+      const cfg = JSON.parse(fs.readFileSync(path.join(tmp, 'starfall.config.json'), 'utf8')) as {
+        templates: string[];
+        content: string[];
+        out: string;
+        treeShakeTemplates: boolean;
+      };
+      expect(cfg.templates).toEqual(['styles/app.sf.css']);
+      expect(cfg.content).toEqual(['templates', 'assets', 'src']);
+      expect(cfg.out).toBe('assets/styles/starfall.built.css');
+      expect(cfg.treeShakeTemplates).toBe(true);
+
+      const macroSrc = fs.readFileSync(path.join(tmp, 'templates', '_starfall.html.twig'), 'utf8');
+      expect(macroSrc).toContain('macro merge(');
+      expect(macroSrc).toContain('macro attrs(');
+      expect(fs.readFileSync(path.join(tmp, 'styles', 'app.sf.css'), 'utf8')).toContain(
+        '@import "starfall:ui"'
+      );
+
+      // Re-running init --twig preserves existing files safely
+      const init2 = captureConsole(() => runCli(['init', '--twig'], tmp));
+      expect(init2.result).toBe(0);
+      expect(init2.out).toContain('Kept existing file(s)');
+
+      // AssetMapper preflight warns when a .sf.css template sits inside assets/ without excluded_patterns
+      fs.mkdirSync(path.join(tmp, 'config', 'packages'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'styles'), { recursive: true });
+      const exposedSf = path.join(tmp, 'assets', 'styles', 'exposed.sf.css');
+      fs.writeFileSync(exposedSf, `@template x { padding: 4px; }\n`, 'utf8');
+      const assetMapperYaml = path.join(tmp, 'config', 'packages', 'asset_mapper.yaml');
+      fs.writeFileSync(
+        assetMapperYaml,
+        `framework:\n  asset_mapper:\n    paths:\n      - assets/\n`,
+        'utf8'
+      );
+
+      const preflightWarn = checkSymfonyAssetMapperPreflight(tmp, [exposedSf]);
+      expect(preflightWarn).toHaveLength(1);
+      expect(preflightWarn[0].code).toBe('SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE');
+
+      // Also surfaces via `starfall check --json`
+      const exposedCheck = captureConsole(() =>
+        runCli(['check', '-t', 'assets/styles/exposed.sf.css', '--json'], tmp)
+      );
+      const exposedJson = JSON.parse(exposedCheck.out) as {
+        diagnostics: Array<{ code?: string }>;
+      };
+      expect(
+        exposedJson.diagnostics.some((d) => d.code === 'SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE')
+      ).toBe(true);
+
+      // Adding `excluded_patterns` with `.sf.css` clears the warning
+      fs.writeFileSync(
+        assetMapperYaml,
+        `framework:\n  asset_mapper:\n    paths:\n      - assets/\n    excluded_patterns:\n      - '*/**/*.sf.css'\n`,
+        'utf8'
+      );
+      expect(checkSymfonyAssetMapperPreflight(tmp, [exposedSf])).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('migrates Twig dynamic class attributes and keyed Twig/PHP class maps, explains Twig elements, and provides LSP data-sf-slot support', () => {
+    // 1. Twig-aware `convertTailwindMarkup`
+    const twigTailwind = [
+      `<div class="flex items-center gap-4 js-hook {{ extraClass }}"></div>`,
+      `<span class="px-4 py-2 {% if active %}is-active{% endif %}"></span>`,
+      `<div {{ attributes.defaults({ class: 'flex gap-4 custom-hook' }) }}></div>`,
+      `<?php $f = ['attr' => ['class' => 'flex items-center gap-2']]; switch ($k) { case 'class': break; }`,
+      `<div className={dynamicExpr}></div>`,
+    ].join('\n');
+
+    const migrated = convertTailwindMarkup(twigTailwind);
+    expect(migrated.convertedAttributes).toBe(4);
+    expect(migrated.code).toContain(`class="js-hook {{ extraClass }}" data-sf="row center gap:4"`);
+    expect(migrated.code).toContain(
+      `class="{% if active %}is-active{% endif %}" data-sf="px:4 py:2"`
+    );
+    expect(migrated.code).toContain(`class: 'custom-hook', 'data-sf': 'row gap:4'`);
+    expect(migrated.code).toContain(`'data-sf' => 'row center gap:2'`);
+    expect(migrated.code).toContain(`case 'class':`);
+    expect(migrated.code).toContain(`className={dynamicExpr}`);
+
+    // 2. Twig-aware `extractElementContextAtLine` (`starfall explain --at`)
+    const twigDoc = [
+      `{# <div data-sf="ignored"></div> #}`,
+      `{% set tone = isAdmin ? 'danger' : 'ghost' %}`,
+      `<section {% if count > 0 %}data-open{% endif %} {{ attributes.defaults({ 'data-sf': 'sym-card' }) }}>`,
+      `  <header {{ sf.attrs(attributes, 'sym-header | pad:4', { elevated: true }) }}></header>`,
+      `  <span data-sf="sym-badge {{ tone }}"></span>`,
+      `</section>`,
+    ].join('\n');
+
+    const known = new Set(['sym-card', 'sym-header', 'sym-badge']);
+    const line3 = extractElementContextAtLine(twigDoc, 3, 'data-sf', known);
+    expect(line3?.attrValue).toBe('sym-card');
+
+    const line4 = extractElementContextAtLine(twigDoc, 4, 'data-sf', known);
+    expect(line4?.parentTemplates).toContain('sym-card');
+    expect(line4?.attrValue).toContain('sym-header');
+    expect(line4?.attrValue).toContain('elevated');
+
+    const line5 = extractElementContextAtLine(twigDoc, 5, 'data-sf', known);
+    expect(line5?.parentTemplates).toContain('sym-card');
+    expect(line5?.attrValue).toContain('sym-badge');
+    expect(line5?.attrValue).toContain('danger');
+    expect(line5?.attrValue).toContain('ghost');
+
+    // 3. LSP completion, hover, and go-to-definition for `data-sf-slot` & `sf.attrs(...)` in Twig/PHP
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-lsp-slot-twig-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'app.sf.css'),
+        `@template sym-card {\n  padding: 12px;\n  @slot header {\n    font-weight: 700;\n  }\n  @variant elevated {\n    box-shadow: none;\n  }\n}\n`,
+        'utf8'
+      );
+      const twigUri = `file:///${path.join(tmp, 'Card.html.twig').replace(/\\/g, '/')}`;
+      const twigText = [
+        `<section {{ sf.attrs(attributes, 'sym-card ') }}>`,
+        `  <header data-sf-slot="header"></header>`,
+        `</section>`,
+      ].join('\n');
+      const phpUri = `file:///${path.join(tmp, 'SlotType.php').replace(/\\/g, '/')}`;
+      const phpText = `<?php\n$form = ['attr' => ['data-sf-slot' => '@header']];\n`;
+
+      const server = new StarfallLspServer(tmp);
+      server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: twigUri, text: twigText } },
+      });
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: phpUri, text: phpText } },
+      });
+
+      // Autocomplete inside `sf.attrs(attributes, 'sym-card ')`
+      const sfAttrsComp = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'textDocument/completion',
+        params: {
+          textDocument: { uri: twigUri },
+          position: { line: 0, character: twigText.indexOf(`'sym-card '`) + `'sym-card `.length },
+        },
+      });
+      const sfAttrsLabels = (
+        (sfAttrsComp?.result as { items?: Array<{ label: string }> } | undefined)?.items ?? []
+      ).map((i) => i.label);
+      expect(sfAttrsLabels).toContain('elevated');
+
+      // Autocomplete, hover, and go-to-definition inside `data-sf-slot="header"`
+      const slotLine = twigText.split('\n')[1];
+      const slotChar = slotLine.indexOf('"header"') + 2;
+      const slotComp = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'textDocument/completion',
+        params: { textDocument: { uri: twigUri }, position: { line: 1, character: slotChar } },
+      });
+      const slotLabels = (
+        (slotComp?.result as { items?: Array<{ label: string }> } | undefined)?.items ?? []
+      ).map((i) => i.label);
+      expect(slotLabels).toContain('header');
+      expect(slotLabels).toContain('@header');
+
+      const slotHover = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'textDocument/hover',
+        params: { textDocument: { uri: twigUri }, position: { line: 1, character: slotChar } },
+      });
+      expect(
+        (slotHover?.result as { contents?: { value?: string } } | null)?.contents?.value
+      ).toContain('@header');
+
+      const slotDef = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'textDocument/definition',
+        params: { textDocument: { uri: twigUri }, position: { line: 1, character: slotChar } },
+      });
+      const slotLoc = slotDef?.result as {
+        uri?: string;
+        range?: { start: { line: number } };
+      } | null;
+      expect(slotLoc?.uri).toContain('app.sf.css');
+      expect(slotLoc?.range?.start.line).toBe(2);
+
+      // Go-to-definition inside PHP FormBuilder `'data-sf-slot' => '@header'`
+      const phpSlotLine = phpText.split('\n')[1];
+      const phpSlotDef = server.handleMessage({
+        jsonrpc: '2.0',
+        id: 6,
+        method: 'textDocument/definition',
+        params: {
+          textDocument: { uri: phpUri },
+          position: { line: 1, character: phpSlotLine.indexOf('@header') + 3 },
+        },
+      });
+      const phpLoc = phpSlotDef?.result as {
+        uri?: string;
+        range?: { start: { line: number } };
+      } | null;
+      expect(phpLoc?.uri).toContain('app.sf.css');
+      expect(phpLoc?.range?.start.line).toBe(2);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('covers LSP AssetMapper preflight & squiggle accuracy, Twig {% set %} in unusedCssSelectors, sf.attrs --fix, --warn-dynamic-sf Twig prefixes, and static keyed audits', () => {
+    // 1. Twig {% set %} lookup maps in `lint.unusedCssSelectors` (both class="..." and keyed class:)
+    const unusedSfCss = `
+@layer sf.utilities {
+  .cls-draft { opacity: 0.6; }
+  .cls-live { font-weight: 700; }
+  .cls-keyed { display: flex; }
+  .cls-dead { color: #94a3b8; }
+}
+`;
+    const unusedTwig = `
+{% set badgeCls = { draft: 'cls-draft', live: 'cls-live' }[status] ?? 'cls-draft' %}
+{% set cardCls = 'cls-keyed' %}
+<span class="{{ badgeCls }}"></span>
+<div {{ attributes.defaults({ class: cardCls }) }}></div>
+`;
+    const unusedDiags = lintUnusedCssSelectors(
+      [{ file: 'app.sf.css', content: unusedSfCss }],
+      [unusedTwig],
+      { enabled: true }
+    );
+    const flagged = unusedDiags.map((d) => d.token);
+    expect(flagged).not.toContain('.cls-draft');
+    expect(flagged).not.toContain('.cls-live');
+    expect(flagged).not.toContain('.cls-keyed');
+    expect(flagged).toContain('.cls-dead');
+
+    // 2. `--warn-dynamic-sf` flags untrackable Twig partial-token interpolations but allows `$var:{{ val }}` & `{% if %}{{ var }}{% endif %}`
+    const dynTwig = [
+      `<div data-sf="sym-card | bg:{{ tone }}"></div>`,
+      `<button data-sf="btn-{{ size }}"></button>`,
+      `<span data-sf="{{ prefix }}-badge"></span>`,
+      `<div data-sf="sym-card | $accent:{{ tenant.hex }} {% if ok %}{{ safeVar }}{% endif %}"></div>`,
+      `{# <div data-sf="bg:{{ commentedOut }}"></div> #}`,
+    ].join('\n');
+    const dynWarnings = extractDynamicSfWarnings(dynTwig, 'templates/dyn.html.twig', 'data-sf');
+    expect(dynWarnings).toHaveLength(3);
+    expect(dynWarnings.map((w) => w.token)).toEqual([
+      'bg:{{ tone }}',
+      'btn-{{ size }}',
+      '{{ prefix }}-badge',
+    ]);
+
+    // 3. Static keyed Twig/PHP entries participate in `auditMarkupDuplicates` and `starfall check --strict` conflict checks
+    const dupFiles = [
+      {
+        file: 'src/Form/TypeA.php',
+        content: `<?php $a = ['attr' => ['data-sf' => 'row center gap:4 px:4 py:2']];`,
+      },
+      {
+        file: 'src/Form/TypeB.php',
+        content: `<?php $b = ['attr' => ['data-sf' => 'row center gap:4 px:4 py:2']];`,
+      },
+      {
+        file: 'templates/comp.html.twig',
+        content: `<div {{ attributes.defaults({ 'data-sf': 'row center gap:4 px:4 py:2' }) }}></div>`,
+      },
+    ];
+    const dupReport = auditMarkupDuplicates(dupFiles, { minTokens: 4, minOccurrences: 3 });
+    expect(dupReport.groups).toHaveLength(1);
+    expect(dupReport.groups[0].occurrences).toHaveLength(3);
+
+    // 4. End-to-end: `starfall check --fix` fixes `sf.attrs(...)` typos, `--strict` flags keyed conflicts,
+    //    and LSP emits AssetMapper preflight + token-accurate squiggle ranges
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-twig-parity-'));
+    try {
+      fs.mkdirSync(path.join(tmp, 'config', 'packages'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'assets', 'styles'), { recursive: true });
+      fs.mkdirSync(path.join(tmp, 'templates'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tmp, 'config', 'packages', 'asset_mapper.yaml'),
+        `framework:\n  asset_mapper:\n    paths:\n      - assets/\n`,
+        'utf8'
+      );
+      const exposedPath = path.join(tmp, 'assets', 'styles', 'app.sf.css');
+      const exposedSrc = `@template sym-card {\n  padding: 12px;\n}\n`;
+      fs.writeFileSync(exposedPath, exposedSrc, 'utf8');
+
+      const macroTwigPath = path.join(tmp, 'templates', 'card.html.twig');
+      fs.writeFileSync(
+        macroTwigPath,
+        `<article {{ sf.attrs(attributes, 'sym-crd | padd:4') }}></article>\n`,
+        'utf8'
+      );
+
+      // `starfall check --fix` repairs static string inside `sf.attrs(...)`
+      const fixRun = captureConsole(() => runCli(['check', '--fix', '--json'], tmp));
+      expect(fs.readFileSync(macroTwigPath, 'utf8')).toContain(
+        `sf.attrs(attributes, 'sym-card | pad:4')`
+      );
+      const fixJson = JSON.parse(fixRun.out) as { fixedCount: number };
+      expect(fixJson.fixedCount).toBe(2);
+
+      // Static keyed conflict flagged under `--strict`
+      const conflictTwigPath = path.join(tmp, 'templates', 'conflict.html.twig');
+      fs.writeFileSync(
+        conflictTwigPath,
+        `<div {{ attributes.defaults({ 'data-sf': 'pad:2 pad:6' }) }}></div>\n`,
+        'utf8'
+      );
+      const strictRun = captureConsole(() => runCli(['check', '--strict', '--json'], tmp));
+      const strictJson = JSON.parse(strictRun.out) as {
+        conflicts: Array<{ property: string }>;
+      };
+      expect(strictJson.conflicts.some((c) => c.property === 'padding')).toBe(true);
+
+      // LSP AssetMapper preflight diagnostic on exposed `assets/styles/app.sf.css`
+      // + accurate squiggle range on misspelled token inside PHP FormBuilder array
+      const server = new StarfallLspServer(tmp);
+      const sfUri = `file:///${exposedPath.replace(/\\/g, '/')}`;
+      server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: sfUri, text: exposedSrc } },
+      });
+      const sfDiags = server.computeDiagnostics(sfUri);
+      expect(sfDiags.some((d) => d.code === 'SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE')).toBe(true);
+
+      const phpUri = `file:///${path.join(tmp, 'BadForm.php').replace(/\\/g, '/')}`;
+      const phpLine = `$f = ['attr' => ['data-sf' => 'sym-card | bogustok']];`;
+      const phpDoc = `<?php\n${phpLine}\n`;
+      server.handleMessage({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri: phpUri, text: phpDoc } },
+      });
+      const phpDiags = server.computeDiagnostics(phpUri);
+      const bogusDiag = phpDiags.find((d) => d.message.includes('bogustok'));
+      expect(bogusDiag).toBeDefined();
+      expect(bogusDiag?.range.start.line).toBe(1);
+      expect(bogusDiag?.range.start.character).toBe(phpLine.indexOf('bogustok'));
+      expect(bogusDiag?.range.end.character).toBe(phpLine.indexOf('bogustok') + 'bogustok'.length);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('handles Twig 3 whitespace-trim tags, same-file {% set %} refactor renames, and starfall migrate custom attributes', () => {
+    // 1. Twig 3 whitespace-trim tags (`{{- ... -}}`, `{{~ ... ~}}`, `{%~ ... ~%}`)
+    const trimTwig = `
+{%~ set toneMap = { draft: 'ghost', live: 'success' } ~%}
+{%- set cls = 'trim-cls' -%}
+<span data-sf="sym-badge {{- toneMap[status] -}} {{~ { hot: 'danger' }[kind] ~}}" class="{{- cls -}}"></span>
+`;
+    const trimTokens = extractTokensFromContent(trimTwig, 'data-sf');
+    expect(trimTokens.has('sym-badge')).toBe(true);
+    expect(trimTokens.has('ghost')).toBe(true);
+    expect(trimTokens.has('success')).toBe(true);
+    expect(trimTokens.has('danger')).toBe(true);
+    expect(trimTokens.has('draft')).toBe(false);
+    expect(trimTokens.has('hot')).toBe(false);
+
+    const trimUnused = lintUnusedCssSelectors(
+      [{ file: 'app.sf.css', content: `@layer sf.utilities { .trim-cls { display: block; } }` }],
+      [trimTwig],
+      { enabled: true }
+    );
+    expect(trimUnused).toEqual([]);
+
+    const trimMigrated = convertTailwindMarkup(
+      `<span class="px-4 py-2 {%~ if active ~%}is-active{%~ endif ~%}"></span>`
+    );
+    expect(trimMigrated.code).toContain(
+      `class="{%~ if active ~%}is-active{%~ endif ~%}" data-sf="px:4 py:2"`
+    );
+
+    // 2. Same-file `{% set %}` renames in `starfall refactor rename` (preserving hash keys & unrelated copy vars)
+    const sfCss = `@template old-card {\n  padding: 12px;\n  @variant old-tone { color: #b91c1c; }\n}\n`;
+    const setTwig = [
+      `{% set pageTitle = 'old-card' %}`,
+      `{% set baseSf = 'old-card' %}`,
+      `{% set cardSf = baseSf ~ ' | pad:4' %}`,
+      `{% set toneMap = { 'old-tone': 'old-tone', other: 'ghost' } %}`,
+      `{% set blockSf %}old-card{% endset %}`,
+      `<article data-sf="{{- cardSf -}} {{ toneMap[status] }}"></article>`,
+      `<div data-sf="{{ blockSf }}"></div>`,
+    ].join('\n');
+
+    const tplRename = planRenameSymbol({
+      kind: 'template',
+      oldName: 'old-card',
+      newName: 'new-card',
+      templateFiles: [{ file: 'app.sf.css', content: sfCss }],
+      markupFiles: [{ file: 'templates/a.html.twig', content: setTwig }],
+    });
+    const afterTpl = tplRename.files.find((f) => f.file === 'templates/a.html.twig')?.after ?? '';
+    expect(afterTpl).toContain(`{% set pageTitle = 'old-card' %}`);
+    expect(afterTpl).toContain(`{% set baseSf = 'new-card' %}`);
+    expect(afterTpl).toContain(`{% set blockSf %}new-card{% endset %}`);
+
+    const varRename = planRenameSymbol({
+      kind: 'variant',
+      oldName: 'old-tone',
+      newName: 'new-tone',
+      templateFiles: [{ file: 'app.sf.css', content: sfCss }],
+      markupFiles: [{ file: 'templates/a.html.twig', content: setTwig }],
+    });
+    const afterVar = varRename.files.find((f) => f.file === 'templates/a.html.twig')?.after ?? '';
+    expect(afterVar).toContain(`'old-tone': 'new-tone'`);
+
+    // 3. `starfall migrate` CLI honors `config.attribute` and `--attr`
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-migrate-attr-'));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, 'starfall.config.json'),
+        JSON.stringify({ attribute: 'data-ui' }),
+        'utf8'
+      );
+      const twigFile = path.join(tmp, 'card.html.twig');
+      fs.writeFileSync(twigFile, `<div class="flex gap-4 {{ extra }}"></div>\n`, 'utf8');
+      const migRun = captureConsole(() => runCli(['migrate', '--write'], tmp));
+      expect(migRun.result).toBe(0);
+      expect(fs.readFileSync(twigFile, 'utf8')).toContain(
+        `class="{{ extra }}" data-ui="row gap:4"`
+      );
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

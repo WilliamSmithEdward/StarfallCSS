@@ -297,7 +297,7 @@ export function findTopLevelTernary(expr: string): { qIdx: number; cIdx: number 
   return null;
 }
 
-function findTopLevelLogicalAnd(expr: string): number {
+export function findTopLevelLogicalAnd(expr: string): number {
   let depth = 0;
   let i = 0;
   while (i < expr.length) {
@@ -666,7 +666,8 @@ export function hasInterpolatedTemplateSyntax(raw: string): boolean {
 export function extractInterpolatedAttribute(
   raw: string,
   out: Set<string>,
-  mode: JsScanMode
+  mode: JsScanMode,
+  onTwigExpr?: (expr: string) => void
 ): void {
   let staticBuf = '';
   let idx = 0;
@@ -684,7 +685,14 @@ export function extractInterpolatedAttribute(
       const closeIdx = raw.indexOf('}}', idx + 2);
       if (closeIdx !== -1) {
         staticBuf += ' ';
-        scanJsTokens(raw.slice(idx + 2, closeIdx), out, mode);
+        let innerExpr = raw.slice(idx + 2, closeIdx);
+        if (innerExpr.startsWith('-') || innerExpr.startsWith('~')) innerExpr = innerExpr.slice(1);
+        if (innerExpr.endsWith('-') || innerExpr.endsWith('~')) innerExpr = innerExpr.slice(0, -1);
+        if (onTwigExpr) {
+          onTwigExpr(innerExpr);
+        } else {
+          scanJsTokens(innerExpr, out, mode);
+        }
         idx = closeIdx + 2;
         continue;
       }

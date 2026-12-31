@@ -12,7 +12,6 @@ import {
   readBalancedSlice,
   readCallAfterOptionalGenerics,
   readJsAssignmentExpr,
-  scanJsTokens,
   SF_CALL_PREFIX_RE,
 } from './extractor/js-scan.js';
 import { extractCheckableSpans, type ExtractedCheckSpan } from './extractor/spans.js';
@@ -21,6 +20,12 @@ import {
   isGroupedModifierToken,
   tokenizeAttributeValue,
 } from './extractor/tokens.js';
+import {
+  collectTwigSetBindings,
+  scanSfTwigHelperArgs,
+  scanTwigExpressionTokens,
+  TWIG_SF_MACRO_CALL_RE,
+} from './extractor/twig.js';
 
 export {
   expandGroupedTokens,
@@ -40,6 +45,9 @@ export function extractTokensFromContent(
 ): Set<string> {
   const tokens = new Set<string>();
   const scanContent = maskTwigComments(content);
+  const twigBindings = collectTwigSetBindings(scanContent);
+  const scanTwig = (expr: string, target: Set<string> = tokens) =>
+    scanTwigExpressionTokens(expr, target, twigBindings);
   const {
     plainAttrOpen,
     boundAttr,
@@ -51,10 +59,10 @@ export function extractTokensFromContent(
 
   // 1a. Plain HTML / Twig / Svelte / JS-template-literal string attributes:
   //     Handles static `data-sf="btn primary"`, Twig `data-sf="btn {{ on ? "primary" : "ghost" }}"`,
-  //     and interpolated JS HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
+  //     Twig `{% set %}` vars/maps, and interpolated JS HTML strings like `data-sf="row ${active ? 'bg:primary/18' : 'bg:transparent'}"`
   forEachPlainAttrMatch(scanContent, plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
-      extractInterpolatedAttribute(raw, tokens, 'loose');
+      extractInterpolatedAttribute(raw, tokens, 'loose', (expr) => scanTwig(expr, tokens));
     } else {
       for (const tok of tokenizeAttributeValue(raw)) {
         tokens.add(tok);
@@ -77,7 +85,18 @@ export function extractTokensFromContent(
     if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
     if (expr) {
-      scanJsTokens(expr, tokens, 'strings');
+      scanTwig(expr, tokens);
+    }
+  }
+
+  // 1d. Twig merge/attribute helper macros: `{{ sf_attrs(attributes, 'ui-card | pad:6', { elevated: on }) }}`
+  TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+  while ((match = TWIG_SF_MACRO_CALL_RE.exec(scanContent)) !== null) {
+    const fnName = match[1];
+    const openParen = match.index + match[0].length - 1;
+    const slice = readBalancedSlice(scanContent, openParen, '(', ')');
+    if (slice) {
+      scanSfTwigHelperArgs(fnName, slice.content, tokens, twigBindings);
     }
   }
 
@@ -149,7 +168,9 @@ export function extractTokensFromContent(
   const slotBundle = getAttrRegexBundle('data-sf-slot');
   forEachPlainAttrMatch(scanContent, slotBundle.plainAttrOpen, (raw) => {
     if (hasInterpolatedTemplateSyntax(raw)) {
-      extractInterpolatedAttribute(raw, slotRawTokens, 'loose');
+      extractInterpolatedAttribute(raw, slotRawTokens, 'loose', (expr) =>
+        scanTwig(expr, slotRawTokens)
+      );
     } else {
       for (const tok of tokenizeAttributeValue(raw)) slotRawTokens.add(tok);
     }
@@ -162,7 +183,7 @@ export function extractTokensFromContent(
   while ((match = slotBundle.keyedAttrPrefix.exec(scanContent)) !== null) {
     if (isPrecededByCaseKeyword(scanContent, match.index)) continue;
     const { expr } = readJsAssignmentExpr(scanContent, match.index + match[0].length);
-    if (expr) scanJsTokens(expr, slotRawTokens, 'strings');
+    if (expr) scanTwig(expr, slotRawTokens);
   }
   slotBundle.attrBracePrefix.lastIndex = 0;
   while ((match = slotBundle.attrBracePrefix.exec(scanContent)) !== null) {
@@ -208,8 +229,9 @@ export function extractDynamicSfWarnings(
   attribute: string = 'data-sf'
 ): StarfallDiagnostic[] {
   const diagnostics: StarfallDiagnostic[] = [];
-  const { setAttrPrefix, datasetAssign } = getAttrRegexBundle(attribute);
+  const { plainAttrOpen, setAttrPrefix, datasetAssign } = getAttrRegexBundle(attribute);
   const norm = content.replace(/\r\n?/g, '\n');
+  const scanNorm = maskTwigComments(norm);
 
   const getLineCol = (offset: number): { line: number; column: number } => {
     let line = 1;
@@ -224,6 +246,46 @@ export function extractDynamicSfWarnings(
     }
     return { line, column };
   };
+
+  // Detect untrackable partial-token Twig interpolations inside `data-sf="..."` (e.g. `bg:{{ tone }}`,
+  // `btn-{{ size }}`, `{{ prefix }}-card`), while allowing reactive `$var:{{ val }}` / `--var:{{ val }}`
+  forEachPlainAttrMatch(scanNorm, plainAttrOpen, (raw, matchIdx) => {
+    if (!raw.includes('{{')) return;
+    let cursor = raw.indexOf('{{');
+    while (cursor >= 0) {
+      const closeIdx = raw.indexOf('}}', cursor + 2);
+      if (closeIdx < 0) break;
+
+      let fragStart = cursor;
+      while (fragStart > 0 && !/[\s|()"'{}]/.test(raw[fragStart - 1])) {
+        fragStart--;
+      }
+      const prefixFrag = raw.slice(fragStart, cursor);
+
+      let fragEnd = closeIdx + 2;
+      while (fragEnd < raw.length && !/[\s|()"'{}]/.test(raw[fragEnd])) {
+        fragEnd++;
+      }
+      const suffixFrag = raw.slice(closeIdx + 2, fragEnd);
+
+      const isReactiveVarPrefix = prefixFrag.startsWith('$') || prefixFrag.startsWith('--');
+      if (!isReactiveVarPrefix && (prefixFrag.length > 0 || suffixFrag.length > 0)) {
+        const snippet = raw.slice(fragStart, fragEnd);
+        const pos = getLineCol(matchIdx);
+        diagnostics.push({
+          level: 'warning',
+          code: 'SF_DYNAMIC_SF_UNTRACKED',
+          token: snippet.length > 60 ? `${snippet.slice(0, 57)}...` : snippet,
+          file,
+          line: pos.line,
+          column: pos.column,
+          message: `Dynamic "${attribute}" token fragment "${snippet}" cannot be statically resolved for tree-shaking. Use full static conditional branches (e.g. "{{ cond ? 'bg:primary' : 'bg:accent' }}"), a {% set %} lookup map, or reactive "$var:{{ val }}" custom properties.`,
+        });
+      }
+
+      cursor = raw.indexOf('{{', closeIdx + 2);
+    }
+  });
 
   if (datasetAssign) {
     datasetAssign.lastIndex = 0;

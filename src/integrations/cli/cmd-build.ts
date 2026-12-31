@@ -8,6 +8,7 @@ import type { StarfallDiagnostic } from '../../core/types.js';
 import { generateStrictStarfallTypes } from '../../core/typegen.js';
 import { getContrastThemesFilePath, loadStarfallConfig } from '../config.js';
 import {
+  checkSymfonyAssetMapperPreflight,
   formatDiagnostic,
   isIgnoredProjectPath,
   isStarfallTemplateFile,
@@ -25,23 +26,73 @@ import {
   resolveBudgetLimits,
   resolveCompileOptionsFromConfig,
   STARTER_TEMPLATE,
+  SYMFONY_TWIG_MACRO_TEMPLATE,
   type ParsedCliFlags,
 } from './flags.js';
+
+function writeStarterFileIfMissing(rootDir: string, relPath: string, content: string): boolean {
+  const absPath = path.resolve(rootDir, relPath);
+  fs.mkdirSync(path.dirname(absPath), { recursive: true });
+  try {
+    fs.writeFileSync(absPath, content, { encoding: 'utf8', flag: 'wx' });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      return false;
+    }
+    throw err;
+  }
+}
 
 export function runInitCommand(flagArgs: string[], rootDir: string): number {
   const flags = parseFlags(flagArgs, rootDir);
   if (rejectUnknownCliFlags(flags)) return 1;
-  const relTarget = flags.positionals[0] || 'starfall.sf.css';
-  const absTarget = path.resolve(rootDir, relTarget);
-  fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-  try {
-    fs.writeFileSync(absTarget, STARTER_TEMPLATE, { encoding: 'utf8', flag: 'wx' });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      console.log(`Starter file already exists: ${relTarget}`);
-      return 0;
+
+  if (flags.symfony) {
+    const relTemplate = flags.positionals[0] || 'styles/app.sf.css';
+    const relConfig = 'starfall.config.json';
+    const relMacro = 'templates/_starfall.html.twig';
+    const symfonyConfig = `${JSON.stringify(
+      {
+        $schema: './node_modules/starfallcss/starfall.config.schema.json',
+        templates: [relTemplate.replace(/\\/g, '/')],
+        content: ['templates', 'assets', 'src'],
+        out: 'assets/styles/starfall.built.css',
+        treeShakeTemplates: true,
+      },
+      null,
+      2
+    )}\n`;
+
+    const created: string[] = [];
+    const skipped: string[] = [];
+    for (const [rel, body] of [
+      [relTemplate, STARTER_TEMPLATE],
+      [relConfig, symfonyConfig],
+      [relMacro, SYMFONY_TWIG_MACRO_TEMPLATE],
+    ] as const) {
+      if (writeStarterFileIfMissing(rootDir, rel, body)) {
+        created.push(rel);
+      } else {
+        skipped.push(rel);
+      }
     }
-    throw err;
+    if (created.length > 0) {
+      console.log(`Created Symfony/Twig StarfallCSS scaffold: ${created.join(', ')}`);
+    }
+    if (skipped.length > 0) {
+      console.log(`Kept existing file(s): ${skipped.join(', ')}`);
+    }
+    console.log(
+      `Next steps: run "npx starfall build --watch", import "./styles/starfall.built.css" in assets/app.js, and use {% import '_starfall.html.twig' as sf %} in Twig Components.`
+    );
+    return 0;
+  }
+
+  const relTarget = flags.positionals[0] || 'starfall.sf.css';
+  if (!writeStarterFileIfMissing(rootDir, relTarget, STARTER_TEMPLATE)) {
+    console.log(`Starter file already exists: ${relTarget}`);
+    return 0;
   }
   console.log(`Created ${relTarget} (run "npx starfall build" or add starfallVite() to compile).`);
   return 0;
@@ -208,7 +259,11 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
               ? flags.content
               : config.content;
 
-        const { source: tplSource } = loadStarfallTemplates(rootDir, tplPaths);
+        const { files: entryTemplateFiles, source: tplSource } = loadStarfallTemplates(
+          rootDir,
+          tplPaths
+        );
+        const entryPreflight = checkSymfonyAssetMapperPreflight(rootDir, entryTemplateFiles);
         const scanned = loadScannedMarkup(rootDir, contentPaths);
         const ast = parseStarfall(tplSource);
         const absEntryOut = path.resolve(rootDir, entry.out);
@@ -258,7 +313,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
           anyBudgetFailed = true;
         }
         if (!flags.json) {
-          for (const diag of compiled.diagnostics) {
+          for (const diag of [...compiled.diagnostics, ...entryPreflight]) {
             console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
           }
           if (entryBudget && !entryBudget.ok) {
@@ -318,6 +373,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
               ...d,
               file: normalizeDiagnosticFile(d.file, rootDir),
             })),
+            ...entryPreflight,
             ...(entryBudget ? entryBudget.diagnostics : []),
           ],
         });
@@ -402,7 +458,11 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
 
     const templatePaths = flags.templates.length > 0 ? flags.templates : config.templates;
     const contentPaths = flags.content.length > 0 ? flags.content : config.content;
-    const { source: templateSource } = loadStarfallTemplates(rootDir, templatePaths);
+    const { files: templateFiles, source: templateSource } = loadStarfallTemplates(
+      rootDir,
+      templatePaths
+    );
+    const singlePreflight = checkSymfonyAssetMapperPreflight(rootDir, templateFiles);
     const scannedMarkup = loadScannedMarkup(rootDir, contentPaths);
     const templateAst = parseStarfall(templateSource);
     const isInlineMap = baseCompileOpts.sourceMap === 'inline';
@@ -427,7 +487,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
       : undefined;
 
     if (!flags.json) {
-      for (const diag of compiled.diagnostics) {
+      for (const diag of [...compiled.diagnostics, ...singlePreflight]) {
         console.warn(`[starfall] ${formatDiagnostic(diag, rootDir)}`);
       }
       if (singleBudget && !singleBudget.ok) {
@@ -473,6 +533,7 @@ export function runBuildCommand(flags: ParsedCliFlags): number {
                   ...d,
                   file: normalizeDiagnosticFile(d.file, rootDir),
                 })),
+                ...singlePreflight,
                 ...(singleBudget ? singleBudget.diagnostics : []),
               ],
             },

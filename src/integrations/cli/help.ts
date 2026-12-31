@@ -15,13 +15,35 @@ export const STARTER_TEMPLATE = `// StarfallCSS Starter (Twig-inspired declarati
 }
 `;
 
+export const SYMFONY_TWIG_MACRO_TEMPLATE = `{# StarfallCSS Twig Component helpers (safe data-sf merging for Symfony UX Twig Components) #}
+{# Usage: {% import '_starfall.html.twig' as sf %}                                           #}
+{#   <div {{ sf.attrs(attributes, 'ui-card | pad:6', { elevated: featured }) }}>...</div>     #}
+{% macro merge(attributes, base, conditionals = {}) -%}
+  {%- set parts = [base] -%}
+  {%- for token, enabled in conditionals -%}
+    {%- if enabled -%}
+      {%- set parts = parts|merge([token]) -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set callerSf = attributes is defined and attributes is not null ? attributes.render('data-sf') : '' -%}
+  {%- if callerSf is not empty -%}
+    {%- set parts = parts|merge([callerSf]) -%}
+  {%- endif -%}
+  {{- parts|filter(v => v is not empty)|join(' ')|trim -}}
+{%- endmacro %}
+
+{% macro attrs(attributes, base, conditionals = {}) -%}
+  {{- attributes.without('data-sf') }} data-sf="{{ _self.merge(attributes, base, conditionals) }}"
+{%- endmacro %}
+`;
+
 export function printHelp(): void {
   console.log(
     [
       'StarfallCSS CLI',
       '',
       'Commands:',
-      '  starfall init [file.sf.css]          Create a zero-boilerplate starter .sf.css file',
+      '  starfall init [file.sf.css] [--symfony|--twig] Create a starter .sf.css file (or full Symfony/Twig AssetMapper scaffold)',
       '  starfall build [--watch] [--check] [--minify] [--sourcemap[=inline]] [--json] Compile (or CI-check) CSS',
       '  starfall check [--fix] [--strict] [--json] [--sarif] Validate templates, contrast, CSP & data-sf typos',
       '  starfall audit [--duplicates] [--fuzzy] [--markup-duplicates] [--tokens] [--z-index] [--unused-selectors] [--budget] [--fix] [--json] [--sarif] DRY, hygiene & budget audits',
@@ -46,6 +68,7 @@ export function printHelp(): void {
       '  -a, --attr <name>        HTML attribute name (default: data-sf)',
       '      --config <path>      Path to starfall.config.json (auto-discovered in cwd when omitted)',
       '  -w, --watch              Watch templates & markup files for instant rebuilds (starfall build)',
+      '      --symfony, --twig    Scaffold Symfony AssetMapper config, styles/app.sf.css, and _starfall.html.twig macros (starfall init)',
       '      --minify             Minify compiled CSS with deterministic cross-platform LF output',
       '      --sourcemap          Emit CSS Source Map v3 (<out>.map), or --sourcemap=inline for data URI',
       '      --no-sourcemap-content Omit sourcesContent embedding from Source Map v3',

@@ -23,7 +23,11 @@ import {
 import { findAttributeConflicts, validateStarfallAttribute } from '../core/typegen.js';
 import type { StarfallDiagnostic } from '../core/types.js';
 import { resolveContrastThemes } from '../integrations/config.js';
-import { isStarfallTemplateFile, loadScannedMarkup } from '../integrations/fs-scan.js';
+import {
+  checkSymfonyAssetMapperPreflight,
+  isStarfallTemplateFile,
+  loadScannedMarkup,
+} from '../integrations/fs-scan.js';
 import type { LspServerContext } from './indexer.js';
 import { lineColToRange, offsetToPosition, type LspDiagnostic } from './protocol.js';
 
@@ -69,6 +73,10 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
       if (!d.file || path.resolve(d.file) === absTarget) {
         pushDiag(d);
       }
+    }
+
+    for (const preflightDiag of checkSymfonyAssetMapperPreflight(ctx.rootDir, [absTarget])) {
+      pushDiag(preflightDiag);
     }
 
     const relFile = path.relative(ctx.rootDir, absTarget).replace(/\\/g, '/');
@@ -230,8 +238,16 @@ export function computeLspDiagnostics(ctx: LspServerContext, uri: string): LspDi
       line: pos.line + 1,
     });
     for (const d of attrDiags) {
-      const tokIdx = d.token ? span.attrValue.indexOf(d.token) : -1;
-      const tokOffset = tokIdx >= 0 ? span.offset + tokIdx : span.offset;
+      let tokOffset = span.offset;
+      if (d.token) {
+        const searchLimit = span.isStaticAttribute
+          ? span.offset + span.attrValue.length + 32
+          : span.offset + Math.max(240, span.attrValue.length * 2 + 80);
+        const directIdx = doc.text.indexOf(d.token, span.offset);
+        if (directIdx >= 0 && directIdx < searchLimit) {
+          tokOffset = directIdx;
+        }
+      }
       const startPos = offsetToPosition(doc.text, tokOffset);
       const endPos = offsetToPosition(doc.text, tokOffset + Math.max(1, d.token?.length ?? 1));
       diagnostics.push({

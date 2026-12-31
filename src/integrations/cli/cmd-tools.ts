@@ -151,12 +151,25 @@ export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
     return 0;
   }
 
-  const unknownFlags = flagArgs.filter(
-    (a) => a.startsWith('-') && a !== '--write' && a !== '-w' && a !== '--json'
-  );
+  const unknownFlags: string[] = [];
+  let explicitAttr: string | undefined;
+  const targetArgs: string[] = [];
+  for (let i = 0; i < flagArgs.length; i++) {
+    const a = flagArgs[i];
+    if (a === '--write' || a === '-w' || a === '--json') continue;
+    if ((a === '-a' || a === '--attr') && flagArgs[i + 1] !== undefined) {
+      explicitAttr = flagArgs[i + 1];
+      i++;
+    } else if (a.startsWith('-')) {
+      unknownFlags.push(a);
+    } else {
+      targetArgs.push(a);
+    }
+  }
   if (rejectUnknownOptionList(unknownFlags)) return 1;
 
-  const targetArgs = flagArgs.filter((a) => !a.startsWith('-'));
+  const { config } = loadStarfallConfig(rootDir);
+  const effectiveAttr = explicitAttr ?? config.attribute ?? 'data-sf';
   const scanned = loadScannedMarkup(rootDir, targetArgs.length > 0 ? targetArgs : undefined);
   let touchedFiles = 0;
   let totalAttrs = 0;
@@ -173,7 +186,7 @@ export function runMigrateCommand(flagArgs: string[], rootDir: string): number {
   for (const { filePath, content } of scanned) {
     const ext = path.extname(filePath).toLowerCase();
     if (ext === '.ts' || ext === '.js') continue;
-    const migrated = convertTailwindMarkup(content);
+    const migrated = convertTailwindMarkup(content, { attribute: effectiveAttr });
     if (migrated.convertedAttributes > 0) {
       touchedFiles++;
       totalAttrs += migrated.convertedAttributes;

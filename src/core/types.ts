@@ -226,7 +226,8 @@ export type StarfallDiagnosticCode =
   | 'SF_BUDGET_EXCEEDED'
   | 'SF_UNUSED_TOKEN'
   | 'SF_UNUSED_TEMPLATE'
-  | 'SF_UNUSED_MACRO';
+  | 'SF_UNUSED_MACRO'
+  | 'SF_SYMFONY_ASSETMAPPER_EXPOSED_TEMPLATE';
 
 export interface LayeredCssBlock {
   layer: StarfallLayerTier;

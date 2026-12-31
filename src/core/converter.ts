@@ -1,3 +1,10 @@
+import {
+  forEachPlainAttrMatch,
+  isPrecededByCaseKeyword,
+  readJsAssignmentExpr,
+} from './extractor/js-scan.js';
+import { stripTwigTrimMarkers } from './extractor/twig.js';
+
 export interface TailwindConversionResult {
   /** Clean pipe-grouped `data-sf` attribute value. */
   attribute: string;
@@ -630,9 +637,84 @@ export function fromTailwind(classString: string): TailwindConversionResult {
 }
 
 /**
+ * Splits a Twig-interpolated `class="..."` value into static class segments and preserved
+ * Twig `{{ ... }}` / `{% ... %}` / `{# ... #}` blocks. Returns `null` if the value contains
+ * non-Twig dynamic syntax (such as JSX `{expr}`, JS `${expr}`, or ERB `<% ... %>`).
+ */
+function splitTwigDynamicClassValue(
+  rawValue: string
+): { staticParts: string[]; preservedTwigParts: string[] } | null {
+  if (rawValue.includes('<%') || rawValue.includes('${')) return null;
+  const staticParts: string[] = [];
+  const preservedTwigParts: string[] = [];
+  let buf = '';
+  let blockBuf = '';
+  let twigBlockDepth = 0;
+  let i = 0;
+
+  while (i < rawValue.length) {
+    if (rawValue[i] === '{') {
+      const next = rawValue[i + 1];
+      if (next === '{' || next === '%' || next === '#') {
+        const closeToken = next === '{' ? '}}' : next === '%' ? '%}' : '#}';
+        const closeIdx = rawValue.indexOf(closeToken, i + 2);
+        if (closeIdx < 0) return null;
+        const tagText = rawValue.slice(i, closeIdx + 2);
+
+        if (next === '%') {
+          const inner = stripTwigTrimMarkers(rawValue.slice(i + 2, closeIdx));
+          if (/^(?:if|for|block|apply|filter|verbatim)\b/.test(inner)) {
+            if (twigBlockDepth === 0 && buf.trim()) {
+              staticParts.push(buf.trim());
+              buf = '';
+            }
+            twigBlockDepth++;
+            blockBuf += tagText;
+            i = closeIdx + 2;
+            continue;
+          }
+          if (/^end(?:if|for|block|apply|filter|verbatim)\b/.test(inner)) {
+            if (twigBlockDepth === 0) return null;
+            blockBuf += tagText;
+            twigBlockDepth--;
+            if (twigBlockDepth === 0) {
+              preservedTwigParts.push(blockBuf);
+              blockBuf = '';
+            }
+            i = closeIdx + 2;
+            continue;
+          }
+        }
+
+        if (twigBlockDepth > 0) {
+          blockBuf += tagText;
+        } else {
+          if (buf.trim()) staticParts.push(buf.trim());
+          buf = '';
+          preservedTwigParts.push(tagText);
+        }
+        i = closeIdx + 2;
+        continue;
+      }
+      // Single `{` (JSX/Svelte) -> bail out to avoid touching non-Twig expressions
+      if (twigBlockDepth === 0) return null;
+    }
+    if (twigBlockDepth > 0) {
+      blockBuf += rawValue[i];
+    } else {
+      buf += rawValue[i];
+    }
+    i++;
+  }
+  if (twigBlockDepth !== 0) return null;
+  if (buf.trim()) staticParts.push(buf.trim());
+  return { staticParts, preservedTwigParts };
+}
+
+/**
  * Migrates `class="..."` and `className="..."` attributes across full HTML, JSX/TSX,
- * Vue, Svelte, or Twig markup into Starfall `data-sf="..."` attributes while preserving
- * any custom non-Tailwind class names (such as `.js-*` hooks or custom CSS classes).
+ * Vue, Svelte, Twig, and PHP FormBuilder markup into Starfall `data-sf="..."` attributes
+ * while preserving any custom non-Tailwind class names and Twig `{{ ... }}` / `{% ... %}` blocks.
  */
 export function convertTailwindMarkup(
   markup: string,
@@ -644,34 +726,127 @@ export function convertTailwindMarkup(
   let tokensAfter = 0;
   const unmappedSet = new Set<string>();
 
-  const code = markup.replace(
-    /(^|\s)(className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
-    (fullMatch, lead: string, attrName: string, dblVal?: string, sglVal?: string) => {
-      const quote = dblVal !== undefined ? '"' : "'";
-      const rawValue = dblVal ?? sglVal ?? '';
-      // Skip dynamic template expressions like Twig `{{ ... }}`, Svelte `{...}`, or ERB `<%= ... %>`
-      if (!rawValue.trim() || rawValue.includes('{') || rawValue.includes('<%')) {
-        return fullMatch;
-      }
+  // 1. Plain & Twig-interpolated HTML/JSX/Vue/Svelte/Twig `class="..."` / `className="..."`
+  const classOpenRe = /(?:^|\s)(?:className|class)\s*=\s*(["'])/g;
+  const plainEdits: Array<{ start: number; end: number; replacement: string }> = [];
+  forEachPlainAttrMatch(markup, classOpenRe, (rawValue, matchIdx) => {
+    if (!rawValue.trim()) return;
+    const eqIdx = markup.indexOf('=', matchIdx);
+    if (eqIdx < 0) return;
+    const attrHeader = markup.slice(matchIdx, eqIdx);
+    const trimmedHeader = attrHeader.trimEnd();
+    const attrName = trimmedHeader.endsWith('className')
+      ? 'className'
+      : trimmedHeader.endsWith('class')
+        ? 'class'
+        : null;
+    if (!attrName) return;
+    const lead = attrHeader.slice(0, trimmedHeader.length - attrName.length);
 
-      const conv = fromTailwind(rawValue);
-      if (conv.outputCount === 0) {
-        return fullMatch;
-      }
+    let quoteIdx = eqIdx + 1;
+    while (quoteIdx < markup.length && /\s/.test(markup[quoteIdx])) quoteIdx++;
+    const quote = markup[quoteIdx];
+    const endIdx = quoteIdx + 1 + rawValue.length + 1;
 
-      convertedAttributes++;
-      classesBefore += conv.inputCount - conv.unmapped.length;
-      tokensAfter += conv.outputCount;
-      for (const cls of conv.unmapped) {
-        unmappedSet.add(cls);
-      }
-
-      if (conv.unmapped.length > 0) {
-        return `${lead}${attrName}=${quote}${conv.unmapped.join(' ')}${quote} ${attribute}=${quote}${conv.attribute}${quote}`;
-      }
-      return `${lead}${attribute}=${quote}${conv.attribute}${quote}`;
+    let staticInput = rawValue;
+    let preservedTwig: string[] = [];
+    if (rawValue.includes('{') || rawValue.includes('<%')) {
+      const split = splitTwigDynamicClassValue(rawValue);
+      if (!split || split.staticParts.length === 0) return;
+      staticInput = split.staticParts.join(' ');
+      preservedTwig = split.preservedTwigParts;
     }
-  );
+
+    const conv = fromTailwind(staticInput);
+    if (conv.outputCount === 0) return;
+
+    convertedAttributes++;
+    classesBefore += conv.inputCount - conv.unmapped.length;
+    tokensAfter += conv.outputCount;
+    for (const cls of conv.unmapped) {
+      unmappedSet.add(cls);
+    }
+
+    const remainingClassParts = [...conv.unmapped, ...preservedTwig];
+    const replacement =
+      remainingClassParts.length > 0
+        ? `${lead}${attrName}=${quote}${remainingClassParts.join(' ')}${quote} ${attribute}=${quote}${conv.attribute}${quote}`
+        : `${lead}${attribute}=${quote}${conv.attribute}${quote}`;
+    plainEdits.push({ start: matchIdx, end: endIdx, replacement });
+  });
+
+  let code = markup;
+  if (plainEdits.length > 0) {
+    let cursor = 0;
+    let built = '';
+    for (const edit of plainEdits) {
+      built += code.slice(cursor, edit.start) + edit.replacement;
+      cursor = edit.end;
+    }
+    code = built + code.slice(cursor);
+  }
+
+  // 2. Keyed Twig hashes (`{ class: '...' }`, `{ 'class': '...' }`) & PHP FormBuilder arrays (`['class' => '...']`)
+  const keyedClassRe = /("class"|'class'|\bclass)\s*(=>|:)/g;
+  const keyedEdits: Array<{ start: number; end: number; replacement: string }> = [];
+  let km: RegExpExecArray | null;
+  while ((km = keyedClassRe.exec(code)) !== null) {
+    if (isPrecededByCaseKeyword(code, km.index)) continue;
+    let prevIdx = km.index - 1;
+    while (prevIdx >= 0 && /\s/.test(code[prevIdx])) prevIdx--;
+    const prevCh = prevIdx >= 0 ? code[prevIdx] : '';
+    if (prevCh !== '{' && prevCh !== ',' && prevCh !== '[') continue;
+
+    const origKey = km[1];
+    const op = km[2];
+    const afterKey = km.index + km[0].length;
+    const { expr, endIndex } = readJsAssignmentExpr(code, afterKey);
+    const trimmedExpr = expr.trim();
+    if (trimmedExpr.length < 2) continue;
+    const q = trimmedExpr[0];
+    if ((q !== "'" && q !== '"') || trimmedExpr[trimmedExpr.length - 1] !== q) continue;
+    const rawStart = code.indexOf(trimmedExpr, afterKey);
+    if (rawStart < 0 || rawStart + trimmedExpr.length > endIndex) continue;
+    const rawVal = code.slice(rawStart + 1, rawStart + trimmedExpr.length - 1);
+    if (!rawVal.trim() || rawVal.includes(q) || rawVal.includes('{') || rawVal.includes('<%')) {
+      continue;
+    }
+
+    const conv = fromTailwind(rawVal);
+    if (conv.outputCount === 0) continue;
+
+    convertedAttributes++;
+    classesBefore += conv.inputCount - conv.unmapped.length;
+    tokensAfter += conv.outputCount;
+    for (const cls of conv.unmapped) {
+      unmappedSet.add(cls);
+    }
+
+    const keyQuote = code[km.index] === '"' ? '"' : "'";
+    const sep = op === '=>' ? ' => ' : ': ';
+    const sfEntry = `${keyQuote}${attribute}${keyQuote}${sep}${q}${conv.attribute}${q}`;
+    const replacement =
+      conv.unmapped.length > 0
+        ? `${origKey}${sep}${q}${conv.unmapped.join(' ')}${q}, ${sfEntry}`
+        : sfEntry;
+
+    keyedEdits.push({
+      start: km.index,
+      end: rawStart + trimmedExpr.length,
+      replacement,
+    });
+    keyedClassRe.lastIndex = Math.max(keyedClassRe.lastIndex, endIndex);
+  }
+
+  if (keyedEdits.length > 0) {
+    let cursor = 0;
+    let built = '';
+    for (const edit of keyedEdits) {
+      built += code.slice(cursor, edit.start) + edit.replacement;
+      cursor = edit.end;
+    }
+    code = built + code.slice(cursor);
+  }
 
   return { code, convertedAttributes, classesBefore, tokensAfter, unmapped: [...unmappedSet] };
 }

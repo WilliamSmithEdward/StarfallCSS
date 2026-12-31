@@ -16,8 +16,11 @@ import {
 import {
   getAttrRegexBundle,
   isPrecededByCaseKeyword,
+  readBalancedSlice,
   readJsAssignmentExpr,
 } from '../../core/extractor/js-scan.js';
+import { TWIG_SF_MACRO_CALL_RE } from '../../core/extractor/twig.js';
+import { splitTopLevel } from '../../core/filters.js';
 import {
   collectDefinedCssClasses,
   collectDomQueryClasses,
@@ -47,6 +50,7 @@ import {
 } from '../../core/typegen.js';
 import { loadStarfallConfig } from '../config.js';
 import {
+  checkSymfonyAssetMapperPreflight,
   formatDiagnostic,
   loadScannedMarkup,
   loadStarfallTemplates,
@@ -105,6 +109,13 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
     collectedDiagnostics.push(normalized);
     if (!silentHuman) {
       console.warn(formatDiagnostic(diag, rootDir, 'template'));
+    }
+  }
+
+  for (const preflightDiag of checkSymfonyAssetMapperPreflight(rootDir, templateFiles)) {
+    collectedDiagnostics.push(preflightDiag);
+    if (!silentHuman) {
+      console.warn(formatDiagnostic(preflightDiag, rootDir));
     }
   }
 
@@ -442,6 +453,61 @@ export function runCheckCommand(flags: ParsedCliFlags): number {
         let cursor = 0;
         let built = '';
         for (const edit of keyedEdits) {
+          built += updatedContent.slice(cursor, edit.start) + edit.replacement;
+          cursor = edit.end;
+        }
+        updatedContent = built + updatedContent.slice(cursor);
+      }
+
+      // Also auto-fix static string args in Twig `sf.attrs(...)` / `sf.merge(...)` / `sf_attrs(...)` / `sf_merge(...)`
+      TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
+      const macroEdits: Array<{ start: number; end: number; replacement: string }> = [];
+      const getMacroFixPos = createLineColCounter(updatedContent);
+      let tm: RegExpExecArray | null;
+      while ((tm = TWIG_SF_MACRO_CALL_RE.exec(updatedContent)) !== null) {
+        const openParen = tm.index + tm[0].length - 1;
+        const callSlice = readBalancedSlice(updatedContent, openParen, '(', ')');
+        if (!callSlice) continue;
+        const args = splitTopLevel(callSlice.content, ',');
+        const startArgIdx =
+          args.length > 1 && /^[a-zA-Z_][a-zA-Z0-9_.]*$/.test(args[0].trim()) ? 1 : 0;
+        let searchFrom = openParen + 1;
+        for (let ai = 0; ai < args.length; ai++) {
+          const rawArg = args[ai];
+          const argPos = updatedContent.indexOf(rawArg, searchFrom);
+          if (argPos < 0) continue;
+          searchFrom = argPos + rawArg.length + 1;
+          if (ai < startArgIdx) continue;
+          const trimmedArg = rawArg.trim();
+          if (trimmedArg.length < 2) continue;
+          const q = trimmedArg[0];
+          if ((q !== "'" && q !== '"') || trimmedArg[trimmedArg.length - 1] !== q) continue;
+          const quoteStart = updatedContent.indexOf(trimmedArg, argPos);
+          if (quoteStart < 0) continue;
+          const litStart = quoteStart + 1;
+          const litEnd = quoteStart + trimmedArg.length - 1;
+          const rawAttr = updatedContent.slice(litStart, litEnd);
+          if (rawAttr.includes(q) || rawAttr.includes('{') || rawAttr.includes('<%')) continue;
+          const repaired = fixStarfallAttribute(rawAttr, typegen);
+          if (repaired.replacements.length > 0) {
+            fileChanged = true;
+            fixedCount += repaired.replacements.length;
+            const { line: ln } = getMacroFixPos(quoteStart);
+            for (const r of repaired.replacements) {
+              appliedReplacements.push({ file: relFile, line: ln, from: r.from, to: r.to });
+            }
+            macroEdits.push({ start: litStart, end: litEnd, replacement: repaired.fixed });
+          }
+        }
+        TWIG_SF_MACRO_CALL_RE.lastIndex = Math.max(
+          TWIG_SF_MACRO_CALL_RE.lastIndex,
+          callSlice.endIndex
+        );
+      }
+      if (macroEdits.length > 0) {
+        let cursor = 0;
+        let built = '';
+        for (const edit of macroEdits) {
           built += updatedContent.slice(cursor, edit.start) + edit.replacement;
           cursor = edit.end;
         }
