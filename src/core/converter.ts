@@ -734,10 +734,14 @@ export function convertTailwindMarkup(
     const eqIdx = markup.indexOf('=', matchIdx);
     if (eqIdx < 0) return;
     const attrHeader = markup.slice(matchIdx, eqIdx);
-    const attrNameMatch = /(className|class)\s*$/.exec(attrHeader);
-    if (!attrNameMatch) return;
-    const attrName = attrNameMatch[1];
-    const lead = attrHeader.slice(0, attrNameMatch.index);
+    const trimmedHeader = attrHeader.trimEnd();
+    const attrName = trimmedHeader.endsWith('className')
+      ? 'className'
+      : trimmedHeader.endsWith('class')
+        ? 'class'
+        : null;
+    if (!attrName) return;
+    const lead = attrHeader.slice(0, trimmedHeader.length - attrName.length);
 
     let quoteIdx = eqIdx + 1;
     while (quoteIdx < markup.length && /\s/.test(markup[quoteIdx])) quoteIdx++;
@@ -783,7 +787,7 @@ export function convertTailwindMarkup(
   }
 
   // 2. Keyed Twig hashes (`{ class: '...' }`, `{ 'class': '...' }`) & PHP FormBuilder arrays (`['class' => '...']`)
-  const keyedClassRe = /(?:"class"|'class'|\bclass)\s*(=>|:)/g;
+  const keyedClassRe = /("class"|'class'|\bclass)\s*(=>|:)/g;
   const keyedEdits: Array<{ start: number; end: number; replacement: string }> = [];
   let km: RegExpExecArray | null;
   while ((km = keyedClassRe.exec(code)) !== null) {
@@ -793,7 +797,8 @@ export function convertTailwindMarkup(
     const prevCh = prevIdx >= 0 ? code[prevIdx] : '';
     if (prevCh !== '{' && prevCh !== ',' && prevCh !== '[') continue;
 
-    const op = km[1];
+    const origKey = km[1];
+    const op = km[2];
     const afterKey = km.index + km[0].length;
     const { expr, endIndex } = readJsAssignmentExpr(code, afterKey);
     const trimmedExpr = expr.trim();
@@ -820,7 +825,6 @@ export function convertTailwindMarkup(
     const keyQuote = code[km.index] === '"' ? '"' : "'";
     const sep = op === '=>' ? ' => ' : ': ';
     const sfEntry = `${keyQuote}${attribute}${keyQuote}${sep}${q}${conv.attribute}${q}`;
-    const origKey = code.slice(km.index, km.index + km[0].length).replace(/\s*(?:=>|:)$/, '');
     const replacement =
       conv.unmapped.length > 0
         ? `${origKey}${sep}${q}${conv.unmapped.join(' ')}${q}, ${sfEntry}`

@@ -92,7 +92,7 @@ export function extractTokensFromContent(
   // 1d. Twig merge/attribute helper macros: `{{ sf_attrs(attributes, 'ui-card | pad:6', { elevated: on }) }}`
   TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
   while ((match = TWIG_SF_MACRO_CALL_RE.exec(scanContent)) !== null) {
-    const fnName = match[0].replace(/\s*\($/, '');
+    const fnName = match[1];
     const openParen = match.index + match[0].length - 1;
     const slice = readBalancedSlice(scanContent, openParen, '(', ')');
     if (slice) {

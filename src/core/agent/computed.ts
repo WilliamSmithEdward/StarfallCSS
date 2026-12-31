@@ -309,7 +309,7 @@ export function extractElementContextAtLine(
       TWIG_SF_MACRO_CALL_RE.lastIndex = 0;
       const tm = TWIG_SF_MACRO_CALL_RE.exec(tagText);
       if (tm) {
-        const fnName = tm[0].replace(/\s*\($/, '');
+        const fnName = tm[1];
         const slice = readBalancedSlice(tagText, tm.index + tm[0].length - 1, '(', ')');
         if (slice) {
           const macroTokens = new Set<string>();

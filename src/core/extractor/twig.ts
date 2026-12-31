@@ -36,7 +36,7 @@ const SF_TWIG_HELPER_CALLS = new Set([
   'html_classes',
 ]);
 
-export const TWIG_SF_MACRO_CALL_RE = /\b(?:sf_attrs|sf_merge|sf\.attrs|sf\.merge)\s*\(/g;
+export const TWIG_SF_MACRO_CALL_RE = /\b(sf_attrs|sf_merge|sf\.attrs|sf\.merge)\s*\(/g;
 
 /**
  * Strips Twig whitespace-control markers (`-` and Twig 3 line-trim `~`) that appear
